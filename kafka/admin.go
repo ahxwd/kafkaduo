@@ -1,0 +1,515 @@
+package kafka
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+// TestStep is one stage of a connection test, shown as a checklist in the UI.
+type TestStep struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"` // "ok" | "error" | "skipped"
+	Detail     string `json:"detail"`
+	DurationMs int64  `json:"duration_ms"`
+}
+
+// ConnectionTestResult is the structured outcome of TestConnection.
+type ConnectionTestResult struct {
+	OK           bool            `json:"ok"`
+	Steps        []TestStep      `json:"steps"`
+	Bootstrap    []string        `json:"bootstrap,omitempty"`
+	ZK           *ZKDiscovery    `json:"zk,omitempty"`
+	Effective    EffectiveConfig `json:"effective"`
+	Brokers      int             `json:"brokers"`
+	Topics       int             `json:"topics"`
+	ControllerID int32           `json:"controller_id"`
+	ClusterID    string          `json:"cluster_id,omitempty"`
+	ElapsedMs    int64           `json:"elapsed_ms"`
+	Error        string          `json:"error,omitempty"`
+}
+
+// FriendlyError turns common Kafka / network errors into actionable Chinese
+// messages while keeping the original error text for diagnosis.
+func FriendlyError(err error) string {
+	if err == nil {
+		return ""
+	}
+	raw := err.Error()
+	var ke *kerr.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "操作超时：请检查网络连通性、地址端口，或适当增大超时配置（" + raw + "）"
+	case errors.Is(err, context.Canceled):
+		return "操作已取消"
+	case errors.As(err, &ke):
+		switch ke {
+		case kerr.SaslAuthenticationFailed:
+			return "SASL 认证失败：请检查用户名、密码与 sasl_mechanism（" + raw + "）"
+		case kerr.UnsupportedSaslMechanism:
+			return "Broker 不支持该 SASL 机制：" + raw
+		case kerr.TopicAlreadyExists:
+			return "Topic 已存在"
+		case kerr.UnknownTopicOrPartition:
+			return "Topic 或分区不存在：" + raw
+		case kerr.InvalidReplicationFactor:
+			return "副本因子无效：不能超过存活 Broker 数量"
+		case kerr.InvalidPartitions:
+			return "分区数无效：必须大于 0"
+		case kerr.InvalidTopicException:
+			return "Topic 名称不合法（只允许字母、数字、点、下划线和短横线）：" + raw
+		case kerr.ClusterAuthorizationFailed, kerr.TopicAuthorizationFailed, kerr.GroupAuthorizationFailed:
+			return "当前账号没有执行该操作的权限：" + raw
+		case kerr.TopicDeletionDisabled:
+			return "Broker 未开启 Topic 删除（delete.topic.enable=false）"
+		case kerr.GroupIDNotFound:
+			return "消费组不存在：" + raw
+		case kerr.UnknownMemberID, kerr.IllegalGeneration:
+			return "消费组正在重平衡或有活跃成员，请稍后重试：" + raw
+		case kerr.OffsetOutOfRange:
+			return "Offset 超出范围：" + raw
+		default:
+			return raw
+		}
+	}
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "no such host"):
+		return "域名解析失败，请检查主机名：" + raw
+	case strings.Contains(lower, "connection refused"):
+		return "连接被拒绝：目标端口未监听或被防火墙拦截（" + raw + "）"
+	case strings.Contains(lower, "x509") || strings.Contains(lower, "tls:") || strings.Contains(lower, "certificate"):
+		return "TLS 握手失败：请检查证书，或开启“跳过 TLS 证书校验”用于自签名集群（" + raw + "）"
+	case strings.Contains(lower, "i/o timeout"), strings.Contains(lower, "timeout"):
+		return "连接超时：请检查网络、端口与防火墙（" + raw + "）"
+	case strings.Contains(lower, "authentication") || strings.Contains(lower, "sasl"):
+		return "SASL 认证失败：请检查用户名、密码与认证机制（" + raw + "）"
+	case strings.Contains(lower, "client quota"):
+		return "已触发客户端配额限制：" + raw
+	}
+	return raw
+}
+
+// TestConnection validates the profile, resolves brokers (directly or through
+// ZooKeeper) and performs a Kafka handshake with metadata requests. Each
+// stage is reported as a step so ZK/chroot issues can be told apart from
+// Kafka authentication or network issues.
+func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult {
+	start := time.Now()
+	p.Normalize()
+	res := &ConnectionTestResult{Effective: p.Effective(""), ControllerID: -1}
+	defer func() { res.ElapsedMs = time.Since(start).Milliseconds() }()
+
+	// Step 1: validation.
+	t0 := time.Now()
+	problems := p.Validate()
+	// Duplicate-key notices are warnings, not blocking errors.
+	var blocking []string
+	for _, pr := range problems {
+		if !strings.Contains(pr, "后者将覆盖前者") {
+			blocking = append(blocking, pr)
+		}
+	}
+	if len(blocking) > 0 {
+		res.Steps = append(res.Steps, TestStep{
+			Name: "配置校验", Status: "error",
+			Detail: strings.Join(blocking, "；"), DurationMs: time.Since(t0).Milliseconds(),
+		})
+		res.Error = "配置校验未通过"
+		return res
+	}
+	res.Steps = append(res.Steps, TestStep{
+		Name: "配置校验", Status: "ok", Detail: "基础字段完整", DurationMs: time.Since(t0).Milliseconds(),
+	})
+
+	// Step 2: resolve bootstrap servers.
+	t0 = time.Now()
+	var bootstrap []string
+	if p.DiscoveryMode == DiscoveryZooKeeper {
+		disc, err := ResolveFromZK(ctx, p)
+		res.ZK = disc
+		if err != nil {
+			res.Steps = append(res.Steps, TestStep{
+				Name: "ZooKeeper 连通与 chroot 节点发现", Status: "error",
+				Detail: FriendlyError(err), DurationMs: time.Since(t0).Milliseconds(),
+			})
+			res.Error = FriendlyError(err)
+			return res
+		}
+		bootstrap = disc.Resolved
+		detail := fmt.Sprintf("ZK %s 已连通，chroot=%s，发现 %d 个 Broker（ID: %s），解析地址：%s",
+			disc.Server, disc.ChrootDisplay, len(disc.Brokers), strings.Join(disc.BrokerIDs, ","), strings.Join(disc.Resolved, ","))
+		if len(disc.Warnings) > 0 {
+			detail += "；提示：" + strings.Join(disc.Warnings, "；")
+		}
+		res.Steps = append(res.Steps, TestStep{
+			Name: "ZooKeeper 连通与 chroot 节点发现", Status: "ok",
+			Detail: detail, DurationMs: time.Since(t0).Milliseconds(),
+		})
+	} else {
+		hosts, err := ParseHostPorts(p.BootstrapServers)
+		if err != nil {
+			res.Steps = append(res.Steps, TestStep{
+				Name: "Broker 地址解析", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
+			})
+			res.Error = err.Error()
+			return res
+		}
+		bootstrap = hosts
+		res.Steps = append(res.Steps, TestStep{
+			Name: "Broker 地址解析", Status: "ok",
+			Detail: "直连种子节点：" + strings.Join(hosts, ", "), DurationMs: time.Since(t0).Milliseconds(),
+		})
+	}
+	res.Bootstrap = bootstrap
+	res.Effective = p.Effective(strings.Join(bootstrap, ","))
+
+	// Step 3: Kafka handshake + metadata. A short TCP preflight first gives
+	// fast, clear feedback when every seed address refuses connections or is
+	// unreachable, instead of waiting for the Kafka client's retry budget.
+	t0 = time.Now()
+	if err := preflightTCP(ctx, bootstrap, 3*time.Second); err != nil {
+		msg := "无法建立 TCP 连接：" + FriendlyError(err)
+		res.Steps = append(res.Steps, TestStep{
+			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: msg, DurationMs: time.Since(t0).Milliseconds(),
+		})
+		res.Error = msg
+		return res
+	}
+	target := &ResolvedTarget{Bootstrap: bootstrap, Discovery: res.ZK, Effective: res.Effective}
+	opts, err := clientOpts(p, target)
+	if err != nil {
+		res.Steps = append(res.Steps, TestStep{
+			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
+		})
+		res.Error = err.Error()
+		return res
+	}
+	cl, err := kgo.NewClient(opts...)
+	if err != nil {
+		res.Steps = append(res.Steps, TestStep{
+			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
+		})
+		res.Error = err.Error()
+		return res
+	}
+	defer cl.Close()
+
+	handshakeCtx, cancel := withTimeout(ctx, 15*time.Second)
+	defer cancel()
+	adm := kadm.NewClient(cl)
+	meta, err := adm.Metadata(handshakeCtx)
+	if err != nil {
+		msg := FriendlyError(err)
+		res.Steps = append(res.Steps, TestStep{
+			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: msg, DurationMs: time.Since(t0).Milliseconds(),
+		})
+		res.Error = msg
+		return res
+	}
+	res.Brokers = len(meta.Brokers)
+	res.ControllerID = meta.Controller
+	res.ClusterID = meta.Cluster
+	res.Topics = len(meta.Topics)
+	detail := fmt.Sprintf("握手成功：client.id=%s，%d 个 Broker，%d 个 Topic，Controller=%s，Cluster=%s",
+		res.Effective.ClientID, res.Brokers, res.Topics, brokerIDString(meta.Controller), meta.Cluster)
+	if res.Effective.ClientIDFromExtra {
+		detail += "（client.id 由扩展属性覆盖）"
+	}
+	res.Steps = append(res.Steps, TestStep{
+		Name: "Kafka Broker 握手与元数据", Status: "ok", Detail: detail, DurationMs: time.Since(t0).Milliseconds(),
+	})
+	res.OK = true
+	return res
+}
+
+// preflightTCP dials every address concurrently and succeeds if any of them
+// accepts a TCP connection within timeout.
+func preflightTCP(ctx context.Context, addrs []string, timeout time.Duration) error {
+	if len(addrs) == 0 {
+		return errors.New("没有可用的 Broker 地址")
+	}
+	type result struct {
+		addr string
+		err  error
+	}
+	ch := make(chan result, len(addrs))
+	for _, a := range addrs {
+		go func(addr string) {
+			d := net.Dialer{Timeout: timeout}
+			c, err := d.DialContext(ctx, "tcp", addr)
+			if err == nil {
+				_ = c.Close()
+			}
+			ch <- result{addr: addr, err: err}
+		}(a)
+	}
+	var errs []string
+	for range addrs {
+		r := <-ch
+		if r.err == nil {
+			return nil
+		}
+		errs = append(errs, r.addr+"："+r.err.Error())
+	}
+	return errors.New(strings.Join(errs, "；"))
+}
+
+func brokerIDString(id int32) string {
+	if id < 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%d", id)
+}
+
+// BrokerInfo is one broker with its role and discovery provenance.
+type BrokerInfo struct {
+	ID           int32  `json:"id"`
+	Host         string `json:"host"`
+	Port         int32  `json:"port"`
+	Rack         string `json:"rack,omitempty"`
+	IsController bool   `json:"is_controller"`
+	Source       string `json:"source"` // "bootstrap" | "zookeeper"
+	Chroot       string `json:"chroot,omitempty"`
+	Listener     string `json:"listener,omitempty"`
+}
+
+// Brokers lists the cluster brokers with controller flags and provenance.
+func Brokers(ctx context.Context, p ClusterProfile) ([]BrokerInfo, error) {
+	cl, target, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 20*time.Second)
+	defer cancel()
+	meta, err := kadm.NewClient(cl).Metadata(cctx)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	byAddr := map[string]ZKBroker{}
+	chroot := ""
+	if target.Discovery != nil {
+		chroot = target.Discovery.ChrootDisplay
+		for _, b := range target.Discovery.Brokers {
+			byAddr[net.JoinHostPort(b.Host, fmt.Sprintf("%d", b.Port))] = b
+		}
+	}
+	out := make([]BrokerInfo, 0, len(meta.Brokers))
+	for _, b := range meta.Brokers {
+		info := BrokerInfo{
+			ID: b.NodeID, Host: b.Host, Port: b.Port,
+			IsController: b.NodeID == meta.Controller,
+			Source:       "bootstrap",
+		}
+		if b.Rack != nil {
+			info.Rack = *b.Rack
+		}
+		if target.Discovery != nil {
+			info.Source = "zookeeper"
+			info.Chroot = chroot
+			if zb, ok := byAddr[net.JoinHostPort(b.Host, fmt.Sprintf("%d", b.Port))]; ok {
+				if addr, matched := SelectBrokerAddress(zb, p.SecurityProtocol); matched {
+					info.Listener = addr
+				}
+			}
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// PartitionWatermark is a partition with its range of offsets.
+type PartitionWatermark struct {
+	Partition       int32   `json:"partition"`
+	Leader          int32   `json:"leader"`
+	Replicas        []int32 `json:"replicas,omitempty"`
+	ISR             []int32 `json:"isr,omitempty"`
+	OfflineReplicas []int32 `json:"offline_replicas,omitempty"`
+	Start           int64   `json:"start_offset"`
+	End             int64   `json:"end_offset"`
+	Count           int64   `json:"count"`
+}
+
+// PartitionHealth summarises whether a partition's replicas are healthy.
+type PartitionHealth struct {
+	// Status is a short Chinese label: 健康 / 副本不足 / 无 Leader / 离线副本.
+	Status string `json:"status"`
+	// Healthy is true only when a leader exists and every replica is in sync.
+	Healthy bool `json:"healthy"`
+	// Detail explains the counts behind Status, e.g. "ISR 1/3".
+	Detail string `json:"detail"`
+}
+
+// EvaluatePartitionHealth derives the ISR health of a partition: a partition
+// is healthy when it has a leader and every replica is in the ISR.
+func EvaluatePartitionHealth(p PartitionWatermark) PartitionHealth {
+	isr := len(p.ISR)
+	replicas := len(p.Replicas)
+	detail := fmt.Sprintf("ISR %d/%d", isr, replicas)
+	switch {
+	case p.Leader < 0:
+		return PartitionHealth{Status: "无 Leader", Healthy: false, Detail: detail}
+	case len(p.OfflineReplicas) > 0:
+		return PartitionHealth{Status: "离线副本", Healthy: false, Detail: detail}
+	case replicas > 0 && isr < replicas:
+		return PartitionHealth{Status: "副本不足", Healthy: false, Detail: detail}
+	case replicas == 0:
+		return PartitionHealth{Status: "未知", Healthy: false, Detail: detail}
+	default:
+		return PartitionHealth{Status: "健康", Healthy: true, Detail: detail}
+	}
+}
+
+// TopicSummary is a topic with its partition watermarks.
+type TopicSummary struct {
+	Name              string               `json:"name"`
+	Internal          bool                 `json:"internal"`
+	PartitionCount    int                  `json:"partition_count"`
+	ReplicationFactor int                  `json:"replication_factor"`
+	Start             int64                `json:"start_offset"`
+	End               int64                `json:"end_offset"`
+	MessageCount      int64                `json:"message_count"`
+	Partitions        []PartitionWatermark `json:"partitions"`
+	Error             string               `json:"error,omitempty"`
+}
+
+// ListTopics returns all topics with partition watermarks (start/end offsets
+// and estimated message counts). Internal topics are included and flagged.
+func ListTopics(ctx context.Context, p ClusterProfile) ([]TopicSummary, error) {
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return listTopicsWithClient(cctx, cl)
+}
+
+func listTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, error) {
+	adm := kadm.NewClient(cl)
+	details, err := adm.ListTopicsWithInternal(ctx)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	starts, startErr := adm.ListStartOffsets(ctx)
+	ends, endErr := adm.ListEndOffsets(ctx)
+
+	out := make([]TopicSummary, 0, len(details))
+	for _, td := range details.Sorted() {
+		ts := TopicSummary{
+			Name:              td.Topic,
+			Internal:          td.IsInternal,
+			PartitionCount:    len(td.Partitions),
+			ReplicationFactor: td.Partitions.NumReplicas(),
+		}
+		if td.Err != nil {
+			ts.Error = FriendlyError(td.Err)
+			out = append(out, ts)
+			continue
+		}
+		parts := td.Partitions.Sorted()
+		for _, pd := range parts {
+			pw := PartitionWatermark{
+				Partition:       pd.Partition,
+				Leader:          pd.Leader,
+				Replicas:        pd.Replicas,
+				ISR:             pd.ISR,
+				OfflineReplicas: pd.OfflineReplicas,
+				Start:           -1,
+				End:             -1,
+			}
+			if startErr == nil {
+				if lo, ok := starts.Lookup(td.Topic, pd.Partition); ok && lo.Err == nil {
+					pw.Start = lo.Offset
+				}
+			}
+			if endErr == nil {
+				if lo, ok := ends.Lookup(td.Topic, pd.Partition); ok && lo.Err == nil {
+					pw.End = lo.Offset
+				}
+			}
+			if pw.Start >= 0 && pw.End >= 0 && pw.End >= pw.Start {
+				pw.Count = pw.End - pw.Start
+				ts.Start += pw.Start
+				ts.End += pw.End
+				ts.MessageCount += pw.Count
+			}
+			ts.Partitions = append(ts.Partitions, pw)
+		}
+		if startErr != nil && endErr != nil {
+			ts.Error = "读取分区水位失败：" + FriendlyError(startErr)
+		}
+		out = append(out, ts)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Internal != out[j].Internal {
+			return !out[i].Internal
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+// CreateTopic creates a topic with the given partition count and replication
+// factor.
+func CreateTopic(ctx context.Context, p ClusterProfile, name string, partitions int32, replication int16) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("Topic 名称不能为空")
+	}
+	if partitions <= 0 {
+		return errors.New("分区数必须大于 0")
+	}
+	if replication <= 0 {
+		return errors.New("副本因子必须大于 0")
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := kadm.NewClient(cl).CreateTopic(cctx, partitions, replication, nil, name)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	if resp.Err != nil {
+		return errors.New(FriendlyError(resp.Err))
+	}
+	return nil
+}
+
+// DeleteTopic deletes a topic.
+func DeleteTopic(ctx context.Context, p ClusterProfile, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("Topic 名称不能为空")
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := kadm.NewClient(cl).DeleteTopic(cctx, name)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	if resp.Err != nil {
+		return errors.New(FriendlyError(resp.Err))
+	}
+	return nil
+}

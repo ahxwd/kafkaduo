@@ -1,0 +1,195 @@
+package storage
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"mygo-kafkatool/kafka"
+)
+
+func testProfile() kafka.ClusterProfile {
+	return kafka.ClusterProfile{
+		ID:               "conn-1",
+		Name:             "prod",
+		DiscoveryMode:    kafka.DiscoveryZooKeeper,
+		ZKHosts:          "zk1:2181,zk2:2181",
+		ZKChroot:         "/kafka",
+		ClientID:         "kafkaduo-ops",
+		SecurityProtocol: kafka.SecuritySASLSSL,
+		SASLMechanism:    kafka.SASLPlain,
+		SASLUsername:     "alice",
+		SASLPassword:     "s3cret",
+		ExtraProperties: []kafka.ExtraPropItem{
+			{Key: "fetch.max.bytes", Value: "10485760", Enabled: true, Note: "big"},
+		},
+	}
+}
+
+func TestSaveLoadRoundTripIsolatesPassword(t *testing.T) {
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveProfiles([]kafka.ClusterProfile{testProfile()}); err != nil {
+		t.Fatal(err)
+	}
+
+	// connections.json must not contain the password.
+	connRaw, err := os.ReadFile(filepath.Join(dir, connectionsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(connRaw), "s3cret") {
+		t.Fatalf("connections.json leaked the password: %s", connRaw)
+	}
+	if !strings.Contains(string(connRaw), "kafkaduo-ops") {
+		t.Fatalf("connections.json missing client id: %s", connRaw)
+	}
+	// credentials.json holds it with 0600 permissions.
+	credPath := filepath.Join(dir, credentialsName)
+	info, err := os.Stat(credPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("credentials.json mode = %o, want 600", info.Mode().Perm())
+	}
+	credRaw, _ := os.ReadFile(credPath)
+	if !strings.Contains(string(credRaw), "s3cret") {
+		t.Errorf("credentials.json missing password: %s", credRaw)
+	}
+	// No temp files left behind.
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Errorf("temp file left behind: %s", e.Name())
+		}
+	}
+
+	data, err := st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Profiles) != 1 {
+		t.Fatalf("loaded %d profiles", len(data.Profiles))
+	}
+	got := data.Profiles[0]
+	if got.SASLPassword != "s3cret" || got.ClientID != "kafkaduo-ops" || got.ZKChroot != "/kafka" {
+		t.Errorf("loaded profile = %+v", got)
+	}
+	if len(got.ExtraProperties) != 1 || got.ExtraProperties[0].Note != "big" {
+		t.Errorf("extra props = %+v", got.ExtraProperties)
+	}
+}
+
+func TestLoadMissingFilesAndCorruptFile(t *testing.T) {
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := st.Load()
+	if err != nil {
+		t.Fatalf("empty dir should load cleanly: %v", err)
+	}
+	if len(data.Profiles) != 0 || data.Preferences.LastTopic == nil {
+		t.Errorf("empty load = %+v", data)
+	}
+	if err := os.WriteFile(filepath.Join(dir, connectionsName), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Load(); err == nil || !strings.Contains(err.Error(), connectionsName) {
+		t.Errorf("corrupt file error = %v", err)
+	}
+}
+
+func TestPreferencesRoundTrip(t *testing.T) {
+	st, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := Preferences{
+		ActiveProfileID: "conn-1",
+		SidebarWidth:    260,
+		Theme:           "dark",
+		LastTopic:       map[string]string{"conn-1": "orders"},
+		LastTab:         "messages",
+	}
+	if err := st.SavePreferences(prefs); err != nil {
+		t.Fatal(err)
+	}
+	data, err := st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Preferences.ActiveProfileID != "conn-1" || data.Preferences.SidebarWidth != 260 ||
+		data.Preferences.LastTopic["conn-1"] != "orders" || data.Preferences.Theme != "dark" {
+		t.Errorf("prefs = %+v", data.Preferences)
+	}
+}
+
+func TestExportImport(t *testing.T) {
+	p := testProfile()
+	redacted, err := Export([]kafka.ClusterProfile{p}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(redacted), "s3cret") {
+		t.Error("redacted export contains password")
+	}
+	full, err := Export([]kafka.ClusterProfile{p}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), "s3cret") {
+		t.Error("full export should contain password")
+	}
+	imported, err := Import(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imported) != 1 || imported[0].SASLPassword != "s3cret" || imported[0].ClientID != "kafkaduo-ops" {
+		t.Errorf("imported = %+v", imported)
+	}
+	// Duplicate / empty IDs get fresh unique IDs.
+	dup := `[{"id":"same","name":"a"},{"id":"same","name":"b"},{"name":"c"}]`
+	items, err := Import([]byte(dup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, it := range items {
+		if it.ID == "" || ids[it.ID] {
+			t.Errorf("duplicate/empty id in %+v", items)
+		}
+		ids[it.ID] = true
+	}
+	// Plain array with a profile missing name gets a fallback name.
+	if items[2].Name == "" {
+		t.Error("missing name not filled")
+	}
+	if _, err := Import([]byte("   ")); err == nil {
+		t.Error("expected error for empty import")
+	}
+	if _, err := Import([]byte(`{"connections":[]}`)); err == nil {
+		t.Error("expected error for empty connections")
+	}
+}
+
+func TestExportedJSONShape(t *testing.T) {
+	raw, err := Export([]kafka.ClusterProfile{testProfile()}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shape map[string]any
+	if err := json.Unmarshal(raw, &shape); err != nil {
+		t.Fatal(err)
+	}
+	if shape["version"] == nil || shape["connections"] == nil {
+		t.Errorf("export shape = %v", shape)
+	}
+}
