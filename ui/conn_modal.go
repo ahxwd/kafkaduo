@@ -107,7 +107,6 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 		// ---- form signals -------------------------------------------------
 		name := ui.NewSignal(orig.Name)
-		groupName := ui.NewSignal(orig.GroupName)
 		discovery := ui.NewSignal(discoveryIndex(orig.DiscoveryMode))
 		bootstrap := ui.NewSignal(orig.BootstrapServers)
 		zkHosts := ui.NewSignal(orig.ZKHosts)
@@ -120,6 +119,10 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		username := ui.NewSignal(orig.SASLUsername)
 		password := ui.NewSignal(orig.SASLPassword)
 		tlsSkip := ui.NewSignal(orig.TLSInsecureSkipVerify)
+		ksqlURL := ui.NewSignal(orig.KSQLDBURL)
+		ksqlUser := ui.NewSignal(orig.KSQLDBUsername)
+		ksqlPass := ui.NewSignal(orig.KSQLDBPassword)
+		ksqlSkip := ui.NewSignal(orig.KSQLDBInsecureSkipVerify)
 		initialJAAS := ""
 		for _, item := range orig.ExtraProperties {
 			if strings.EqualFold(strings.TrimSpace(item.Key), "sasl.jaas.config") && strings.TrimSpace(item.Value) != "" {
@@ -156,14 +159,19 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		testOK := ui.NewSignal(false)
 		testSummary := ui.NewSignal("")
 		testSteps := ui.NewSignalFunc([]kafka.TestStep{}, nil)
+		connTesting := ui.NewSignal(false)
+		connRan := ui.NewSignal(false)
+		connReport := ui.NewSignalFunc(kafka.ConnectivityReport{}, nil)
 		formErr := ui.NewSignal("")
 
 		// ---- draft builder ------------------------------------------------
 		buildProfile := func() kafka.ClusterProfile {
 			p := kafka.ClusterProfile{
-				ID:                         orig.ID,
-				Name:                       name.Get(),
-				GroupName:                  groupName.Get(),
+				ID:   orig.ID,
+				Name: name.Get(),
+				// GroupName is no longer shown in the form; keep the stored
+				// value of older profiles so it is not lost on save.
+				GroupName:                  orig.GroupName,
 				DiscoveryMode:              discoveryModes[clampInt(discovery.Get(), 0, len(discoveryModes)-1)],
 				BootstrapServers:           bootstrap.Get(),
 				ZKHosts:                    zkHosts.Get(),
@@ -176,6 +184,10 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				SASLUsername:               username.Get(),
 				SASLPassword:               password.Get(),
 				TLSInsecureSkipVerify:      tlsSkip.Get(),
+				KSQLDBURL:                  strings.TrimSpace(ksqlURL.Get()),
+				KSQLDBUsername:             strings.TrimSpace(ksqlUser.Get()),
+				KSQLDBPassword:             ksqlPass.Get(),
+				KSQLDBInsecureSkipVerify:   ksqlSkip.Get(),
 			}
 			for _, r := range rows.Get() {
 				k := strings.TrimSpace(r.Key.Get())
@@ -377,7 +389,14 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				formErr.Set("请先修正：" + strings.Join(probs, "；"))
 				return
 			}
-			st.UpsertProfile(ui.Current(), p)
+			if st.ProfileBusy(orig.ID) {
+				formErr.Set("请先断开连接后再修改连接配置")
+				return
+			}
+			if !st.UpsertProfile(ui.Current(), p) {
+				formErr.Set("请先断开连接后再修改连接配置")
+				return
+			}
 			editing.Set(nil)
 			c.Toast("已保存连接 " + p.Name)
 			if reconnect && onReconnect != nil {
@@ -419,6 +438,24 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			})
 		}
 
+		testConnectivity := func() {
+			p := buildProfile()
+			connTesting.Set(true)
+			connRan.Set(false)
+			connReport.Set(kafka.ConnectivityReport{})
+			state.RunAsync(c, 12*time.Second, func(ctx context.Context) (kafka.ConnectivityReport, error) {
+				return kafka.TestConnectivity(ctx, p, 3*time.Second), nil
+			}, func(rep kafka.ConnectivityReport, err error) {
+				connTesting.Set(false)
+				connRan.Set(true)
+				if err != nil {
+					connReport.Set(kafka.ConnectivityReport{Error: err.Error()})
+					return
+				}
+				connReport.Set(rep)
+			})
+		}
+
 		// ---- layout -------------------------------------------------------
 		ui.Column().Style(fillCol).Children(func() {
 			// Header.
@@ -444,15 +481,8 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				// -- Basic info.
 				ui.Column().Style(cardCol).Children(func() {
 					ui.Text("基础信息").Style(s.FontWeight(s.Bold))
-					ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-							ui.Text("连接名称 *").Style(fieldLabelStyle)
-							ui.TextInput(name).Placeholder("例如 生产集群").Label("连接名称")
-						})
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-							ui.Text("分组（可选）").Style(fieldLabelStyle)
-							ui.TextInput(groupName).Placeholder("例如 prod / 测试环境").Label("分组")
-						})
+					field("连接名称 *", "用于在左侧连接列表展示，便于区分不同集群。", func() {
+						ui.TextInput(name).Placeholder("例如 生产集群").Label("连接名称")
 					})
 					field("client.id *", "显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01）。", func() {
 						ui.TextInput(clientID).Placeholder("kafkaduo-prod-ops-01").Label("client.id")
@@ -463,7 +493,17 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- Discovery.
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Text("接入发现方式").Style(s.FontWeight(s.Bold))
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text("接入发现方式").Style(s.FontWeight(s.Bold))
+						ui.Spacer()
+						ui.Show(connTesting, func() {
+							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+								ui.Spinner().Style(s.Width(14), s.Height(14))
+								ui.Text("探测中…").Style(hintStyle)
+							})
+						})
+						ui.Button("测试连通性").Label("测试连通性").Tooltip("逐个探测发现地址的 TCP 端口连通性").Style(smallBtn).Disabled(connTesting).OnClick(testConnectivity)
+					})
 					ui.Segmented(discovery, "Broker 直连", "ZooKeeper 发现").Label("发现方式")
 					ui.Show(func() bool { return discovery.Get() == 0 }, func() {
 						field("bootstrap.servers *", "多个地址用英文逗号分隔，例如 10.0.0.1:9092,10.0.0.2:9092", func() {
@@ -491,6 +531,60 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							return "规范化 chroot：" + c + " → 读取 " + c + "/brokers/ids/*"
 						}).Style(hintStyle)
 						ui.Text("先读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers，再走标准 Kafka 建连。").Style(hintStyle)
+					})
+					ui.Show(connRan, func() {
+						ui.Dynamic(func() {
+							rep := connReport.Get()
+							ui.Column().Style(
+								s.Gap(4), s.Padding(8), s.Radius(radiusMd),
+								s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							).Children(func() {
+								if rep.Error != "" {
+									ui.Text("✗ 连通性测试失败："+rep.Error).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.Palette.Danger))
+									return
+								}
+								reachable := 0
+								for _, r := range rep.Results {
+									if r.OK {
+										reachable++
+									}
+								}
+								targetLabel := "Bootstrap 地址"
+								if rep.Mode == kafka.DiscoveryZooKeeper {
+									targetLabel = "ZooKeeper 节点"
+								}
+								tone := s.Palette.Success
+								mark := "✓ "
+								summary := fmt.Sprintf("%s：%d/%d 个可连通，耗时 %d ms", targetLabel, reachable, len(rep.Results), rep.ElapsedMs)
+								if !rep.OK {
+									tone = s.Palette.Danger
+									mark = "✗ "
+									if reachable > 0 {
+										summary = fmt.Sprintf("%s：仅 %d/%d 个可连通（其余不可达），耗时 %d ms", targetLabel, reachable, len(rep.Results), rep.ElapsedMs)
+									} else {
+										summary = fmt.Sprintf("%s：全部不可达（0/%d），耗时 %d ms", targetLabel, len(rep.Results), rep.ElapsedMs)
+									}
+								}
+								ui.Text(mark+summary).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(tone))
+								for _, r := range rep.Results {
+									rTone := s.Palette.Success
+									rMark := "✓"
+									detail := fmt.Sprintf("%d ms", r.LatencyMs)
+									if !r.OK {
+										rTone = s.Palette.Danger
+										rMark = "✗"
+										detail = r.Error
+									}
+									ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+										ui.Text(rMark).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(rTone))
+										ui.Text(r.Address).Style(s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true))
+										ui.Spacer()
+										ui.Text(detail).Style(s.FontSize(12), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
+									})
+								}
+								ui.Text("仅探测 TCP 端口连通性（网络 / 端口 / 防火墙），不校验 SASL、TLS 或 Kafka 协议握手。").Style(hintStyle)
+							})
+						})
 					})
 				})
 
@@ -565,6 +659,27 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							})
 						})
 					})
+				})
+
+				// -- ksqlDB integration (optional).
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Text("ksqlDB 集成（可选）").Style(s.FontWeight(s.Bold))
+					ui.Text("配置 ksqlDB REST 端点后，可在左侧连接树的 ksqlDB 节点中浏览 Streams / Tables / Queries / Topics、查看详情、执行 SQL 并查看实时结果与历史日志。留空则不启用。").Style(hintStyle, s.LineHeight(1.5))
+					field("ksqlDB URL", "例如 http://localhost:8088 或 https://ksqldb.example.com:8088；支持 HTTP Basic 认证与自签名 TLS。", func() {
+						ui.TextInput(ksqlURL).Placeholder("http://localhost:8088").Label("ksqlDB URL").Style(s.Width(s.Fill))
+					})
+					ui.Row().Style(s.Gap(12), s.Align(s.Start), s.Wrap(true)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(4)).Children(func() {
+							ui.Text("ksqlDB 用户名（可选）").Style(fieldLabelStyle)
+							ui.TextInput(ksqlUser).Label("ksqlDB 用户名")
+						})
+						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(4)).Children(func() {
+							ui.Text("ksqlDB 密码（可选）").Style(fieldLabelStyle)
+							ui.TextInput(ksqlPass).Password(true).Label("ksqlDB 密码")
+						})
+					})
+					ui.Switch(ksqlSkip, "跳过 ksqlDB TLS 证书校验（仅用于自签名 / 测试环境）")
+					ui.Text("ksqlDB 密码与 Kafka SASL 密码一样单独保存在 0600 凭据文件，不写入 connections.json。").Style(hintStyle)
 				})
 
 				// -- ExtraProperties.

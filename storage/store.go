@@ -45,7 +45,31 @@ type Preferences struct {
 	// cluster overview for CPU / memory / disk IO. It may contain {host} or
 	// {broker} placeholders to scrape each broker individually.
 	MetricsURL string `json:"metrics_url,omitempty"`
+
+	// DebugMode collects runtime diagnostics into <config dir>/debug.log so
+	// issues can be reproduced and shared for troubleshooting.
+	DebugMode bool `json:"debug_mode,omitempty"`
+
+	// AutoConnect controls whether the last active profile is connected
+	// automatically when the app opens. It is off by default: the user
+	// explicitly clicks “连接” to open a session.
+	AutoConnect bool `json:"auto_connect,omitempty"`
+
+	// Automatic backups. BackupAuto defaults to true when unset; the interval
+	// is measured in hours (default 24 = daily) and BackupKeep is how many
+	// backup files are retained (default 7).
+	BackupAuto          *bool `json:"backup_auto,omitempty"`
+	BackupIntervalHours int   `json:"backup_interval_hours,omitempty"`
+	BackupKeep          int   `json:"backup_keep,omitempty"`
 }
+
+// Backup defaults.
+const (
+	DefaultBackupIntervalHours = 24
+	DefaultBackupKeep          = 7
+	MaxBackupIntervalHours     = 24 * 30
+	MaxBackupKeep              = 100
+)
 
 // DefaultFetchLimit is used when no preference (or an invalid one) is stored.
 const DefaultFetchLimit = 100
@@ -111,6 +135,36 @@ func (p Preferences) EffectiveMetricsURL() string {
 	return strings.TrimSpace(p.MetricsURL)
 }
 
+// BackupAutoEnabled reports whether automatic backups are enabled. It
+// defaults to true when unset.
+func (p Preferences) BackupAutoEnabled() bool {
+	return p.BackupAuto == nil || *p.BackupAuto
+}
+
+// EffectiveBackupIntervalHours clamps the automatic backup interval.
+func (p Preferences) EffectiveBackupIntervalHours() int {
+	switch {
+	case p.BackupIntervalHours < 1:
+		return DefaultBackupIntervalHours
+	case p.BackupIntervalHours > MaxBackupIntervalHours:
+		return MaxBackupIntervalHours
+	default:
+		return p.BackupIntervalHours
+	}
+}
+
+// EffectiveBackupKeep clamps how many automatic backups are retained.
+func (p Preferences) EffectiveBackupKeep() int {
+	switch {
+	case p.BackupKeep < 1:
+		return DefaultBackupKeep
+	case p.BackupKeep > MaxBackupKeep:
+		return MaxBackupKeep
+	default:
+		return p.BackupKeep
+	}
+}
+
 // Data is everything Load returns.
 type Data struct {
 	Profiles    []kafka.ClusterProfile
@@ -118,6 +172,10 @@ type Data struct {
 	// UpdateToken is the optional access token for private release feeds,
 	// stored in credentials.json rather than preferences.json.
 	UpdateToken string
+	// BackupKey is the optional user-configured passphrase used to encrypt
+	// backups with post-quantum ML-KEM-768 + AES-256-GCM. It lives in
+	// credentials.json (0600), never in preferences.json.
+	BackupKey string
 }
 
 type connectionsFile struct {
@@ -127,10 +185,12 @@ type connectionsFile struct {
 }
 
 type credentialsFile struct {
-	Version     int               `json:"version"`
-	Passwords   map[string]string `json:"passwords"`
-	JAASConfigs map[string]string `json:"jaas_configs,omitempty"`
-	UpdateToken string            `json:"update_token,omitempty"`
+	Version         int               `json:"version"`
+	Passwords       map[string]string `json:"passwords"`
+	JAASConfigs     map[string]string `json:"jaas_configs,omitempty"`
+	KSQLDBPasswords map[string]string `json:"ksqldb_passwords,omitempty"`
+	UpdateToken     string            `json:"update_token,omitempty"`
+	BackupKey       string            `json:"backup_key,omitempty"`
 }
 
 // Store is rooted at a directory holding the JSON files.
@@ -193,6 +253,9 @@ func (s *Store) Load() (*Data, error) {
 			if pw, ok := creds.Passwords[data.Profiles[i].ID]; ok {
 				data.Profiles[i].SASLPassword = pw
 			}
+			if kpw, ok := creds.KSQLDBPasswords[data.Profiles[i].ID]; ok {
+				data.Profiles[i].KSQLDBPassword = kpw
+			}
 			if jaas, ok := creds.JAASConfigs[data.Profiles[i].ID]; ok {
 				for j := range data.Profiles[i].ExtraProperties {
 					if strings.EqualFold(strings.TrimSpace(data.Profiles[i].ExtraProperties[j].Key), "sasl.jaas.config") &&
@@ -203,6 +266,7 @@ func (s *Store) Load() (*Data, error) {
 			}
 		}
 		data.UpdateToken = creds.UpdateToken
+		data.BackupKey = creds.BackupKey
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", credentialsName, err)
 	}
@@ -225,6 +289,7 @@ func (s *Store) Load() (*Data, error) {
 func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	sanitized := make([]kafka.ClusterProfile, len(profiles))
 	passwords := make(map[string]string)
+	ksqlPasswords := make(map[string]string)
 	jaasConfigs := make(map[string]string)
 	for i, p := range profiles {
 		c := p.Clone()
@@ -232,6 +297,10 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 			passwords[c.ID] = c.SASLPassword
 		}
 		c.SASLPassword = ""
+		if c.KSQLDBPassword != "" {
+			ksqlPasswords[c.ID] = c.KSQLDBPassword
+		}
+		c.KSQLDBPassword = ""
 		for j := range c.ExtraProperties {
 			if strings.EqualFold(strings.TrimSpace(c.ExtraProperties[j].Key), "sasl.jaas.config") &&
 				strings.TrimSpace(c.ExtraProperties[j].Value) != "" {
@@ -256,6 +325,7 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	creds := s.readCredentials()
 	creds.Passwords = passwords
 	creds.JAASConfigs = jaasConfigs
+	creds.KSQLDBPasswords = ksqlPasswords
 	if err := s.writeCredentials(creds); err != nil {
 		return err
 	}
@@ -290,6 +360,14 @@ func (s *Store) writeCredentials(creds credentialsFile) error {
 func (s *Store) SaveUpdateToken(token string) error {
 	creds := s.readCredentials()
 	creds.UpdateToken = strings.TrimSpace(token)
+	return s.writeCredentials(creds)
+}
+
+// SaveBackupKey stores the optional backup encryption passphrase in
+// credentials.json (0600), preserving every other stored credential.
+func (s *Store) SaveBackupKey(key string) error {
+	creds := s.readCredentials()
+	creds.BackupKey = strings.TrimSpace(key)
 	return s.writeCredentials(creds)
 }
 
@@ -365,6 +443,7 @@ func Export(profiles []kafka.ClusterProfile, redact bool) ([]byte, error) {
 		c.Normalize()
 		if redact {
 			c.SASLPassword = ""
+			c.KSQLDBPassword = ""
 			for j := range c.ExtraProperties {
 				if strings.EqualFold(strings.TrimSpace(c.ExtraProperties[j].Key), "sasl.jaas.config") {
 					c.ExtraProperties[j].Value = ""

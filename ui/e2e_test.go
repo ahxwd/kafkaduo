@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -361,5 +362,293 @@ func TestEndToEndReconnectAndDisconnect(t *testing.T) {
 	waitFor(t, tt, "reconnect from idle", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
+	checkClean(t, tt)
+}
+
+// TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect covers the
+// reported issue: disconnecting must close every tab of the connection and
+// collapse the sidebar tree, and connecting again must expand Topics and
+// consumer groups without the user hunting for a tiny arrow.
+func TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+	defer cluster.Close()
+
+	p := kafka.NewProfile()
+	p.ID = "bb-disc"
+	p.Name = "断开黑盒"
+	p.BootstrapServers = strings.Join(cluster.ListenAddrs(), ",")
+	p.ClientID = "kafkaduo-bb-disc"
+
+	st := newTestState(t, p)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("连接"); err != nil {
+		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "connected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
+	})
+	if !tt.HasText("刷新 Topic 列表") || !tt.HasText("刷新消费组") || !tt.HasText("orders") {
+		t.Fatalf("sidebar tree not expanded after connect; texts=%q", tt.Texts())
+	}
+
+	// Open a topic tab (auto-fetches) and the consumer-groups tab.
+	if err := tt.Click("orders"); err != nil {
+		t.Fatalf("open topic: %v", err)
+	}
+	waitFor(t, tt, "topic tab", func() bool {
+		tab, ok := st.TabByID(st.ActiveTabID.Peek())
+		return ok && tab.Kind == state.TabTopic
+	})
+	if err := tt.Click("消费组"); err != nil {
+		t.Fatalf("open groups: %v", err)
+	}
+	waitFor(t, tt, "groups tab", func() bool {
+		tab, ok := st.TabByID(st.ActiveTabID.Peek())
+		return ok && tab.Kind == state.TabGroups
+	})
+	if len(st.Tabs.Peek()) != 3 {
+		t.Fatalf("expected overview + topic + groups tabs, got %+v", st.Tabs.Peek())
+	}
+
+	// Disconnect: all tabs close, the tree collapses and stale data is gone.
+	if err := tt.Click("断开"); err != nil {
+		t.Fatalf("click disconnect: %v", err)
+	}
+	waitFor(t, tt, "disconnected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusIdle && len(st.Tabs.Peek()) == 0
+	})
+	if st.ActiveTabID.Peek() != "" {
+		t.Errorf("active tab after disconnect = %q", st.ActiveTabID.Peek())
+	}
+	if st.Health.Peek() != nil {
+		t.Error("health snapshot not cleared on disconnect")
+	}
+	if tt.HasText("刷新 Topic 列表") || tt.HasText("刷新消费组") || tt.HasText("打开集群概览") {
+		t.Errorf("tree or reopen actions still visible after disconnect; texts=%q", tt.Texts())
+	}
+
+	// Reconnecting must expand the tree automatically and let us browse again.
+	if err := tt.Click("连接"); err != nil {
+		t.Fatalf("reconnect: %v", err)
+	}
+	waitFor(t, tt, "reconnected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
+	})
+	if !tt.HasText("刷新 Topic 列表") || !tt.HasText("orders") || !tt.HasText("刷新消费组") {
+		t.Fatalf("sidebar tree not expanded after reconnect; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("orders"); err != nil {
+		t.Fatalf("reopen topic after reconnect: %v", err)
+	}
+	waitFor(t, tt, "topic tab after reconnect", func() bool {
+		tab, ok := st.TabByID(st.ActiveTabID.Peek())
+		return ok && tab.Kind == state.TabTopic
+	})
+	checkClean(t, tt)
+}
+
+// TestBlackBoxProfileMenuRequiresDisconnect verifies that edit / duplicate /
+// delete are blocked while connected and work after disconnecting.
+func TestBlackBoxProfileMenuRequiresDisconnect(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+	defer cluster.Close()
+
+	p := kafka.NewProfile()
+	p.ID = "bb-menu"
+	p.Name = "菜单黑盒"
+	p.BootstrapServers = strings.Join(cluster.ListenAddrs(), ",")
+	p.ClientID = "kafkaduo-bb-menu"
+
+	st := newTestState(t, p)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("连接"); err != nil {
+		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "connected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusConnected
+	})
+
+	// While connected the menu explains why the items are disabled.
+	if err := tt.Click("更多操作 " + p.Name); err != nil {
+		t.Fatalf("open more menu: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("请先断开连接后再编辑或删除") {
+		t.Fatalf("busy hint missing from menu; texts=%q", tt.Texts())
+	}
+	// Disabled items ignore clicks and never open the editor or delete dialog.
+	_ = tt.Click("编辑连接")
+	tt.Frame()
+	if tt.HasText("基础信息") {
+		t.Error("connection editor opened while connected")
+	}
+	_ = tt.Click("删除连接")
+	tt.Frame()
+	if tt.HasText("确认删除") {
+		t.Error("delete confirmation opened while connected")
+	}
+	// Close the menu and disconnect.
+	_ = tt.Click("更多操作 " + p.Name)
+	if err := tt.Click("断开"); err != nil {
+		t.Fatalf("disconnect: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "disconnected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusIdle
+	})
+
+	// Editing is allowed after disconnect.
+	if err := tt.Click("更多操作 " + p.Name); err != nil {
+		t.Fatalf("open more menu after disconnect: %v", err)
+	}
+	if err := tt.Click("编辑连接"); err != nil {
+		t.Fatalf("edit after disconnect: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("基础信息") {
+		t.Fatalf("editor did not open after disconnect; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("cancel editor: %v", err)
+	}
+	tt.Frame()
+
+	// Duplicate works after disconnect.
+	if err := tt.Click("更多操作 " + p.Name); err != nil {
+		t.Fatalf("open menu for duplicate: %v", err)
+	}
+	if err := tt.Click("复制连接"); err != nil {
+		t.Fatalf("duplicate: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "duplicated profile", func() bool { return len(st.Profiles.Peek()) == 2 })
+	if !tt.HasText(p.Name + " 副本") {
+		t.Errorf("duplicate row missing; texts=%q", tt.Texts())
+	}
+
+	// Delete works after disconnect.
+	if err := tt.Click("更多操作 " + p.Name); err != nil {
+		t.Fatalf("open menu for delete: %v", err)
+	}
+	if err := tt.Click("删除连接"); err != nil {
+		t.Fatalf("delete menu item: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("确认删除") {
+		t.Fatalf("delete confirmation missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatalf("confirm delete: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "profile deleted", func() bool { return len(st.Profiles.Peek()) == 1 })
+	if got := st.Profiles.Peek()[0].Name; got != p.Name+" 副本" {
+		t.Errorf("remaining profile = %q", got)
+	}
+	checkClean(t, tt)
+}
+
+// TestBlackBoxDebugModeSettings turns debug mode on in the settings dialog,
+// verifies debug.log is written, clears the log and turns debug mode off.
+func TestBlackBoxDebugModeSettings(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	openDebugSection := func() {
+		if err := tt.Click("打开设置"); err != nil {
+			t.Fatalf("open settings: %v", err)
+		}
+		tt.Frame()
+		scrollAt(t, tt, "消息浏览默认值", 360)
+	}
+
+	openDebugSection()
+	if err := tt.Click("启用调试模式（采集运行日志）"); err != nil {
+		t.Fatalf("toggle debug mode: %v (texts=%q)", err, tt.Texts())
+	}
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !st.Prefs.Peek().DebugMode || !st.Debug.Enabled.Peek() {
+		t.Fatalf("debug mode not enabled: prefs=%+v", st.Prefs.Peek())
+	}
+	path := st.Debug.Path()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("debug.log not written: %v", err)
+	}
+	if !strings.Contains(string(data), "调试模式已开启") || !strings.Contains(string(data), "[settings]") {
+		t.Errorf("debug.log content unexpected:\n%s", string(data))
+	}
+	if !tt.HasText("调试中") {
+		t.Errorf("sidebar debug indicator missing; texts=%q", tt.Texts())
+	}
+
+	// Reopen settings, clear the log and verify it is truncated.
+	openDebugSection()
+	if err := tt.Click("清空日志"); err != nil {
+		t.Fatalf("clear debug log: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if len(st.Debug.Lines.Peek()) != 0 || st.Debug.Snapshot() != "" {
+		t.Errorf("debug log not cleared: %q", st.Debug.Snapshot())
+	}
+
+	// Turn debug mode off and save.
+	if err := tt.Click("启用调试模式（采集运行日志）"); err != nil {
+		t.Fatalf("toggle debug off: %v", err)
+	}
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings off: %v", err)
+	}
+	tt.Frame()
+	if st.Prefs.Peek().DebugMode || st.Debug.Enabled.Peek() {
+		t.Errorf("debug mode still enabled: prefs=%+v", st.Prefs.Peek())
+	}
+	checkClean(t, tt)
+}
+
+// TestBlackBoxSidebarTopicFilter checks the sidebar topic filter and that
+// clearing it restores every topic.
+func TestBlackBoxSidebarTopicFilter(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders", "payments"))
+	defer cluster.Close()
+
+	p := kafka.NewProfile()
+	p.ID = "bb-filter"
+	p.Name = "过滤黑盒"
+	p.BootstrapServers = strings.Join(cluster.ListenAddrs(), ",")
+	p.ClientID = "kafkaduo-bb-filter"
+
+	st := newTestState(t, p)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("连接"); err != nil {
+		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "connected", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 2
+	})
+	if !tt.HasText("orders") || !tt.HasText("payments") {
+		t.Fatalf("topics missing from sidebar; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("过滤 Topic"); err != nil {
+		t.Fatalf("focus topic filter: %v", err)
+	}
+	tt.Type("PAY")
+	tt.Frame()
+	if !tt.HasText("payments") || tt.HasText("orders") {
+		t.Errorf("filter did not apply; texts=%q", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if !tt.HasText("orders") || !tt.HasText("payments") {
+		t.Errorf("clearing filter did not restore topics; texts=%q", tt.Texts())
+	}
 	checkClean(t, tt)
 }

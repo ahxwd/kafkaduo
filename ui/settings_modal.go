@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -88,7 +89,14 @@ func settingsDialog(st *state.AppState, open *ui.Signal[bool]) {
 		channel := ui.NewSignal(prefs.EffectiveUpdateChannel())
 		feedURL := ui.NewSignal(prefs.UpdateFeedURL)
 		metricsURL := ui.NewSignal(prefs.MetricsURL)
+		debugMode := ui.NewSignal(prefs.DebugMode)
 		token := ui.NewSignal(st.UpdateToken.Peek())
+		autoConnect := ui.NewSignal(prefs.AutoConnect)
+		autoBackup := ui.NewSignal(prefs.BackupAutoEnabled())
+		backupInterval := ui.NewSignal(strconv.Itoa(prefs.EffectiveBackupIntervalHours()))
+		backupKeep := ui.NewSignal(strconv.Itoa(prefs.EffectiveBackupKeep()))
+		backupKey := ui.NewSignal(st.BackupKey.Peek())
+		backupNotice := ui.NewSignal("")
 		formErr := ui.NewSignal("")
 
 		resetDefaults := func() {
@@ -102,14 +110,32 @@ func settingsDialog(st *state.AppState, open *ui.Signal[bool]) {
 			channel.Set(update.ChannelStable)
 			feedURL.Set("")
 			metricsURL.Set("")
+			debugMode.Set(false)
+			autoConnect.Set(false)
+			autoBackup.Set(true)
+			backupInterval.Set("24")
+			backupKeep.Set("7")
+			backupNotice.Set("")
 			formErr.Set("")
 		}
 
-		save := func() {
+		// apply validates the form and persists every setting without closing
+		// the dialog; save closes it after a successful apply.
+		apply := func() bool {
 			limit, err := strconv.Atoi(strings.TrimSpace(fetchLimit.Peek()))
 			if err != nil || limit < 1 || limit > state.MaxFetchLimit {
 				formErr.Set(fmt.Sprintf("默认拉取条数需为 1–%d 的整数", state.MaxFetchLimit))
-				return
+				return false
+			}
+			interval, err := strconv.Atoi(strings.TrimSpace(backupInterval.Peek()))
+			if err != nil || interval < 1 || interval > 720 {
+				formErr.Set("自动备份间隔需为 1–720 小时的整数")
+				return false
+			}
+			keep, err := strconv.Atoi(strings.TrimSpace(backupKeep.Peek()))
+			if err != nil || keep < 1 || keep > 100 {
+				formErr.Set("备份保留份数需为 1–100 的整数")
+				return false
 			}
 			formErr.Set("")
 			np := st.Prefs.Peek()
@@ -124,12 +150,31 @@ func settingsDialog(st *state.AppState, open *ui.Signal[bool]) {
 			np.UpdateChannel = channel.Peek()
 			np.UpdateFeedURL = strings.TrimSpace(feedURL.Peek())
 			np.MetricsURL = strings.TrimSpace(metricsURL.Peek())
+			np.DebugMode = debugMode.Peek()
+			np.AutoConnect = autoConnect.Peek()
+			ab := autoBackup.Peek()
+			np.BackupAuto = &ab
+			np.BackupIntervalHours = interval
+			np.BackupKeep = keep
 			st.UpdatePrefs(c, np)
 			st.SetUpdateToken(c, token.Peek())
+			st.SetBackupKey(c, backupKey.Peek())
+			st.SetDebugEnabled(np.DebugMode)
+			st.Debugf("settings", "保存设置：主题=%s 默认条数=%d 默认起始=%s 调试模式=%v 指标源=%q 自动连接=%v 自动备份=%v/%d小时/%d份 备份加密=%v",
+				np.Theme, np.EffectiveFetchLimit(), np.EffectiveFetchStart(), np.DebugMode, np.EffectiveMetricsURL(),
+				np.AutoConnect, np.BackupAutoEnabled(), np.EffectiveBackupIntervalHours(), np.EffectiveBackupKeep(),
+				strings.TrimSpace(st.BackupKey.Peek()) != "")
 			mygo.Updater.SetPrereleases(np.EffectiveUpdateChannel() == update.ChannelPrerelease)
 			applyThemeMode(np.Theme)
 			// Re-collect the overview so a new metrics source takes effect now.
 			st.RefreshHealth(c)
+			return true
+		}
+
+		save := func() {
+			if !apply() {
+				return
+			}
 			open.Set(false)
 			c.Toast("设置已保存")
 		}
@@ -321,6 +366,149 @@ func settingsDialog(st *state.AppState, open *ui.Signal[bool]) {
 									ui.PrimaryButton("立即重启").Style(smallBtn).OnClick(func() { mygo.App.Relaunch() })
 								})
 							})
+						})
+					})
+				})
+
+				// Debug mode & diagnostic log collection.
+				ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+						ui.Text("调试模式").Style(s.FontSize(13), s.FontWeight(s.Bold))
+						ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+							pill("采集中", "warning")
+						})
+					})
+					ui.Text("开启后会采集连接、刷新、拉取、消费组、配置修改与错误等运行日志，写入配置目录下的 debug.log（不包含密码与访问 Token）。遇到问题时开启并复现一次，再复制或导出日志发给 AI / 开发者定位。").Style(hintStyle, s.LineHeight(1.5))
+					ui.Switch(debugMode, "启用调试模式（采集运行日志）")
+					if st.Debug != nil {
+						kvRow("日志文件", st.Debug.Path())
+					}
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+						ui.Button("复制日志").Style(smallBtn).OnClick(func() {
+							if st.Debug == nil {
+								return
+							}
+							snap := st.Debug.Snapshot()
+							if strings.TrimSpace(snap) == "" {
+								c.Toast("暂无调试日志")
+								return
+							}
+							c.WriteClipboard(snap)
+							c.Toast("调试日志已复制到剪贴板")
+						})
+						ui.Button("导出日志…").Style(smallBtn).OnClick(func() {
+							if st.Debug == nil {
+								return
+							}
+							snap := st.Debug.Snapshot()
+							if strings.TrimSpace(snap) == "" {
+								snap = "(暂无调试日志)\n"
+							}
+							go func() {
+								path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+									Title:       "导出调试日志",
+									DefaultPath: "kafkaduo-debug.log",
+								})
+								if derr != nil || path == "" {
+									return
+								}
+								werr := os.WriteFile(path, []byte(snap), 0o600)
+								c.Post(func() {
+									if werr != nil {
+										c.AddToast(ui.Toast{Title: "写入调试日志失败", Description: werr.Error(), Type: "error"})
+										return
+									}
+									c.Toast("调试日志已导出到 " + path)
+								})
+							}()
+						})
+						ui.Button("清空日志").Style(smallBtn).OnClick(func() {
+							if st.Debug == nil {
+								return
+							}
+							st.Debug.Clear()
+							c.Toast("调试日志已清空")
+						})
+						ui.Button("打开日志目录").Style(smallBtn).OnClick(func() {
+							if st.Store == nil {
+								return
+							}
+							if err := mygo.Shell.OpenPath(st.Store.Dir); err != nil {
+								c.AddToast(ui.Toast{Title: "无法打开配置目录", Description: err.Error(), Type: "error"})
+							}
+						})
+					})
+					ui.Show(func() bool { return st.Debug != nil && len(st.Debug.Lines.Get()) > 0 }, func() {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Height(140), s.Padding(space2, space3), s.Radius(radiusSm),
+							s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+							ui.Text(func() string {
+								if st.Debug == nil {
+									return ""
+								}
+								return strings.Join(st.Debug.Lines.Get(), "\n")
+							}).Style(s.FontSize(11), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
+						})
+					})
+				})
+
+				// Startup behaviour.
+				ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+					ui.Text("启动行为").Style(s.FontSize(13), s.FontWeight(s.Bold))
+					ui.Switch(autoConnect, "启动时自动连接上次活跃连接（默认关闭）")
+					ui.Text("默认情况下首次打开不会自动连接任何 Kafka 集群，需要在左侧手动点击“连接”。").Style(hintStyle, s.LineHeight(1.5))
+				})
+
+				// Backup & restore.
+				ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+						ui.Text("备份与恢复").Style(s.FontSize(13), s.FontWeight(s.Bold))
+						ui.Text("自动备份到配置目录 backups/，按间隔轮转并保留指定份数").Style(tiny, muted)
+					})
+					ui.Text("备份包含连接配置、SASL 密码、JAAS 配置、ksqlDB 凭据、偏好设置与更新 Token。配置密钥后使用 ML-KEM-768 + AES-256-GCM 后量子加密；不配置密钥则为明文 JSON。").Style(hintStyle, s.LineHeight(1.5))
+					ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
+						ui.Column().Style(s.Gap(space1)).Children(func() {
+							ui.Text("自动备份间隔（小时）").Style(fieldLabelStyle)
+							ui.TextInput(backupInterval).Placeholder("1–720").Label("自动备份间隔（小时）").Style(s.Width(140))
+						})
+						ui.Column().Style(s.Gap(space1)).Children(func() {
+							ui.Text("保留份数").Style(fieldLabelStyle)
+							ui.TextInput(backupKeep).Placeholder("1–100").Label("备份保留份数").Style(s.Width(120))
+						})
+						ui.Text("默认按天（24 小时）自动备份，保留 7 份。").Style(hintStyle)
+					})
+					ui.Switch(autoBackup, "启用自动备份（默认开启）")
+					ui.Column().Style(s.Gap(space1), s.Width(s.Fill)).Children(func() {
+						ui.Text("备份加密密钥（可选）").Style(fieldLabelStyle)
+						ui.TextInput(backupKey).Password(true).Placeholder("留空则备份为明文；填写后启用后量子加密").Label("备份加密密钥").Style(s.Width(s.Fill))
+					})
+					ui.Text("密钥保存在 credentials.json（0600），不会写入备份文件本身；恢复加密备份时必须使用同一密钥。").Style(hintStyle, s.LineHeight(1.5))
+					if st.Store != nil {
+						kvRow("备份目录", st.Store.BackupsDir())
+					}
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+						ui.Button("立即备份").Style(smallBtn).OnClick(func() {
+							if !apply() {
+								return
+							}
+							path, err := st.BackupNow(ui.Current())
+							if err != nil {
+								backupNotice.Set("备份失败：" + err.Error())
+								return
+							}
+							backupNotice.Set("已备份到 " + path)
+						})
+						ui.Button("打开备份目录").Style(smallBtn).Disabled(st.Store == nil).OnClick(func() {
+							if st.Store == nil {
+								return
+							}
+							dir := st.Store.BackupsDir()
+							_ = os.MkdirAll(dir, 0o700)
+							if err := mygo.Shell.OpenPath(dir); err != nil {
+								c.AddToast(ui.Toast{Title: "无法打开备份目录", Description: err.Error(), Type: "error"})
+							}
+						})
+						ui.Show(func() bool { return backupNotice.Get() != "" }, func() {
+							ui.Text(backupNotice).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
 						})
 					})
 				})

@@ -10,8 +10,8 @@ import (
 )
 
 // Root builds the whole window: a resizable split between the sidebar and the
-// workspace. It also restores the saved sidebar width and auto-connects the
-// last active profile once.
+// workspace. It also restores the saved sidebar width and starts the optional
+// auto-connect and auto-backup schedulers.
 func Root(st *state.AppState) {
 	c := ui.Current()
 
@@ -36,16 +36,23 @@ func Root(st *state.AppState) {
 		c.After(1500*time.Millisecond, func() { st.AutoCheckUpdates(c) })
 	}
 
-	// Auto-connect the last active profile shortly after the window opens.
-	if id := st.Prefs.Peek().ActiveProfileID; id != "" {
-		if _, ok := st.Profile(id); ok && st.ConnStateOf(id).Status == state.StatusIdle {
-			c.After(150*time.Millisecond, func() {
-				if st.ConnStateOf(id).Status == state.StatusIdle {
-					st.ConnectProfile(c, id)
-				}
-			})
+	// Auto-connect the last active profile only when the user explicitly
+	// enabled it in settings; by default the app opens without connecting to
+	// any Kafka cluster.
+	if st.Prefs.Peek().AutoConnect {
+		if id := st.Prefs.Peek().ActiveProfileID; id != "" {
+			if _, ok := st.Profile(id); ok && st.ConnStateOf(id).Status == state.StatusIdle {
+				c.After(150*time.Millisecond, func() {
+					if st.ConnStateOf(id).Status == state.StatusIdle {
+						st.ConnectProfile(c, id)
+					}
+				})
+			}
 		}
 	}
+
+	// Automatic backups: the first due check runs shortly after opening.
+	st.StartAutoBackup(c)
 
 	ui.Column().Style(fillCol).Children(func() {
 		ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
@@ -103,7 +110,11 @@ func Workspace(st *state.AppState) {
 						return "发现新版本"
 					}).Style(smallBtn).Tooltip("打开设置查看更新").OnClick(func() { st.SettingsOpen.Set(true) })
 				})
-				ui.Button("刷新").Label("刷新 Topic 与 Broker").Tooltip("刷新 Topic 与 Broker").Style(iconBtn).OnClick(func() {
+				ui.Button("刷新").Label("刷新 Topic 与 Broker").Tooltip("刷新 Topic 与 Broker").Style(iconBtn).
+					Disabled(func() bool {
+						p, ok := st.ActiveProfile()
+						return !ok || st.ConnStateOf(p.ID).Status != state.StatusConnected
+					}).OnClick(func() {
 					st.RefreshTopics(ui.Current())
 					st.RefreshBrokers(ui.Current())
 				})
@@ -117,7 +128,7 @@ func Workspace(st *state.AppState) {
 					ui.Row().Style(
 						tabChip,
 						s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
-					).OnClick(func() { st.ActiveTabID.Set(t.ID) }).Children(func() {
+					).OnClick(func() { st.SelectTab(ui.Current(), t.ID) }).Children(func() {
 						ui.Text(t.Title).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(200))
 						ui.Button("×").Label("关闭 "+t.Title).Tooltip("关闭标签").Style(
 							s.Padding(0, 5), s.FontSize(12), s.MinWidth(0), s.Radius(radiusSm),
@@ -144,6 +155,8 @@ func Workspace(st *state.AppState) {
 					GroupsView(st)
 				case state.TabBrokers:
 					BrokersView(st, tab)
+				case state.TabKSQLDB:
+					KSQLDBView(st, tab)
 				default:
 					emptyWorkspace(st)
 				}
@@ -170,6 +183,9 @@ func Workspace(st *state.AppState) {
 				})
 			})
 			ui.Spacer()
+			ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+				pill("调试日志", "warning")
+			})
 			ui.Text(func() string {
 				return "Topics " + itoa(len(st.Topics.Get()))
 			}).Style(hintStyle)
@@ -210,15 +226,22 @@ func emptyWorkspace(st *state.AppState) {
 					s.Gap(space1), s.Padding(space3, space4), s.Radius(radiusLg),
 					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				).Children(func() {
-					ui.Text("① 在左侧点击“＋ 连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）").Style(small, muted)
+					ui.Text("① 在左侧点击“新建连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）").Style(small, muted)
 					ui.Text("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性").Style(small, muted)
 					ui.Text("③ 点击连接后，在左侧选择 Topic 浏览消息、解码查看或发送测试消息").Style(small, muted)
 				})
 			}, func() {
-				ui.Row().Style(s.Gap(space2)).Children(func() {
-					ui.PrimaryButton("打开集群概览").Style(smallBtn).OnClick(func() { st.OpenBrokersTab(ui.Current()) })
-					ui.Button("查看消费组").Style(smallBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
-					ui.Button("刷新 Topics").Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+				ui.Show(func() bool {
+					p, ok := st.ActiveProfile()
+					return ok && st.ConnStateOf(p.ID).Status == state.StatusConnected
+				}, func() {
+					ui.Row().Style(s.Gap(space2)).Children(func() {
+						ui.PrimaryButton("打开集群概览").Style(smallBtn).OnClick(func() { st.OpenBrokersTab(ui.Current()) })
+						ui.Button("查看消费组").Style(smallBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
+						ui.Button("刷新 Topics").Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+					})
+				}, func() {
+					ui.Text("当前连接未连接，点击左侧连接行的“连接”重新连接后再浏览 Topic 与消费组。").Style(small, muted)
 				})
 			})
 		})
