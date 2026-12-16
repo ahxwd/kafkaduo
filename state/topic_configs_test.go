@@ -108,7 +108,8 @@ func TestDeleteProfileCleansStoredPassword(t *testing.T) {
 	st.Profiles.Set([]kafka.ClusterProfile{p})
 	st.SaveProfiles(nil)
 	st.ActiveProfileID.Set(p.ID)
-	st.setConnState(p.ID, ConnState{Status: StatusConnected, Message: "已连接"})
+	// Deletion is only allowed while disconnected.
+	st.setConnState(p.ID, ConnState{Status: StatusIdle, Message: "已断开"})
 	st.Brokers.Set([]kafka.BrokerInfo{{ID: 1}})
 	st.Topics.Set([]kafka.TopicSummary{{Name: "orders"}})
 

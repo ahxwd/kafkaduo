@@ -119,9 +119,6 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Column().Style(cardCol).Children(func() {
 				ui.Text("连接信息").Style(s.FontSize(13), s.FontWeight(s.Bold))
 				kvRow("连接名称", p.Name)
-				if p.GroupName != "" {
-					kvRow("分组", p.GroupName)
-				}
 				kvRow("client.id", p.ClientID)
 				if p.AllowExtraOverrideClientID {
 					kvRow("覆盖规则", "允许已启用的扩展属性 client.id 覆盖显式 ClientID")

@@ -174,7 +174,7 @@ func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 
 	// Insert the default preset (低延迟调试) and check its keys show up in the
 	// effective preview. The button is below the fold of the dialog body.
-	scrollAt(t, tt, "基础信息", 300)
+	scrollAt(t, tt, "基础信息", 560)
 	if err := tt.Click("插入预设"); err != nil {
 		t.Fatalf("insert preset: %v", err)
 	}
@@ -471,18 +471,18 @@ func TestConnectionDialogJAASImportAndParse(t *testing.T) {
 		t.Fatalf("mechanism selector missing; texts=%q", tt.Texts())
 	}
 
-	scrollAt(t, tt, "基础信息", 4000)
+	scrollAt(t, tt, "基础信息", 380)
 	if err := tt.Click("▸ JAAS 配置（jaas.conf）"); err != nil {
 		t.Fatalf("expand JAAS section: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	scrollAt(t, tt, "基础信息", 4000)
+	scrollAt(t, tt, "基础信息", 500)
 	if err := tt.Click("JAAS 配置"); err != nil {
 		t.Fatalf("focus JAAS textarea: %v", err)
 	}
 	tt.Type(`org.apache.kafka.common.security.scram.ScramLoginModule required username="scram-user" password="scram-pass";`)
 	tt.Frame()
-	scrollAt(t, tt, "基础信息", 4000)
+	scrollAt(t, tt, "基础信息", 500)
 	if err := tt.Click("解析并填充"); err != nil {
 		t.Fatalf("click parse JAAS: %v (texts %q)", err, tt.Texts())
 	}
@@ -713,7 +713,7 @@ func TestSettingsMetricsURLPersists(t *testing.T) {
 		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	scrollAt(t, tt, "外观", 400)
+	scrollAt(t, tt, "集群监控", 140)
 	if err := tt.Click("监控指标源 URL"); err != nil {
 		t.Fatalf("focus metrics url: %v (texts %q)", err, tt.Texts())
 	}
@@ -944,6 +944,53 @@ func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
 	tt.Frame()
 	if confirmReset.Peek() != nil {
 		t.Errorf("confirm dialog should be closed")
+	}
+	checkClean(t, tt)
+}
+
+// TestSidebarIconHitTargets guards the redesigned sidebar controls: the
+// expander row and refresh / create icon buttons keep comfortable click
+// targets instead of tiny glyphs.
+func TestSidebarIconHitTargets(t *testing.T) {
+	st := newTestState(t, sampleProfile())
+	markConnected(st, "conn-test")
+	st.ActiveProfileID.Set("conn-test")
+	st.Topics.Set([]kafka.TopicSummary{{Name: "orders", PartitionCount: 1}})
+	st.TopicsProfile.Set("conn-test")
+
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+
+	for _, label := range []string{"刷新 Topic 列表", "创建 Topic", "刷新消费组", "更多操作 本地测试", "新建连接"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s not found; texts=%q", label, tt.Texts())
+		}
+		if r.W < 28 || r.H < 28 {
+			t.Errorf("%s hit target too small: %.0fx%.0f, want >= 28x28", label, r.W, r.H)
+		}
+	}
+	r, ok := tt.Find("展开或收起 本地测试")
+	if !ok {
+		t.Fatalf("expander row not found; texts=%q", tt.Texts())
+	}
+	if r.H < 24 || r.W < 80 {
+		t.Errorf("expander row too small: %.0fx%.0f, want at least 80x24", r.W, r.H)
+	}
+	// Clicking the expander row collapses and expands the tree.
+	if err := tt.Click("展开或收起 本地测试"); err != nil {
+		t.Fatalf("collapse: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("刷新 Topic 列表") {
+		t.Errorf("tree not collapsed; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("展开或收起 本地测试"); err != nil {
+		t.Fatalf("expand: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("刷新 Topic 列表") || !tt.HasText("orders") {
+		t.Errorf("tree not expanded; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }

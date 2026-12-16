@@ -3,17 +3,14 @@ package uiapp
 import (
 	"fmt"
 	"maps"
-	"os"
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/state"
-	"mygo-kafkatool/storage"
 )
 
 var themeModes = []string{"system", "light", "dark"}
@@ -47,8 +44,8 @@ func Sidebar(st *state.AppState) {
 	creatingTopic := ui.NewSignal(false)
 	confirmDeleteTopic := ui.NewSignal("")
 	confirmDeleteProfile := ui.NewSignal("")
-	showImport := ui.NewSignal(false)
-	showExport := ui.NewSignal(false)
+	showBackup := ui.NewSignal(false)
+	showRestore := ui.NewSignal(false)
 	topicFilter := ui.NewSignal("")
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
@@ -69,6 +66,36 @@ func Sidebar(st *state.AppState) {
 			return cp
 		})
 	})
+	// Follow connection state: a connection that starts connecting or succeeds
+	// expands its tree (so Topics and consumer groups are always visible once
+	// connected), while disconnecting collapses it and hides the children.
+	ui.WatchFunc(st.ConnStates.Get, func(states map[string]state.ConnState, _ map[string]state.ConnState) {
+		cur := expanded.Peek()
+		var next map[string]bool
+		set := func(id string, v bool) {
+			if cur[id] == v {
+				return
+			}
+			if next == nil {
+				next = maps.Clone(cur)
+				if next == nil {
+					next = map[string]bool{}
+				}
+			}
+			next[id] = v
+		}
+		for id, cs := range states {
+			switch cs.Status {
+			case state.StatusConnecting, state.StatusConnected:
+				set(id, true)
+			case state.StatusIdle:
+				set(id, false)
+			}
+		}
+		if next != nil {
+			expanded.Set(next)
+		}
+	}, maps.Equal)
 
 	ui.Column().Style(sidebarBox).Children(func() {
 		// ---- Header: brand + new connection ----
@@ -77,7 +104,7 @@ func Sidebar(st *state.AppState) {
 			s.Padding(space3, space3, space2, space3),
 		).Children(func() {
 			ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold), s.Grow(1))
-			ui.Button("＋").Label("新建连接").Tooltip("新建连接").Style(iconBtn, s.Width(24), s.Height(24), s.Padding(0)).OnClick(func() {
+			ui.Button("新建连接").Label("新建连接").Tooltip("新建连接").Style(s.Of(smallBtn, s.MinHeight(28))).OnClick(func() {
 				p := kafka.NewProfile()
 				editing.Set(&p)
 			})
@@ -87,7 +114,7 @@ func Sidebar(st *state.AppState) {
 		ui.ScrollView().Style(s.Grow(1), s.Padding(0, space2, space2, space2), s.Gap(4)).Children(func() {
 			ui.Show(func() bool { return len(st.Profiles.Get()) == 0 }, func() {
 				ui.Box().Style(s.Padding(space2, space2)).Children(func() {
-					ui.Text("还没有连接。点击右上角“＋”新建，支持 Broker 直连与 ZooKeeper(chroot) 发现。").Style(hintStyle, s.LineHeight(1.5))
+					ui.Text("还没有连接。点击右上角“新建连接”新建，支持 Broker 直连与 ZooKeeper(chroot) 发现。").Style(hintStyle, s.LineHeight(1.5))
 				})
 			})
 			ui.For(st.Profiles, func(p kafka.ClusterProfile) string { return p.ID }, func(p kafka.ClusterProfile) {
@@ -103,12 +130,15 @@ func Sidebar(st *state.AppState) {
 		ui.Column().Style(s.Padding(space2, space3), s.Gap(space1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text("v"+st.CurrentVersion()).Style(tiny, muted)
+				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+					pill("调试中", "warning")
+				})
 				ui.Spacer()
 				ui.Button("设置").Label("打开设置").Tooltip("设置与在线更新").Style(ghostBtn).OnClick(func() {
 					st.SettingsOpen.Set(true)
 				})
-				ui.Button("导入").Style(ghostBtn).OnClick(func() { showImport.Set(true) })
-				ui.Button("导出").Style(ghostBtn).OnClick(func() { showExport.Set(true) })
+				ui.Button("备份").Label("备份").Tooltip("备份连接、凭据与设置为 JSON 文件（可后量子加密）").Style(ghostBtn).OnClick(func() { showBackup.Set(true) })
+				ui.Button("恢复").Label("恢复").Tooltip("从备份文件恢复连接、凭据与设置").Style(ghostBtn).OnClick(func() { showRestore.Set(true) })
 			})
 		})
 	})
@@ -118,26 +148,101 @@ func Sidebar(st *state.AppState) {
 	createTopicDialog(st, creatingTopic)
 	confirmDeleteTopicDialog(st, confirmDeleteTopic)
 	confirmDeleteProfileDialog(st, confirmDeleteProfile)
-	importDialog(st, showImport)
-	exportDialog(st, showExport)
+	backupDialog(st, showBackup)
+	restoreDialog(st, showRestore)
 	settingsDialog(st, st.SettingsOpen)
 }
 
 // connectionTree renders one saved connection as a compact two-line row:
 // expander, status dot, name, trailing connect/menu action, and a single
-// secondary line with state or discovery/security summary. Reconnect and
-// disconnect stay inline for the active connected session; edit, duplicate
-// and delete live in the quiet "⋯" menu.
+// secondary line with state or discovery/security summary. Right-clicking the
+// row opens the same lifecycle actions (expand/collapse, connect, reconnect,
+// disconnect, edit, duplicate, delete). Every connected profile expands its
+// own cluster overview, Topics and consumer groups; the tree reads that
+// profile's isolated runtime data so multiple connections can stay online at
+// once.
 func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Signal[map[string]bool],
 	topicFilter *ui.Signal[string], creatingTopic *ui.Signal[bool],
 	edit func(kafka.ClusterProfile), askDelete func(string)) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
 	active := func() bool { return st.ActiveProfileID.Get() == p.ID }
+	rt := st.Runtime(p.ID)
+	gd := rt.Groups
+	// keepTree stays true while a live connection is reconnecting so the
+	// expanded tree (overview / topics / groups) does not collapse and the
+	// row's 重连 / 断开 buttons stay mounted. Unmounting the clicked button
+	// during reconnect makes MyGo move keyboard focus to the first focusable
+	// element (the first connection), which looks like focus jumping back to
+	// the first connection.
+	keepTree := func() bool {
+		switch st.ConnStateOf(p.ID).Status {
+		case state.StatusConnected:
+			return true
+		case state.StatusConnecting:
+			return rt.TopicsLoaded.Get()
+		default:
+			return false
+		}
+	}
+	toggleExpanded := func() {
+		expanded.Update(func(m map[string]bool) map[string]bool {
+			cp := maps.Clone(m)
+			if cp == nil {
+				cp = map[string]bool{}
+			}
+			cp[p.ID] = !cp[p.ID]
+			return cp
+		})
+	}
+	// filteredTopics is computed once per Topics / filter change instead of on
+	// every render pass (row list, empty hint and count all share it).
+	filteredTopics := ui.NewMemoFunc(func() []kafka.TopicSummary {
+		return filteredFor(st, topicFilter, p.ID)
+	}, nil)
 	moreMenu := func(m *ui.Menu) {
-		m.Item("编辑连接").OnClick(func() { edit(p) })
-		m.Item("复制连接").OnClick(func() { st.DuplicateProfile(ui.Current(), p.ID) })
+		busy := st.ProfileBusy(p.ID)
+		if busy {
+			m.Item("请先断开连接后再编辑或删除").Disabled(true)
+			m.Separator()
+		}
+		m.Item("编辑连接").Disabled(busy).OnClick(func() { edit(p) })
+		m.Item("复制连接").Disabled(busy).OnClick(func() { st.DuplicateProfile(ui.Current(), p.ID) })
 		m.Separator()
-		m.Item("删除连接").Danger().OnClick(func() { askDelete(p.ID) })
+		m.Item("删除连接").Danger().Disabled(busy).OnClick(func() { askDelete(p.ID) })
+	}
+	// contextMenu is the right-click menu of a connection row: expand/collapse
+	// plus connect, reconnect and disconnect according to its live state.
+	contextMenu := func(m *ui.Menu) {
+		cs := st.ConnStates.Peek()[p.ID]
+		status := cs.Status
+		if status == "" {
+			status = state.StatusIdle
+		}
+		if expanded.Peek()[p.ID] {
+			m.Item("收起").OnClick(toggleExpanded)
+		} else {
+			m.Item("展开").OnClick(toggleExpanded)
+		}
+		m.Separator()
+		switch status {
+		case state.StatusConnected:
+			m.Item("重新连接").OnClick(func() { st.ReconnectCluster(ui.Current(), p.ID) })
+			m.Item("断开连接").OnClick(func() { st.DisconnectCluster(ui.Current(), p.ID) })
+		case state.StatusConnecting:
+			m.Item("正在连接…").Disabled(true)
+		default:
+			m.Item("连接").OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
+		}
+		m.Separator()
+		busy := st.ProfileBusy(p.ID)
+		if busy {
+			m.Item("请先断开连接后再编辑或删除").Disabled(true)
+			m.Separator()
+		}
+		m.Item("编辑连接").Disabled(busy).OnClick(func() { edit(p) })
+		m.Item("复制连接").Disabled(busy).OnClick(func() { st.DuplicateProfile(ui.Current(), p.ID) })
+		m.Separator()
+		m.Item("删除连接").Danger().Disabled(busy).OnClick(func() { askDelete(p.ID) })
 	}
 	connectBtnStyle := s.Of(smallBtn, s.Padding(2, 8), s.FontSize(11), s.MinHeight(22))
 
@@ -148,27 +253,27 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(active, rowSelected),
-		).Children(func() {
-			// Line 1: expander, state dot, name, primary connect or more menu.
+		).ContextMenu(contextMenu).Children(func() {
+			// Line 1: clickable expander + dot + name, then actions.
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Button(func() string {
-					if isExpanded() {
-						return "▾"
-					}
-					return "▸"
-				}).Label("展开或收起 " + p.Name).Style(iconBtn).OnClick(func() {
-					expanded.Update(func(m map[string]bool) map[string]bool {
-						cp := maps.Clone(m)
-						if cp == nil {
-							cp = map[string]bool{}
+				ui.Row().Style(
+					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Grow(1), s.MinWidth(0), s.MinHeight(28),
+					s.Padding(2, 2), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(s.Palette.SurfacePressed)),
+				).Label("展开或收起 " + p.Name).Tooltip("左键展开或收起 Topics 与消费组；右键连接 / 断开 / 重连").OnClick(toggleExpanded).Children(func() {
+					ui.Text(func() string {
+						if isExpanded() {
+							return "▾"
 						}
-						cp[p.ID] = !cp[p.ID]
-						return cp
-					})
+						return "▸"
+					}).Style(
+						s.FontSize(16), s.FontWeight(s.Bold), s.Width(18), s.NoShrink(true),
+						s.TextColor(s.Palette.TextMuted),
+					)
+					statusDot(func() string { return st.ConnStateOf(p.ID).Status })
+					ui.Text(p.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true)).
+						Tooltip(fmt.Sprintf("%s\n%s · %s · client.id: %s\n左键展开或收起，右键连接 / 断开 / 重连", p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID))
 				})
-				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
-				ui.Text(p.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true)).
-					Tooltip(fmt.Sprintf("%s\n%s · %s · client.id: %s", p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID))
 				ui.Show(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }, func() {
 					ui.Spinner().Style(s.Width(14), s.Height(14))
 				})
@@ -180,10 +285,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						st.ConnectProfile(ui.Current(), p.ID)
 					})
 				})
-				ui.Button("⋯").Label("更多操作 " + p.Name).Tooltip("编辑 / 复制 / 删除").Style(iconBtn).PopoverMenuButton(moreMenu)
+				ui.Button("⋯").Label("更多操作 " + p.Name).Tooltip("编辑 / 复制 / 删除（需先断开连接）").Style(sidebarIconBtn).PopoverMenuButton(moreMenu)
 			})
 			// Line 2: one secondary line with state or discovery/security.
-			ui.Row().Style(s.Gap(space1), s.Align(s.Center), s.Padding(0, 0, 0, 20)).Children(func() {
+			ui.Row().Style(s.Gap(space1), s.Align(s.Center), s.Padding(0, 0, 0, 22)).Children(func() {
 				ui.Text(func() string {
 					cs := st.ConnStateOf(p.ID)
 					switch cs.Status {
@@ -197,55 +302,90 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						return discoveryLabel(p) + " · " + securityShort(p.SecurityProtocol)
 					}
 				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
-				ui.Show(func() bool {
-					return st.ConnStateOf(p.ID).Status == state.StatusConnected && st.ActiveProfileID.Get() == p.ID
-				}, func() {
-					ui.Button("重连").Label("重新连接 " + p.Name).Style(ghostBtn).OnClick(func() {
-						st.ReconnectCluster(ui.Current(), p.ID)
-					})
-					ui.Button("断开").Label("断开连接 " + p.Name).Style(ghostBtn).OnClick(func() {
-						st.DisconnectCluster(ui.Current(), p.ID)
-					})
+				ui.Show(keepTree, func() {
+					ui.Button("重连").Label("重新连接 " + p.Name).Style(ghostBtn).
+						Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
+						OnClick(func() {
+							st.ReconnectCluster(ui.Current(), p.ID)
+						})
+					ui.Button("断开").Label("断开连接 " + p.Name).Style(ghostBtn).
+						Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
+						OnClick(func() {
+							st.DisconnectCluster(ui.Current(), p.ID)
+						})
 				})
 			})
 		})
 
-		// Expanded tree children.
+		// Expanded tree children: every connected profile exposes its own
+		// cluster overview, Topics and consumer groups.
 		ui.Show(isExpanded, func() {
 			ui.Column().Style(
 				s.Padding(space1, 0, 2, 18), s.Gap(1),
 				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
 			).Children(func() {
-				ui.Show(active, func() {
-					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() { st.OpenBrokersTab(ui.Current()) }).Children(func() {
+				ui.Show(keepTree, func() {
+					activate := func() { st.ActivateProfile(ui.Current(), p.ID) }
+					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+						activate()
+						st.OpenBrokersTab(ui.Current())
+					}).Children(func() {
 						ui.Text("集群概览").Style(small)
 						ui.Spacer()
-						ui.Text(func() string { return fmt.Sprintf("%d Brokers", len(st.Brokers.Get())) }).Style(tiny, muted)
+						ui.Text(func() string { return fmt.Sprintf("%d Brokers", len(rt.Brokers.Get())) }).Style(tiny, muted)
+					})
+
+					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+						activate()
+						st.OpenKSQLDBTab(ui.Current())
+					}).Children(func() {
+						ui.Text("ksqlDB").Style(sectionTitle)
+						ui.Text(func() string {
+							if strings.TrimSpace(p.KSQLDBURL) == "" {
+								return "未配置"
+							}
+							krt := rt.KSQL
+							if krt.Loaded.Get() {
+								return fmt.Sprintf("%d Streams · %d Tables · %d Queries", len(krt.Streams.Get()), len(krt.Tables.Get()), len(krt.Queries.Get()))
+							}
+							if krt.Loading.Get() {
+								return "加载中…"
+							}
+							return "已配置"
+						}).Style(tiny, muted, s.SingleLine(true))
+						ui.Spacer()
+						ui.Show(rt.KSQL.Loading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
 					})
 
 					ui.Row().Style(clickRow, s.Padding(2, 6), s.Cursor(s.CursorDefault)).Children(func() {
 						ui.Text("Topics").Style(sectionTitle)
-						ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(tiny, muted)
+						ui.Text(func() string { return fmt.Sprintf("(%d)", len(topicsForProfile(st, p.ID))) }).Style(tiny, muted)
 						ui.Spacer()
-						ui.Show(st.TopicsLoading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
-						ui.Button("↻").Label("刷新 Topic 列表").Tooltip("刷新 Topic 列表").Style(iconBtn).
-							Disabled(func() bool { return st.TopicsLoading.Get() }).
-							OnClick(func() { st.RefreshTopics(ui.Current()) })
-						ui.Button("＋").Label("创建 Topic").Tooltip("创建 Topic").Style(iconBtn).
-							OnClick(func() { creatingTopic.Set(true) })
+						ui.Show(rt.TopicsLoading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
+						ui.Button("↻").Label("刷新 Topic 列表").Tooltip("刷新 Topic 列表").Style(sidebarIconBtn).
+							Disabled(func() bool { return rt.TopicsLoading.Get() }).
+							OnClick(func() { st.RefreshTopicsFor(ui.Current(), p.ID) })
+						ui.Button("＋").Label("创建 Topic").Tooltip("创建 Topic").Style(sidebarIconBtn).
+							OnClick(func() {
+								activate()
+								creatingTopic.Set(true)
+							})
 					})
 					ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
 						ui.TextInput(topicFilter).Placeholder("过滤 Topic…").Label("过滤 Topic").Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
 					})
-					errorBanner(func() string { return st.TopicsError.Get() })
+					errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
 					ui.Show(func() bool {
-						return len(st.Topics.Get()) > 0 && len(filteredFor(st, topicFilter, p.ID)) == 0
+						return len(topicsForProfile(st, p.ID)) > 0 && len(filteredTopics.Get()) == 0
 					}, func() {
 						ui.Text("没有匹配的 Topic").Style(hintStyle, s.Padding(0, 2))
 					})
-					ui.For(func() []kafka.TopicSummary { return filteredFor(st, topicFilter, p.ID) },
+					ui.For(filteredTopics,
 						func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }, func(t kafka.TopicSummary) {
-							ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() { st.OpenTopicTab(ui.Current(), t.Name) }).Children(func() {
+							ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+								activate()
+								st.OpenTopicTab(ui.Current(), t.Name)
+							}).Children(func() {
 								ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
 									Tooltip(fmt.Sprintf("%s · %d 分区 · %s 条消息", t.Name, t.PartitionCount, formatCount(t.MessageCount)))
 								if t.Internal {
@@ -255,8 +395,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 						})
 
-					gd := st.Groups()
-					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() { st.OpenGroupsTab(ui.Current()) }).Children(func() {
+					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+						activate()
+						st.OpenGroupsTab(ui.Current())
+					}).Children(func() {
 						ui.Text("消费组").Style(sectionTitle)
 						ui.Text(func() string {
 							if gd.GroupsProfile.Get() == p.ID {
@@ -265,9 +407,9 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							return ""
 						}).Style(tiny, muted)
 						ui.Spacer()
-						ui.Button("↻").Label("刷新消费组").Tooltip("刷新消费组").Style(iconBtn).
+						ui.Button("↻").Label("刷新消费组").Tooltip("刷新消费组").Style(sidebarIconBtn).
 							Disabled(func() bool { return gd.Loading.Get() }).
-							OnClick(func() { st.LoadGroups(ui.Current()) })
+							OnClick(func() { st.LoadGroupsFor(ui.Current(), p.ID) })
 					})
 					ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
 						ui.For(func() []kafka.GroupSummary { return groupsFor(gd, p.ID) },
@@ -276,7 +418,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 								if g.TotalLag > 0 {
 									lagStyle = s.Of(lagStyle, s.TextColor(s.Palette.Warning))
 								}
-								ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() { st.OpenGroupsTab(ui.Current(), g.Group) }).Children(func() {
+								ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+									activate()
+									st.OpenGroupsTab(ui.Current(), g.Group)
+								}).Children(func() {
 									toneDot(stateTone(g.State))
 									ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
 									ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
@@ -293,18 +438,36 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	})
 }
 
+// topicsForProfile returns the topic list shown under one profile's sidebar
+// tree. The active profile keeps reading the mirrored view signals so direct
+// signal writes (tests, legacy paths) stay visible; other connected profiles
+// read their own runtime.
+func topicsForProfile(st *state.AppState, profileID string) []kafka.TopicSummary {
+	if st.ActiveProfileID.Get() == profileID && st.TopicsProfile.Get() == profileID {
+		return st.Topics.Get()
+	}
+	return st.Runtime(profileID).Topics.Get()
+}
+
+func topicsErrorForProfile(st *state.AppState, profileID string) string {
+	if st.ActiveProfileID.Get() == profileID && st.TopicsProfile.Get() == profileID {
+		return st.TopicsError.Get()
+	}
+	return st.Runtime(profileID).TopicsError.Get()
+}
+
 func filteredFor(st *state.AppState, filter *ui.Signal[string], profileID string) []kafka.TopicSummary {
-	if st.TopicsProfile.Get() != profileID {
+	all := topicsForProfile(st, profileID)
+	if len(all) == 0 {
 		return nil
 	}
-	all := st.Topics.Get()
 	q := strings.ToLower(strings.TrimSpace(filter.Get()))
 	if q == "" {
 		return all
 	}
 	out := make([]kafka.TopicSummary, 0, len(all))
 	for _, t := range all {
-		if strings.Contains(strings.ToLower(t.Name), q) {
+		if state.ContainsFold(t.Name, q) {
 			out = append(out, t)
 		}
 	}
@@ -398,143 +561,21 @@ func confirmDeleteProfileDialog(st *state.AppState, profileID *ui.Signal[string]
 		if p, ok := st.Profile(id); ok {
 			name = p.Name
 		}
+		busy := st.ProfileBusy(id)
 		ui.Text("删除连接").Style(s.FontSize(16), s.FontWeight(s.Bold))
-		ui.Text(fmt.Sprintf("确定删除连接 “%s” 吗？保存的配置与隔离存储的密码会一并移除，不影响 Kafka 集群本身。", name)).
-			Style(s.FontSize(13))
+		if busy {
+			ui.Text(fmt.Sprintf("连接 “%s” 当前仍处于连接状态，请先在左侧断开连接后再删除。", name)).
+				Style(s.FontSize(13), s.TextColor(s.Palette.Warning))
+		} else {
+			ui.Text(fmt.Sprintf("确定删除连接 “%s” 吗？保存的配置与隔离存储的密码会一并移除，不影响 Kafka 集群本身。", name)).
+				Style(s.FontSize(13))
+		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button("取消").Style(smallBtn).OnClick(func() { profileID.Set("") })
-			ui.Button("确认删除").Style(primaryDanger).OnClick(func() {
+			ui.Button("确认删除").Style(primaryDanger).Disabled(busy).OnClick(func() {
 				st.DeleteProfile(c, id)
 				profileID.Set("")
 			})
-		})
-	})
-}
-
-func importDialog(st *state.AppState, open *ui.Signal[bool]) {
-	ui.Dialog(open, func(panel ui.Element) {
-		panel.Label("导入连接配置")
-		panel.Style(s.Width(620), s.Padding(18), s.Gap(10))
-		c := ui.Current()
-		text := ui.NewSignal("")
-		errSig := ui.NewSignal("")
-
-		doImport := func() {
-			profiles, err := storage.Import([]byte(text.Peek()))
-			if err != nil {
-				errSig.Set(err.Error())
-				return
-			}
-			existing := map[string]bool{}
-			all := append([]kafka.ClusterProfile(nil), st.Profiles.Peek()...)
-			for _, p := range all {
-				existing[p.ID] = true
-			}
-			added := 0
-			for _, p := range profiles {
-				if existing[p.ID] {
-					p.ID = kafka.NewID()
-				}
-				existing[p.ID] = true
-				all = append(all, p)
-				added++
-			}
-			st.Profiles.Set(all)
-			st.SaveProfiles(c)
-			open.Set(false)
-			c.Toast(fmt.Sprintf("已导入 %d 个连接", added))
-		}
-
-		ui.Text("导入连接配置").Style(s.FontSize(16), s.FontWeight(s.Bold))
-		ui.Text("粘贴导出的 JSON（连接数组或导出包），或从文件选择。导入不会覆盖已有连接，ID 冲突时会自动分配新 ID。").Style(hintStyle)
-		ui.TextArea(text).Placeholder("粘贴 kafkaduo-connections.json 的内容…").Lines(6, 14).Label("连接配置 JSON").Style(s.Width(s.Fill))
-		errorBanner(func() string { return errSig.Get() })
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Button("从文件选择…").Style(smallBtn).OnClick(func() {
-				go func() {
-					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-						Title:   "选择连接配置 JSON",
-						Filters: []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}},
-					})
-					if err != nil || len(paths) == 0 {
-						return
-					}
-					data, rerr := os.ReadFile(paths[0])
-					c.Post(func() {
-						if rerr != nil {
-							errSig.Set("读取文件失败：" + rerr.Error())
-							return
-						}
-						text.Set(string(data))
-						errSig.Set("")
-					})
-				}()
-			})
-			ui.Spacer()
-			ui.Button("取消").Style(smallBtn).OnClick(func() { open.Set(false) })
-			ui.PrimaryButton("导入").Style(smallBtn).OnClick(doImport)
-		})
-	})
-}
-
-func exportDialog(st *state.AppState, open *ui.Signal[bool]) {
-	ui.Dialog(open, func(panel ui.Element) {
-		panel.Label("导出连接配置")
-		panel.Style(s.Width(520), s.Padding(18), s.Gap(10))
-		c := ui.Current()
-		redact := ui.NewSignal(true)
-		notice := ui.NewSignal("")
-
-		build := func() ([]byte, error) {
-			return storage.Export(st.Profiles.Peek(), redact.Peek())
-		}
-
-		ui.Text("导出连接配置").Style(s.FontSize(16), s.FontWeight(s.Bold))
-		ui.Text(func() string {
-			return fmt.Sprintf("共 %d 个连接。导出内容包含发现方式、client.id、安全协议与扩展属性。", len(st.Profiles.Get()))
-		}).Style(hintStyle)
-		ui.Switch(redact, "导出时脱敏密码（推荐）")
-		ui.Text("关闭脱敏后，导出的 JSON 会包含明文 SASL 密码，请谨慎保管文件。").Style(hintStyle)
-		ui.Show(func() bool { return notice.Get() != "" }, func() {
-			ui.Text(notice).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
-		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Button("复制到剪贴板").Style(smallBtn).OnClick(func() {
-				data, err := build()
-				if err != nil {
-					notice.Set("导出失败：" + err.Error())
-					return
-				}
-				c.WriteClipboard(string(data))
-				notice.Set("已复制到剪贴板")
-			})
-			ui.Button("保存到文件…").Style(smallBtn).OnClick(func() {
-				data, err := build()
-				if err != nil {
-					notice.Set("导出失败：" + err.Error())
-					return
-				}
-				go func() {
-					path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
-						Title:       "导出连接配置",
-						DefaultPath: "kafkaduo-connections.json",
-					})
-					if derr != nil || path == "" {
-						return
-					}
-					werr := os.WriteFile(path, data, 0o600)
-					c.Post(func() {
-						if werr != nil {
-							notice.Set("写入文件失败：" + werr.Error())
-							return
-						}
-						notice.Set("已保存到 " + path)
-						c.Toast("连接配置已导出")
-					})
-				}()
-			})
-			ui.Spacer()
-			ui.Button("关闭").Style(smallBtn).OnClick(func() { open.Set(false) })
 		})
 	})
 }

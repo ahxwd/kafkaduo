@@ -124,6 +124,15 @@ var (
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
+	// sidebarIconBtn is a comfortable 28×28 hit target for the sidebar tree
+	// controls (expander, refresh, create, more) with a larger glyph.
+	sidebarIconBtn = s.Of(
+		s.Width(28), s.Height(28), s.MinWidth(28), s.MinHeight(28), s.Padding(0),
+		s.FontSize(16), s.FontWeight(s.Medium), s.LineHeight(1), s.Radius(radiusMd),
+		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+	)
 	ghostBtn = s.Of(
 		s.Padding(3, 7), s.FontSize(11), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),

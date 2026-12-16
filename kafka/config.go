@@ -68,6 +68,14 @@ type ClusterProfile struct {
 
 	// Flexible extension properties
 	ExtraProperties []ExtraPropItem `json:"extra_properties,omitempty"`
+
+	// Optional ksqlDB REST endpoint integration. When KSQLDBURL is empty the
+	// ksqlDB features stay hidden/disabled for this connection. The password
+	// is isolated to credentials.json on save, like the Kafka SASL password.
+	KSQLDBURL                string `json:"ksqldb_url,omitempty"`
+	KSQLDBUsername           string `json:"ksqldb_username,omitempty"`
+	KSQLDBPassword           string `json:"ksqldb_password,omitempty"`
+	KSQLDBInsecureSkipVerify bool   `json:"ksqldb_insecure_skip_verify,omitempty"`
 }
 
 // NewProfile returns a profile with sensible first-run defaults.
@@ -188,6 +196,8 @@ func (p *ClusterProfile) Normalize() {
 		p.SASLMechanism = SASLPlain
 	}
 	p.SASLUsername = strings.TrimSpace(p.SASLUsername)
+	p.KSQLDBURL = strings.TrimRight(strings.TrimSpace(p.KSQLDBURL), "/")
+	p.KSQLDBUsername = strings.TrimSpace(p.KSQLDBUsername)
 	if p.ID == "" {
 		p.ID = NewID()
 	}
@@ -264,6 +274,11 @@ func (p ClusterProfile) Validate() []string {
 		problems = append(problems, "请选择安全协议")
 	default:
 		problems = append(problems, fmt.Sprintf("未知的安全协议 %q", p.SecurityProtocol))
+	}
+	if strings.TrimSpace(p.KSQLDBURL) != "" {
+		if err := ValidateKSQLDBURL(p.KSQLDBURL); err != nil {
+			problems = append(problems, "ksqlDB URL："+err.Error())
+		}
 	}
 	seen := map[string]int{}
 	for i, item := range p.ExtraProperties {

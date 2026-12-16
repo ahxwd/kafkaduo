@@ -51,6 +51,7 @@ const (
 	TabBrokers = "brokers"
 	TabTopic   = "topic"
 	TabGroups  = "groups"
+	TabKSQLDB  = "ksqldb"
 )
 
 // ConnState is the runtime status of one saved profile.
@@ -193,6 +194,19 @@ type AppState struct {
 	UpdateToken     *ui.Signal[string]
 	Update          *UpdateState
 	autoCheckOnce   sync.Once
+	autoBackupOnce  sync.Once
+
+	// BackupKey is the optional user-configured passphrase for post-quantum
+	// encrypted backups (persisted in credentials.json). BackupLast /
+	// BackupLastAt describe the most recent backup created in this session.
+	BackupKey    *ui.Signal[string]
+	BackupLast   *ui.Signal[string]
+	BackupLastAt *ui.Signal[string]
+
+	// KSQLHistory is the recent ksqlDB query history shared across profiles,
+	// persisted to ksqldb_history.json.
+	KSQLHistory   *ui.Signal[[]storage.KSQLHistoryEntry]
+	ksqlHistoryMu sync.Mutex
 
 	ConnStates *ui.Signal[map[string]ConnState]
 
@@ -203,13 +217,17 @@ type AppState struct {
 	TopicsProfile *ui.Signal[string]
 	BrokersError  *ui.Signal[string]
 
-	// Cluster health & resource monitoring for the active profile.
+	// Cluster health & resource monitoring for the active profile. The
+	// per-profile source of truth lives in ProfileRuntime; these signals
+	// mirror the active profile for the workspace views.
 	Health        *ui.Signal[*kafka.ClusterHealth]
 	HealthLoading *ui.Signal[bool]
 	HealthError   *ui.Signal[string]
 	healthMu      sync.Mutex
-	healthGen     int
-	metricsPrev   *kafka.MetricsPrev
+
+	// runtimes keeps each profile's brokers, topics, health and groups so
+	// several connections can stay online and expanded at the same time.
+	runtimes map[string]*ProfileRuntime
 
 	Tabs        *ui.Signal[[]WorkspaceTab]
 	ActiveTabID *ui.Signal[string]
@@ -217,6 +235,9 @@ type AppState struct {
 
 	topicData  map[string]*TopicData
 	groupsData *GroupsData
+
+	// Debug collects runtime diagnostics when debug mode is enabled.
+	Debug *DebugLog
 
 	// LoadErr reports a fatal problem loading the config files.
 	LoadErr *ui.Signal[string]
@@ -232,6 +253,10 @@ func New(store *storage.Store) *AppState {
 		SettingsOpen:    ui.NewSignal(false),
 		UpdateToken:     ui.NewSignal(""),
 		Update:          newUpdateState(),
+		BackupKey:       ui.NewSignal(""),
+		BackupLast:      ui.NewSignal(""),
+		BackupLastAt:    ui.NewSignal(""),
+		KSQLHistory:     ui.NewSignalFunc([]storage.KSQLHistoryEntry{}, nil),
 		ConnStates:      ui.NewSignalFunc(map[string]ConnState{}, maps.Equal),
 		Brokers:         ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
 		Topics:          ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
@@ -246,8 +271,14 @@ func New(store *storage.Store) *AppState {
 		ActiveTabID:     ui.NewSignal(""),
 		LoadErr:         ui.NewSignal(""),
 		topicData:       map[string]*TopicData{},
+		runtimes:        map[string]*ProfileRuntime{},
 	}
 	st.groupsData = newGroupsData()
+	debugDir := ""
+	if store != nil {
+		debugDir = store.Dir
+	}
+	st.Debug = newDebugLog(debugDir)
 	if store == nil {
 		return st
 	}
@@ -268,6 +299,10 @@ func New(store *storage.Store) *AppState {
 	}
 	st.Prefs.Set(prefs)
 	st.UpdateToken.Set(data.UpdateToken)
+	st.BackupKey.Set(data.BackupKey)
+	if hist, herr := store.LoadKSQLHistory(); herr == nil && len(hist) > 0 {
+		st.KSQLHistory.Set(hist)
+	}
 	if prefs.ActiveProfileID != "" {
 		for _, p := range profiles {
 			if p.ID == prefs.ActiveProfileID {
@@ -275,6 +310,11 @@ func New(store *storage.Store) *AppState {
 				break
 			}
 		}
+	}
+	if prefs.DebugMode {
+		st.Debug.Enabled.Set(true)
+		st.Debug.SetEnabled(true)
+		st.logStartup()
 	}
 	return st
 }
@@ -308,12 +348,184 @@ func PartitionTargetKey(topic string, partition int32) string {
 	return fmt.Sprintf("%s:%d", topic, partition)
 }
 
-// Groups returns the consumer-group tab state, creating it once.
-func (s *AppState) Groups() *GroupsData {
-	if s.groupsData == nil {
-		s.groupsData = newGroupsData()
+// ProfileRuntime is the cluster data of one saved connection. Each profile
+// gets its own runtime so multiple connections can be online at once: the
+// sidebar tree of every connected profile reads its own brokers, topics and
+// groups, while the legacy view signals mirror whichever profile is active.
+type ProfileRuntime struct {
+	Brokers       *ui.Signal[[]kafka.BrokerInfo]
+	BrokersError  *ui.Signal[string]
+	Topics        *ui.Signal[[]kafka.TopicSummary]
+	TopicsLoading *ui.Signal[bool]
+	TopicsError   *ui.Signal[string]
+	TopicsLoaded  *ui.Signal[bool]
+	Health        *ui.Signal[*kafka.ClusterHealth]
+	HealthLoading *ui.Signal[bool]
+	HealthError   *ui.Signal[string]
+	Groups        *GroupsData
+	KSQL          *KSQLDBRuntime
+
+	healthGen   int
+	metricsPrev *kafka.MetricsPrev
+}
+
+func newProfileRuntime() *ProfileRuntime {
+	return &ProfileRuntime{
+		Brokers:       ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
+		BrokersError:  ui.NewSignal(""),
+		Topics:        ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
+		TopicsLoading: ui.NewSignal(false),
+		TopicsError:   ui.NewSignal(""),
+		TopicsLoaded:  ui.NewSignal(false),
+		Health:        ui.NewSignal[*kafka.ClusterHealth](nil),
+		HealthLoading: ui.NewSignal(false),
+		HealthError:   ui.NewSignal(""),
+		Groups:        newGroupsData(),
+		KSQL:          newKSQLDBRuntime(),
 	}
-	return s.groupsData
+}
+
+// Runtime returns the per-profile runtime, creating it on first use.
+func (s *AppState) Runtime(id string) *ProfileRuntime {
+	if s.runtimes == nil {
+		s.runtimes = map[string]*ProfileRuntime{}
+	}
+	if rt, ok := s.runtimes[id]; ok {
+		return rt
+	}
+	rt := newProfileRuntime()
+	s.runtimes[id] = rt
+	return rt
+}
+
+// dropRuntime discards a profile's runtime data and invalidates in-flight
+// health refreshes of that profile.
+func (s *AppState) dropRuntime(id string) {
+	if rt, ok := s.runtimes[id]; ok {
+		if rt.KSQL != nil {
+			rt.KSQL.stop()
+		}
+		s.healthMu.Lock()
+		rt.healthGen++
+		s.healthMu.Unlock()
+		delete(s.runtimes, id)
+	}
+}
+
+// resetRuntime clears a profile's runtime data in place, keeping the same
+// signal instances so sidebar bindings and view closures stay subscribed
+// across disconnect/reconnect cycles.
+func (s *AppState) resetRuntime(id string) {
+	rt, ok := s.runtimes[id]
+	if !ok {
+		return
+	}
+	s.healthMu.Lock()
+	rt.healthGen++
+	rt.metricsPrev = nil
+	s.healthMu.Unlock()
+	rt.Brokers.Set(nil)
+	rt.BrokersError.Set("")
+	rt.Topics.Set(nil)
+	rt.TopicsLoading.Set(false)
+	rt.TopicsError.Set("")
+	rt.TopicsLoaded.Set(false)
+	rt.Health.Set(nil)
+	rt.HealthLoading.Set(false)
+	rt.HealthError.Set("")
+	resetGroupsData(rt.Groups)
+	if rt.KSQL != nil {
+		resetKSQLRuntime(rt.KSQL)
+	}
+}
+
+// resetGroupsData clears a GroupsData in place.
+func resetGroupsData(gd *GroupsData) {
+	if gd == nil {
+		return
+	}
+	gd.detailSeq++
+	gd.Groups.Set([]kafka.GroupSummary{})
+	gd.GroupsProfile.Set("")
+	gd.Loading.Set(false)
+	gd.Err.Set("")
+	gd.Loaded.Set(false)
+	gd.Filter.Set("")
+	gd.StateFilter.Set("")
+	gd.SelectedGroup.Set("")
+	gd.Detail.Set(nil)
+	gd.DetailLoading.Set(false)
+	gd.DetailErr.Set("")
+	gd.ResetTopic.Set("")
+	gd.ResetPartitions.Set("")
+	gd.ResetMode.Set(string(kafka.ResetEarliest))
+	gd.ResetOffset.Set("")
+	gd.ResetTimestamp.Set("")
+	gd.ResetResult.Set(nil)
+	gd.Resetting.Set(false)
+	gd.TargetInputs = map[string]*ui.Signal[string]{}
+}
+
+// syncActiveView mirrors the active profile's runtime into the view signals
+// read by the workspace (cluster overview, topic and group tabs). An empty id
+// clears the view.
+func (s *AppState) syncActiveView(id string) {
+	if id == "" {
+		s.Brokers.Set(nil)
+		s.BrokersError.Set("")
+		s.Topics.Set(nil)
+		s.TopicsLoading.Set(false)
+		s.TopicsError.Set("")
+		s.TopicsProfile.Set("")
+		s.Health.Set(nil)
+		s.HealthLoading.Set(false)
+		s.HealthError.Set("")
+		return
+	}
+	rt := s.Runtime(id)
+	s.Brokers.Set(rt.Brokers.Peek())
+	s.BrokersError.Set(rt.BrokersError.Peek())
+	s.Topics.Set(rt.Topics.Peek())
+	s.TopicsLoading.Set(rt.TopicsLoading.Peek())
+	s.TopicsError.Set(rt.TopicsError.Peek())
+	if rt.TopicsLoaded.Peek() {
+		s.TopicsProfile.Set(id)
+	} else {
+		s.TopicsProfile.Set("")
+	}
+	s.Health.Set(rt.Health.Peek())
+	s.HealthLoading.Set(rt.HealthLoading.Peek())
+	s.HealthError.Set(rt.HealthError.Peek())
+}
+
+// clearActiveView resets the active-profile view signals after a disconnect
+// or delete.
+func (s *AppState) clearActiveView() {
+	s.syncActiveView("")
+	s.groupsData = newGroupsData()
+}
+
+// connectedProfile returns the profile with the given ID only when its
+// session is live.
+func (s *AppState) connectedProfile(id string) (kafka.ClusterProfile, bool) {
+	p, ok := s.Profile(id)
+	if !ok || s.ConnStateOf(id).Status != StatusConnected {
+		return kafka.ClusterProfile{}, false
+	}
+	return p, true
+}
+
+// Groups returns the consumer-group tab state of the active profile, creating
+// it once. Without an active profile it returns a shared fallback instance.
+func (s *AppState) Groups() *GroupsData {
+	id := s.ActiveProfileID.Peek()
+	if id == "" {
+		if s.groupsData == nil {
+			s.groupsData = newGroupsData()
+		}
+		return s.groupsData
+	}
+	return s.Runtime(id).Groups
 }
 
 // TopicDataFor returns (creating on first use) the state of a topic tab.
@@ -414,6 +626,25 @@ func (s *AppState) ActiveProfile() (kafka.ClusterProfile, bool) {
 	return kafka.ClusterProfile{}, false
 }
 
+// connectedActiveProfile returns the selected profile only when its session is
+// live. Opening tabs, fetching and refreshing require a connected cluster;
+// after a disconnect the saved profile stays selected but read-only.
+func (s *AppState) connectedActiveProfile() (kafka.ClusterProfile, bool) {
+	p, ok := s.ActiveProfile()
+	if !ok || s.ConnStateOf(p.ID).Status != StatusConnected {
+		return kafka.ClusterProfile{}, false
+	}
+	return p, true
+}
+
+// ProfileBusy reports whether a profile has a live session (connecting or
+// connected). Editing, duplicating or deleting a saved connection is only
+// allowed while it is disconnected.
+func (s *AppState) ProfileBusy(id string) bool {
+	st := s.ConnStates.Peek()[id]
+	return st.Status == StatusConnected || st.Status == StatusConnecting
+}
+
 // ConnStateOf returns the runtime state of a profile. It reads through Get so
 // bindings that call it follow connection changes; handlers are untracked.
 func (s *AppState) ConnStateOf(id string) ConnState {
@@ -456,24 +687,66 @@ func (s *AppState) SavePrefs(c *ui.Context) {
 	}
 }
 
-// SetActiveProfile selects a profile and persists the choice.
+// SetActiveProfile selects a profile, mirrors its runtime into the workspace
+// view signals and persists the choice.
 func (s *AppState) SetActiveProfile(c *ui.Context, id string) {
 	s.ActiveProfileID.Set(id)
+	s.syncActiveView(id)
 	prefs := s.Prefs.Peek()
 	prefs.ActiveProfileID = id
 	s.Prefs.Set(prefs)
 	s.SavePrefs(c)
 }
 
+// ActivateProfile switches the active profile to a connected connection so
+// the workspace can open its tabs. Disconnected profiles are ignored.
+func (s *AppState) ActivateProfile(c *ui.Context, id string) {
+	if id == "" || s.ActiveProfileID.Peek() == id {
+		return
+	}
+	if _, ok := s.connectedProfile(id); !ok {
+		return
+	}
+	s.SetActiveProfile(c, id)
+}
+
+// SelectTab focuses a workspace tab and, when it belongs to another connected
+// profile, switches the active profile so the views render that cluster.
+func (s *AppState) SelectTab(c *ui.Context, tabID string) {
+	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
+		if s.ActiveProfileID.Peek() != tab.ProfileID {
+			if _, ok := s.connectedProfile(tab.ProfileID); ok {
+				s.SetActiveProfile(c, tab.ProfileID)
+			}
+		}
+	}
+	s.ActiveTabID.Set(tabID)
+}
+
 // UpsertProfile saves a new or edited profile, persists it and updates state.
-func (s *AppState) UpsertProfile(c *ui.Context, p kafka.ClusterProfile) {
+// Editing an existing profile is refused while it is connecting or connected;
+// the caller should ask the user to disconnect first. It reports whether the
+// profile was saved.
+func (s *AppState) UpsertProfile(c *ui.Context, p kafka.ClusterProfile) bool {
 	p.Normalize()
 	profiles := append([]kafka.ClusterProfile(nil), s.Profiles.Peek()...)
 	replaced := false
 	for i := range profiles {
 		if profiles[i].ID == p.ID {
-			profiles[i] = p
 			replaced = true
+			break
+		}
+	}
+	if replaced && s.ProfileBusy(p.ID) {
+		s.Debugf("profile", "拒绝编辑连接 %s：当前处于连接状态", p.Name)
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先断开连接", Description: "编辑连接配置前需要先断开当前连接", Type: "error"})
+		}
+		return false
+	}
+	for i := range profiles {
+		if profiles[i].ID == p.ID {
+			profiles[i] = p
 			break
 		}
 	}
@@ -482,13 +755,27 @@ func (s *AppState) UpsertProfile(c *ui.Context, p kafka.ClusterProfile) {
 	}
 	s.Profiles.Set(profiles)
 	s.SaveProfiles(c)
-	if !replaced || s.ActiveProfileID.Peek() == "" {
+	// Select the first saved connection automatically, but keep the current
+	// active connection when adding another one so online sessions and their
+	// open tabs are not disturbed.
+	if s.ActiveProfileID.Peek() == "" {
 		s.SetActiveProfile(c, p.ID)
 	}
+	s.Debugf("profile", "保存连接 %s（ID=%s，新建=%v）", p.Name, p.ID, !replaced)
+	return true
 }
 
-// DuplicateProfile copies a profile with a fresh ID and a "(副本)" name.
+// DuplicateProfile copies a profile with a fresh ID and a "(副本)" name. The
+// source profile must be disconnected so a live session is never duplicated
+// mid-flight.
 func (s *AppState) DuplicateProfile(c *ui.Context, id string) {
+	if s.ProfileBusy(id) {
+		s.Debugf("profile", "拒绝复制连接 %s：当前处于连接状态", id)
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先断开连接", Description: "复制连接前需要先断开当前连接", Type: "error"})
+		}
+		return
+	}
 	p, ok := s.Profile(id)
 	if !ok {
 		return
@@ -500,13 +787,25 @@ func (s *AppState) DuplicateProfile(c *ui.Context, id string) {
 	profiles = append(profiles, cp)
 	s.Profiles.Set(profiles)
 	s.SaveProfiles(c)
+	s.Debugf("profile", "复制连接 %s → %s", p.Name, cp.Name)
 }
 
 // DeleteProfile removes a profile, its isolated password, its runtime state
-// and its tabs. If it was the active connection the workspace is reset so no
-// stale brokers, topics or tabs from the deleted cluster remain visible.
+// and its tabs. The profile must be disconnected first. If it was the active
+// connection the workspace is reset so no stale brokers, topics or tabs from
+// the deleted cluster remain visible.
 func (s *AppState) DeleteProfile(c *ui.Context, id string) {
-	s.stopAllTails()
+	if s.ProfileBusy(id) {
+		s.Debugf("profile", "拒绝删除连接 %s：当前处于连接状态", id)
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先断开连接", Description: "删除连接前需要先断开当前连接", Type: "error"})
+		}
+		return
+	}
+	s.stopTailsFor(id)
+	if rt, ok := s.runtimes[id]; ok && rt.KSQL != nil {
+		rt.KSQL.stop()
+	}
 	profiles := s.Profiles.Peek()
 	out := make([]kafka.ClusterProfile, 0, len(profiles))
 	for _, p := range profiles {
@@ -523,16 +822,11 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 	m := maps.Clone(s.ConnStates.Peek())
 	delete(m, id)
 	s.ConnStates.Set(m)
+	s.dropRuntime(id)
 
 	if wasActive {
-		s.Brokers.Set(nil)
-		s.BrokersError.Set("")
-		s.Topics.Set(nil)
-		s.TopicsError.Set("")
-		s.TopicsProfile.Set("")
-		s.groupsData = newGroupsData()
+		s.clearActiveView()
 		s.ActiveProfileID.Set("")
-		s.resetHealth()
 	}
 	// Close tabs of the removed profile (and of any stale profile when the
 	// active connection is gone).
@@ -546,12 +840,20 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 	}
 	s.Tabs.Set(kept)
 	if wasActive && len(out) > 0 {
-		s.SetActiveProfile(c, out[0].ID)
+		next := out[0].ID
+		for _, t := range kept {
+			if _, ok := s.connectedProfile(t.ProfileID); ok {
+				next = t.ProfileID
+				break
+			}
+		}
+		s.SetActiveProfile(c, next)
 	}
 	s.ensureActiveTab()
 	if c != nil {
 		c.AddToast(ui.Toast{Title: "已删除连接", Description: "连接配置与隔离存储的密码已清理"})
 	}
+	s.Debugf("profile", "已删除连接（ID=%s）", id)
 }
 
 func profileExists(profiles []kafka.ClusterProfile, id string) bool {
@@ -582,7 +884,8 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 	if !ok || s.ConnStateOf(id).Status == StatusConnecting {
 		return
 	}
-	s.stopAllTails()
+	s.stopTailsFor(id)
+	s.stopKSQLFor(id)
 	if s.Store != nil {
 		data, err := s.Store.Load()
 		if err != nil {
@@ -608,40 +911,54 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 			break
 		}
 	}
-	preserve := s.ActiveProfileID.Peek() == id && s.ConnStateOf(id).Status == StatusConnected
+	preserve := s.ConnStateOf(id).Status == StatusConnected
+	s.Debugf("conn", "重新连接 %s（保留标签=%v）", p.Name, preserve)
 	s.connectProfile(c, id, p, preserve)
 }
 
 // DisconnectCluster clears the runtime session of one profile while keeping
 // its saved configuration. Tabs, brokers, topics and groups of that profile
-// are discarded to avoid showing stale data.
+// are discarded to avoid showing stale data; other connections stay online.
 func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 	p, ok := s.Profile(id)
 	if !ok || s.ConnStateOf(id).Status == StatusConnecting {
 		return
 	}
-	s.stopAllTails()
+	s.stopTailsFor(id)
+	s.stopKSQLFor(id)
 	s.setConnState(id, ConnState{Status: StatusIdle, Message: "已断开", CheckedAt: time.Now()})
 	wasActive := s.ActiveProfileID.Peek() == id
+	closedTabs := 0
+	s.resetRuntime(id)
 	if wasActive {
-		s.Brokers.Set(nil)
-		s.BrokersError.Set("")
-		s.Topics.Set(nil)
-		s.TopicsError.Set("")
-		s.TopicsProfile.Set("")
-		s.groupsData = newGroupsData()
-		s.resetHealth()
+		s.clearActiveView()
 	}
+	// Close every tab that belongs to the profile (cluster overview, topic and
+	// consumer-group tabs) and drop their cached data.
 	var kept []WorkspaceTab
 	for _, t := range s.Tabs.Peek() {
 		if t.ProfileID == id {
 			s.DropTopicData(t.ID)
+			closedTabs++
 			continue
 		}
 		kept = append(kept, t)
 	}
 	s.Tabs.Set(kept)
+	// If tabs of another connected profile remain, focus that profile so the
+	// workspace never shows cleared data under the disconnected profile.
+	if wasActive && len(kept) > 0 {
+		for _, t := range kept {
+			if t.ProfileID != id {
+				if _, ok := s.connectedProfile(t.ProfileID); ok {
+					s.SetActiveProfile(c, t.ProfileID)
+					break
+				}
+			}
+		}
+	}
 	s.ensureActiveTab()
+	s.Debugf("conn", "断开连接 %s，关闭 %d 个标签", p.Name, closedTabs)
 	if c != nil {
 		c.AddToast(ui.Toast{Title: "已断开 " + p.Name, Description: "连接配置仍保留，可随时重新连接"})
 	}
@@ -652,6 +969,8 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 		return
 	}
 	s.setConnState(id, ConnState{Status: StatusConnecting, Message: "正在连接…"})
+	s.Debugf("connect", "开始连接 %s（ID=%s，模式=%s，安全=%s，bootstrap=%s，client.id=%s）",
+		p.Name, p.ID, p.DiscoveryMode, p.SecurityProtocol, p.BootstrapServers, p.ClientID)
 	type result struct {
 		test    *kafka.ConnectionTestResult
 		brokers []kafka.BrokerInfo
@@ -678,6 +997,7 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 				msg = res.test.Error
 			}
 			s.setConnState(id, ConnState{Status: StatusError, Message: msg, CheckedAt: time.Now()})
+			s.Debugf("connect", "连接失败 %s：%s", p.Name, msg)
 			title := "连接失败：" + p.Name
 			if preserveTabs {
 				title = "重新连接失败：" + p.Name
@@ -685,19 +1005,22 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 			c.AddToast(ui.Toast{Title: title, Description: msg, Type: "error"})
 			return
 		}
+		rt := s.Runtime(id)
+		rt.Brokers.Set(res.brokers)
+		rt.BrokersError.Set("")
+		rt.Topics.Set(res.topics)
+		rt.TopicsLoading.Set(false)
+		rt.TopicsError.Set("")
+		rt.TopicsLoaded.Set(true)
 		s.setConnState(id, ConnState{
 			Status: StatusConnected, Message: "已连接", CheckedAt: time.Now(),
 			Brokers: res.test.Brokers, Topics: res.test.Topics,
 		})
+		s.Debugf("connect", "连接成功 %s：%d Broker / %d Topic", p.Name, res.test.Brokers, res.test.Topics)
 		s.SetActiveProfile(c, id)
-		s.Brokers.Set(res.brokers)
-		s.BrokersError.Set("")
-		s.Topics.Set(res.topics)
-		s.TopicsError.Set("")
-		s.TopicsProfile.Set(id)
 		// Kick off health / disk / metrics collection for the new session.
-		s.resetHealth()
-		s.RefreshHealth(c)
+		s.resetHealthFor(id)
+		s.refreshHealthFor(c, id)
 		summary := fmt.Sprintf("%d 个 Broker，%d 个 Topic", res.test.Brokers, res.test.Topics)
 		if preserveTabs {
 			// Reconnect of the active profile: keep open tabs, refresh their
@@ -719,49 +1042,73 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 				d.ConfigRemoved.Set(map[string]bool{})
 				d.ConfigResult.Set("")
 			}
-			s.LoadGroups(c)
+			s.LoadGroupsFor(c, id)
 			c.AddToast(ui.Toast{Title: "已重新连接 " + p.Name, Description: summary})
 			return
 		}
-		// First connect or switching profiles: close stale tabs, open overview.
-		for _, t := range s.Tabs.Peek() {
-			if t.ProfileID != id {
-				s.DropTopicData(t.ID)
-			}
-		}
-		s.Tabs.Set(nil)
-		s.groupsData = newGroupsData()
+		// First connect or a second connection coming online: keep the tabs
+		// of other connected profiles, open this profile's overview and
+		// populate its sidebar tree with consumer groups.
 		s.OpenBrokersTab(c)
-		s.LoadGroups(c) // populate the sidebar tree without opening a tab
+		s.LoadGroupsFor(c, id) // populate the sidebar tree without opening a tab
 		c.AddToast(ui.Toast{Title: "已连接 " + p.Name, Description: summary})
 	})
 }
 
 // RefreshTopics reloads topics and watermarks for the active profile.
 func (s *AppState) RefreshTopics(c *ui.Context) {
-	p, ok := s.ActiveProfile()
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
+		return
+	}
+	s.RefreshTopicsFor(c, id)
+}
+
+// RefreshTopicsFor reloads topics and watermarks for one connected profile.
+// The result always lands in that profile's runtime; it is mirrored into the
+// workspace view signals only while the profile is active.
+func (s *AppState) RefreshTopicsFor(c *ui.Context, id string) {
+	p, ok := s.connectedProfile(id)
 	if !ok {
 		return
 	}
-	if s.TopicsLoading.Peek() {
+	rt := s.Runtime(id)
+	if rt.TopicsLoading.Peek() {
 		return
 	}
-	s.TopicsLoading.Set(true)
-	s.TopicsError.Set("")
+	rt.TopicsLoading.Set(true)
+	rt.TopicsError.Set("")
+	if s.ActiveProfileID.Peek() == id {
+		s.TopicsLoading.Set(true)
+		s.TopicsError.Set("")
+	}
 	RunAsync(c, 40*time.Second, func(ctx context.Context) ([]kafka.TopicSummary, error) {
 		return kafka.ListTopics(ctx, p)
 	}, func(topics []kafka.TopicSummary, err error) {
-		s.TopicsLoading.Set(false)
+		rt.TopicsLoading.Set(false)
+		if s.ActiveProfileID.Peek() == id {
+			s.TopicsLoading.Set(false)
+		}
 		if err != nil {
-			s.TopicsError.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			rt.TopicsError.Set(msg)
+			if s.ActiveProfileID.Peek() == id {
+				s.TopicsError.Set(msg)
+			}
+			s.Debugf("topics", "刷新 Topic 失败：%s", msg)
 			return
 		}
-		s.Topics.Set(topics)
-		s.TopicsProfile.Set(p.ID)
-		s.RefreshHealth(c)
+		rt.Topics.Set(topics)
+		rt.TopicsLoaded.Set(true)
+		if s.ActiveProfileID.Peek() == id {
+			s.Topics.Set(topics)
+			s.TopicsProfile.Set(id)
+		}
+		s.Debugf("topics", "刷新 Topic 成功：%d 个 Topic", len(topics))
+		s.refreshHealthFor(c, id)
 		// Update partition watermarks of open topic tabs.
 		for _, t := range s.Tabs.Peek() {
-			if t.Kind != TabTopic || t.ProfileID != p.ID {
+			if t.Kind != TabTopic || t.ProfileID != id {
 				continue
 			}
 			if d, ok := s.topicData[t.ID]; ok {
@@ -775,51 +1122,98 @@ func (s *AppState) RefreshTopics(c *ui.Context) {
 
 // RefreshBrokers reloads broker metadata for the active profile.
 func (s *AppState) RefreshBrokers(c *ui.Context) {
-	p, ok := s.ActiveProfile()
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
+		return
+	}
+	s.RefreshBrokersFor(c, id)
+}
+
+// RefreshBrokersFor reloads broker metadata for one connected profile.
+func (s *AppState) RefreshBrokersFor(c *ui.Context, id string) {
+	p, ok := s.connectedProfile(id)
 	if !ok {
 		return
 	}
-	s.BrokersError.Set("")
+	rt := s.Runtime(id)
+	rt.BrokersError.Set("")
+	if s.ActiveProfileID.Peek() == id {
+		s.BrokersError.Set("")
+	}
 	RunAsync(c, 25*time.Second, func(ctx context.Context) ([]kafka.BrokerInfo, error) {
 		return kafka.Brokers(ctx, p)
 	}, func(brokers []kafka.BrokerInfo, err error) {
 		if err != nil {
-			s.BrokersError.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			rt.BrokersError.Set(msg)
+			if s.ActiveProfileID.Peek() == id {
+				s.BrokersError.Set(msg)
+			}
+			s.Debugf("brokers", "刷新 Broker 失败：%s", msg)
 			return
 		}
-		s.Brokers.Set(brokers)
-		s.RefreshHealth(c)
+		rt.Brokers.Set(brokers)
+		if s.ActiveProfileID.Peek() == id {
+			s.Brokers.Set(brokers)
+		}
+		s.Debugf("brokers", "刷新 Broker 成功：%d 个 Broker", len(brokers))
+		// Health has its own refresh button and RefreshTopics already triggers
+		// it; skipping it here avoids a duplicate DescribeLogDirs + metrics
+		// scrape when the workspace "刷新" button refreshes both lists.
 	})
 }
 
-// resetHealth clears the health snapshot and invalidates in-flight refreshes.
-func (s *AppState) resetHealth() {
+// resetHealthFor clears one profile's health snapshot and invalidates its
+// in-flight refreshes.
+func (s *AppState) resetHealthFor(id string) {
+	rt := s.Runtime(id)
 	s.healthMu.Lock()
-	s.healthGen++
-	s.metricsPrev = nil
+	rt.healthGen++
+	rt.metricsPrev = nil
 	s.healthMu.Unlock()
-	s.Health.Set(nil)
-	s.HealthError.Set("")
-	s.HealthLoading.Set(false)
+	rt.Health.Set(nil)
+	rt.HealthError.Set("")
+	rt.HealthLoading.Set(false)
+	if s.ActiveProfileID.Peek() == id {
+		s.Health.Set(nil)
+		s.HealthError.Set("")
+		s.HealthLoading.Set(false)
+	}
 }
 
 // RefreshHealth collects cluster health, disk usage and optional host metrics
 // for the active profile in the background. DescribeLogDirs and metrics
 // failures degrade gracefully inside the snapshot instead of failing it.
 func (s *AppState) RefreshHealth(c *ui.Context) {
-	p, ok := s.ActiveProfile()
-	if !ok || s.HealthLoading.Peek() {
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
 		return
 	}
-	s.HealthLoading.Set(true)
-	s.HealthError.Set("")
+	s.refreshHealthFor(c, id)
+}
+
+func (s *AppState) refreshHealthFor(c *ui.Context, id string) {
+	p, ok := s.connectedProfile(id)
+	if !ok {
+		return
+	}
+	rt := s.Runtime(id)
+	if rt.HealthLoading.Peek() {
+		return
+	}
+	rt.HealthLoading.Set(true)
+	rt.HealthError.Set("")
+	if s.ActiveProfileID.Peek() == id {
+		s.HealthLoading.Set(true)
+		s.HealthError.Set("")
+	}
 	metricsURL := ""
 	if s.Prefs != nil {
 		metricsURL = s.Prefs.Peek().EffectiveMetricsURL()
 	}
 	s.healthMu.Lock()
-	gen := s.healthGen
-	prev := s.metricsPrev
+	gen := rt.healthGen
+	prev := rt.metricsPrev
 	s.healthMu.Unlock()
 	type result struct {
 		health *kafka.ClusterHealth
@@ -833,20 +1227,36 @@ func (s *AppState) RefreshHealth(c *ui.Context) {
 		return result{health: h, prev: next}, nil
 	}, func(res result, err error) {
 		s.healthMu.Lock()
-		stale := gen != s.healthGen
+		stale := gen != rt.healthGen
 		if !stale && res.prev != nil {
-			s.metricsPrev = res.prev
+			rt.metricsPrev = res.prev
 		}
 		s.healthMu.Unlock()
 		if stale {
 			return
 		}
-		s.HealthLoading.Set(false)
+		rt.HealthLoading.Set(false)
+		if s.ActiveProfileID.Peek() == id {
+			s.HealthLoading.Set(false)
+		}
 		if err != nil {
-			s.HealthError.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			rt.HealthError.Set(msg)
+			if s.ActiveProfileID.Peek() == id {
+				s.HealthError.Set(msg)
+			}
+			s.Debugf("health", "采集集群健康失败：%s", msg)
 			return
 		}
-		s.Health.Set(res.health)
+		rt.Health.Set(res.health)
+		if s.ActiveProfileID.Peek() == id {
+			s.Health.Set(res.health)
+		}
+		if h := res.health; h != nil {
+			s.Debugf("health", "采集集群健康成功：状态=%s 评分=%d Brokers=%d/%d Topics=%d 分区=%d 副本不足=%d 离线分区=%d 问题=%d 磁盘目录=%d 指标源=%v",
+				h.StatusLabel, h.Score, h.Brokers, h.ExpectedBrokers, h.Topics, h.Partitions,
+				h.UnderReplicated, h.OfflinePartitions, len(h.Issues), len(h.Dirs), h.Metrics.Configured)
+		}
 	})
 }
 
@@ -889,6 +1299,10 @@ func (s *AppState) LoadTopicConfigs(c *ui.Context, tabID string) {
 	if d.ConfigLoading.Peek() {
 		return
 	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		d.ConfigErr.Set("当前连接已断开，请重新连接后再加载配置")
+		return
+	}
 	d.ConfigLoading.Set(true)
 	d.ConfigErr.Set("")
 	RunAsync(c, 30*time.Second, func(ctx context.Context) ([]kafka.TopicConfig, error) {
@@ -896,9 +1310,12 @@ func (s *AppState) LoadTopicConfigs(c *ui.Context, tabID string) {
 	}, func(list []kafka.TopicConfig, err error) {
 		d.ConfigLoading.Set(false)
 		if err != nil {
-			d.ConfigErr.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			d.ConfigErr.Set(msg)
+			s.Debugf("config", "加载 Topic 配置失败 %s：%s", tab.Topic, msg)
 			return
 		}
+		s.Debugf("config", "加载 Topic 配置成功 %s：%d 项", tab.Topic, len(list))
 		inputs := make(map[string]*ui.Signal[string], len(list))
 		for _, cfg := range list {
 			inputs[cfg.Name] = ui.NewSignal(TopicConfigValue(cfg))
@@ -963,6 +1380,10 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 	if d.ConfigSaving.Peek() {
 		return
 	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		d.ConfigResult.Set("保存失败：当前连接已断开，请重新连接")
+		return
+	}
 	if err := kafka.ValidateConfigChanges(changes); err != nil {
 		d.ConfigResult.Set("保存失败：" + err.Error())
 		return
@@ -975,10 +1396,12 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 		d.ConfigSaving.Set(false)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
+			s.Debugf("config", "保存 Topic 配置失败 %s：%s", tab.Topic, msg)
 			d.ConfigResult.Set("保存失败：" + msg)
 			c.AddToast(ui.Toast{Title: "保存 Topic 配置失败", Description: msg, Type: "error"})
 			return
 		}
+		s.Debugf("config", "保存 Topic 配置成功 %s：%d 项变更", tab.Topic, len(changes))
 		d.ConfigResult.Set(fmt.Sprintf("已保存 %d 项配置变更", len(changes)))
 		c.AddToast(ui.Toast{Title: "Topic 配置已更新", Description: fmt.Sprintf("%s：%d 项变更", tab.Topic, len(changes))})
 		s.LoadTopicConfigs(c, tabID)
@@ -996,8 +1419,11 @@ func findTopic(topics []kafka.TopicSummary, name string) (kafka.TopicSummary, bo
 
 // OpenBrokersTab opens (or focuses) the cluster overview tab.
 func (s *AppState) OpenBrokersTab(c *ui.Context) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先连接集群", Description: "当前连接已断开，请先重新连接"})
+		}
 		return
 	}
 	id := "brokers:" + p.ID
@@ -1015,9 +1441,11 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 // OpenTopicTab opens (or focuses) the single Topic detail tab. Opening a
 // different topic replaces it instead of accumulating tabs.
 func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
-		c.AddToast(ui.Toast{Title: "请先连接一个集群", Description: "在左侧选择一个连接并点击“连接”"})
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先连接集群", Description: "在左侧选择一个连接并点击“连接”"})
+		}
 		return
 	}
 	id := "topic:" + p.ID + ":" + topic
@@ -1039,7 +1467,11 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	s.Tabs.Set(append(kept, tab))
 	s.ActiveTabID.Set(id)
 	d := s.TopicDataFor(id, topic)
-	if ts, ok := findTopic(s.Topics.Peek(), topic); ok {
+	topics := s.Topics.Peek()
+	if s.TopicsProfile.Peek() != p.ID {
+		topics = s.Runtime(p.ID).Topics.Peek()
+	}
+	if ts, ok := findTopic(topics, topic); ok {
 		d.Partitions.Set(ts.Partitions)
 	}
 	prefs := s.Prefs.Peek()
@@ -1055,9 +1487,11 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 // group ID may be supplied to select and load its detail directly from the
 // sidebar tree.
 func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
-		c.AddToast(ui.Toast{Title: "请先连接一个集群", Description: "在左侧选择一个连接并点击“连接”"})
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先连接集群", Description: "在左侧选择一个连接并点击“连接”"})
+		}
 		return
 	}
 	id := "groups:" + p.ID
@@ -1068,10 +1502,13 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 	for _, t := range s.Tabs.Peek() {
 		if t.ID == id {
 			s.ActiveTabID.Set(id)
+			gd := s.Groups()
 			if wanted != "" {
 				s.LoadGroupDetail(c, wanted)
-			} else if !s.Groups().Loaded.Peek() && !s.Groups().Loading.Peek() {
+			} else if !gd.Loaded.Peek() && !gd.Loading.Peek() {
 				s.LoadGroups(c)
+			} else if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
+				s.LoadGroupDetail(c, sel)
 			}
 			return
 		}
@@ -1086,12 +1523,17 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 	tab := WorkspaceTab{ID: id, Kind: TabGroups, Title: "消费组详情", ProfileID: p.ID}
 	s.Tabs.Set(append(kept, tab))
 	s.ActiveTabID.Set(id)
-	s.groupsData = newGroupsData()
+	gd := s.Groups()
 	if wanted != "" {
 		s.LoadGroupDetail(c, wanted)
 	}
-	if !s.Groups().Loaded.Peek() && !s.Groups().Loading.Peek() {
+	if !gd.Loaded.Peek() && !gd.Loading.Peek() {
 		s.LoadGroups(c)
+	}
+	if wanted == "" {
+		if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
+			s.LoadGroupDetail(c, sel)
+		}
 	}
 }
 
@@ -1112,12 +1554,22 @@ func (s *AppState) CloseTab(tabID string) {
 	next := append(append([]WorkspaceTab(nil), tabs[:idx]...), tabs[idx+1:]...)
 	s.Tabs.Set(next)
 	if s.ActiveTabID.Peek() == tabID {
+		nextID := ""
 		if len(next) == 0 {
 			s.ActiveTabID.Set("")
 		} else if idx < len(next) {
-			s.ActiveTabID.Set(next[idx].ID)
+			nextID = next[idx].ID
+			s.ActiveTabID.Set(nextID)
 		} else {
-			s.ActiveTabID.Set(next[len(next)-1].ID)
+			nextID = next[len(next)-1].ID
+			s.ActiveTabID.Set(nextID)
+		}
+		if nextID != "" {
+			if t, ok := s.TabByID(nextID); ok && t.ProfileID != "" && t.ProfileID != s.ActiveProfileID.Peek() {
+				if _, ok := s.connectedProfile(t.ProfileID); ok {
+					s.SetActiveProfile(nil, t.ProfileID)
+				}
+			}
 		}
 	}
 }
@@ -1162,6 +1614,10 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	if !ok {
 		return
 	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		d.Err.Set("当前连接已断开，请重新连接后再拉取消息")
+		return
+	}
 	req, err := BuildFetchRequest(tab.Topic, d)
 	if err != nil {
 		d.Err.Set(err.Error())
@@ -1169,15 +1625,19 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	}
 	d.Loading.Set(true)
 	d.Err.Set("")
+	s.Debugf("fetch", "拉取消息 %s（分区=%d 起始=%s 条数=%d）", req.Topic, req.Partition, req.Start, req.Limit)
 	RunAsync(c, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
 		return kafka.FetchMessages(ctx, p, req)
 	}, func(msgs []kafka.MessageRecord, err error) {
 		d.Loading.Set(false)
 		d.Fetched.Set(true)
 		if err != nil {
-			d.Err.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			d.Err.Set(msg)
+			s.Debugf("fetch", "拉取消息失败 %s：%s", tab.Topic, msg)
 			return
 		}
+		s.Debugf("fetch", "拉取消息成功 %s：%d 条", tab.Topic, len(msgs))
 		d.Messages.Set(msgs)
 		if len(msgs) == 0 {
 			d.SelectedKey.Set("")
@@ -1215,6 +1675,10 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	if !ok {
 		return
 	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		d.TailErr.Set("当前连接已断开，请重新连接后再实时消费")
+		return
+	}
 	req := kafka.TailRequest{Topic: tab.Topic, Partition: -1, Start: kafka.TailEnd}
 	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
 		n, err := parseInt64Field(ps, "分区")
@@ -1232,16 +1696,19 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	d.TailRunning.Set(true)
 	d.TailErr.Set("")
 	d.Fetched.Set(true)
+	s.Debugf("tail", "开始实时消费 %s（分区=%d）", tab.Topic, req.Partition)
 
 	go func() {
 		defer cancel()
 		stream, err := kafka.StartTailStream(ctx, p, req)
 		if err != nil {
+			msg := kafka.FriendlyError(err)
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
 				}
-				d.TailErr.Set(kafka.FriendlyError(err))
+				s.Debugf("tail", "实时消费失败 %s：%s", tab.Topic, msg)
+				d.TailErr.Set(msg)
 				d.TailRunning.Set(false)
 			})
 			return
@@ -1253,11 +1720,13 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 				return
 			}
 			if err != nil {
+				msg := kafka.FriendlyError(err)
 				c.Post(func() {
 					if gen != d.tailGen {
 						return
 					}
-					d.TailErr.Set(kafka.FriendlyError(err))
+					s.Debugf("tail", "实时消费中断 %s：%s", tab.Topic, msg)
+					d.TailErr.Set(msg)
 					d.TailRunning.Set(false)
 				})
 				return
@@ -1308,29 +1777,175 @@ func (s *AppState) stopAllTails() {
 	}
 }
 
+// stopTailsFor ends live tails whose tab belongs to one profile.
+func (s *AppState) stopTailsFor(profileID string) {
+	for _, t := range s.Tabs.Peek() {
+		if t.ProfileID != profileID {
+			continue
+		}
+		if d, ok := s.topicData[t.ID]; ok && (d.TailRunning.Peek() || d.tailCancel != nil) {
+			s.StopTail(t.ID)
+		}
+	}
+}
+
 // MessageKey uniquely identifies a fetched record within its tab.
 func MessageKey(m kafka.MessageRecord) string {
 	return fmt.Sprintf("%d-%d", m.Partition, m.Offset)
 }
 
+// appendSearchText appends the haystack searched by both keyword and regex
+// filters: raw and preview forms of Key/Value plus every header key/value.
+func appendSearchText(buf []byte, m kafka.MessageRecord) []byte {
+	buf = append(buf, m.KeyPreview...)
+	buf = append(buf, '\n')
+	buf = append(buf, m.Key...)
+	buf = append(buf, '\n')
+	buf = append(buf, m.ValPreview...)
+	buf = append(buf, '\n')
+	buf = append(buf, m.Value...)
+	for _, h := range m.Headers {
+		buf = append(buf, '\n')
+		buf = append(buf, h.Key...)
+		buf = append(buf, '=')
+		buf = append(buf, h.Value...)
+	}
+	return buf
+}
+
 // messageSearchText builds the haystack searched by both keyword and regex
 // filters: raw and preview forms of Key/Value plus every header key/value.
 func messageSearchText(m kafka.MessageRecord) string {
-	var b strings.Builder
-	b.WriteString(m.KeyPreview)
-	b.WriteByte('\n')
-	b.Write(m.Key)
-	b.WriteByte('\n')
-	b.WriteString(m.ValPreview)
-	b.WriteByte('\n')
-	b.Write(m.Value)
+	size := len(m.KeyPreview) + len(m.Key) + len(m.ValPreview) + len(m.Value) + 8
 	for _, h := range m.Headers {
-		b.WriteByte('\n')
-		b.WriteString(h.Key)
-		b.WriteByte('=')
-		b.Write(h.Value)
+		size += len(h.Key) + len(h.Value) + 2
 	}
-	return b.String()
+	buf := appendSearchText(make([]byte, 0, size), m)
+	return string(buf)
+}
+
+// ContainsFold reports whether s contains lowerNeedle, comparing ASCII letters
+// case-insensitively without allocating. lowerNeedle must already be
+// lower-cased (and trimmed) by the caller; non-ASCII needles fall back to
+// strings.ToLower for full Unicode case folding.
+func ContainsFold(s, lowerNeedle string) bool {
+	if lowerNeedle == "" {
+		return true
+	}
+	for i := 0; i < len(lowerNeedle); i++ {
+		if lowerNeedle[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(s), lowerNeedle)
+		}
+	}
+	return indexFoldASCII(s, lowerNeedle) >= 0
+}
+
+// indexFoldASCII finds the first ASCII case-insensitive occurrence of
+// lowerNeedle in s. Multi-byte UTF-8 bytes are all >= 0x80 and can never match
+// an ASCII needle byte, so scanning bytes directly is safe for any haystack.
+func indexFoldASCII(s, lowerNeedle string) int {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return 0
+	}
+	if n > len(s) {
+		return -1
+	}
+	first := lowerNeedle[0]
+	for i := 0; i+n <= len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		j := 1
+		for ; j < n; j++ {
+			b := s[i+j]
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			if b != lowerNeedle[j] {
+				break
+			}
+		}
+		if j == n {
+			return i
+		}
+	}
+	return -1
+}
+
+// messageMatchesLower matches one record against a keyword that is already
+// trimmed and lower-cased. Field-by-field matching avoids building the joined
+// haystack; keywords that could span the '\n' or '=' separators fall back to
+// the combined text so matching semantics stay identical.
+func messageMatchesLower(m kafka.MessageRecord, q string) bool {
+	if q == "" {
+		return true
+	}
+	if strings.ContainsAny(q, "\n=") {
+		return ContainsFold(messageSearchText(m), q)
+	}
+	if ContainsFold(m.KeyPreview, q) || containsFoldBytes(m.Key, q) ||
+		ContainsFold(m.ValPreview, q) || containsFoldBytes(m.Value, q) {
+		return true
+	}
+	for _, h := range m.Headers {
+		if ContainsFold(h.Key, q) || containsFoldBytes(h.Value, q) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsFoldBytes is the []byte variant of ContainsFold for raw Key/Value
+// and header values, avoiding a string allocation per message.
+func containsFoldBytes(s []byte, lowerNeedle string) bool {
+	if lowerNeedle == "" || len(s) == 0 {
+		return lowerNeedle == ""
+	}
+	for i := 0; i < len(lowerNeedle); i++ {
+		if lowerNeedle[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(string(s)), lowerNeedle)
+		}
+	}
+	return indexFoldASCIIBytes(s, lowerNeedle) >= 0
+}
+
+func indexFoldASCIIBytes(s []byte, lowerNeedle string) int {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return 0
+	}
+	if n > len(s) {
+		return -1
+	}
+	first := lowerNeedle[0]
+	for i := 0; i+n <= len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		j := 1
+		for ; j < n; j++ {
+			b := s[i+j]
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			if b != lowerNeedle[j] {
+				break
+			}
+		}
+		if j == n {
+			return i
+		}
+	}
+	return -1
 }
 
 // MessageMatches reports whether a record contains the given keyword. It
@@ -1340,17 +1955,22 @@ func MessageMatches(m kafka.MessageRecord, keyword string) bool {
 	if q == "" {
 		return true
 	}
-	return strings.Contains(strings.ToLower(messageSearchText(m)), q)
+	return messageMatchesLower(m, q)
 }
 
 // FilterMessages keeps only records matching keyword, preserving order.
 func FilterMessages(msgs []kafka.MessageRecord, keyword string) []kafka.MessageRecord {
-	if strings.TrimSpace(keyword) == "" {
+	q := strings.ToLower(strings.TrimSpace(keyword))
+	if q == "" {
 		return msgs
 	}
+	return filterMessagesLower(msgs, q)
+}
+
+func filterMessagesLower(msgs []kafka.MessageRecord, q string) []kafka.MessageRecord {
 	out := make([]kafka.MessageRecord, 0, len(msgs))
 	for _, m := range msgs {
-		if MessageMatches(m, keyword) {
+		if messageMatchesLower(m, q) {
 			out = append(out, m)
 		}
 	}
@@ -1386,15 +2006,19 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 		return msgs, nil, nil
 	}
 	if mode != FilterRegex {
-		return FilterMessages(msgs, trimmed), nil, nil
+		return filterMessagesLower(msgs, strings.ToLower(trimmed)), nil, nil
 	}
 	re, err := regexp.Compile(trimmed)
 	if err != nil {
 		return msgs, nil, fmt.Errorf("正则表达式无效：%w", err)
 	}
 	out := make([]kafka.MessageRecord, 0, len(msgs))
+	// Reuse one buffer for every haystack so regex filtering does not allocate
+	// a string per message.
+	buf := make([]byte, 0, 256)
 	for _, m := range msgs {
-		if re.MatchString(messageSearchText(m)) {
+		buf = appendSearchText(buf[:0], m)
+		if re.Match(buf) {
 			out = append(out, m)
 		}
 	}
@@ -1496,6 +2120,10 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 	if !ok {
 		return
 	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		d.SendResult.Set("发送失败：当前连接已断开，请重新连接")
+		return
+	}
 	req, err := BuildProduceRequest(tab.Topic, d)
 	if err != nil {
 		d.SendResult.Set("发送失败：" + err.Error())
@@ -1503,16 +2131,19 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 	}
 	d.Sending.Set(true)
 	d.SendResult.Set("")
+	s.Debugf("send", "发送消息 %s（分区=%d 条数=%d）", tab.Topic, req.Partition, req.Count)
 	RunAsync(c, 45*time.Second, func(ctx context.Context) ([]kafka.ProduceResult, error) {
 		return kafka.ProduceMessages(ctx, p, req)
 	}, func(results []kafka.ProduceResult, err error) {
 		d.Sending.Set(false)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
+			s.Debugf("send", "发送消息失败 %s：%s", tab.Topic, msg)
 			d.SendResult.Set("发送失败：" + msg)
 			c.AddToast(ui.Toast{Title: "发送失败", Description: msg, Type: "error"})
 			return
 		}
+		s.Debugf("send", "发送消息成功 %s：%d 条", tab.Topic, len(results))
 		if len(results) == 1 {
 			r := results[0]
 			d.SendResult.Set(fmt.Sprintf("发送成功：partition=%d offset=%d", r.Partition, r.Offset))
@@ -1574,9 +2205,11 @@ func BuildProduceRequest(topic string, d *TopicData) (kafka.ProduceRequest, erro
 
 // CreateTopic creates a topic and refreshes the topic list.
 func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replication int) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
-		c.AddToast(ui.Toast{Title: "请先连接集群", Type: "error"})
+		if c != nil {
+			c.AddToast(ui.Toast{Title: "请先连接集群", Type: "error"})
+		}
 		return
 	}
 	name = strings.TrimSpace(name)
@@ -1593,17 +2226,20 @@ func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replicati
 		return name, err
 	}, func(name string, err error) {
 		if err != nil {
-			c.AddToast(ui.Toast{Title: "创建 Topic 失败", Description: kafka.FriendlyError(err), Type: "error"})
+			msg := kafka.FriendlyError(err)
+			s.Debugf("topic", "创建 Topic 失败 %s：%s", name, msg)
+			c.AddToast(ui.Toast{Title: "创建 Topic 失败", Description: msg, Type: "error"})
 			return
 		}
+		s.Debugf("topic", "创建 Topic 成功 %s", name)
 		c.AddToast(ui.Toast{Title: "已创建 Topic " + name})
-		s.RefreshTopics(c)
+		s.RefreshTopicsFor(c, p.ID)
 	})
 }
 
 // DeleteTopic deletes a topic, closes its tab and refreshes the list.
 func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
 		return
 	}
@@ -1612,27 +2248,40 @@ func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 		return topic, err
 	}, func(topic string, err error) {
 		if err != nil {
-			c.AddToast(ui.Toast{Title: "删除 Topic 失败", Description: kafka.FriendlyError(err), Type: "error"})
+			msg := kafka.FriendlyError(err)
+			s.Debugf("topic", "删除 Topic 失败 %s：%s", topic, msg)
+			c.AddToast(ui.Toast{Title: "删除 Topic 失败", Description: msg, Type: "error"})
 			return
 		}
+		s.Debugf("topic", "删除 Topic 成功 %s", topic)
 		c.AddToast(ui.Toast{Title: "已删除 Topic " + topic})
 		for _, t := range s.Tabs.Peek() {
 			if t.Kind == TabTopic && t.Topic == topic && t.ProfileID == p.ID {
 				s.CloseTab(t.ID)
 			}
 		}
-		s.RefreshTopics(c)
+		s.RefreshTopicsFor(c, p.ID)
 	})
 }
 
-// LoadGroups refreshes the consumer group list and selects the first group
-// (or reloads the current selection's detail).
+// LoadGroups refreshes the consumer group list of the active profile and
+// selects the first group (or reloads the current selection's detail).
 func (s *AppState) LoadGroups(c *ui.Context) {
-	p, ok := s.ActiveProfile()
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
+		return
+	}
+	s.LoadGroupsFor(c, id)
+}
+
+// LoadGroupsFor refreshes the consumer group list of one connected profile
+// into that profile's own groups state.
+func (s *AppState) LoadGroupsFor(c *ui.Context, id string) {
+	p, ok := s.connectedProfile(id)
 	if !ok {
 		return
 	}
-	gd := s.Groups()
+	gd := s.Runtime(id).Groups
 	if gd.Loading.Peek() {
 		return
 	}
@@ -1644,11 +2293,14 @@ func (s *AppState) LoadGroups(c *ui.Context) {
 		gd.Loading.Set(false)
 		gd.Loaded.Set(true)
 		if err != nil {
-			gd.Err.Set(kafka.FriendlyError(err))
+			msg := kafka.FriendlyError(err)
+			gd.Err.Set(msg)
+			s.Debugf("groups", "加载消费组失败：%s", msg)
 			return
 		}
+		s.Debugf("groups", "加载消费组成功：%d 个", len(groups))
 		gd.Groups.Set(groups)
-		gd.GroupsProfile.Set(p.ID)
+		gd.GroupsProfile.Set(id)
 		sel := gd.SelectedGroup.Peek()
 		stillThere := false
 		for _, g := range groups {
@@ -1669,17 +2321,28 @@ func (s *AppState) LoadGroups(c *ui.Context) {
 			return
 		}
 		// The selection survived a refresh: reload its detail too.
-		s.LoadGroupDetail(c, sel)
+		s.LoadGroupDetailFor(c, id, sel)
 	})
 }
 
-// LoadGroupDetail fetches members and partition lag for one group.
+// LoadGroupDetail fetches members and partition lag for one group of the
+// active profile.
 func (s *AppState) LoadGroupDetail(c *ui.Context, group string) {
-	p, ok := s.ActiveProfile()
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
+		return
+	}
+	s.LoadGroupDetailFor(c, id, group)
+}
+
+// LoadGroupDetailFor fetches members and partition lag for one group of the
+// given connected profile.
+func (s *AppState) LoadGroupDetailFor(c *ui.Context, id, group string) {
+	p, ok := s.connectedProfile(id)
 	if !ok || group == "" {
 		return
 	}
-	gd := s.Groups()
+	gd := s.Runtime(id).Groups
 	gd.detailSeq++
 	seq := gd.detailSeq
 	gd.SelectedGroup.Set(group)
@@ -1693,10 +2356,14 @@ func (s *AppState) LoadGroupDetail(c *ui.Context, group string) {
 		}
 		gd.DetailLoading.Set(false)
 		if err != nil {
+			msg := kafka.FriendlyError(err)
+			s.Debugf("groups", "加载消费组详情失败 %s：%s", group, msg)
 			gd.Detail.Set(nil)
-			gd.DetailErr.Set(kafka.FriendlyError(err))
+			gd.DetailErr.Set(msg)
 			return
 		}
+		s.Debugf("groups", "加载消费组详情成功 %s：成员=%d 分区=%d 总积压=%d",
+			group, len(detail.Members), len(detail.Partitions), detail.TotalLag)
 		// Seed per-partition target inputs from the current committed offsets.
 		inputs := make(map[string]*ui.Signal[string], len(detail.Partitions))
 		for _, pl := range detail.Partitions {
@@ -1738,7 +2405,7 @@ func DetailTopics(d *kafka.GroupDetail) []string {
 
 // ResetGroupOffsets resets the selected group's offsets and reloads details.
 func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
-	p, ok := s.ActiveProfile()
+	p, ok := s.connectedActiveProfile()
 	if !ok {
 		return
 	}
@@ -1748,14 +2415,19 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	}
 	gd.Resetting.Set(true)
 	gd.ResetResult.Set(nil)
+	s.Debugf("groups", "修改消费组 Offset：组=%s 主题=%s 模式=%s 分区=%v 目标数=%d",
+		req.Group, req.Topic, req.Mode, req.Partitions, len(req.Targets))
 	RunAsync(c, 35*time.Second, func(ctx context.Context) ([]kafka.ResetPartitionResult, error) {
 		return kafka.ResetGroupOffsets(ctx, p, req)
 	}, func(results []kafka.ResetPartitionResult, err error) {
 		gd.Resetting.Set(false)
 		if err != nil {
-			c.AddToast(ui.Toast{Title: "修改 Offset 失败", Description: kafka.FriendlyError(err), Type: "error"})
+			msg := kafka.FriendlyError(err)
+			s.Debugf("groups", "修改消费组 Offset 失败：%s", msg)
+			c.AddToast(ui.Toast{Title: "修改 Offset 失败", Description: msg, Type: "error"})
 			return
 		}
+		s.Debugf("groups", "修改消费组 Offset 完成：%d 个分区", len(results))
 		gd.ResetResult.Set(results)
 		failed := 0
 		for _, r := range results {
