@@ -1,0 +1,278 @@
+package kafka
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
+)
+
+// TopicConfig is one configuration entry of a topic as reported by the
+// broker's DescribeConfigs response.
+type TopicConfig struct {
+	Name          string               `json:"name"`
+	Value         string               `json:"value"`
+	HasValue      bool                 `json:"has_value"`
+	Sensitive     bool                 `json:"sensitive,omitempty"`
+	ReadOnly      bool                 `json:"read_only,omitempty"`
+	Source        string               `json:"source"`       // raw Kafka source, e.g. DYNAMIC_TOPIC_CONFIG
+	SourceLabel   string               `json:"source_label"` // Topic / Default / Static Broker / ...
+	IsCustom      bool                 `json:"is_custom"`    // overridden at topic level (source == DYNAMIC_TOPIC_CONFIG)
+	IsDefault     bool                 `json:"is_default"`   // built-in default (source == DEFAULT_CONFIG)
+	Type          string               `json:"type,omitempty"`
+	Documentation string               `json:"documentation,omitempty"`
+	Synonyms      []TopicConfigSynonym `json:"synonyms,omitempty"`
+}
+
+// TopicConfigSynonym is a fallback value for a config key, in order of
+// preference (for example the default behind a topic-level override).
+type TopicConfigSynonym struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Source      string `json:"source"`
+	SourceLabel string `json:"source_label"`
+}
+
+// TopicConfigChange is one staged alteration: set a new value, or remove the
+// topic-level override so the broker default applies again.
+type TopicConfigChange struct {
+	Name      string `json:"name"`
+	OldValue  string `json:"old_value"`
+	OldSource string `json:"old_source"`
+	NewValue  string `json:"new_value"`
+	Remove    bool   `json:"remove"` // true = delete the custom override
+}
+
+// configSourceInfo maps Kafka's config source enum to its raw name and a
+// short display label. "Topic" means a topic-level override, "Default" the
+// built-in default, "Static Broker" a read-only broker setting.
+func configSourceInfo(src kmsg.ConfigSource) (raw, label string) {
+	switch src {
+	case kmsg.ConfigSourceDynamicTopicConfig:
+		return "DYNAMIC_TOPIC_CONFIG", "Topic"
+	case kmsg.ConfigSourceDynamicBrokerConfig:
+		return "DYNAMIC_BROKER_CONFIG", "Dynamic Broker"
+	case kmsg.ConfigSourceDynamicDefaultBrokerConfig:
+		return "DYNAMIC_DEFAULT_BROKER_CONFIG", "Default Broker"
+	case kmsg.ConfigSourceStaticBrokerConfig:
+		return "STATIC_BROKER_CONFIG", "Static Broker"
+	case kmsg.ConfigSourceDefaultConfig:
+		return "DEFAULT_CONFIG", "Default"
+	case kmsg.ConfigSourceDynamicBrokerLoggerConfig:
+		return "DYNAMIC_BROKER_LOGGER_CONFIG", "Broker Logger"
+	default:
+		return "UNKNOWN", "Unknown"
+	}
+}
+
+func configTypeLabel(t kmsg.ConfigType) string {
+	switch t {
+	case kmsg.ConfigTypeBoolean:
+		return "Boolean"
+	case kmsg.ConfigTypeString:
+		return "String"
+	case kmsg.ConfigTypeInt:
+		return "Int"
+	case kmsg.ConfigTypeShort:
+		return "Short"
+	case kmsg.ConfigTypeLong:
+		return "Long"
+	case kmsg.ConfigTypeDouble:
+		return "Double"
+	case kmsg.ConfigTypeList:
+		return "List"
+	case kmsg.ConfigTypeClass:
+		return "Class"
+	case kmsg.ConfigTypePassword:
+		return "Password"
+	default:
+		return ""
+	}
+}
+
+// DescribeTopicConfigs queries every configuration entry of a topic with its
+// current value, source (Topic / Default / Static Broker …) and synonyms.
+func DescribeTopicConfigs(ctx context.Context, p ClusterProfile, topic string) ([]TopicConfig, error) {
+	topic = strings.TrimSpace(topic)
+	if topic == "" {
+		return nil, errors.New("Topic 名称不能为空")
+	}
+	p.Normalize()
+	if problems := p.Validate(); len(problems) > 0 {
+		return nil, errors.New(problems[0])
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return describeTopicConfigsWithClient(cctx, cl, topic)
+}
+
+func describeTopicConfigsWithClient(ctx context.Context, cl *kgo.Client, topic string) ([]TopicConfig, error) {
+	req := kmsg.NewDescribeConfigsRequest()
+	req.IncludeSynonyms = true
+	req.IncludeDocumentation = true
+	resource := kmsg.NewDescribeConfigsRequestResource()
+	resource.ResourceType = kmsg.ConfigResourceTypeTopic
+	resource.ResourceName = topic
+	req.Resources = append(req.Resources, resource)
+
+	raw, err := cl.Request(ctx, &req)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	resp, ok := raw.(*kmsg.DescribeConfigsResponse)
+	if !ok || resp == nil {
+		return nil, errors.New("Broker 返回了无法识别的 DescribeConfigs 响应")
+	}
+	if len(resp.Resources) == 0 {
+		return nil, fmt.Errorf("Topic %q 未返回任何配置", topic)
+	}
+	r := resp.Resources[0]
+	if err := kerr.ErrorForCode(r.ErrorCode); err != nil {
+		msg := FriendlyError(err)
+		if r.ErrorMessage != nil && strings.TrimSpace(*r.ErrorMessage) != "" {
+			msg += "（" + strings.TrimSpace(*r.ErrorMessage) + "）"
+		}
+		return nil, errors.New(msg)
+	}
+
+	out := make([]TopicConfig, 0, len(r.Configs))
+	for _, c := range r.Configs {
+		srcRaw, srcLabel := configSourceInfo(c.Source)
+		tc := TopicConfig{
+			Name:        c.Name,
+			Source:      srcRaw,
+			SourceLabel: srcLabel,
+			Sensitive:   c.IsSensitive,
+			// ReadOnly is only meaningful for non-dynamic entries; Kafka's
+			// own docs note the flag can be stale, so also check the source.
+			ReadOnly:  c.ReadOnly && c.Source != kmsg.ConfigSourceDynamicTopicConfig,
+			IsCustom:  c.Source == kmsg.ConfigSourceDynamicTopicConfig,
+			IsDefault: c.Source == kmsg.ConfigSourceDefaultConfig,
+			Type:      configTypeLabel(c.ConfigType),
+		}
+		if c.Value != nil {
+			tc.Value = *c.Value
+			tc.HasValue = true
+		}
+		if c.Documentation != nil {
+			tc.Documentation = strings.TrimSpace(*c.Documentation)
+		}
+		for _, syn := range c.ConfigSynonyms {
+			sRaw, sLabel := configSourceInfo(syn.Source)
+			s := TopicConfigSynonym{Name: syn.Name, Source: sRaw, SourceLabel: sLabel}
+			if syn.Value != nil {
+				s.Value = *syn.Value
+			}
+			tc.Synonyms = append(tc.Synonyms, s)
+		}
+		out = append(out, tc)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// ValidateConfigChanges checks a batch of staged changes before any request
+// is sent: names must be present and unique, and a set must carry a value.
+func ValidateConfigChanges(changes []TopicConfigChange) error {
+	if len(changes) == 0 {
+		return errors.New("没有需要保存的配置变更")
+	}
+	seen := map[string]bool{}
+	for _, ch := range changes {
+		name := strings.TrimSpace(ch.Name)
+		if name == "" {
+			return errors.New("配置项名称不能为空")
+		}
+		if seen[name] {
+			return fmt.Errorf("配置项 %q 在变更中重复出现", name)
+		}
+		seen[name] = true
+		if ch.Remove {
+			continue
+		}
+		if strings.TrimSpace(ch.NewValue) == "" {
+			return fmt.Errorf("配置项 %q 的新值不能为空（如需恢复默认请使用“恢复默认”）", name)
+		}
+	}
+	return nil
+}
+
+// AlterTopicConfigs applies a batch of config changes to a topic using the
+// incremental alter API: SetConfig sets a topic-level value, DeleteConfig
+// removes the override so the default applies again.
+func AlterTopicConfigs(ctx context.Context, p ClusterProfile, topic string, changes []TopicConfigChange) error {
+	topic = strings.TrimSpace(topic)
+	if topic == "" {
+		return errors.New("Topic 名称不能为空")
+	}
+	if err := ValidateConfigChanges(changes); err != nil {
+		return err
+	}
+	p.Normalize()
+	if problems := p.Validate(); len(problems) > 0 {
+		return errors.New(problems[0])
+	}
+
+	// Sort by name so the request and any error message are deterministic.
+	sorted := append([]TopicConfigChange(nil), changes...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	alters := make([]kadm.AlterConfig, 0, len(sorted))
+	for _, ch := range sorted {
+		name := strings.TrimSpace(ch.Name)
+		if ch.Remove {
+			alters = append(alters, kadm.AlterConfig{Op: kadm.DeleteConfig, Name: name})
+			continue
+		}
+		val := strings.TrimSpace(ch.NewValue)
+		alters = append(alters, kadm.AlterConfig{Op: kadm.SetConfig, Name: name, Value: &val})
+	}
+
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return alterTopicConfigsWithClient(cctx, cl, topic, alters)
+}
+
+func alterTopicConfigsWithClient(ctx context.Context, cl *kgo.Client, topic string, alters []kadm.AlterConfig) error {
+	resps, err := kadm.NewClient(cl).AlterTopicConfigs(ctx, alters, topic)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	if len(resps) == 0 {
+		return fmt.Errorf("Broker 未返回 Topic %q 的配置修改结果", topic)
+	}
+	found := false
+	for _, r := range resps {
+		if r.Name != "" && r.Name != topic {
+			continue
+		}
+		found = true
+		if r.Err != nil {
+			msg := FriendlyError(r.Err)
+			if strings.TrimSpace(r.ErrMessage) != "" {
+				msg += "（" + strings.TrimSpace(r.ErrMessage) + "）"
+			}
+			return errors.New(msg)
+		}
+	}
+	if !found {
+		return fmt.Errorf("Broker 未返回 Topic %q 的配置修改结果", topic)
+	}
+	return nil
+}

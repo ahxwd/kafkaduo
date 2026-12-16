@@ -1,0 +1,210 @@
+package uiapp
+
+import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/state"
+)
+
+// Root builds the whole window: a resizable split between the sidebar and the
+// workspace. It also restores the saved sidebar width and auto-connects the
+// last active profile once.
+func Root(st *state.AppState) {
+	c := ui.Current()
+
+	// Restore sidebar width.
+	width := st.Prefs.Peek().SidebarWidth
+	if width < 220 {
+		width = 290
+	}
+	sidebarWidth := ui.NewSignal[float32](width)
+	ui.Watch(sidebarWidth.Get, func(v, prev float32) {
+		if v == prev {
+			return
+		}
+		prefs := st.Prefs.Peek()
+		prefs.SidebarWidth = v
+		st.Prefs.Set(prefs)
+		st.SavePrefs(c)
+	})
+
+	// Auto-connect the last active profile shortly after the window opens.
+	if id := st.Prefs.Peek().ActiveProfileID; id != "" {
+		if _, ok := st.Profile(id); ok && st.ConnStateOf(id).Status == state.StatusIdle {
+			c.After(150*time.Millisecond, func() {
+				if st.ConnStateOf(id).Status == state.StatusIdle {
+					st.ConnectProfile(c, id)
+				}
+			})
+		}
+	}
+
+	ui.Column().Style(fillCol).Children(func() {
+		ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(8, 14), s.Background(s.Palette.Danger.Alpha(0.15))).Children(func() {
+				ui.Text(func() string { return "读取本地配置失败：" + st.LoadErr.Get() }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			})
+		})
+		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Split(sidebarWidth, func() {
+				Sidebar(st)
+			}, func() {
+				Workspace(st)
+			}).Reset(290).Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).Style(s.Width(s.Fill), s.Height(s.Fill))
+		})
+	})
+}
+
+// Workspace is the right-hand side: profile summary bar, tab bar, the active
+// tab's content and the status bar.
+func Workspace(st *state.AppState) {
+	ui.Column().Style(mainBox).Children(func() {
+		// Profile summary bar.
+		ui.Dynamic(func() {
+			p, ok := st.ActiveProfile()
+			if !ok {
+				ui.Row().Style(topBar).Children(func() {
+					ui.Text("KafkaDuo").Style(s.FontSize(15), s.FontWeight(s.Bold))
+					ui.Text("在左侧新建或选择一个连接，点击“连接”开始使用").Style(hintStyle)
+				})
+				return
+			}
+			ui.Row().Style(topBar).Children(func() {
+				ui.Text(p.Name).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
+				pill(discoveryLabel(p), "accent")
+				pill(securityShort(p.SecurityProtocol), "")
+				ui.Text("client.id: "+p.ClientID).Style(hintStyle, s.SingleLine(true))
+				ui.Spacer()
+				ui.Text(func() string {
+					cs := st.ConnStateOf(p.ID)
+					switch cs.Status {
+					case state.StatusConnected:
+						return "已连接"
+					case state.StatusConnecting:
+						return "连接中…"
+					case state.StatusError:
+						return "连接失败"
+					default:
+						return "未连接"
+					}
+				}).Style(hintStyle)
+				ui.Button("刷新").Label("刷新 Topic 与 Broker").Tooltip("刷新 Topic 与 Broker").Style(smallBtn).OnClick(func() {
+					st.RefreshTopics(ui.Current())
+					st.RefreshBrokers(ui.Current())
+				})
+			})
+		})
+
+		// Tab bar.
+		ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
+			ui.Row().Style(tabBar).Children(func() {
+				ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
+					ui.Row().Style(
+						tabChip,
+						s.Cursor(s.CursorPointer),
+						s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
+					).OnClick(func() { st.ActiveTabID.Set(t.ID) }).Children(func() {
+						ui.Text(t.Title).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(220))
+						ui.Button("×").Label("关闭 "+t.Title).Tooltip("关闭标签").Style(
+							s.Padding(0, 5), s.FontSize(12), s.MinWidth(0), s.Radius(4),
+							s.Background(s.Transparent),
+							s.Hover(s.Background(s.Palette.SurfacePressed)),
+						).OnClick(func() { st.CloseTab(t.ID) })
+					})
+				})
+			})
+		})
+
+		// Active tab content.
+		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.DynamicOn(st.ActiveTabID.Get, func(id string) {
+				tab, ok := st.TabByID(id)
+				if !ok {
+					emptyWorkspace(st)
+					return
+				}
+				switch tab.Kind {
+				case state.TabTopic:
+					TopicView(st, tab)
+				case state.TabGroups:
+					GroupsView(st)
+				case state.TabBrokers:
+					BrokersView(st, tab)
+				default:
+					emptyWorkspace(st)
+				}
+			})
+		})
+
+		// Status bar.
+		ui.Row().Style(statusBar).Children(func() {
+			ui.Text(func() string {
+				p, ok := st.ActiveProfile()
+				if !ok {
+					return "未选择连接"
+				}
+				cs := st.ConnStateOf(p.ID)
+				if cs.Message != "" {
+					return p.Name + " · " + cs.Message
+				}
+				return p.Name + " · 未连接"
+			}).Style(hintStyle, s.SingleLine(true))
+			ui.Show(st.TopicsLoading, func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Spinner().Style(s.Width(12), s.Height(12))
+					ui.Text("正在刷新 Topics…").Style(hintStyle)
+				})
+			})
+			ui.Spacer()
+			ui.Text(func() string {
+				return "Topics " + itoa(len(st.Topics.Get()))
+			}).Style(hintStyle)
+			ui.Text("只读预览不会提交消费组 Offset").Style(hintStyle)
+		})
+	})
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+func emptyWorkspace(st *state.AppState) {
+	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+		ui.Column().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Text("KafkaDuo").Style(s.FontSize(24), s.FontWeight(s.Bold))
+			ui.Text("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现").Style(hintStyle)
+			ui.Show(func() bool { return st.ActiveProfileID.Get() == "" }, func() {
+				ui.Text("① 在左侧点击“＋ 连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）").Style(small)
+				ui.Text("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性").Style(small)
+				ui.Text("③ 点击连接后，在左侧选择 Topic 浏览消息、解码查看或发送测试消息").Style(small)
+			}, func() {
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.PrimaryButton("打开集群概览").Style(smallBtn).OnClick(func() { st.OpenBrokersTab(ui.Current()) })
+					ui.Button("查看消费组").Style(smallBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
+					ui.Button("刷新 Topics").Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+				})
+			})
+		})
+	})
+}

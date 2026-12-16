@@ -1,0 +1,642 @@
+package uiapp
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/kafka"
+	"mygo-kafkatool/state"
+)
+
+// extraRow is one editable row of ExtraProperties in the connection dialog.
+type extraRow struct {
+	ID      int
+	Key     *ui.Signal[string]
+	Value   *ui.Signal[string]
+	Note    *ui.Signal[string]
+	Enabled *ui.Signal[bool]
+}
+
+var discoveryModes = []string{kafka.DiscoveryBootstrap, kafka.DiscoveryZooKeeper}
+
+func discoveryIndex(mode string) int {
+	if mode == kafka.DiscoveryZooKeeper {
+		return 1
+	}
+	return 0
+}
+
+var securityProtocols = []string{kafka.SecurityPlaintext, kafka.SecuritySASLPlaintext, kafka.SecuritySASLSSL}
+
+func normalizeSecurity(proto string) string {
+	for _, p := range securityProtocols {
+		if p == proto {
+			return p
+		}
+	}
+	return kafka.SecurityPlaintext
+}
+
+func securityLabel(v string) string {
+	switch v {
+	case kafka.SecuritySASLPlaintext:
+		return "SASL_PLAINTEXT (PLAIN)"
+	case kafka.SecuritySASLSSL:
+		return "SASL_SSL (PLAIN)"
+	default:
+		return "PLAINTEXT"
+	}
+}
+
+func blockingProblems(p kafka.ClusterProfile) []string {
+	var out []string
+	for _, pr := range p.Validate() {
+		if strings.Contains(pr, "后者将覆盖前者") {
+			continue
+		}
+		out = append(out, pr)
+	}
+	return out
+}
+
+// connEditor renders the create/edit connection dialog bound to editing.
+// editing == nil means closed; a profile value opens the dialog for it.
+func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], onReconnect func(id string)) {
+	ui.DialogFor(editing, func(orig *kafka.ClusterProfile, panel ui.Element) {
+		panel.Label("连接配置")
+		panel.Style(s.Width(820), s.MaxWidth(900), s.Height(720), s.MaxHeight(760), s.Padding(0), s.Overflow(s.Clip))
+		c := ui.Current()
+		existing := false
+		if _, ok := st.Profile(orig.ID); ok {
+			existing = true
+		}
+
+		// ---- form signals -------------------------------------------------
+		name := ui.NewSignal(orig.Name)
+		groupName := ui.NewSignal(orig.GroupName)
+		discovery := ui.NewSignal(discoveryIndex(orig.DiscoveryMode))
+		bootstrap := ui.NewSignal(orig.BootstrapServers)
+		zkHosts := ui.NewSignal(orig.ZKHosts)
+		zkChroot := ui.NewSignal(orig.ZKChroot)
+		zkTimeout := ui.NewSignal(strconv.Itoa(orig.ZKTimeoutMs))
+		clientID := ui.NewSignal(orig.ClientID)
+		allowOverride := ui.NewSignal(orig.AllowExtraOverrideClientID)
+		security := ui.NewSignal(normalizeSecurity(orig.SecurityProtocol))
+		username := ui.NewSignal(orig.SASLUsername)
+		password := ui.NewSignal(orig.SASLPassword)
+		tlsSkip := ui.NewSignal(orig.TLSInsecureSkipVerify)
+
+		rowSeq := 0
+		initialRows := make([]*extraRow, 0, len(orig.ExtraProperties))
+		for _, item := range orig.ExtraProperties {
+			rowSeq++
+			initialRows = append(initialRows, &extraRow{
+				ID:      rowSeq,
+				Key:     ui.NewSignal(item.Key),
+				Value:   ui.NewSignal(item.Value),
+				Note:    ui.NewSignal(item.Note),
+				Enabled: ui.NewSignal(item.Enabled),
+			})
+		}
+		rows := ui.NewSignalFunc(initialRows, nil)
+
+		presetID := ui.NewSignal("low-latency")
+		jsonMode := ui.NewSignal(false)
+		jsonText := ui.NewSignal("")
+		jsonErr := ui.NewSignal("")
+
+		testing := ui.NewSignal(false)
+		testRan := ui.NewSignal(false)
+		testOK := ui.NewSignal(false)
+		testSummary := ui.NewSignal("")
+		testSteps := ui.NewSignalFunc([]kafka.TestStep{}, nil)
+		formErr := ui.NewSignal("")
+
+		// ---- draft builder ------------------------------------------------
+		buildProfile := func() kafka.ClusterProfile {
+			p := kafka.ClusterProfile{
+				ID:                         orig.ID,
+				Name:                       name.Get(),
+				GroupName:                  groupName.Get(),
+				DiscoveryMode:              discoveryModes[clampInt(discovery.Get(), 0, len(discoveryModes)-1)],
+				BootstrapServers:           bootstrap.Get(),
+				ZKHosts:                    zkHosts.Get(),
+				ZKChroot:                   kafka.NormalizeChroot(zkChroot.Get()),
+				ZKTimeoutMs:                atoiDefault(zkTimeout.Get(), int(kafka.DefaultZKTimeout/time.Millisecond)),
+				ClientID:                   clientID.Get(),
+				AllowExtraOverrideClientID: allowOverride.Get(),
+				SecurityProtocol:           normalizeSecurity(security.Get()),
+				SASLMechanism:              kafka.SASLPlain,
+				SASLUsername:               username.Get(),
+				SASLPassword:               password.Get(),
+				TLSInsecureSkipVerify:      tlsSkip.Get(),
+			}
+			for _, r := range rows.Get() {
+				k := strings.TrimSpace(r.Key.Get())
+				v := r.Value.Get()
+				if k == "" && strings.TrimSpace(v) == "" {
+					continue
+				}
+				p.ExtraProperties = append(p.ExtraProperties, kafka.ExtraPropItem{
+					Key: k, Value: v, Enabled: r.Enabled.Get(), Note: strings.TrimSpace(r.Note.Get()),
+				})
+			}
+			p.Normalize()
+			return p
+		}
+
+		type previewData struct {
+			entries   []kafka.EffectiveEntry
+			unmapped  []string
+			problems  []string
+			clientID  string
+			fromExtra bool
+		}
+		preview := ui.NewMemoFunc(func() previewData {
+			p := buildProfile()
+			eff := p.Effective("")
+			return previewData{
+				entries: eff.Entries, unmapped: eff.Unmapped, problems: p.Validate(),
+				clientID: eff.ClientID, fromExtra: eff.ClientIDFromExtra,
+			}
+		}, nil)
+
+		// Keep the JSON editor text in sync when it is switched on.
+		ui.Watch(jsonMode.Get, func(on, _ bool) {
+			if !on {
+				return
+			}
+			items := make([]kafka.ExtraPropItem, 0)
+			for _, r := range rows.Peek() {
+				items = append(items, kafka.ExtraPropItem{
+					Key: r.Key.Peek(), Value: r.Value.Peek(), Enabled: r.Enabled.Peek(), Note: r.Note.Peek(),
+				})
+			}
+			jsonText.Set(kafka.FormatExtraPropertiesJSON(items))
+			jsonErr.Set("")
+		})
+
+		rebuildRows := func(items []kafka.ExtraPropItem) {
+			list := make([]*extraRow, 0, len(items))
+			for _, it := range items {
+				rowSeq++
+				list = append(list, &extraRow{
+					ID:      rowSeq,
+					Key:     ui.NewSignal(it.Key),
+					Value:   ui.NewSignal(it.Value),
+					Note:    ui.NewSignal(it.Note),
+					Enabled: ui.NewSignal(it.Enabled),
+				})
+			}
+			rows.Set(list)
+		}
+
+		addRow := func() {
+			rowSeq++
+			r := &extraRow{
+				ID:      rowSeq,
+				Key:     ui.NewSignal(""),
+				Value:   ui.NewSignal(""),
+				Note:    ui.NewSignal(""),
+				Enabled: ui.NewSignal(true),
+			}
+			rows.Update(func(list []*extraRow) []*extraRow { return append(list, r) })
+		}
+
+		mergePreset := func(pr kafka.PropertyPreset) {
+			list := append([]*extraRow(nil), rows.Peek()...)
+			for _, it := range pr.Items {
+				merged := false
+				for _, r := range list {
+					if strings.EqualFold(strings.TrimSpace(r.Key.Peek()), it.Key) {
+						r.Value.Set(it.Value)
+						r.Enabled.Set(true)
+						if r.Note.Peek() == "" {
+							r.Note.Set(it.Note)
+						}
+						merged = true
+						break
+					}
+				}
+				if merged {
+					continue
+				}
+				rowSeq++
+				list = append(list, &extraRow{
+					ID:      rowSeq,
+					Key:     ui.NewSignal(it.Key),
+					Value:   ui.NewSignal(it.Value),
+					Note:    ui.NewSignal(it.Note),
+					Enabled: ui.NewSignal(true),
+				})
+			}
+			rows.Set(list)
+		}
+
+		save := func(reconnect bool) {
+			p := buildProfile()
+			if probs := blockingProblems(p); len(probs) > 0 {
+				formErr.Set("请先修正：" + strings.Join(probs, "；"))
+				return
+			}
+			st.UpsertProfile(ui.Current(), p)
+			editing.Set(nil)
+			c.Toast("已保存连接 " + p.Name)
+			if reconnect && onReconnect != nil {
+				onReconnect(p.ID)
+			}
+		}
+
+		testConn := func() {
+			p := buildProfile()
+			if probs := blockingProblems(p); len(probs) > 0 {
+				formErr.Set("请先修正：" + strings.Join(probs, "；"))
+				return
+			}
+			formErr.Set("")
+			testing.Set(true)
+			testRan.Set(false)
+			testSteps.Set(nil)
+			testSummary.Set("")
+			state.RunAsync(c, 45*time.Second, func(ctx context.Context) (*kafka.ConnectionTestResult, error) {
+				return kafka.TestConnection(ctx, p), nil
+			}, func(res *kafka.ConnectionTestResult, err error) {
+				testing.Set(false)
+				testRan.Set(true)
+				if err != nil {
+					testOK.Set(false)
+					testSummary.Set(err.Error())
+					return
+				}
+				testOK.Set(res.OK)
+				testSteps.Set(res.Steps)
+				if res.OK {
+					testSummary.Set(fmt.Sprintf("连接成功：%d 个 Broker，%d 个 Topic，耗时 %d ms", res.Brokers, res.Topics, res.ElapsedMs))
+				} else {
+					testSummary.Set("连接失败：" + res.Error)
+				}
+			})
+		}
+
+		// ---- layout -------------------------------------------------------
+		ui.Column().Style(fillCol).Children(func() {
+			// Header.
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(14, 18),
+				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+				title := "新建连接"
+				if existing {
+					title = "编辑连接"
+				}
+				ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				ui.Spacer()
+				ui.Button("取消").Style(smallBtn).OnClick(func() { editing.Set(nil) })
+				if existing {
+					ui.Button("保存并重连").Label("保存并重连").Style(smallBtn).Disabled(testing).OnClick(func() { save(true) })
+				}
+				ui.PrimaryButton("保存").Style(smallBtn).Disabled(testing).OnClick(func() { save(false) })
+			})
+
+			// Body.
+			ui.ScrollView().Style(s.Grow(1), s.Padding(16, 18), s.Gap(14)).Children(func() {
+				errorBanner(func() string { return formErr.Get() })
+
+				// -- Basic info.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Text("基础信息").Style(s.FontWeight(s.Bold))
+					ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+							ui.Text("连接名称 *").Style(fieldLabelStyle)
+							ui.TextInput(name).Placeholder("例如 生产集群").Label("连接名称")
+						})
+						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+							ui.Text("分组（可选）").Style(fieldLabelStyle)
+							ui.TextInput(groupName).Placeholder("例如 prod / 测试环境").Label("分组")
+						})
+					})
+					field("client.id *", "显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01）。", func() {
+						ui.TextInput(clientID).Placeholder("kafkaduo-prod-ops-01").Label("client.id")
+					})
+					ui.Switch(allowOverride, "允许 ExtraProperties 中的 client.id 覆盖显式 ClientID（默认关闭）")
+					ui.Text("默认由显式 ClientID 兜底生效；开启后，已启用的扩展属性 client.id 优先。").Style(hintStyle)
+				})
+
+				// -- Discovery.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Text("接入发现方式").Style(s.FontWeight(s.Bold))
+					ui.Segmented(discovery, "Broker 直连", "ZooKeeper 发现").Label("发现方式")
+					ui.Show(func() bool { return discovery.Get() == 0 }, func() {
+						field("bootstrap.servers *", "多个地址用英文逗号分隔，例如 10.0.0.1:9092,10.0.0.2:9092", func() {
+							ui.TextInput(bootstrap).Placeholder("10.0.0.1:9092,10.0.0.2:9092").Label("bootstrap.servers")
+						})
+					}, func() {
+						field("ZooKeeper hosts *", "多个节点用英文逗号分隔，例如 zk1:2181,zk2:2181,zk3:2181", func() {
+							ui.TextInput(zkHosts).Placeholder("zk1:2181,zk2:2181,zk3:2181").Label("ZooKeeper hosts")
+						})
+						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+								ui.Text("chroot 路径").Style(fieldLabelStyle)
+								ui.TextInput(zkChroot).Placeholder("/kafka 或 /（根路径）").Label("chroot 路径")
+							})
+							ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
+								ui.Text("会话超时（毫秒）").Style(fieldLabelStyle)
+								ui.TextInput(zkTimeout).Placeholder("10000").Label("ZooKeeper 超时")
+							})
+						})
+						ui.Text(func() string {
+							c := kafka.NormalizeChroot(zkChroot.Get())
+							if c == "" {
+								return "规范化 chroot：/（根路径）→ 读取 /brokers/ids/*"
+							}
+							return "规范化 chroot：" + c + " → 读取 " + c + "/brokers/ids/*"
+						}).Style(hintStyle)
+						ui.Text("先读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers，再走标准 Kafka 建连。").Style(hintStyle)
+					})
+				})
+
+				// -- Security.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Text("传输与认证").Style(s.FontWeight(s.Bold))
+					field("安全协议", "首期稳定支持 PLAINTEXT、SASL_PLAINTEXT (PLAIN)、SASL_SSL (PLAIN)。", func() {
+						ui.SelectNamed(security, securityProtocols, securityLabel).Label("安全协议").Style(s.Width(320))
+					})
+					ui.Show(func() bool { return security.Get() != kafka.SecurityPlaintext }, func() {
+						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+								ui.Text("SASL 用户名 *").Style(fieldLabelStyle)
+								ui.TextInput(username).Label("SASL 用户名")
+							})
+							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+								ui.Text("SASL 密码 *").Style(fieldLabelStyle)
+								ui.TextInput(password).Password(true).Label("SASL 密码")
+							})
+						})
+						ui.Text("认证机制：PLAIN").Style(hintStyle)
+					})
+					ui.Show(func() bool { return security.Get() == kafka.SecuritySASLSSL }, func() {
+						ui.Switch(tlsSkip, "跳过 TLS 证书校验（仅用于自签名/测试集群）")
+					})
+				})
+
+				// -- ExtraProperties.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text("扩展属性（ExtraProperties）").Style(s.FontWeight(s.Bold))
+						ui.Spacer()
+						ui.Switch(jsonMode, "JSON 批量编辑")
+					})
+					ui.Text("按顺序应用；每行可单独启用/禁用。合并优先级（低→高）：默认基线 → 扩展属性 → 表单字段 → 显式 client.id。").Style(hintStyle)
+
+					ui.Show(func() bool { return !jsonMode.Get() }, func() {
+						ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+							ui.Text("还没有扩展属性。点击“＋ 新增属性”或从预设模板插入。").Style(hintStyle)
+						})
+						ui.For(rows, func(r *extraRow) int { return r.ID }, func(r *extraRow) {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+								ui.Switch(r.Enabled, "").Label("启用该属性")
+								ui.TextInput(r.Key).Placeholder("Key，如 fetch.max.bytes").Label("属性 Key").Style(s.Width(210))
+								ui.TextInput(r.Value).Placeholder("Value").Label("属性 Value").Style(s.Grow(1))
+								ui.TextInput(r.Note).Placeholder("备注（可选）").Label("属性备注").Style(s.Width(120))
+								ui.Button("↑").Label("上移属性").Tooltip("上移").Style(iconBtn).
+									Disabled(func() bool { return firstRowID(rows.Get()) == r.ID }).
+									OnClick(func() { moveRow(rows, r.ID, -1) })
+								ui.Button("↓").Label("下移属性").Tooltip("下移").Style(iconBtn).
+									Disabled(func() bool { return lastRowID(rows.Get()) == r.ID }).
+									OnClick(func() { moveRow(rows, r.ID, 1) })
+								ui.Button("删除").Label("删除属性").Style(dangerBtn).OnClick(func() { deleteRow(rows, r.ID) })
+							})
+						})
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							ui.Button("＋ 新增属性").Style(smallBtn).OnClick(addRow)
+							ui.Text("预设：").Style(hintStyle)
+							ui.SelectNamed(presetID, func() []string {
+								out := make([]string, 0)
+								for _, pr := range kafka.Presets() {
+									out = append(out, pr.ID)
+								}
+								return out
+							}, func(id string) string {
+								for _, pr := range kafka.Presets() {
+									if pr.ID == id {
+										return pr.Name
+									}
+								}
+								return id
+							}).Label("属性预设").Style(s.Width(190))
+							ui.Button("插入预设").Style(smallBtn).OnClick(func() {
+								for _, pr := range kafka.Presets() {
+									if pr.ID == presetID.Peek() {
+										mergePreset(pr)
+										break
+									}
+								}
+							})
+						})
+						ui.Dynamic(func() {
+							for _, pr := range kafka.Presets() {
+								if pr.ID == presetID.Get() {
+									ui.Text(pr.Description).Style(hintStyle)
+								}
+							}
+						})
+					})
+
+					ui.Show(jsonMode, func() {
+						ui.TextArea(jsonText).Placeholder(`{"request.timeout.ms":"30000","fetch.max.bytes":"10485760"}`).
+							Lines(5, 12).Label("扩展属性 JSON").Style(s.Width(s.Fill))
+						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+							ui.Button("应用 JSON 到列表").Style(smallBtn).OnClick(func() {
+								items, err := kafka.ParseExtraPropertiesJSON(jsonText.Peek())
+								if err != nil {
+									jsonErr.Set(err.Error())
+									return
+								}
+								jsonErr.Set("")
+								rebuildRows(items)
+								c.Toast(fmt.Sprintf("已应用 %d 条扩展属性", len(items)))
+							})
+							ui.Button("从列表重新生成").Style(smallBtn).OnClick(func() {
+								items := make([]kafka.ExtraPropItem, 0)
+								for _, r := range rows.Peek() {
+									items = append(items, kafka.ExtraPropItem{
+										Key: r.Key.Peek(), Value: r.Value.Peek(), Enabled: r.Enabled.Peek(), Note: r.Note.Peek(),
+									})
+								}
+								jsonText.Set(kafka.FormatExtraPropertiesJSON(items))
+								jsonErr.Set("")
+							})
+							ui.Text("支持 JSON 对象（{\"key\":\"value\"}）或 ExtraPropItem 数组。").Style(hintStyle)
+						})
+						errorBanner(func() string { return jsonErr.Get() })
+					})
+				})
+
+				// -- Effective config preview.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text("生效配置预览（Effective Config Preview）").Style(s.FontWeight(s.Bold))
+						ui.Spacer()
+						ui.Text("密码自动脱敏").Style(hintStyle)
+						ui.Button("复制 JSON").Style(smallBtn).OnClick(func() {
+							c.WriteClipboard(buildProfile().Effective("").JSON())
+							c.Toast("已复制生效配置 JSON（密码已脱敏）")
+						})
+					})
+					ui.Dynamic(func() {
+						pv := preview.Get()
+						ui.Column().Style(s.Gap(3)).Children(func() {
+							for _, e := range pv.entries {
+								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+									ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), s.FontSize(12))
+									val := e.Value
+									if val == "" {
+										val = "(空)"
+									}
+									ui.Text(val).Style(s.Grow(1), s.FontSize(12), s.SingleLine(true), muted)
+									pill(string(e.Source), sourceTone(e.Source))
+								})
+							}
+							if pv.fromExtra {
+								ui.Text("client.id 当前由扩展属性覆盖（" + pv.clientID + "）。").Style(hintStyle)
+							}
+							if len(pv.unmapped) > 0 {
+								ui.Text("以下扩展属性当前客户端没有直接映射，会保留在配置与导出中但不会传递给 franz-go：" + strings.Join(pv.unmapped, ", ")).Style(hintStyle)
+							}
+							for _, pr := range pv.problems {
+								tone := s.Palette.Danger
+								if strings.Contains(pr, "后者将覆盖前者") {
+									tone = s.Palette.Warning
+								}
+								ui.Text("• "+pr).Style(s.FontSize(12), s.TextColor(tone))
+							}
+						})
+					})
+				})
+
+				// -- Test connection.
+				ui.Column().Style(cardCol).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text("连接测试").Style(s.FontWeight(s.Bold))
+						ui.Spacer()
+						ui.Show(testing, func() {
+							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+								ui.Spinner().Style(s.Width(16), s.Height(16))
+								ui.Text("测试中…").Style(hintStyle)
+							})
+						})
+						ui.Button("测试连接").Style(smallBtn).Disabled(testing).OnClick(testConn)
+					})
+					ui.Text("ZooKeeper 模式会分步展示“ZK 连通与 chroot 节点发现”与“Kafka Broker 握手与元数据”，便于定位问题。").Style(hintStyle)
+					ui.Show(testRan, func() {
+						ui.Dynamic(func() {
+							ok := testOK.Get()
+							summary := testSummary.Get()
+							steps := testSteps.Get()
+							ui.Column().Style(s.Gap(6)).Children(func() {
+								tone := s.Palette.Danger
+								mark := "✗ "
+								if ok {
+									tone = s.Palette.Success
+									mark = "✓ "
+								}
+								ui.Text(mark+summary).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(tone))
+								for _, step := range steps {
+									stepTone := s.Palette.Success
+									stepMark := "✓"
+									if step.Status != "ok" {
+										stepTone = s.Palette.Danger
+										stepMark = "✗"
+									}
+									ui.Column().Style(s.Gap(1), s.Padding(6, 8), s.Radius(6), s.Background(s.Palette.Background)).Children(func() {
+										ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+											ui.Text(stepMark).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(stepTone))
+											ui.Text(step.Name).Style(s.FontSize(12), s.FontWeight(s.Medium))
+											ui.Spacer()
+											ui.Text(fmt.Sprintf("%d ms", step.DurationMs)).Style(hintStyle)
+										})
+										ui.Text(step.Detail).Style(s.FontSize(12), muted)
+									})
+								}
+							})
+						})
+					})
+				})
+			})
+
+			// Footer.
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(10, 18),
+				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.Text("保存后可在左侧一键连接；密码将单独保存到 0600 权限的凭据文件。").Style(hintStyle)
+				ui.Spacer()
+				ui.Button("取消").Style(smallBtn).OnClick(func() { editing.Set(nil) })
+				if existing {
+					ui.Button("保存并重连").Label("保存并重连").Style(smallBtn).Disabled(testing).OnClick(func() { save(true) })
+				}
+				ui.PrimaryButton("保存连接").Style(smallBtn).Disabled(testing).OnClick(func() { save(false) })
+			})
+		})
+	})
+}
+
+func sourceTone(src kafka.EffectiveSource) string {
+	switch src {
+	case kafka.SourceExtra:
+		return "accent"
+	case kafka.SourceForm:
+		return "success"
+	case kafka.SourceClientID:
+		return "warning"
+	default:
+		return ""
+	}
+}
+
+func firstRowID(list []*extraRow) int {
+	if len(list) == 0 {
+		return 0
+	}
+	return list[0].ID
+}
+
+func lastRowID(list []*extraRow) int {
+	if len(list) == 0 {
+		return 0
+	}
+	return list[len(list)-1].ID
+}
+
+func rowIndex(list []*extraRow, id int) int {
+	for i, r := range list {
+		if r.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func moveRow(rows *ui.Signal[[]*extraRow], id, delta int) {
+	list := append([]*extraRow(nil), rows.Peek()...)
+	i := rowIndex(list, id)
+	j := i + delta
+	if i < 0 || j < 0 || j >= len(list) {
+		return
+	}
+	list[i], list[j] = list[j], list[i]
+	rows.Set(list)
+}
+
+func deleteRow(rows *ui.Signal[[]*extraRow], id int) {
+	list := rows.Peek()
+	out := make([]*extraRow, 0, len(list))
+	for _, r := range list {
+		if r.ID != id {
+			out = append(out, r)
+		}
+	}
+	rows.Set(out)
+}

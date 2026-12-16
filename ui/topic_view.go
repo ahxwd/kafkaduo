@@ -1,0 +1,863 @@
+package uiapp
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/kafka"
+	"mygo-kafkatool/state"
+)
+
+var (
+	startModes = []string{
+		string(kafka.StartLatest), string(kafka.StartEarliest),
+		string(kafka.StartOffset), string(kafka.StartTimestamp),
+	}
+	encodeModes = []string{string(kafka.EncodingText), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
+	decodeModes = []kafka.DecodeMode{kafka.DecodeText, kafka.DecodeJSON, kafka.DecodeHex, kafka.DecodeBase64}
+)
+
+func startModeLabel(v string) string {
+	switch kafka.StartMode(v) {
+	case kafka.StartEarliest:
+		return "Earliest（最早）"
+	case kafka.StartOffset:
+		return "指定 Offset"
+	case kafka.StartTimestamp:
+		return "指定 Timestamp"
+	default:
+		return "Latest（最新 N 条）"
+	}
+}
+
+func encodeModeLabel(v string) string {
+	switch kafka.InputEncoding(v) {
+	case kafka.EncodingHex:
+		return "Hex"
+	case kafka.EncodingBase64:
+		return "Base64"
+	default:
+		return "Text"
+	}
+}
+
+const (
+	subTabPartitions = iota
+	subTabConfigs
+	subTabMessages
+	subTabSend
+)
+
+// configDiff is the payload of the "compare before save" dialog. A pointer is
+// used because ui.DialogFor requires a comparable payload.
+type configDiff struct {
+	Topic   string
+	Changes []kafka.TopicConfigChange
+}
+
+func configSourceTone(c kafka.TopicConfig) string {
+	switch {
+	case c.IsCustom:
+		return "accent"
+	case c.ReadOnly:
+		return "warning"
+	case c.IsDefault:
+		return ""
+	default:
+		return ""
+	}
+}
+
+func decodeModeLabel(mode kafka.DecodeMode) string {
+	switch mode {
+	case kafka.DecodeHex:
+		return "Hex"
+	case kafka.DecodeBase64:
+		return "Base64"
+	case kafka.DecodeJSON:
+		return "JSON"
+	default:
+		return "Text"
+	}
+}
+
+func healthTone(h kafka.PartitionHealth) string {
+	if h.Healthy {
+		return "success"
+	}
+	return "danger"
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func partitionOptions(d *state.TopicData) func() []string {
+	return func() []string {
+		out := []string{""}
+		for _, p := range d.Partitions.Get() {
+			out = append(out, strconv.Itoa(int(p.Partition)))
+		}
+		return out
+	}
+}
+
+func partitionLabel(all string) func(string) string {
+	return func(v string) string {
+		if v == "" {
+			return all
+		}
+		return "分区 " + v
+	}
+}
+
+// TopicView renders one topic tab: partition watermarks, read-only message
+// browsing with a decoding inspector, and the message composer.
+func TopicView(st *state.AppState, tab state.WorkspaceTab) {
+	d := st.TopicDataFor(tab.ID, tab.Topic)
+	c := ui.Current()
+	confirmDelete := ui.NewSignal(false)
+	confirmConfig := ui.NewSignal[*configDiff](nil)
+	detailHeight := ui.NewSignal[float32](300)
+
+	// Load configs the first time the Configs sub-tab is opened.
+	ui.Watch(d.SubTab.Get, func(v, prev int) {
+		if v != subTabConfigs || d.ConfigLoaded.Peek() || d.ConfigLoading.Peek() {
+			return
+		}
+		st.LoadTopicConfigs(c, tab.ID)
+	})
+
+	ui.Column().Style(fillCol).Children(func() {
+		// Header.
+		ui.Row().Style(topBar).Children(func() {
+			ui.Text(tab.Topic).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(func() string {
+				return fmt.Sprintf("%d 分区 · 约 %s 条消息", len(d.Partitions.Get()), formatCount(topicTotal(d)))
+			}).Style(hintStyle)
+			ui.Spacer()
+			ui.Button("刷新水位").Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+			ui.Button("删除 Topic").Style(dangerBtn).OnClick(func() { confirmDelete.Set(true) })
+		})
+
+		// Sub view switch.
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(8, 14)).Children(func() {
+			ui.Segmented(d.SubTab, "分区", "配置", "浏览消息", "发送消息").Label("Topic 视图")
+			ui.Text(func() string {
+				switch d.SubTab.Get() {
+				case subTabPartitions:
+					return "分区表展示 Leader、副本与 ISR 健康度、Start/End Offset 与估算消息数。"
+				case subTabConfigs:
+					return "配置页支持搜索、行内编辑与恢复默认；保存前会展示变更对比。"
+				case subTabSend:
+					return "发送消息会真实写入 Kafka；请谨慎填写目标分区与条数。"
+				default:
+					return "浏览为只读预览：使用直接分区分配、不加入消费组、不提交任何 Offset。"
+				}
+			}).Style(hintStyle)
+		})
+
+		ui.Show(func() bool { return d.SubTab.Get() == subTabPartitions }, func() {
+			partitionsPane(d)
+		})
+		ui.Show(func() bool { return d.SubTab.Get() == subTabConfigs }, func() {
+			configPane(st, tab, d, confirmConfig)
+		})
+		ui.Show(func() bool { return d.SubTab.Get() == subTabMessages }, func() {
+			browsePane(st, tab, d, detailHeight)
+		})
+		ui.Show(func() bool { return d.SubTab.Get() == subTabSend }, func() {
+			sendPane(st, tab, d)
+		})
+	})
+
+	// Delete confirmation.
+	ui.Dialog(confirmDelete, func(panel ui.Element) {
+		panel.Label("删除 Topic")
+		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
+		ui.Text("删除 Topic").Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(fmt.Sprintf("确定要删除 Topic “%s” 吗？该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。", tab.Topic)).
+			Style(s.FontSize(13), s.TextColor(s.Palette.Danger))
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button("取消").Style(smallBtn).OnClick(func() { confirmDelete.Set(false) })
+			ui.Button("确认删除").Style(primaryDanger).OnClick(func() {
+				confirmDelete.Set(false)
+				st.DeleteTopic(c, tab.Topic)
+			})
+		})
+	})
+
+	// Config changes confirmation.
+	ui.DialogFor(confirmConfig, func(diff *configDiff, panel ui.Element) {
+		panel.Label("确认修改 Topic 配置")
+		panel.Style(s.Width(560), s.Padding(18), s.Gap(12))
+		ui.Text("确认保存配置变更").Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text("以下变更会立即写入 Broker；请确认目标值与来源后再继续。").Style(hintStyle)
+		kvRow("Topic", diff.Topic)
+		ui.Box().Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Background)).Children(func() {
+			ui.For(func() []kafka.TopicConfigChange { return diff.Changes }, func(ch kafka.TopicConfigChange) string {
+				return ch.Name
+			}, func(ch kafka.TopicConfigChange) {
+				ui.Column().Style(s.Gap(2), s.Padding(4, 0)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Text(ch.Name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.Width(220), s.NoShrink(true))
+						pill(ch.OldSource, "")
+						if ch.Remove {
+							pill("移除自定义覆盖", "warning")
+						} else {
+							pill("设置新值", "accent")
+						}
+					})
+					old := ch.OldValue
+					if old == "" {
+						old = "（空）"
+					}
+					if ch.Remove {
+						fallback := ch.NewValue
+						if fallback == "" {
+							fallback = "（Broker 默认值）"
+						}
+						ui.Text(fmt.Sprintf("%s  →  恢复默认：%s", old, fallback)).Style(small)
+					} else {
+						ui.Text(fmt.Sprintf("%s  →  %s", old, ch.NewValue)).Style(small)
+					}
+				})
+			})
+		})
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button("取消").Style(smallBtn).OnClick(func() { confirmConfig.Set(nil) })
+			ui.PrimaryButton("确认保存").Label("确认保存配置变更").Style(smallBtn).OnClick(func() {
+				changes := diff.Changes
+				confirmConfig.Set(nil)
+				st.SaveTopicConfigs(c, tab.ID, changes)
+			})
+		})
+	})
+}
+
+func topicTotal(d *state.TopicData) int64 {
+	var total int64
+	for _, p := range d.Partitions.Get() {
+		if p.Count > 0 {
+			total += p.Count
+		}
+	}
+	return total
+}
+
+// partitionsPane shows per-partition replicas, ISR health and watermarks.
+func partitionsPane(d *state.TopicData) {
+	ui.Column().Style(s.Padding(0, 14, 8, 14), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text("分区（Partitions）").Style(s.FontWeight(s.Bold))
+			ui.Text(func() string {
+				if len(d.Partitions.Get()) == 0 {
+					return "暂无分区信息，点击右上角“刷新水位”重新加载"
+				}
+				unhealthy := 0
+				for _, p := range d.Partitions.Get() {
+					if !kafka.EvaluatePartitionHealth(p).Healthy {
+						unhealthy++
+					}
+				}
+				if unhealthy > 0 {
+					return fmt.Sprintf("共 %d 个分区 · %d 个分区 ISR 异常", len(d.Partitions.Get()), unhealthy)
+				}
+				return fmt.Sprintf("共 %d 个分区 · Start/End Offset 与估算消息总量", len(d.Partitions.Get()))
+			}).Style(hintStyle)
+			ui.Spacer()
+			ui.Button(func() string {
+				if d.ShowParts.Get() {
+					return "▾ 分区水位"
+				}
+				return "▸ 分区水位"
+			}).Style(smallBtn).OnClick(func() { d.ShowParts.Set(!d.ShowParts.Peek()) })
+		})
+		ui.Show(d.ShowParts, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(180), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Radius(6), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
+				cols := []ui.TableColumn{
+					{Title: "Partition", Width: 86, Align: s.End},
+					{Title: "Leader", Width: 70, Align: s.End},
+					{Title: "Replicas", Width: 110},
+					{Title: "ISR", Width: 110},
+					{Title: "ISR 健康状态", Width: 130},
+					{Title: "Start Offset", Width: 110, Align: s.End},
+					{Title: "End Offset", Width: 110, Align: s.End},
+					{Title: "消息数", Width: 0, Align: s.End},
+				}
+				ui.Table(d.Partitions, func(p kafka.PartitionWatermark) int32 { return p.Partition }, cols, func(p kafka.PartitionWatermark, col int) {
+					switch col {
+					case 0:
+						ui.Textf("%d", p.Partition).Style(small)
+					case 1:
+						ui.Textf("%d", p.Leader).Style(small)
+					case 2:
+						ui.Text(joinInts(p.Replicas)).Style(small, s.NoWrap(true))
+					case 3:
+						ui.Text(joinInts(p.ISR)).Style(small, s.NoWrap(true))
+					case 4:
+						h := kafka.EvaluatePartitionHealth(p)
+						pill(h.Status, healthTone(h))
+						ui.Text(h.Detail).Style(tiny, muted)
+					case 5:
+						ui.Text(formatCount(p.Start)).Style(small)
+					case 6:
+						ui.Text(formatCount(p.End)).Style(small)
+					case 7:
+						ui.Text(formatCount(p.Count)).Style(small)
+					}
+				}).RowHeight(28).Label("分区水位").Style(s.Grow(1), s.MinHeight(0))
+			})
+		})
+	})
+}
+
+// configPane renders topic configuration entries with search, inline editing
+// and "restore default". Saving goes through a diff confirmation dialog.
+func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, confirm *ui.Signal[*configDiff]) {
+	filtered := ui.NewMemoFunc(func() []kafka.TopicConfig {
+		all := d.Configs.Get()
+		q := strings.ToLower(strings.TrimSpace(d.ConfigFilter.Get()))
+		if q == "" {
+			return all
+		}
+		out := make([]kafka.TopicConfig, 0, len(all))
+		for _, cfg := range all {
+			if strings.Contains(strings.ToLower(cfg.Name), q) ||
+				strings.Contains(strings.ToLower(cfg.Value), q) ||
+				strings.Contains(strings.ToLower(cfg.SourceLabel), q) {
+				out = append(out, cfg)
+			}
+		}
+		return out
+	}, nil)
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(0, 14, 12, 14)).Children(func() {
+		ui.Column().Style(cardCol).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Text("配置（Configs）").Style(s.FontWeight(s.Bold))
+				ui.Text(func() string {
+					return fmt.Sprintf("共 %d 项配置", len(d.Configs.Get()))
+				}).Style(hintStyle)
+				ui.Spacer()
+				ui.Show(d.ConfigLoading, func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Spinner().Style(s.Width(14), s.Height(14))
+						ui.Text("加载中…").Style(hintStyle)
+					})
+				})
+				ui.Button("刷新配置").Style(smallBtn).Disabled(d.ConfigLoading).OnClick(func() {
+					d.ConfigResult.Set("")
+					st.LoadTopicConfigs(ui.Current(), tab.ID)
+				})
+				ui.PrimaryButton("保存变更").Label("保存配置变更").Style(smallBtn).Disabled(d.ConfigSaving).
+					OnClick(func() {
+						changes := state.BuildConfigChanges(d)
+						if len(changes) == 0 {
+							ui.Current().Toast("没有需要保存的配置变更")
+							return
+						}
+						confirm.Set(&configDiff{Topic: tab.Topic, Changes: changes})
+					})
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.TextInput(d.ConfigFilter).Placeholder("搜索配置项名称、值或来源…").Label("搜索配置").Style(s.Width(320))
+				ui.Text("来源：Topic 表示 Topic 级覆盖；Default 表示 Broker 默认值；ReadOnly 项不可修改。").Style(hintStyle)
+			})
+			errorBanner(func() string { return d.ConfigErr.Get() })
+			ui.Show(func() bool { return d.ConfigResult.Get() != "" }, func() {
+				ui.Text(func() string { return d.ConfigResult.Get() }).Style(small, s.TextColor(s.Palette.Success))
+			})
+		})
+
+		ui.Box().Style(s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Radius(6), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
+			ui.Show(func() bool {
+				return d.ConfigLoaded.Get() && len(filtered.Get()) == 0 && !d.ConfigLoading.Get()
+			}, func() {
+				ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+					ui.Text("没有匹配的配置项").Style(hintStyle)
+				})
+			})
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(2), s.Padding(6)).Children(func() {
+				ui.For(filtered, func(cfg kafka.TopicConfig) string { return cfg.Name }, func(cfg kafka.TopicConfig) {
+					input, ok := d.ConfigInputs[cfg.Name]
+					if !ok {
+						return
+					}
+					ui.Column().Style(s.Gap(2), s.Padding(6, 8), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+							ui.Text(cfg.Name).Style(s.Width(240), s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Medium))
+							pill(cfg.SourceLabel, configSourceTone(cfg))
+							if cfg.ReadOnly {
+								pill("ReadOnly", "warning")
+							}
+							if cfg.Sensitive {
+								pill("敏感", "danger")
+							}
+							ui.Spacer()
+							if cfg.IsCustom {
+								ui.Button("恢复默认").Label("恢复默认 " + cfg.Name).Style(smallBtn).OnClick(func() {
+									d.ConfigRemoved.Update(func(m map[string]bool) map[string]bool {
+										cp := maps.Clone(m)
+										if cp == nil {
+											cp = map[string]bool{}
+										}
+										cp[cfg.Name] = true
+										return cp
+									})
+									if fb := state.TopicConfigFallback(cfg); fb != "" {
+										input.Set(fb)
+									}
+									d.ConfigEdit.Set("")
+								})
+							}
+							ui.Button("编辑").Label("编辑配置 " + cfg.Name).Style(smallBtn).OnClick(func() {
+								if d.ConfigEdit.Peek() == cfg.Name {
+									d.ConfigEdit.Set("")
+									return
+								}
+								d.ConfigEdit.Set(cfg.Name)
+							})
+						})
+						ui.Show(func() bool { return d.ConfigEdit.Get() == cfg.Name }, func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+								ui.TextInput(input).Placeholder("输入新值").Label("配置值 " + cfg.Name).Style(s.Width(420))
+								ui.Text(func() string {
+									if fb := state.TopicConfigFallback(cfg); fb != "" {
+										return "恢复默认后：" + fb
+									}
+									return "恢复默认后使用 Broker 默认值"
+								}).Style(hintStyle)
+								ui.Button("撤销").Label("撤销修改 " + cfg.Name).Style(smallBtn).OnClick(func() {
+									input.Set(state.TopicConfigValue(cfg))
+									d.ConfigRemoved.Update(func(m map[string]bool) map[string]bool {
+										cp := maps.Clone(m)
+										if cp == nil {
+											cp = map[string]bool{}
+										}
+										delete(cp, cfg.Name)
+										return cp
+									})
+									d.ConfigEdit.Set("")
+								})
+							})
+						}, func() {
+							ui.Text(func() string {
+								val := input.Get()
+								if d.ConfigRemoved.Get()[cfg.Name] {
+									if fb := state.TopicConfigFallback(cfg); fb != "" {
+										return "恢复默认：" + fb
+									}
+									return "恢复默认（Broker 默认值）"
+								}
+								if val == "" {
+									return "（空）"
+								}
+								return val
+							}).Style(s.FontSize(12), s.Width(s.Fill), s.BreakAll(true))
+						})
+						if cfg.Documentation != "" {
+							ui.Text(cfg.Documentation).Style(tiny, muted, s.BreakAll(true))
+						}
+					})
+				})
+			})
+		})
+	})
+}
+
+func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, detailHeight *ui.Signal[float32]) {
+	filteredMessages := ui.NewMemoFunc(func() []kafka.MessageRecord {
+		return state.FilterMessages(d.Messages.Get(), d.MessageFilter.Get())
+	}, nil)
+
+	// ---- Fetch toolbar ----
+	ui.Column().Style(s.Padding(0, 14, 8, 14)).Children(func() {
+		ui.Column().Style(cardCol).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Text("分区").Style(fieldLabelStyle)
+				ui.SelectNamed(d.FetchPartition, partitionOptions(d), partitionLabel("全部分区")).Label("分区").Style(s.Width(120))
+				ui.Text("起始").Style(fieldLabelStyle)
+				ui.SelectNamed(d.FetchStart, startModes, startModeLabel).Label("起始位置").Style(s.Width(160))
+				ui.Show(func() bool { return d.FetchStart.Get() == string(kafka.StartOffset) }, func() {
+					ui.TextInput(d.FetchOffset).Placeholder("Offset，如 1000").Label("指定 Offset").Style(s.Width(130))
+				})
+				ui.Show(func() bool { return d.FetchStart.Get() == string(kafka.StartTimestamp) }, func() {
+					ui.TextInput(d.FetchTimestamp).Placeholder("毫秒时间戳 或 2026-01-02 15:04:05").Label("指定 Timestamp").Style(s.Width(250))
+				})
+				ui.Text("条数").Style(fieldLabelStyle)
+				ui.TextInput(d.FetchLimit).Placeholder("1–100000").Label("拉取条数").Tooltip("单次最多预览 100000 条，过大时会占用更多内存").Style(s.Width(90))
+				ui.PrimaryButton("拉取消息").Style(smallBtn).Disabled(d.Loading).OnClick(func() {
+					st.FetchMessages(ui.Current(), tab.ID)
+				})
+				ui.Show(d.Loading, func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Spinner().Style(s.Width(16), s.Height(16))
+						ui.Text("拉取中…").Style(hintStyle)
+					})
+				})
+			})
+			errorBanner(func() string { return d.Err.Get() })
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Text("过滤").Style(fieldLabelStyle)
+				ui.TextInput(d.MessageFilter).Placeholder("按 Key / Value / Headers 关键字过滤…").Label("消息关键字过滤").Style(s.Width(280))
+				ui.Text(func() string {
+					if !d.Fetched.Get() {
+						return "尚未拉取。Latest 显示最新 N 条消息。"
+					}
+					total := len(d.Messages.Get())
+					shown := len(filteredMessages.Get())
+					if strings.TrimSpace(d.MessageFilter.Get()) != "" {
+						return fmt.Sprintf("匹配 %d / %d 条（只读预览，不提交 Offset）", shown, total)
+					}
+					if total == 0 {
+						return "没有拉取到消息：该范围可能已到最新位点，或分区为空。"
+					}
+					return fmt.Sprintf("已拉取 %d 条消息（只读预览，不提交 Offset）", total)
+				}).Style(hintStyle)
+				ui.Spacer()
+				ui.Button("导出 JSON").Style(smallBtn).Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "json") })
+				ui.Button("导出 CSV").Style(smallBtn).Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "csv") })
+			})
+		})
+	})
+
+	// ---- Messages table + detail inspector ----
+	ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, 14, 12, 14)).Children(func() {
+		ui.SplitVertical(detailHeight, func() {
+			messagesArea(d, filteredMessages)
+		}, func() {
+			detailArea(d)
+		}).Reset(300).Limits(ui.SplitLimits{FirstMin: 140, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill))
+	})
+}
+
+func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) {
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Radius(6), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
+		ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
+			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+				ui.Text(func() string {
+					if !d.Fetched.Get() {
+						return "选择分区与起始位置后点击“拉取消息”"
+					}
+					if len(d.Messages.Get()) > 0 && strings.TrimSpace(d.MessageFilter.Get()) != "" {
+						return "没有匹配关键字的消息"
+					}
+					return "没有可显示的消息"
+				}).Style(hintStyle)
+			})
+		})
+		ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
+			cols := []ui.TableColumn{
+				{Title: "Partition", Width: 78, Align: s.End},
+				{Title: "Offset", Width: 92, Align: s.End},
+				{Title: "Timestamp", Width: 176},
+				{Title: "Key", Width: 150},
+				{Title: "Value", Width: 0},
+				{Title: "大小", Width: 84, Align: s.End},
+			}
+			ui.Table(filtered, state.MessageKey, cols, func(m kafka.MessageRecord, col int) {
+				switch col {
+				case 0:
+					ui.Textf("%d", m.Partition).Style(small)
+				case 1:
+					ui.Textf("%d", m.Offset).Style(small)
+				case 2:
+					ui.Text(formatTime(m.Timestamp)).Style(small, s.NoWrap(true))
+				case 3:
+					ui.Text(m.KeyPreview).Style(small, s.NoWrap(true))
+				case 4:
+					ui.Text(m.ValPreview).Style(small, s.SingleLine(true))
+				case 5:
+					ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, muted)
+				}
+			}).Select(d.SelectedKey).RowHeight(30).Label("消息列表").Style(s.Grow(1), s.MinHeight(0))
+		})
+	})
+}
+
+// detailSection is a collapsible, visually separated block inside the message
+// inspector. Each of Key / Headers / Value gets its own block.
+func detailSection(title string, tone string, open *ui.Signal[bool], summary func() string, body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(6, 10), s.Cursor(s.CursorPointer)).
+			OnClick(func() { open.Set(!open.Peek()) }).Children(func() {
+			ui.Text(func() string {
+				if open.Get() {
+					return "▾"
+				}
+				return "▸"
+			}).Style(s.FontSize(10), muted, s.Width(12))
+			ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Bold))
+			pill(tone, tone)
+			ui.Spacer()
+			ui.Text(summary).Style(hintStyle)
+		})
+		ui.Show(open, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 12), s.BorderWidth(1, 0, 0, 0),
+				s.BorderColor(s.Palette.Border)).Children(func() { body() })
+		})
+	})
+}
+
+func detailArea(d *state.TopicData) {
+	selMsg := ui.NewMemoFunc(func() *kafka.MessageRecord {
+		key := d.SelectedKey.Get()
+		if key == "" {
+			return nil
+		}
+		msgs := d.Messages.Get()
+		for i := range msgs {
+			if state.MessageKey(msgs[i]) == key {
+				m := msgs[i]
+				return &m
+			}
+		}
+		return nil
+	}, nil)
+
+	c := ui.Current()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Radius(6), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(6, 10),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+			ui.Text("消息详情").Style(s.FontWeight(s.Bold), small)
+			ui.Spacer()
+			ui.Button("展开全部").Style(smallBtn).OnClick(func() {
+				d.DetailKeyOpen.Set(true)
+				d.DetailHeadersOpen.Set(true)
+				d.DetailValueOpen.Set(true)
+			})
+			ui.Button("收起全部").Style(smallBtn).OnClick(func() {
+				d.DetailKeyOpen.Set(false)
+				d.DetailHeadersOpen.Set(false)
+				d.DetailValueOpen.Set(false)
+			})
+			ui.Segmented(d.DecodeMode, "Text", "JSON", "Hex", "Base64").Label("解码方式")
+			ui.Button("复制 Value").Style(smallBtn).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
+				m := selMsg.Peek()
+				if m == nil {
+					return
+				}
+				mode := decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)]
+				c.WriteClipboard(kafka.DecodeBytes(m.Value, mode))
+				c.Toast("已复制 Value")
+			})
+		})
+		ui.Dynamic(func() {
+			m := selMsg.Get()
+			if m == nil {
+				ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(12)).Children(func() {
+					ui.Text("在消息列表中选择一条消息，查看完整 Key / Value / Headers").Style(hintStyle)
+				})
+				return
+			}
+			mode := decodeModes[clampInt(d.DecodeMode.Get(), 0, len(decodeModes)-1)]
+			ui.ScrollView().Style(s.Grow(1), s.Padding(10, 12), s.Gap(10)).Children(func() {
+				// Meta line.
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+					pill(fmt.Sprintf("partition %d", m.Partition), "accent")
+					pill(fmt.Sprintf("offset %d", m.Offset), "")
+					ui.Text(formatTime(m.Timestamp)).Style(hintStyle)
+					ui.Text(fmt.Sprintf("key %d B · value %d B", m.KeySize, m.ValueSize)).Style(hintStyle)
+					if m.Tombstone {
+						pill("tombstone（空值）", "warning")
+					}
+					if m.PartitionEnd > 0 {
+						ui.Text(fmt.Sprintf("分区水位 %d → %d", m.PartitionStart, m.PartitionEnd)).Style(hintStyle)
+					}
+				})
+
+				detailSection("Key", "accent", d.DetailKeyOpen, func() string {
+					return fmt.Sprintf("%d B · %s", m.KeySize, decodeModeLabel(mode))
+				}, func() {
+					kt := kafka.DecodeBytes(m.Key, mode)
+					if kt == "" {
+						ui.Text("（空 Key）").Style(hintStyle)
+					} else {
+						ui.Text(kt).Style(s.FontSize(12), s.Width(s.Fill), s.BreakAll(true))
+					}
+				})
+
+				detailSection("Headers", "warning", d.DetailHeadersOpen, func() string {
+					return fmt.Sprintf("%d 项", len(m.Headers))
+				}, func() {
+					if len(m.Headers) == 0 {
+						ui.Text("（无 Header）").Style(hintStyle)
+					}
+					for _, h := range m.Headers {
+						hv := kafka.DecodeBytes(h.Value, mode)
+						if hv == "" {
+							hv = "(空)"
+						}
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(8), s.Padding(2, 0)).Children(func() {
+							ui.Text(h.Key).Style(s.FontSize(12), s.FontWeight(s.Medium), s.Width(160), s.NoShrink(true))
+							ui.Text(hv).Style(s.FontSize(12), muted, s.Grow(1), s.BreakAll(true))
+						})
+					}
+				})
+
+				detailSection("Value", "success", d.DetailValueOpen, func() string {
+					return fmt.Sprintf("%d B · %s", m.ValueSize, decodeModeLabel(mode))
+				}, func() {
+					vt := kafka.DecodeBytes(m.Value, mode)
+					if vt == "" {
+						ui.Text("（空 / tombstone）").Style(hintStyle)
+					} else {
+						ui.Text(vt).Style(s.FontSize(12), s.Width(s.Fill), s.BreakAll(true))
+					}
+				})
+			})
+		})
+	})
+}
+
+func exportMessages(c *ui.Context, topic string, d *state.TopicData, format string) {
+	msgs := state.FilterMessages(d.Messages.Peek(), d.MessageFilter.Peek())
+	if len(msgs) == 0 {
+		c.Toast("当前没有可导出的消息")
+		return
+	}
+	mode := decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)]
+	data, err := kafka.ExportMessages(msgs, format, mode)
+	if err != nil {
+		c.AddToast(ui.Toast{Title: "导出失败", Description: err.Error(), Type: "error"})
+		return
+	}
+	go func() {
+		path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Title:       "导出消息",
+			DefaultPath: fmt.Sprintf("%s-messages.%s", sanitizeFilename(topic), format),
+		})
+		if derr != nil || path == "" {
+			return
+		}
+		werr := os.WriteFile(path, data, 0o644)
+		c.Post(func() {
+			if werr != nil {
+				c.AddToast(ui.Toast{Title: "导出失败", Description: werr.Error(), Type: "error"})
+				return
+			}
+			c.Toast(fmt.Sprintf("已导出 %d 条消息到 %s", len(msgs), path))
+		})
+	}()
+}
+
+func sanitizeFilename(s string) string {
+	r := strings.NewReplacer("/", "_", "\\", "_", ":", "_", " ", "_")
+	return r.Replace(s)
+}
+
+// sendPane renders the message composer for the tab's topic.
+func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
+	ui.ScrollView().Style(s.Grow(1), s.Padding(14), s.Gap(12)).Children(func() {
+		ui.Column().Style(cardCol).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text("发送消息").Style(s.FontWeight(s.Bold))
+				ui.Text("目标 Topic：" + tab.Topic).Style(hintStyle)
+			})
+
+			ui.Row().Style(s.Gap(10), s.Align(s.End)).Children(func() {
+				ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Text("目标分区").Style(fieldLabelStyle)
+					ui.SelectNamed(d.SendPartition, partitionOptions(d), partitionLabel("自动分区")).Label("目标分区").Style(s.Width(150))
+				})
+				ui.Text("自动分区：由客户端分区器根据 Key 选择；指定分区：固定写入该分区。").Style(hintStyle)
+			})
+
+			// Key.
+			ui.Column().Style(s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text("Key").Style(fieldLabelStyle)
+					ui.SelectNamed(d.SendKeyEnc, encodeModes, encodeModeLabel).Label("Key 编码").Style(s.Width(100), s.FontSize(12))
+				})
+				ui.TextInput(d.SendKey).Placeholder("Key（可空）；Hex 形如 0xdeadbeef；Base64 形如 aGVsbG8=").Label("Key").Style(s.Width(s.Fill))
+			})
+
+			// Value.
+			ui.Column().Style(s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text("Value").Style(fieldLabelStyle)
+					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label("Value 编码").Style(s.Width(100), s.FontSize(12))
+				})
+				ui.TextArea(d.SendValue).Placeholder(`{"orderId": 1001, "status": "PAID"}`).Lines(4, 12).Label("Value").Style(s.Width(s.Fill))
+			})
+
+			// Headers.
+			ui.Column().Style(s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text("Headers").Style(fieldLabelStyle)
+					ui.Text("可添加多组 Key/Value；Header 值使用 Value 的编码。").Style(hintStyle)
+				})
+				ui.Show(func() bool { return len(d.SendHeaders.Get()) == 0 }, func() {
+					ui.Text("暂无 Header").Style(hintStyle)
+				})
+				ui.For(d.SendHeaders, func(h state.HeaderRow) int { return h.ID }, func(h state.HeaderRow) {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+						ui.TextInput(h.Key).Placeholder("Header Key").Label("Header Key").Style(s.Width(200))
+						ui.TextInput(h.Value).Placeholder("Header Value").Label("Header Value").Style(s.Grow(1))
+						ui.Button("删除").Label("删除 Header").Style(dangerBtn).OnClick(func() {
+							d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
+								out := make([]state.HeaderRow, 0, len(list))
+								for _, row := range list {
+									if row.ID != h.ID {
+										out = append(out, row)
+									}
+								}
+								return out
+							})
+						})
+					})
+				})
+				ui.Row().Children(func() {
+					ui.Button("＋ 添加 Header").Style(smallBtn).OnClick(func() {
+						d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
+							return append(list, d.NewHeaderRow("", ""))
+						})
+					})
+				})
+			})
+
+			// Batch count + send.
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Text("发送条数").Style(fieldLabelStyle)
+				ui.TextInput(d.SendCount).Label("发送条数").Style(s.Width(80))
+				ui.Text("1–1000；批量时 Key / Value / Header 中的 {i} 会替换为 1..N 序号，便于造数。").Style(hintStyle)
+				ui.Spacer()
+				ui.Show(d.Sending, func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Spinner().Style(s.Width(16), s.Height(16))
+						ui.Text("发送中…").Style(hintStyle)
+					})
+				})
+				ui.PrimaryButton("发送").Style(smallBtn).Disabled(d.Sending).OnClick(func() {
+					st.SendMessage(ui.Current(), tab.ID)
+				})
+			})
+
+			// Result.
+			ui.Show(func() bool { return d.SendResult.Get() != "" }, func() {
+				ui.Text(func() string { return d.SendResult.Get() }).Style(s.FontSize(12), s.FontWeight(s.Medium))
+			})
+		})
+	})
+}
