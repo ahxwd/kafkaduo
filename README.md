@@ -107,12 +107,26 @@ scripts/build-all.sh
 
 > 说明：Windows / Linux 产物在本机（macOS 15.3）完成编译与打包，未在真实 Windows / Linux 桌面上做实机运行验证；macOS 已完成开发二进制与 `.app` 打包产物的启动截图验证。
 
+### 自动构建与 Release
+
+仓库包含 `.github/workflows/build-release.yml`：推送 `v*` 标签时，GitHub Actions 会并行构建 macOS / Windows / Linux 三端产物，上传为 Actions artifacts，并自动创建 GitHub Release、附带版本说明（来自 `CHANGELOG.md`）与自动生成的 release notes。
+
+发版步骤：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+然后打开仓库的 **Actions** 页面查看构建进度；完成后在 **Releases** 页面即可看到 `v0.1.0` 与可下载的安装包。
+
 ---
 
 ## 四、项目结构
 
 ```text
 mygo-kafkatool/
+├── .github/workflows/build-release.yml # tag 触发三端构建与 GitHub Release
 ├── main.go                 # 应用入口、窗口初始化（StateKey 记忆窗口位置）
 ├── mygo.json               # MyGo 应用配置（名称 / 标识 / 版本 / 输出目录）
 ├── kafka/                  # 纯 Go 协议与领域层（不依赖 ui）
