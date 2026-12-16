@@ -3,10 +3,12 @@ package uiapp
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -34,6 +36,8 @@ func discoveryIndex(mode string) int {
 
 var securityProtocols = []string{kafka.SecurityPlaintext, kafka.SecuritySASLPlaintext, kafka.SecuritySASLSSL}
 
+var saslMechanisms = kafka.SASLMechanisms()
+
 func normalizeSecurity(proto string) string {
 	for _, p := range securityProtocols {
 		if p == proto {
@@ -41,6 +45,30 @@ func normalizeSecurity(proto string) string {
 		}
 	}
 	return kafka.SecurityPlaintext
+}
+
+func mechanismIndex(v string) int {
+	for i, m := range saslMechanisms {
+		if strings.EqualFold(m, strings.TrimSpace(v)) {
+			return i
+		}
+	}
+	return 0
+}
+
+func normalizeMechanism(v string) string {
+	return saslMechanisms[mechanismIndex(v)]
+}
+
+func mechanismLabel(v string) string {
+	switch strings.ToUpper(strings.TrimSpace(v)) {
+	case kafka.SASLScramSHA256:
+		return "SCRAM-SHA-256"
+	case kafka.SASLScramSHA512:
+		return "SCRAM-SHA-512"
+	default:
+		return "PLAIN"
+	}
 }
 
 func securityLabel(v string) string {
@@ -88,9 +116,21 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		clientID := ui.NewSignal(orig.ClientID)
 		allowOverride := ui.NewSignal(orig.AllowExtraOverrideClientID)
 		security := ui.NewSignal(normalizeSecurity(orig.SecurityProtocol))
+		mechanism := ui.NewSignal(normalizeMechanism(orig.SASLMechanism))
 		username := ui.NewSignal(orig.SASLUsername)
 		password := ui.NewSignal(orig.SASLPassword)
 		tlsSkip := ui.NewSignal(orig.TLSInsecureSkipVerify)
+		initialJAAS := ""
+		for _, item := range orig.ExtraProperties {
+			if strings.EqualFold(strings.TrimSpace(item.Key), "sasl.jaas.config") && strings.TrimSpace(item.Value) != "" {
+				initialJAAS = item.Value
+				break
+			}
+		}
+		jaasText := ui.NewSignal(initialJAAS)
+		jaasNotice := ui.NewSignal("")
+		jaasErr := ui.NewSignal("")
+		jaasOpen := ui.NewSignal(initialJAAS != "")
 
 		rowSeq := 0
 		initialRows := make([]*extraRow, 0, len(orig.ExtraProperties))
@@ -132,7 +172,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				ClientID:                   clientID.Get(),
 				AllowExtraOverrideClientID: allowOverride.Get(),
 				SecurityProtocol:           normalizeSecurity(security.Get()),
-				SASLMechanism:              kafka.SASLPlain,
+				SASLMechanism:              normalizeMechanism(mechanism.Get()),
 				SASLUsername:               username.Get(),
 				SASLPassword:               password.Get(),
 				TLSInsecureSkipVerify:      tlsSkip.Get(),
@@ -166,6 +206,70 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				clientID: eff.ClientID, fromExtra: eff.ClientIDFromExtra,
 			}
 		}, nil)
+
+		// upsertJAASRow keeps the parsed JAAS config as an enabled
+		// sasl.jaas.config extra property so it persists with the profile
+		// (the password itself is isolated to credentials.json on save).
+		upsertJAASRow := func(raw string) {
+			raw = strings.TrimSpace(raw)
+			if raw == "" {
+				return
+			}
+			list := append([]*extraRow(nil), rows.Peek()...)
+			found := false
+			for _, r := range list {
+				if strings.EqualFold(strings.TrimSpace(r.Key.Peek()), "sasl.jaas.config") {
+					r.Value.Set(raw)
+					r.Enabled.Set(true)
+					if strings.TrimSpace(r.Note.Peek()) == "" {
+						r.Note.Set("JAAS 配置（密码保存于 0600 凭据文件）")
+					}
+					found = true
+					break
+				}
+			}
+			if !found {
+				rowSeq++
+				list = append(list, &extraRow{
+					ID:      rowSeq,
+					Key:     ui.NewSignal("sasl.jaas.config"),
+					Value:   ui.NewSignal(raw),
+					Note:    ui.NewSignal("JAAS 配置（密码保存于 0600 凭据文件）"),
+					Enabled: ui.NewSignal(true),
+				})
+				rows.Set(list)
+			}
+			if jsonMode.Peek() {
+				items := make([]kafka.ExtraPropItem, 0, len(rows.Peek()))
+				for _, r := range rows.Peek() {
+					items = append(items, kafka.ExtraPropItem{
+						Key: r.Key.Peek(), Value: r.Value.Peek(), Enabled: r.Enabled.Peek(), Note: r.Note.Peek(),
+					})
+				}
+				jsonText.Set(kafka.FormatExtraPropertiesJSON(items))
+			}
+		}
+
+		applyJAAS := func(raw string) bool {
+			cfg, err := kafka.ParseJAAS(raw)
+			if err != nil {
+				jaasErr.Set("解析失败：" + err.Error())
+				jaasNotice.Set("")
+				return false
+			}
+			jaasErr.Set("")
+			username.Set(cfg.Username)
+			password.Set(cfg.Password)
+			mechanism.Set(normalizeMechanism(cfg.Mechanism))
+			proto := normalizeSecurity(security.Peek())
+			if proto == kafka.SecurityPlaintext {
+				proto = kafka.SecuritySASLPlaintext
+				security.Set(proto)
+			}
+			upsertJAASRow(raw)
+			jaasNotice.Set(fmt.Sprintf("已解析：%s · 用户名 %s；当前安全协议 %s", mechanismLabel(cfg.Mechanism), cfg.Username, securityLabel(proto)))
+			return true
+		}
 
 		// Keep the JSON editor text in sync when it is switched on.
 		ui.Watch(jsonMode.Get, func(on, _ bool) {
@@ -239,7 +343,35 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			rows.Set(list)
 		}
 
+		// syncJAAS makes sure the JAAS textarea is consistent with the
+		// credentials and persisted as a sasl.jaas.config extra property
+		// before saving or testing.
+		syncJAAS := func(action string) bool {
+			raw := strings.TrimSpace(jaasText.Peek())
+			if raw == "" {
+				return true
+			}
+			if strings.TrimSpace(username.Peek()) == "" || password.Peek() == "" {
+				if !applyJAAS(raw) {
+					formErr.Set("JAAS 配置解析失败，请修正后再" + action)
+					return false
+				}
+				return true
+			}
+			if _, err := kafka.ParseJAAS(raw); err != nil {
+				jaasErr.Set("解析失败：" + err.Error())
+				jaasNotice.Set("")
+				formErr.Set("JAAS 配置解析失败，请修正后再" + action)
+				return false
+			}
+			upsertJAASRow(raw)
+			return true
+		}
+
 		save := func(reconnect bool) {
+			if !syncJAAS("保存") {
+				return
+			}
 			p := buildProfile()
 			if probs := blockingProblems(p); len(probs) > 0 {
 				formErr.Set("请先修正：" + strings.Join(probs, "；"))
@@ -254,6 +386,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		}
 
 		testConn := func() {
+			if !syncJAAS("测试") {
+				return
+			}
 			p := buildProfile()
 			if probs := blockingProblems(p); len(probs) > 0 {
 				formErr.Set("请先修正：" + strings.Join(probs, "；"))
@@ -362,7 +497,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				// -- Security.
 				ui.Column().Style(cardCol).Children(func() {
 					ui.Text("传输与认证").Style(s.FontWeight(s.Bold))
-					field("安全协议", "首期稳定支持 PLAINTEXT、SASL_PLAINTEXT (PLAIN)、SASL_SSL (PLAIN)。", func() {
+					field("安全协议", "支持 PLAINTEXT、SASL_PLAINTEXT、SASL_SSL（PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512）。", func() {
 						ui.SelectNamed(security, securityProtocols, securityLabel).Label("安全协议").Style(s.Width(320))
 					})
 					ui.Show(func() bool { return security.Get() != kafka.SecurityPlaintext }, func() {
@@ -376,10 +511,59 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.TextInput(password).Password(true).Label("SASL 密码")
 							})
 						})
-						ui.Text("认证机制：PLAIN").Style(hintStyle)
-					})
-					ui.Show(func() bool { return security.Get() == kafka.SecuritySASLSSL }, func() {
-						ui.Switch(tlsSkip, "跳过 TLS 证书校验（仅用于自签名/测试集群）")
+						ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
+							ui.Column().Style(s.Gap(4)).Children(func() {
+								ui.Text("SASL 机制").Style(fieldLabelStyle)
+								ui.SelectNamed(mechanism, saslMechanisms, mechanismLabel).Label("SASL 机制").Style(s.Width(220))
+							})
+							ui.Text("支持 PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512；JAAS LoginModule 会自动映射机制。").Style(hintStyle)
+						})
+						ui.Show(func() bool { return security.Get() == kafka.SecuritySASLSSL }, func() {
+							ui.Switch(tlsSkip, "跳过 TLS 证书校验（仅用于自签名/测试集群）")
+						})
+						// JAAS config (jaas.conf) helper, collapsed by default
+						// to keep the form compact.
+						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							ui.Button(func() string {
+								if jaasOpen.Get() {
+									return "▾ JAAS 配置（jaas.conf）"
+								}
+								return "▸ JAAS 配置（jaas.conf）"
+							}).Style(smallBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
+							ui.Text("可选：粘贴或导入 jaas.conf，自动识别机制与用户名/密码").Style(hintStyle)
+						})
+						ui.Show(jaasOpen, func() {
+							ui.Column().Style(s.Gap(4)).Children(func() {
+								ui.Text("支持 KafkaClient { ... }; 或 sasl.jaas.config 片段；解析后密码仍单独保存在 0600 凭据文件。").Style(hintStyle, s.LineHeight(1.5))
+								ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label("JAAS 配置").Style(s.Width(s.Fill))
+								ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+									ui.Button("解析并填充").Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
+									ui.Button("从文件导入…").Style(smallBtn).OnClick(func() {
+										go func() {
+											paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+												Title:   "选择 jaas.conf 文件",
+												Filters: []mygo.FileFilter{{Name: "JAAS 配置", Extensions: []string{"conf", "jaas", "txt"}}, {Name: "所有文件", Extensions: []string{"*"}}},
+											})
+											if err != nil || len(paths) == 0 {
+												return
+											}
+											data, rerr := os.ReadFile(paths[0])
+											c.Post(func() {
+												if rerr != nil {
+													jaasErr.Set("读取文件失败：" + rerr.Error())
+													jaasNotice.Set("")
+													return
+												}
+												jaasText.Set(string(data))
+												applyJAAS(string(data))
+											})
+										}()
+									})
+									ui.Text(jaasNotice).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+								})
+								errorBanner(func() string { return jaasErr.Get() })
+							})
+						})
 					})
 				})
 

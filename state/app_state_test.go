@@ -2,6 +2,7 @@ package state
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -104,6 +105,39 @@ func TestFilterMessages(t *testing.T) {
 	}
 	if got := FilterMessages(msgs, "user-9"); len(got) != 0 {
 		t.Fatalf("no-match filter = %+v", got)
+	}
+}
+
+func TestFilterMessagesRegex(t *testing.T) {
+	msgs := []kafka.MessageRecord{
+		{Key: []byte("user-1"), Value: []byte(`{"orderId":101,"status":"PAID"}`), Headers: []kafka.MessageHeader{{Key: "trace-id", Value: []byte("abc-123")}}},
+		{Key: []byte("user-2"), Value: []byte(`{"orderId":202,"status":"NEW"}`)},
+	}
+	out, re, err := FilterMessagesMode(msgs, `orderId.*1`, FilterRegex)
+	if err != nil || re == nil {
+		t.Fatalf("compile regex: %v", err)
+	}
+	if len(out) != 1 || string(out[0].Key) != "user-1" {
+		t.Fatalf("regex filter = %+v", out)
+	}
+	// Header value matched with a regex.
+	out, _, err = FilterMessagesMode(msgs, `abc-\d+`, FilterRegex)
+	if err != nil || len(out) != 1 || string(out[0].Key) != "user-1" {
+		t.Fatalf("regex header filter = %+v, err=%v", out, err)
+	}
+	// Keyword mode still works and is case-insensitive.
+	out, _, err = FilterMessagesMode(msgs, "paid", FilterKeyword)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("keyword filter = %+v, err=%v", out, err)
+	}
+	// Invalid regex reports a friendly error.
+	if _, _, err := FilterMessagesMode(msgs, `[`, FilterRegex); err == nil || !strings.Contains(err.Error(), "正则表达式无效") {
+		t.Fatalf("invalid regex error = %v", err)
+	}
+	// Empty expression matches all.
+	out, _, err = FilterMessagesMode(msgs, "", FilterRegex)
+	if err != nil || len(out) != 2 {
+		t.Fatalf("empty filter = %+v, err=%v", out, err)
 	}
 }
 

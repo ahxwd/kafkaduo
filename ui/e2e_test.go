@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -54,9 +55,21 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 	if !tt.HasText("已连接 · 3 Broker / 1 Topic") {
 		t.Errorf("sidebar state missing; texts=%q", tt.Texts())
 	}
-	// The cluster overview tab opened automatically.
+	// The cluster overview tab opened automatically and health collection
+	// fills in the health / disk cards.
+	waitFor(t, tt, "cluster health", func() bool {
+		return st.Health.Peek() != nil && !st.HealthLoading.Peek()
+	})
 	if !tt.HasText("集群概览") || !tt.HasText("Bootstrap") || !tt.HasText("Controller") {
 		t.Errorf("overview not shown; texts=%q", tt.Texts())
+	}
+	for _, want := range []string{"集群健康", "健康评分", "Brokers", "磁盘与日志目录"} {
+		if !tt.HasText(want) {
+			t.Errorf("overview missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	if h := st.Health.Peek(); h == nil || h.Brokers != 3 || h.Topics != 1 {
+		t.Errorf("health = %+v", h)
 	}
 	// Topics loaded into the sidebar.
 	if !tt.HasText("orders") || !tt.HasText("2 分区") {
@@ -139,6 +152,82 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 		t.Errorf("groups view not shown; texts=%q", tt.Texts())
 	}
 
+	checkClean(t, tt)
+}
+
+// TestEndToEndLiveTail starts a live follow from the current end offset,
+// produces a new record directly into kfake, and verifies the tail streams it
+// into the browse pane while the keyword filter stays active.
+func TestEndToEndLiveTail(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+	defer cluster.Close()
+
+	p := kafka.NewProfile()
+	p.ID = "tail-e2e"
+	p.Name = "实时E2E"
+	p.BootstrapServers = strings.Join(cluster.ListenAddrs(), ",")
+	p.ClientID = "kafkaduo-tail-e2e"
+
+	st := newTestState(t, p)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("连接"); err != nil {
+		t.Fatalf("click connect: %v", err)
+	}
+	waitFor(t, tt, "connection established", func() bool {
+		return st.ConnStateOf(p.ID).Status == state.StatusConnected
+	})
+	if err := tt.Click("orders"); err != nil {
+		t.Fatalf("open topic: %v", err)
+	}
+	waitFor(t, tt, "topic tab", func() bool {
+		tab, ok := st.TabByID(st.ActiveTabID.Peek())
+		return ok && tab.Kind == state.TabTopic
+	})
+	tab, _ := st.TabByID(st.ActiveTabID.Peek())
+	d := st.TopicDataFor(tab.ID, tab.Topic)
+	if err := tt.Click("浏览消息"); err != nil {
+		t.Fatalf("browse: %v", err)
+	}
+
+	// Start the live tail from the UI and wait until it is running.
+	if err := tt.Click("实时消费"); err != nil {
+		t.Fatalf("start tail: %v", err)
+	}
+	waitFor(t, tt, "tail running", func() bool { return d.TailRunning.Peek() })
+	if !tt.HasText("实时消费中") {
+		t.Errorf("tail status missing; texts=%q", tt.Texts())
+	}
+
+	// Produce a new record after the tail has started; it must appear via the
+	// live follow without a manual fetch.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := kafka.ProduceMessages(ctx, p, kafka.ProduceRequest{
+		Topic: "orders", Partition: 0, Key: "t1", Value: `{"event":"live"}`,
+	}); err != nil {
+		t.Fatalf("produce live record: %v", err)
+	}
+	waitFor(t, tt, "live record received", func() bool {
+		return len(d.Messages.Peek()) >= 1 && strings.Contains(string(d.Messages.Peek()[0].Value), "live")
+	})
+
+	// Filtering stays active while tailing.
+	if err := tt.Click("消息关键字过滤"); err != nil {
+		t.Fatalf("focus filter: %v", err)
+	}
+	tt.Type("live")
+	tt.Frame()
+	if !tt.HasText("匹配 1 / 1 条") {
+		t.Errorf("live filter count missing; texts=%q", tt.Texts())
+	}
+
+	// Stop the tail.
+	if err := tt.Click("停止"); err != nil {
+		t.Fatalf("stop tail: %v", err)
+	}
+	waitFor(t, tt, "tail stopped", func() bool { return !d.TailRunning.Peek() })
 	checkClean(t, tt)
 }
 
@@ -256,7 +345,7 @@ func TestEndToEndReconnectAndDisconnect(t *testing.T) {
 		t.Fatalf("click disconnect: %v", err)
 	}
 	waitFor(t, tt, "disconnect", func() bool {
-		return st.ConnStateOf(p.ID).Status == state.StatusIdle && len(st.Topics.Peek()) == 0
+		return st.ConnStateOf(p.ID).Status == state.StatusIdle && len(st.Topics.Peek()) == 0 && st.Health.Peek() == nil
 	})
 	if !tt.HasText("已断开 " + p.Name) {
 		t.Errorf("disconnect toast missing; texts=%q", tt.Texts())

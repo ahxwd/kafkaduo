@@ -1,6 +1,11 @@
 package uiapp
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -258,16 +263,46 @@ func TestTopicTabRenderingWithData(t *testing.T) {
 			t.Errorf("partitions pane missing %q; texts=%q", want, tt.Texts())
 		}
 	}
+	// The header shows the exact message total (3 + 2) without rounding.
+	if !tt.HasText("2 分区 · 5 条消息") {
+		t.Errorf("exact message count missing; texts=%q", tt.Texts())
+	}
+	if tt.HasText("约 5 条消息") {
+		t.Errorf("header should not say 约; texts=%q", tt.Texts())
+	}
 	// Switch to Messages for the inspector.
 	if err := tt.Click("浏览消息"); err != nil {
 		t.Fatalf("click messages tab: %v", err)
 	}
 	tt.Frame()
-	for _, want := range []string{"orders", "已拉取 2 条消息", "消息详情", "trace-id", "abc-123"} {
+	for _, want := range []string{"orders", "已拉取 2 条消息", "消息详情", "实时消费", "过滤模式", "隐藏详情"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q; texts=%q", want, tt.Texts())
 		}
 	}
+	// The inspector is a Key / Headers / Message tab switch. Message is
+	// selected by default, so the format selector is visible there.
+	for _, want := range []string{"Key", "Headers", "Message", "解码方式", "XML"} {
+		if !tt.HasText(want) {
+			t.Errorf("detail tab missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	// Headers tab reveals header key/values.
+	if err := tt.Click("Headers"); err != nil {
+		t.Fatalf("click Headers tab: %v", err)
+	}
+	tt.Frame()
+	for _, want := range []string{"trace-id", "abc-123"} {
+		if !tt.HasText(want) {
+			t.Errorf("headers detail missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	// Switch back to Message; the format selector is present only on this tab.
+	if err := tt.Click("Message"); err != nil {
+		t.Fatalf("click Message tab: %v", err)
+	}
+	tt.Frame()
+
 	// Keyword filter matches header values and updates the count.
 	if err := tt.Click("消息关键字过滤"); err != nil {
 		t.Fatalf("focus message filter: %v", err)
@@ -277,25 +312,37 @@ func TestTopicTabRenderingWithData(t *testing.T) {
 	if !tt.HasText("匹配 1 / 2 条") {
 		t.Errorf("keyword filter count missing; texts=%q", tt.Texts())
 	}
+	// Export actions switch to filtered-result labels while a filter is set.
+	if !tt.HasText("导出过滤 JSON") || !tt.HasText("导出过滤 CSV") {
+		t.Errorf("filtered export buttons missing; texts=%q", tt.Texts())
+	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyDelete)
 	tt.Frame()
 
-	// The inspector exposes expand/collapse controls for each section.
-	for _, want := range []string{"Key", "Headers", "Value", "展开全部", "收起全部"} {
-		if !tt.HasText(want) {
-			t.Errorf("detail section missing %q; texts=%q", want, tt.Texts())
-		}
-	}
-
-	// JSON decode mode is selected in the detail: switch to Hex and check the
-	// hex dump of the selected value appears.
+	// Switch to Hex and check the hex dump of the selected value appears.
 	if err := tt.Click("Hex"); err != nil {
 		t.Fatalf("click Hex: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("7b 22 6f 72 64 65 72") { // {"order
 		t.Errorf("hex dump missing; texts=%q", tt.Texts())
+	}
+
+	// The whole inspector can be hidden to free space for the message table.
+	if err := tt.Click("隐藏详情"); err != nil {
+		t.Fatalf("hide detail: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("解码方式") {
+		t.Errorf("detail panel still visible after hide; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("显示详情"); err != nil {
+		t.Fatalf("show detail: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("解码方式") {
+		t.Errorf("detail panel missing after show; texts=%q", tt.Texts())
 	}
 
 	// Switch to the composer.
@@ -405,6 +452,92 @@ func TestGroupsTabRendering(t *testing.T) {
 	checkClean(t, tt)
 }
 
+func TestConnectionDialogJAASImportAndParse(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("安全协议"); err != nil {
+		t.Fatalf("open security select: %v", err)
+	}
+	if err := tt.Click("SASL_PLAINTEXT (PLAIN)"); err != nil {
+		t.Fatalf("choose SASL_PLAINTEXT: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("SASL 机制") {
+		t.Fatalf("mechanism selector missing; texts=%q", tt.Texts())
+	}
+
+	scrollAt(t, tt, "基础信息", 4000)
+	if err := tt.Click("▸ JAAS 配置（jaas.conf）"); err != nil {
+		t.Fatalf("expand JAAS section: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	scrollAt(t, tt, "基础信息", 4000)
+	if err := tt.Click("JAAS 配置"); err != nil {
+		t.Fatalf("focus JAAS textarea: %v", err)
+	}
+	tt.Type(`org.apache.kafka.common.security.scram.ScramLoginModule required username="scram-user" password="scram-pass";`)
+	tt.Frame()
+	scrollAt(t, tt, "基础信息", 4000)
+	if err := tt.Click("解析并填充"); err != nil {
+		t.Fatalf("click parse JAAS: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("已解析：SCRAM-SHA-512") || !tt.HasText("scram-user") {
+		t.Errorf("JAAS notice missing; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("sasl.jaas.config") {
+		t.Errorf("sasl.jaas.config row not added; texts=%q", tt.Texts())
+	}
+
+	// Fill the required connection fields and save.
+	scrollAt(t, tt, "解析并填充", -4000)
+	if err := tt.Click("连接名称"); err != nil {
+		t.Fatalf("focus name: %v", err)
+	}
+	tt.Type("JAAS 集群")
+	if err := tt.Click("bootstrap.servers"); err != nil {
+		t.Fatalf("focus bootstrap: %v", err)
+	}
+	tt.Type("10.0.0.9:9092")
+	scrollAt(t, tt, "基础信息", 4000)
+	if err := tt.Click("保存连接"); err != nil {
+		t.Fatalf("click save: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+
+	profiles := st.Profiles.Peek()
+	if len(profiles) != 1 {
+		t.Fatalf("expected 1 saved profile, got %d", len(profiles))
+	}
+	got := profiles[0]
+	if got.SecurityProtocol != kafka.SecuritySASLPlaintext {
+		t.Errorf("security = %q, want SASL_PLAINTEXT", got.SecurityProtocol)
+	}
+	if got.SASLMechanism != kafka.SASLScramSHA512 || got.SASLUsername != "scram-user" || got.SASLPassword != "scram-pass" {
+		t.Errorf("SASL = %q/%q/%q", got.SASLMechanism, got.SASLUsername, got.SASLPassword)
+	}
+	foundJAAS := false
+	for _, item := range got.ExtraProperties {
+		if item.Key == "sasl.jaas.config" && item.Enabled && strings.Contains(item.Value, "ScramLoginModule") {
+			foundJAAS = true
+		}
+	}
+	if !foundJAAS {
+		t.Errorf("saved profile missing sasl.jaas.config extra property: %+v", got.ExtraProperties)
+	}
+	// The JAAS password must not leak into connections.json.
+	raw, err := os.ReadFile(filepath.Join(st.Store.Dir, "connections.json"))
+	if err == nil && strings.Contains(string(raw), "scram-pass") {
+		t.Errorf("connections.json leaked JAAS password: %s", raw)
+	}
+	checkClean(t, tt)
+}
+
 func TestConnectionDialogTestFailure(t *testing.T) {
 	st := newTestState(t)
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
@@ -443,6 +576,374 @@ func TestConnectionDialogTestFailure(t *testing.T) {
 	}
 	if !tt.HasText("✗") {
 		t.Errorf("expected a failed step marker; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}
+
+func TestFormatExact(t *testing.T) {
+	cases := map[int64]string{
+		0:       "0",
+		999:     "999",
+		1000:    "1,000",
+		12345:   "12,345",
+		1234567: "1,234,567",
+		-1:      "-",
+	}
+	for in, want := range cases {
+		if got := formatExact(in); got != want {
+			t.Errorf("formatExact(%d) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSettingsDialogSavesDefaults(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"设置", "外观", "消息浏览默认值", "集群监控", "在线更新", "默认拉取条数", "默认起始位置", "默认过滤模式", "默认解码方式", "更新通道", "检查更新", "保存设置"} {
+		if !tt.HasText(want) {
+			t.Errorf("settings dialog missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+
+	if err := tt.Click("默认拉取条数"); err != nil {
+		t.Fatalf("focus fetch limit: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("500")
+	if err := tt.Click("默认过滤模式"); err != nil {
+		t.Fatalf("open filter mode: %v", err)
+	}
+	if err := tt.Click("正则"); err != nil {
+		t.Fatalf("choose regex: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+
+	prefs := st.Prefs.Peek()
+	if prefs.DefaultFetchLimit != 500 || prefs.DefaultFilterMode != "regex" {
+		t.Errorf("prefs not updated: %+v", prefs)
+	}
+	loaded, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Preferences.DefaultFetchLimit != 500 || loaded.Preferences.DefaultFilterMode != "regex" {
+		t.Errorf("prefs not persisted: %+v", loaded.Preferences)
+	}
+	// New Topic tabs pick up the configured defaults.
+	d := st.TopicDataFor("tab-settings", "orders")
+	if d.FetchLimit.Peek() != "500" || d.FilterMode.Peek() != "regex" {
+		t.Errorf("new topic defaults = limit %q mode %q", d.FetchLimit.Peek(), d.FilterMode.Peek())
+	}
+	checkClean(t, tt)
+}
+
+func TestSettingsOnlineUpdateCheck(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"version": "9.9.9",
+			"notes": "修复若干问题\n新增设置功能",
+			"page_url": "https://example.com/releases/v9.9.9",
+			"published_at": "2026-12-17T00:00:00Z",
+			"assets": [
+				{"name":"KafkaDuo-9.9.9-arm64.dmg","url":"https://example.com/app-arm64.dmg"},
+				{"name":"KafkaDuo-9.9.9.dmg","url":"https://example.com/app.dmg"},
+				{"name":"KafkaDuo-Setup-9.9.9.exe","url":"https://example.com/setup.exe"},
+				{"name":"kafkaduo_9.9.9_amd64.deb","url":"https://example.com/app.deb"}
+			]
+		}`))
+	}))
+	defer srv.Close()
+
+	st := newTestState(t)
+	prefs := st.Prefs.Peek()
+	prefs.UpdateFeedURL = srv.URL
+	st.Prefs.Set(prefs)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	tt.Frame()
+	scrollAt(t, tt, "外观", 400)
+	if err := tt.Click("检查更新"); err != nil {
+		t.Fatalf("click check updates: %v (texts %q)", err, tt.Texts())
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if tt.HasText("发现新版本 v9.9.9") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, want := range []string{"发现新版本 v9.9.9", "修复若干问题", "打开发布页面", "下载安装包"} {
+		if !tt.HasText(want) {
+			t.Errorf("update result missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	// Saving the settings persists the custom feed URL.
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+	tt.Frame()
+	if got := st.Prefs.Peek().UpdateFeedURL; got != srv.URL {
+		t.Errorf("feed URL not saved: %q", got)
+	}
+	checkClean(t, tt)
+}
+
+func TestSettingsMetricsURLPersists(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	scrollAt(t, tt, "外观", 400)
+	if err := tt.Click("监控指标源 URL"); err != nil {
+		t.Fatalf("focus metrics url: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Type("http://{host}:7071/metrics")
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	const want = "http://{host}:7071/metrics"
+	if got := st.Prefs.Peek().EffectiveMetricsURL(); got != want {
+		t.Errorf("metrics url = %q, want %q", got, want)
+	}
+	loaded, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.Preferences.MetricsURL; got != want {
+		t.Errorf("persisted metrics url = %q, want %q", got, want)
+	}
+	checkClean(t, tt)
+}
+
+func sampleClusterHealth() *kafka.ClusterHealth {
+	return &kafka.ClusterHealth{
+		ClusterID:              "cluster-test",
+		Controller:             1,
+		ControllerOnline:       true,
+		Brokers:                2,
+		ExpectedBrokers:        2,
+		Topics:                 3,
+		InternalTopics:         1,
+		Partitions:             10,
+		LeaderPartitions:       10,
+		UnderReplicated:        1,
+		UnderReplicatedSamples: []string{"orders-0 (ISR 1/2)"},
+		Score:                  92,
+		Status:                 kafka.HealthWarning,
+		StatusLabel:            "警告",
+		CheckedAt:              time.Now(),
+		Issues: []kafka.HealthIssue{{
+			Severity: "warning",
+			Title:    "副本同步不足",
+			Detail:   "1 个分区 ISR 少于副本数",
+		}},
+		Disk: kafka.DiskSummary{
+			TotalBytes: 100 << 30, UsableBytes: 15 << 30, UsedBytes: 85 << 30,
+			Usage: 0.85, LogBytes: 4 << 30, CapacityKnown: true, Dirs: 1,
+		},
+		Dirs: []kafka.DiskDir{{
+			Broker: 1, Dir: "/data/kafka-logs", LogBytes: 4 << 30, Partitions: 5,
+			TotalBytes: 100 << 30, UsableBytes: 15 << 30, UsedBytes: 85 << 30, Usage: 0.85,
+		}},
+		BrokersHealth: []kafka.BrokerHealth{
+			{ID: 1, Host: "10.0.0.1", Port: 9092, IsController: true, LeaderPartitions: 5, ReplicaPartitions: 8,
+				LogBytes: 4 << 30, DiskDirs: 1, DiskTotalBytes: 100 << 30, DiskUsableBytes: 15 << 30,
+				DiskUsedBytes: 85 << 30, DiskUsage: 0.85},
+			{ID: 2, Host: "10.0.0.2", Port: 9092, LeaderPartitions: 5, ReplicaPartitions: 8,
+				LogBytes: 3 << 30, DiskDirs: 1, DiskTotalBytes: 100 << 30, DiskUsableBytes: 40 << 30,
+				DiskUsedBytes: 60 << 30, DiskUsage: 0.60},
+		},
+		Metrics: kafka.ResourceMetrics{
+			Configured: true, Available: true, PerBroker: true, Source: "http://{host}:7071/metrics",
+			ScrapedAt:  time.Now(),
+			CPUPercent: 42.5, CPUAvailable: true, CPUCores: 8,
+			MemUsedBytes: 1 << 30, MemTotalBytes: 2 << 30, MemPercent: 50, MemAvailable: true,
+			DiskReadBps: 2 << 20, DiskWriteBps: 1 << 20, DiskIOUtil: 12.5, IOAvailable: true,
+			NetRxBps: 3 << 20, NetTxBps: 1 << 20, NetAvailable: true,
+			Load1: 1.25, LoadAvailable: true,
+			Brokers: []kafka.BrokerMetrics{{
+				Broker: 1, Host: "10.0.0.1", URL: "http://10.0.0.1:7071/metrics",
+				CPUPercent: 42.5, CPUAvailable: true,
+				MemUsedBytes: 1 << 30, MemTotalBytes: 2 << 30, MemPercent: 50, MemAvailable: true,
+				DiskReadBps: 2 << 20, DiskWriteBps: 1 << 20, DiskIOUtil: 12.5, IOAvailable: true,
+			}},
+		},
+	}
+}
+
+func TestBrokersViewHealthAndResources(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	st.Brokers.Set([]kafka.BrokerInfo{{ID: 1, Host: "10.0.0.1", Port: 9092, IsController: true, Source: "bootstrap"}})
+	st.Health.Set(sampleClusterHealth())
+
+	tab := state.WorkspaceTab{ID: "tab-brokers", Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID}
+	tt := ui.NewTester(func() { BrokersView(st, tab) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	for _, want := range []string{
+		"集群概览", "集群健康", "警告", "健康评分 92 / 100", "副本同步不足",
+		"Brokers", "Topics", "分区", "副本不足", "离线分区", "磁盘使用率",
+		"资源监控", "CPU 使用率", "42.5%", "内存", "1.0 GiB / 2.0 GiB",
+		"磁盘 IO", "读 2.0 MiB/s", "写 1.0 MiB/s", "12.5%", "磁盘容量", "85.0%",
+		"磁盘与日志目录", "/data/kafka-logs", "日志 4.0 GiB",
+		"Bootstrap", "Controller",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("brokers view missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	checkClean(t, tt)
+}
+
+func TestBrokersViewMetricsNotConfigured(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	h := sampleClusterHealth()
+	h.Metrics = kafka.ResourceMetrics{CPUPercent: -1, MemPercent: -1, DiskIOUtil: -1}
+	st.Health.Set(h)
+
+	tab := state.WorkspaceTab{ID: "tab-brokers", Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID}
+	tt := ui.NewTester(func() { BrokersView(st, tab) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	for _, want := range []string{"未配置指标源", "尚未配置监控指标源", "配置指标源"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	scrollAt(t, tt, "资源监控", 300)
+	if err := tt.Click("配置指标源"); err != nil {
+		t.Fatalf("click configure metrics: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !st.SettingsOpen.Peek() {
+		t.Errorf("settings dialog should open")
+	}
+	checkClean(t, tt)
+}
+
+func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	gd := st.Groups()
+	detail := &kafka.GroupDetail{
+		Group: "orders-group", State: "Stable",
+		Partitions: []kafka.GroupPartitionLag{
+			{Topic: "orders", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90},
+			{Topic: "orders", Partition: 1, Current: 20, LogStart: 0, LogEnd: 50, Lag: 30},
+		},
+		TotalLag: 120, TotalCurrent: 30, TotalEnd: 150,
+	}
+	gd.SelectedGroup.Set("orders-group")
+	gd.Detail.Set(detail)
+	gd.ResetTopic.Set("orders")
+	gd.TargetInputs = map[string]*ui.Signal[string]{
+		state.PartitionTargetKey("orders", 0): ui.NewSignal("10"),
+		state.PartitionTargetKey("orders", 1): ui.NewSignal("20"),
+	}
+	confirmReset := ui.NewSignal[*resetConfirm](nil)
+	resetErr := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		groupDetailPane(st, gd, confirmReset, resetErr)
+		resetConfirmDialog(st, gd, confirmReset)
+	}, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	for _, want := range []string{"修改消费组 Offset", "修改方式", "分区积压（2）", "导出 JSON", "导出 CSV"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+
+	// Switch to per-partition mode and use the "set all to Log End" shortcut.
+	scrollAt(t, tt, "修改消费组 Offset", 400)
+	if err := tt.Click("修改方式"); err != nil {
+		t.Fatalf("open mode select: %v (texts %q)", err, tt.Texts())
+	}
+	if err := tt.Click("逐分区指定 Offset"); err != nil {
+		t.Fatalf("choose per-partition mode: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("逐分区目标 Offset") {
+		t.Fatalf("per-partition editor missing; texts=%q", tt.Texts())
+	}
+	scrollAt(t, tt, "逐分区目标 Offset", 300)
+	if err := tt.Click("全部设为 Log End"); err != nil {
+		t.Fatalf("fill log end: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if got := gd.TargetInputs[state.PartitionTargetKey("orders", 0)].Peek(); got != "100" {
+		t.Errorf("partition 0 after fill = %q", got)
+	}
+	if got := gd.TargetInputs[state.PartitionTargetKey("orders", 1)].Peek(); got != "50" {
+		t.Errorf("partition 1 after fill = %q", got)
+	}
+
+	// Type distinct target offsets for each partition.
+	if err := tt.Click("分区 0 目标 Offset"); err != nil {
+		t.Fatalf("focus partition 0 target: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("80")
+	if err := tt.Click("分区 1 目标 Offset"); err != nil {
+		t.Fatalf("focus partition 1 target: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("30")
+	tt.Frame()
+
+	scrollAt(t, tt, "逐分区目标 Offset", 300)
+	if err := tt.Click("修改 Offset…"); err != nil {
+		t.Fatalf("click modify: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	cf := confirmReset.Peek()
+	if cf == nil {
+		t.Fatalf("confirm dialog not opened; err=%q", resetErr.Peek())
+	}
+	if cf.Req.Mode != kafka.ResetPerPartition || len(cf.Req.Targets) != 2 ||
+		cf.Req.Targets[0] != 80 || cf.Req.Targets[1] != 30 {
+		t.Errorf("request = %+v", cf.Req)
+	}
+	if len(cf.Parts) != 2 || cf.Parts[0] != 0 || cf.Parts[1] != 1 {
+		t.Errorf("parts = %v", cf.Parts)
+	}
+	for _, want := range []string{"确认修改消费组 Offset", "2 个：0,1", "指定 Offset 80", "指定 Offset 30"} {
+		if !tt.HasText(want) {
+			t.Errorf("confirm dialog missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	tt.Frame()
+	if confirmReset.Peek() != nil {
+		t.Errorf("confirm dialog should be closed")
 	}
 	checkClean(t, tt)
 }

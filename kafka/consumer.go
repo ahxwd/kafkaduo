@@ -1,12 +1,15 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -79,8 +82,10 @@ func FetchMessages(ctx context.Context, p ClusterProfile, req FetchRequest) ([]M
 	if req.Limit <= 0 {
 		req.Limit = 100
 	}
-	if req.Limit > 2000 {
-		req.Limit = 2000
+	// Keep a defensive upper bound inside the protocol layer as well; the
+	// state layer already clamps to MaxFetchLimit.
+	if req.Limit > 100000 {
+		req.Limit = 100000
 	}
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
 	if timeout <= 0 {
@@ -249,25 +254,7 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 			perPart[r.Partition]++
 			collected++
 			got++
-			rec := MessageRecord{
-				Topic:          r.Topic,
-				Partition:      r.Partition,
-				Offset:         r.Offset,
-				Timestamp:      r.Timestamp.UnixMilli(),
-				Key:            append([]byte(nil), r.Key...),
-				Value:          append([]byte(nil), r.Value...),
-				KeySize:        len(r.Key),
-				ValueSize:      len(r.Value),
-				Tombstone:      len(r.Value) == 0,
-				PartitionStart: partStart[r.Partition],
-				PartitionEnd:   partEnd[r.Partition],
-			}
-			for _, h := range r.Headers {
-				rec.Headers = append(rec.Headers, MessageHeader{Key: h.Key, Value: append([]byte(nil), h.Value...)})
-			}
-			rec.KeyPreview = PreviewBytes(rec.Key, 64)
-			rec.ValPreview = PreviewBytes(rec.Value, 120)
-			records = append(records, rec)
+			records = append(records, recordToMessage(r, partStart[r.Partition], partEnd[r.Partition]))
 		})
 		if got == 0 && firstErr != nil {
 			break
@@ -307,6 +294,183 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 	return records, nil
 }
 
+// recordToMessage converts one franz-go record into the UI-facing record,
+// copying all byte slices so the client is free to reuse its buffers.
+func recordToMessage(r *kgo.Record, partStart, partEnd int64) MessageRecord {
+	rec := MessageRecord{
+		Topic:          r.Topic,
+		Partition:      r.Partition,
+		Offset:         r.Offset,
+		Timestamp:      r.Timestamp.UnixMilli(),
+		Key:            append([]byte(nil), r.Key...),
+		Value:          append([]byte(nil), r.Value...),
+		KeySize:        len(r.Key),
+		ValueSize:      len(r.Value),
+		Tombstone:      len(r.Value) == 0,
+		PartitionStart: partStart,
+		PartitionEnd:   partEnd,
+	}
+	for _, h := range r.Headers {
+		rec.Headers = append(rec.Headers, MessageHeader{Key: h.Key, Value: append([]byte(nil), h.Value...)})
+	}
+	rec.KeyPreview = PreviewBytes(rec.Key, 64)
+	rec.ValPreview = PreviewBytes(rec.Value, 120)
+	return rec
+}
+
+// TailStart selects where a live tail begins.
+type TailStart string
+
+const (
+	// TailEnd starts at the current log end and only shows records produced
+	// after tailing begins (true "live" follow).
+	TailEnd TailStart = "end"
+	// TailLatest is an alias kept for callers that think in terms of "latest".
+	TailLatest TailStart = "latest"
+)
+
+// TailRequest describes a live follow over a topic. Partition -1 means every
+// partition. Start selects the initial per-partition position.
+type TailRequest struct {
+	Topic     string    `json:"topic"`
+	Partition int32     `json:"partition"`
+	Start     TailStart `json:"start"`
+}
+
+// TailStream follows a topic live, starting at the current offsets, and
+// delivers newly arriving batches to onRecords. It blocks until ctx is
+// cancelled (normal stop) or a fatal error occurs. No consumer group is
+// joined and no offset is ever committed. onRecords may be called from the
+// polling loop; callers that touch UI signals must marshal to the UI thread.
+type TailStream struct {
+	cl        *kgo.Client
+	req       TailRequest
+	partEnd   map[int32]int64
+	partStart map[int32]int64
+}
+
+// StartTailStream builds a live tail client positioned at the current offsets
+// of the requested partitions. The caller owns the returned stream and must
+// Close it. Records are delivered through TailStream.Poll.
+func StartTailStream(ctx context.Context, p ClusterProfile, req TailRequest) (*TailStream, error) {
+	req.Topic = strings.TrimSpace(req.Topic)
+	if req.Topic == "" {
+		return nil, errors.New("请选择要实时消费的 Topic")
+	}
+	p.Normalize()
+	if problems := p.Validate(); len(problems) > 0 {
+		return nil, errors.New(problems[0])
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+
+	adm := kadm.NewClient(cl)
+	details, err := adm.ListTopics(ctx, req.Topic)
+	if err != nil {
+		cl.Close()
+		return nil, errors.New(FriendlyError(err))
+	}
+	td, ok := details[req.Topic]
+	if !ok {
+		cl.Close()
+		return nil, fmt.Errorf("Topic %q 不存在", req.Topic)
+	}
+	if td.Err != nil {
+		cl.Close()
+		return nil, errors.New(FriendlyError(td.Err))
+	}
+	var partitions []int32
+	for _, pd := range td.Partitions.Sorted() {
+		if req.Partition >= 0 && pd.Partition != req.Partition {
+			continue
+		}
+		partitions = append(partitions, pd.Partition)
+	}
+	if len(partitions) == 0 {
+		cl.Close()
+		if req.Partition >= 0 {
+			return nil, fmt.Errorf("Topic %q 不存在分区 %d", req.Topic, req.Partition)
+		}
+		return nil, errors.New("Topic 没有可消费的分区")
+	}
+
+	starts, err := adm.ListStartOffsets(ctx, req.Topic)
+	if err != nil {
+		cl.Close()
+		return nil, errors.New(FriendlyError(err))
+	}
+	ends, err := adm.ListEndOffsets(ctx, req.Topic)
+	if err != nil {
+		cl.Close()
+		return nil, errors.New(FriendlyError(err))
+	}
+
+	stream := &TailStream{
+		cl:        cl,
+		req:       req,
+		partEnd:   map[int32]int64{},
+		partStart: map[int32]int64{},
+	}
+	consume := map[string]map[int32]kgo.Offset{req.Topic: {}}
+	for _, part := range partitions {
+		start, end := offsetRange(starts, ends, req.Topic, part)
+		stream.partStart[part], stream.partEnd[part] = start, end
+		// Live tail always begins at the current log end. We intentionally do
+		// not look back: the user asked to follow data produced from now on.
+		consume[req.Topic][part] = kgo.NewOffset().At(end)
+	}
+	cl.AddConsumePartitions(consume)
+	return stream, nil
+}
+
+// Poll blocks until at least one record arrives or ctx is done, returning the
+// freshly arrived records. It returns a nil slice (and no error) when ctx was
+// cancelled, which callers treat as a normal stop.
+func (t *TailStream) Poll(ctx context.Context) ([]MessageRecord, error) {
+	fetches := t.cl.PollFetches(ctx)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	var batch []MessageRecord
+	fetches.EachRecord(func(r *kgo.Record) {
+		batch = append(batch, recordToMessage(r, t.partStart[r.Partition], t.partEnd[r.Partition]))
+	})
+	for part := range t.partEnd {
+		t.partEnd[part] = t.partEnd[part] + int64(countRecordsFor(batch, part))
+	}
+	if errs := fetches.Errors(); len(errs) > 0 {
+		for _, fe := range errs {
+			if fe.Err == context.Canceled || fe.Err == context.DeadlineExceeded {
+				continue
+			}
+			if len(batch) == 0 {
+				return nil, errors.New(FriendlyError(fe.Err))
+			}
+			break
+		}
+	}
+	return batch, nil
+}
+
+func countRecordsFor(batch []MessageRecord, part int32) int {
+	n := 0
+	for _, r := range batch {
+		if r.Partition == part {
+			n++
+		}
+	}
+	return n
+}
+
+// Close releases the underlying Kafka client.
+func (t *TailStream) Close() {
+	if t != nil && t.cl != nil {
+		t.cl.Close()
+	}
+}
+
 func offsetRange(starts, ends kadm.ListedOffsets, topic string, part int32) (start, end int64) {
 	if lo, ok := starts.Lookup(topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
 		start = lo.Offset
@@ -338,6 +502,7 @@ const (
 	DecodeJSON   DecodeMode = "json"
 	DecodeHex    DecodeMode = "hex"
 	DecodeBase64 DecodeMode = "base64"
+	DecodeXML    DecodeMode = "xml"
 )
 
 // DecodeBytes renders b according to mode. Non UTF-8 data never produces
@@ -365,6 +530,17 @@ func DecodeBytes(b []byte, mode DecodeMode) string {
 			}
 		}
 		return string(b)
+	case DecodeXML:
+		if len(b) == 0 {
+			return ""
+		}
+		if !utf8.Valid(b) {
+			return nonUTF8Notice(b)
+		}
+		if out := prettyXML(b); out != "" {
+			return out
+		}
+		return string(b)
 	default: // DecodeText
 		if len(b) == 0 {
 			return ""
@@ -378,6 +554,33 @@ func DecodeBytes(b []byte, mode DecodeMode) string {
 
 func nonUTF8Notice(b []byte) string {
 	return fmt.Sprintf("（非 UTF-8 二进制数据，共 %d 字节，以下为十六进制预览）\n%s", len(b), HexDump(b, 512))
+}
+
+// prettyXML formats XML with indentation. If the payload is not well-formed
+// XML it returns "" so DecodeBytes can fall back to the raw text.
+func prettyXML(b []byte) string {
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	var out bytes.Buffer
+	enc := xml.NewEncoder(&out)
+	enc.Indent("", "  ")
+	tokens := 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return ""
+		}
+		if err := enc.EncodeToken(tok); err != nil {
+			return ""
+		}
+		tokens++
+	}
+	if err := enc.Flush(); err != nil || tokens == 0 {
+		return ""
+	}
+	return out.String()
 }
 
 // HexDump renders b as an offset/hex/ascii table, capped at maxBytes.

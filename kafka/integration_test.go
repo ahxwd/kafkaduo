@@ -498,9 +498,77 @@ func TestIntegrationConsumerGroupsAndReset(t *testing.T) {
 		t.Errorf("after timestamp reset: %+v", detail)
 	}
 
+	// --- Per-partition explicit targets ---
+	results, err = ResetGroupOffsets(ctx, p, ResetRequest{
+		Group: "itest-group", Topic: "orders", Mode: ResetPerPartition,
+		Targets: map[int32]int64{0: 3, 1: 1},
+	})
+	if err != nil {
+		t.Fatalf("reset per partition: %v", err)
+	}
+	if len(results) != 2 || results[0].Partition != 0 || results[0].NewOffset != 3 ||
+		results[1].Partition != 1 || results[1].NewOffset != 1 {
+		t.Errorf("per-partition results = %+v", results)
+	}
+	detail, err = GetGroupDetail(ctx, p, "itest-group")
+	if err != nil {
+		t.Fatalf("detail after per-partition: %v", err)
+	}
+	byPart = map[int32]GroupPartitionLag{}
+	for _, pl := range detail.Partitions {
+		byPart[pl.Partition] = pl
+	}
+	if byPart[0].Current != 3 || byPart[1].Current != 1 || detail.TotalLag != 2 {
+		t.Errorf("after per-partition reset: %+v", detail)
+	}
+
+	// --- Export partition lag ---
+	js, err := ExportGroupLag(detail, "json")
+	if err != nil {
+		t.Fatalf("ExportGroupLag json: %v", err)
+	}
+	var exported struct {
+		Group        string                   `json:"group"`
+		TotalLag     int64                    `json:"total_lag"`
+		ExportedAtMs int64                    `json:"exported_at_ms"`
+		Partitions   []ExportedGroupPartition `json:"partitions"`
+	}
+	if err := json.Unmarshal(js, &exported); err != nil {
+		t.Fatalf("unmarshal lag export: %v", err)
+	}
+	if exported.Group != "itest-group" || exported.TotalLag != 2 || exported.ExportedAtMs <= 0 || len(exported.Partitions) != 2 {
+		t.Errorf("json lag export = %+v", exported)
+	}
+	if exported.Partitions[0].Lag != 1 || exported.Partitions[0].LogEndOffset != 4 {
+		t.Errorf("json partition row = %+v", exported.Partitions[0])
+	}
+	csvOut, err := ExportGroupLag(detail, "csv")
+	if err != nil {
+		t.Fatalf("ExportGroupLag csv: %v", err)
+	}
+	if !strings.Contains(string(csvOut), "group,topic,partition,current_offset,log_start_offset,log_end_offset,lag") ||
+		!strings.Contains(string(csvOut), "itest-group,orders,0,3,0,4,1") {
+		t.Errorf("csv lag export = %s", csvOut)
+	}
+
 	// --- Errors ---
 	if _, err := ResetGroupOffsets(ctx, p, ResetRequest{Group: "itest-group", Topic: "orders", Mode: ResetOffset, Offset: -1}); err == nil {
 		t.Error("expected error for negative offset")
+	}
+	if _, err := ResetGroupOffsets(ctx, p, ResetRequest{Group: "itest-group", Topic: "orders", Mode: ResetPerPartition}); err == nil {
+		t.Error("expected error for empty per-partition targets")
+	}
+	if _, err := ResetGroupOffsets(ctx, p, ResetRequest{
+		Group: "itest-group", Topic: "orders", Mode: ResetPerPartition,
+		Targets: map[int32]int64{0: -1},
+	}); err == nil {
+		t.Error("expected error for negative per-partition target")
+	}
+	if _, err := ResetGroupOffsets(ctx, p, ResetRequest{
+		Group: "itest-group", Topic: "orders", Mode: ResetPerPartition,
+		Targets: map[int32]int64{99: 1},
+	}); err == nil {
+		t.Error("expected error for nonexistent partition")
 	}
 	if _, err := GetGroupDetail(ctx, p, ""); err == nil {
 		t.Error("expected error for empty group")

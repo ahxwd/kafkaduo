@@ -9,6 +9,7 @@ import (
 	"mygo-kafkatool/state"
 	"mygo-kafkatool/storage"
 	uiapp "mygo-kafkatool/ui"
+	"mygo-kafkatool/update"
 )
 
 func main() {
@@ -17,6 +18,18 @@ func main() {
 		log.Fatalf("初始化配置目录失败：%v", err)
 	}
 	st := state.New(store)
+
+	// Restore appearance and update channel before the window opens.
+	prefs := st.Prefs.Peek()
+	switch prefs.Theme {
+	case "light":
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	case "dark":
+		mygo.Theme.SetSource(mygo.ThemeDark)
+	default:
+		mygo.Theme.SetSource(mygo.ThemeSystem)
+	}
+	mygo.Updater.SetPrereleases(prefs.EffectiveUpdateChannel() == update.ChannelPrerelease)
 
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{

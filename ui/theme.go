@@ -13,10 +13,24 @@ import (
 	"mygo-kafkatool/kafka"
 )
 
+// Design tokens. A compact 4/8/12/16 spacing scale and a 4/6/8 radius scale
+// keep every view on the same rhythm; the surface/border bundles below build
+// the hierarchy from quiet canvas (Background) to raised card (Surface) to
+// interactive feedback (SurfaceHover / SurfacePressed).
+const (
+	space1 float32 = 4
+	space2 float32 = 8
+	space3 float32 = 12
+	space4 float32 = 16
+
+	radiusSm float32 = 4
+	radiusMd float32 = 6
+	radiusLg float32 = 8
+)
+
 // Shared style bundles. Later attributes win, so these compose by listing.
 var (
 	fillCol = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical))
-	fillRow = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Horizontal))
 
 	sidebarBox = s.Of(
 		s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical),
@@ -26,72 +40,126 @@ var (
 	mainBox = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical), s.Background(s.Palette.Background))
 
 	sidebarHeader = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8),
-		s.Padding(12, 12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
+		s.Padding(space3, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 	)
 	sectionHeader = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
-		s.Padding(12, 10, 4, 12),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(space3, space3, space1, space3),
 	)
-	sectionTitle = s.Of(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.LetterSpacing(0.4))
+	sectionTitle    = s.Of(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.LetterSpacing(0.5))
+	groupLabelStyle = s.Of(
+		s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
+		s.LetterSpacing(0.3), s.NoShrink(true),
+	)
+	// toolbarGroupLabel is a fixed-width group heading so stacked toolbar rows
+	// (拉取控制 / 过滤与导出) align their controls on the same vertical line.
+	toolbarGroupLabel = s.Of(
+		s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
+		s.LetterSpacing(0.3), s.Width(76), s.NoShrink(true),
+	)
 
+	// The top context bar and tab strip are deliberately slim: chrome stays
+	// quiet so the data area gets the vertical space.
 	topBar = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8),
-		s.Padding(8, 14), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
+		s.Padding(space1, space4), s.MinHeight(40),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Background),
 	)
 	tabBar = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
-		s.Padding(6, 10), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(space1, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Surface),
 	)
 	statusBar = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
-		s.Padding(0, 14), s.Height(28),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space3),
+		s.Padding(0, space4), s.Height(26),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Surface),
 	)
 
-	cardBox = s.Of(
-		s.Padding(12), s.Gap(8), s.Radius(8),
+	// Surfaces: Background is the quiet canvas, Surface is the raised card,
+	// and tableBox / insetBox sit inside cards for tables and code previews.
+	cardCol = s.Of(
+		s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(space2),
+		s.Padding(space3), s.Radius(radiusLg),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	)
-	cardCol = s.Of(s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(8), s.Padding(12), s.Radius(8),
-		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	tableBox = s.Of(
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusMd),
+		s.Background(s.Palette.Surface), s.Overflow(s.Clip),
+	)
+	insetBox = s.Of(
+		s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	)
 
 	muted = s.TextColor(s.Palette.TextMuted)
 	small = s.FontSize(12)
 	tiny  = s.FontSize(11)
 	bold  = s.FontWeight(s.Semibold)
 
-	rowBase = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(5, 10), s.Radius(6),
-		s.Hover(s.Background(s.Palette.SurfaceHover)))
-	rowSelected = s.Of(s.Background(s.Palette.Selection), s.Hover(s.Background(s.Palette.Selection)))
+	// rowSelected marks the active connection with the theme's own pressed
+	// surface plus a hairline strong border instead of the blue Selection
+	// overlay, so the selected row stays in the same tonal family as the
+	// sidebar chrome.
+	rowSelected = s.Of(
+		s.Background(s.Palette.SurfacePressed),
+		s.BorderColor(s.Palette.BorderStrong.Alpha(0.55)),
+		s.Hover(s.Background(s.Palette.SurfacePressed)),
+	)
 
-	clickRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 10), s.Radius(6),
-		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	clickRow = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(3, space2), s.Radius(radiusSm),
+		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
+	)
 
-	smallBtn  = s.Of(s.Padding(3, 8), s.FontSize(12), s.Radius(5))
-	iconBtn   = s.Of(s.Padding(2, 6), s.FontSize(12), s.Radius(4), s.MinWidth(0))
-	dangerBtn = s.Of(s.Padding(3, 8), s.FontSize(12), s.Radius(5),
-		s.Hover(s.TextColor(s.Palette.Danger)))
-	primaryDanger = s.Of(s.Padding(4, 12), s.FontSize(12), s.Radius(5),
+	smallBtn = s.Of(s.Padding(4, 10), s.FontSize(12), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true))
+	iconBtn  = s.Of(
+		s.Padding(2, 6), s.FontSize(12), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+	)
+	ghostBtn = s.Of(
+		s.Padding(3, 7), s.FontSize(11), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+	)
+	dangerBtn = s.Of(
+		s.Padding(4, 10), s.FontSize(12), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)), s.TextColor(s.Palette.Danger)),
+	)
+	primaryDanger = s.Of(
+		s.Padding(5, 14), s.FontSize(12), s.Radius(radiusMd), s.MinHeight(28),
 		s.Background(s.Palette.Danger), s.TextColor(s.Palette.AccentText),
-		s.Hover(s.Background(s.Palette.Danger)))
+		s.Hover(s.Background(s.Palette.Danger)),
+	)
 
-	fieldLabelStyle = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
+	fieldLabelStyle = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
 	hintStyle       = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-	monoStyle       = s.Of(s.FontSize(12))
+	monoStyle       = s.Of(s.FontSize(12), s.LineHeight(1.65))
 
-	tabChip = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Padding(4, 8), s.Radius(6),
-		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-	tabChipActive = s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+	tabChip = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(4, 10), s.Radius(radiusMd),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
+	)
+	tabChipActive = s.Of(
+		s.Background(s.Palette.Accent.Alpha(0.12)),
+		s.BorderColor(s.Palette.Accent.Alpha(0.45)),
+		s.TextColor(s.Palette.Accent),
+	)
 )
 
 // field wraps a label, control and optional hint in a column.
 func field(label string, hint string, control func()) {
-	ui.Column().Style(s.Gap(4)).Children(func() {
+	ui.Column().Style(s.Gap(space1)).Children(func() {
 		ui.Text(label).Style(fieldLabelStyle)
 		control()
 		if hint != "" {
@@ -108,27 +176,51 @@ func kvRow(label, value string) {
 	})
 }
 
+// hDivider renders a hairline divider between toolbar groups.
+func hDivider() {
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+}
+
+// vDivider renders a short vertical separator inside a toolbar row.
+func vDivider() {
+	ui.Box().Style(s.Width(1), s.Height(14), s.NoShrink(true), s.Background(s.Palette.Border))
+}
+
 // errorBanner shows a red-tinted message box.
 func errorBanner(text func() string) {
 	ui.Show(func() bool { return text() != "" }, func() {
 		ui.Box().Style(
-			s.Width(s.Fill), s.Padding(8, 10), s.Radius(6),
-			s.Background(s.Palette.Danger.Alpha(0.12)),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.4)),
+			s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
+			s.Background(s.Palette.Danger.Alpha(0.10)),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35)),
 		).Children(func() {
-			ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
 		})
 	})
 }
 
-// infoBanner shows a neutral hint box.
-func infoBanner(text func() string) {
+// toneColor maps a semantic tone name to a palette color.
+func toneColor(tone string) s.Color {
+	switch tone {
+	case "accent":
+		return s.Palette.Accent
+	case "success":
+		return s.Palette.Success
+	case "danger":
+		return s.Palette.Danger
+	case "warning":
+		return s.Palette.Warning
+	default:
+		return s.Palette.BorderStrong
+	}
+}
+
+// toneDot renders a tiny semantic dot, used in inspector section headers.
+func toneDot(tone string) {
 	ui.Box().Style(
-		s.Width(s.Fill), s.Padding(8, 10), s.Radius(6),
-		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-	).Children(func() {
-		ui.Text(text).Style(s.FontSize(12), muted)
-	})
+		s.Width(6), s.Height(6), s.NoShrink(true), s.Radius(3),
+		s.Background(toneColor(tone)),
+	)
 }
 
 // statusDot renders a colored dot following a profile's connection state.
@@ -152,17 +244,17 @@ func statusDot(status func() string) {
 
 // pill renders a small rounded tag.
 func pill(text string, tone string) {
-	base := s.Of(s.Padding(1, 6), s.Radius(4), s.FontSize(10), s.NoWrap(true),
+	base := s.Of(s.Padding(1, 6), s.Radius(radiusSm), s.FontSize(10), s.FontWeight(s.Medium), s.NoWrap(true),
 		s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
 	switch tone {
 	case "accent":
-		base = s.Of(base, s.Background(s.Palette.Accent.Alpha(0.15)), s.TextColor(s.Palette.Accent))
+		base = s.Of(base, s.Background(s.Palette.Accent.Alpha(0.14)), s.TextColor(s.Palette.Accent))
 	case "success":
-		base = s.Of(base, s.Background(s.Palette.Success.Alpha(0.15)), s.TextColor(s.Palette.Success))
+		base = s.Of(base, s.Background(s.Palette.Success.Alpha(0.14)), s.TextColor(s.Palette.Success))
 	case "danger":
-		base = s.Of(base, s.Background(s.Palette.Danger.Alpha(0.15)), s.TextColor(s.Palette.Danger))
+		base = s.Of(base, s.Background(s.Palette.Danger.Alpha(0.14)), s.TextColor(s.Palette.Danger))
 	case "warning":
-		base = s.Of(base, s.Background(s.Palette.Warning.Alpha(0.18)), s.TextColor(s.Palette.Warning))
+		base = s.Of(base, s.Background(s.Palette.Warning.Alpha(0.16)), s.TextColor(s.Palette.Warning))
 	}
 	ui.Text(text).Style(base)
 }
