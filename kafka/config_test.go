@@ -84,10 +84,18 @@ func TestValidate(t *testing.T) {
 
 	p2 := ClusterProfile{DiscoveryMode: DiscoveryZooKeeper, SecurityProtocol: SecuritySASLSSL, SASLMechanism: "SCRAM-SHA-256"}
 	problems := strings.Join(p2.Validate(), " | ")
-	for _, want := range []string{"连接名称", "client.id", "zk_hosts", "PLAIN", "用户名", "密码"} {
+	for _, want := range []string{"连接名称", "client.id", "zk_hosts", "用户名", "密码"} {
 		if !strings.Contains(problems, want) {
 			t.Errorf("problems missing %q: %s", want, problems)
 		}
+	}
+
+	pUnsupported := validProfile()
+	pUnsupported.SecurityProtocol = SecuritySASLPlaintext
+	pUnsupported.SASLMechanism = "OAUTHBEARER"
+	problems = strings.Join(pUnsupported.Validate(), " | ")
+	if !strings.Contains(problems, "仅支持 PLAIN") {
+		t.Errorf("expected unsupported mechanism notice, got: %s", problems)
 	}
 
 	p3 := validProfile()
@@ -282,6 +290,13 @@ func TestDecodeBytesAndPreview(t *testing.T) {
 	}
 	if got := DecodeBytes([]byte{0xde, 0xad, 0xbe, 0xef}, DecodeHex); !strings.Contains(got, "de ad be ef") {
 		t.Errorf("hex = %q", got)
+	}
+	xmlDoc := `<?xml version="1.0"?><order><id>7</id><status>PAID</status></order>`
+	if got := DecodeBytes([]byte(xmlDoc), DecodeXML); !strings.Contains(got, "\n  <id>7</id>") {
+		t.Errorf("XML not pretty: %q", got)
+	}
+	if got := DecodeBytes([]byte("not xml"), DecodeXML); got != "not xml" {
+		t.Errorf("non-XML fallback = %q", got)
 	}
 	if got := PreviewBytes([]byte("  a\n b   c  "), 80); got != "a b c" {
 		t.Errorf("preview = %q", got)

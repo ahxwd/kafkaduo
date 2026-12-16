@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,6 +32,19 @@ const (
 // MaxFetchLimit is the largest single read-only preview batch. The fetch
 // keeps candidates in memory before trimming to the global latest window.
 const MaxFetchLimit = 100000
+
+// Message detail tabs shown in the inspector.
+const (
+	DetailTabKey = iota
+	DetailTabHeaders
+	DetailTabMessage
+)
+
+// Message filter modes.
+const (
+	FilterKeyword = "keyword"
+	FilterRegex   = "regex"
+)
 
 // Tab kinds.
 const (
@@ -76,11 +91,23 @@ type TopicData struct {
 
 	SelectedKey   *ui.Signal[string]
 	MessageFilter *ui.Signal[string]
-	DecodeMode    *ui.Signal[int]
-	// Detail section collapse state, persisted per topic tab.
-	DetailKeyOpen     *ui.Signal[bool]
-	DetailHeadersOpen *ui.Signal[bool]
-	DetailValueOpen   *ui.Signal[bool]
+	// FilterMode is FilterKeyword or FilterRegex. FilterErr holds the last
+	// regex compile error so the UI can explain why the filter is inactive.
+	FilterMode *ui.Signal[string]
+	FilterErr  *ui.Signal[string]
+	DecodeMode *ui.Signal[int]
+	// DetailVisible toggles the whole message inspector panel, freeing vertical
+	// space for the message table when hidden. DetailTab selects which of
+	// Key / Headers / Message is shown inside the inspector.
+	DetailVisible *ui.Signal[bool]
+	DetailTab     *ui.Signal[int]
+	// Live tail: TailRunning reflects an active follow, TailErr its last error.
+	// tailCancel/tailGen are runtime-only (not signals) used to stop the
+	// background poll loop and discard posts from a previous session.
+	TailRunning *ui.Signal[bool]
+	TailErr     *ui.Signal[string]
+	tailCancel  context.CancelFunc
+	tailGen     int
 	// SubTab: 0 partitions, 1 configs, 2 browse messages, 3 send.
 	SubTab    *ui.Signal[int]
 	ShowParts *ui.Signal[bool]
@@ -147,6 +174,10 @@ type GroupsData struct {
 	ResetTimestamp  *ui.Signal[string]
 	ResetResult     *ui.Signal[[]kafka.ResetPartitionResult]
 	Resetting       *ui.Signal[bool]
+	// TargetInputs holds per-partition target offsets for precise per-partition
+	// modification, keyed by PartitionTargetKey(topic, partition). Seeded from
+	// the loaded detail and reset on every detail reload.
+	TargetInputs map[string]*ui.Signal[string]
 
 	detailSeq int
 }
@@ -158,6 +189,10 @@ type AppState struct {
 	Profiles        *ui.Signal[[]kafka.ClusterProfile]
 	ActiveProfileID *ui.Signal[string]
 	Prefs           *ui.Signal[storage.Preferences]
+	SettingsOpen    *ui.Signal[bool]
+	UpdateToken     *ui.Signal[string]
+	Update          *UpdateState
+	autoCheckOnce   sync.Once
 
 	ConnStates *ui.Signal[map[string]ConnState]
 
@@ -167,6 +202,14 @@ type AppState struct {
 	TopicsError   *ui.Signal[string]
 	TopicsProfile *ui.Signal[string]
 	BrokersError  *ui.Signal[string]
+
+	// Cluster health & resource monitoring for the active profile.
+	Health        *ui.Signal[*kafka.ClusterHealth]
+	HealthLoading *ui.Signal[bool]
+	HealthError   *ui.Signal[string]
+	healthMu      sync.Mutex
+	healthGen     int
+	metricsPrev   *kafka.MetricsPrev
 
 	Tabs        *ui.Signal[[]WorkspaceTab]
 	ActiveTabID *ui.Signal[string]
@@ -186,6 +229,9 @@ func New(store *storage.Store) *AppState {
 		Profiles:        ui.NewSignalFunc([]kafka.ClusterProfile{}, nil),
 		ActiveProfileID: ui.NewSignal(""),
 		Prefs:           ui.NewSignalFunc(storage.Preferences{LastTopic: map[string]string{}}, nil),
+		SettingsOpen:    ui.NewSignal(false),
+		UpdateToken:     ui.NewSignal(""),
+		Update:          newUpdateState(),
 		ConnStates:      ui.NewSignalFunc(map[string]ConnState{}, maps.Equal),
 		Brokers:         ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
 		Topics:          ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
@@ -193,6 +239,9 @@ func New(store *storage.Store) *AppState {
 		TopicsError:     ui.NewSignal(""),
 		TopicsProfile:   ui.NewSignal(""),
 		BrokersError:    ui.NewSignal(""),
+		Health:          ui.NewSignal[*kafka.ClusterHealth](nil),
+		HealthLoading:   ui.NewSignal(false),
+		HealthError:     ui.NewSignal(""),
 		Tabs:            ui.NewSignalFunc([]WorkspaceTab{}, slices.Equal),
 		ActiveTabID:     ui.NewSignal(""),
 		LoadErr:         ui.NewSignal(""),
@@ -218,6 +267,7 @@ func New(store *storage.Store) *AppState {
 		prefs.LastTopic = map[string]string{}
 	}
 	st.Prefs.Set(prefs)
+	st.UpdateToken.Set(data.UpdateToken)
 	if prefs.ActiveProfileID != "" {
 		for _, p := range profiles {
 			if p.ID == prefs.ActiveProfileID {
@@ -249,7 +299,13 @@ func newGroupsData() *GroupsData {
 		ResetTimestamp:  ui.NewSignal(""),
 		ResetResult:     ui.NewSignalFunc([]kafka.ResetPartitionResult{}, slices.Equal),
 		Resetting:       ui.NewSignal(false),
+		TargetInputs:    map[string]*ui.Signal[string]{},
 	}
+}
+
+// PartitionTargetKey builds the lookup key of a per-partition target input.
+func PartitionTargetKey(topic string, partition int32) string {
+	return fmt.Sprintf("%s:%d", topic, partition)
 }
 
 // Groups returns the consumer-group tab state, creating it once.
@@ -268,45 +324,49 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 	if d, ok := s.topicData[tabID]; ok {
 		return d
 	}
+	prefs := s.Prefs.Peek()
 	d := &TopicData{
-		Topic:             topic,
-		Partitions:        ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
-		Messages:          ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
-		Loading:           ui.NewSignal(false),
-		Err:               ui.NewSignal(""),
-		Fetched:           ui.NewSignal(false),
-		SelectedKey:       ui.NewSignal(""),
-		MessageFilter:     ui.NewSignal(""),
-		DecodeMode:        ui.NewSignal(0),
-		DetailKeyOpen:     ui.NewSignal(true),
-		DetailHeadersOpen: ui.NewSignal(true),
-		DetailValueOpen:   ui.NewSignal(true),
-		SubTab:            ui.NewSignal(0),
-		ShowParts:         ui.NewSignal(true),
-		Configs:           ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
-		ConfigFilter:      ui.NewSignal(""),
-		ConfigInputs:      map[string]*ui.Signal[string]{},
-		ConfigRemoved:     ui.NewSignalFunc(map[string]bool{}, maps.Equal),
-		ConfigEdit:        ui.NewSignal(""),
-		ConfigLoading:     ui.NewSignal(false),
-		ConfigLoaded:      ui.NewSignal(false),
-		ConfigErr:         ui.NewSignal(""),
-		ConfigSaving:      ui.NewSignal(false),
-		ConfigResult:      ui.NewSignal(""),
-		FetchPartition:    ui.NewSignal(""),
-		FetchStart:        ui.NewSignal(string(kafka.StartLatest)),
-		FetchOffset:       ui.NewSignal(""),
-		FetchTimestamp:    ui.NewSignal(""),
-		FetchLimit:        ui.NewSignal("100"),
-		SendPartition:     ui.NewSignal(""),
-		SendKey:           ui.NewSignal(""),
-		SendKeyEnc:        ui.NewSignal(string(kafka.EncodingText)),
-		SendValue:         ui.NewSignal(""),
-		SendValueEnc:      ui.NewSignal(string(kafka.EncodingText)),
-		SendCount:         ui.NewSignal("1"),
-		SendHeaders:       ui.NewSignalFunc([]HeaderRow{}, nil),
-		SendResult:        ui.NewSignal(""),
-		Sending:           ui.NewSignal(false),
+		Topic:          topic,
+		Partitions:     ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
+		Messages:       ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
+		Loading:        ui.NewSignal(false),
+		Err:            ui.NewSignal(""),
+		Fetched:        ui.NewSignal(false),
+		SelectedKey:    ui.NewSignal(""),
+		MessageFilter:  ui.NewSignal(""),
+		FilterMode:     ui.NewSignal(prefs.EffectiveFilterMode()),
+		FilterErr:      ui.NewSignal(""),
+		DecodeMode:     ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
+		DetailVisible:  ui.NewSignal(!prefs.HideDetailByDefault),
+		DetailTab:      ui.NewSignal(DetailTabMessage),
+		TailRunning:    ui.NewSignal(false),
+		TailErr:        ui.NewSignal(""),
+		SubTab:         ui.NewSignal(0),
+		ShowParts:      ui.NewSignal(true),
+		Configs:        ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
+		ConfigFilter:   ui.NewSignal(""),
+		ConfigInputs:   map[string]*ui.Signal[string]{},
+		ConfigRemoved:  ui.NewSignalFunc(map[string]bool{}, maps.Equal),
+		ConfigEdit:     ui.NewSignal(""),
+		ConfigLoading:  ui.NewSignal(false),
+		ConfigLoaded:   ui.NewSignal(false),
+		ConfigErr:      ui.NewSignal(""),
+		ConfigSaving:   ui.NewSignal(false),
+		ConfigResult:   ui.NewSignal(""),
+		FetchPartition: ui.NewSignal(""),
+		FetchStart:     ui.NewSignal(prefs.EffectiveFetchStart()),
+		FetchOffset:    ui.NewSignal(""),
+		FetchTimestamp: ui.NewSignal(""),
+		FetchLimit:     ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit())),
+		SendPartition:  ui.NewSignal(""),
+		SendKey:        ui.NewSignal(""),
+		SendKeyEnc:     ui.NewSignal(string(kafka.EncodingText)),
+		SendValue:      ui.NewSignal(""),
+		SendValueEnc:   ui.NewSignal(string(kafka.EncodingText)),
+		SendCount:      ui.NewSignal("1"),
+		SendHeaders:    ui.NewSignalFunc([]HeaderRow{}, nil),
+		SendResult:     ui.NewSignal(""),
+		Sending:        ui.NewSignal(false),
 	}
 	s.topicData[tabID] = d
 	return d
@@ -314,6 +374,9 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 
 // DropTopicData removes the cached state of a closed tab.
 func (s *AppState) DropTopicData(tabID string) {
+	if d, ok := s.topicData[tabID]; ok && (d.TailRunning.Peek() || d.tailCancel != nil) {
+		s.StopTail(tabID)
+	}
 	delete(s.topicData, tabID)
 }
 
@@ -443,6 +506,7 @@ func (s *AppState) DuplicateProfile(c *ui.Context, id string) {
 // and its tabs. If it was the active connection the workspace is reset so no
 // stale brokers, topics or tabs from the deleted cluster remain visible.
 func (s *AppState) DeleteProfile(c *ui.Context, id string) {
+	s.stopAllTails()
 	profiles := s.Profiles.Peek()
 	out := make([]kafka.ClusterProfile, 0, len(profiles))
 	for _, p := range profiles {
@@ -468,6 +532,7 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 		s.TopicsProfile.Set("")
 		s.groupsData = newGroupsData()
 		s.ActiveProfileID.Set("")
+		s.resetHealth()
 	}
 	// Close tabs of the removed profile (and of any stale profile when the
 	// active connection is gone).
@@ -517,6 +582,7 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 	if !ok || s.ConnStateOf(id).Status == StatusConnecting {
 		return
 	}
+	s.stopAllTails()
 	if s.Store != nil {
 		data, err := s.Store.Load()
 		if err != nil {
@@ -554,6 +620,7 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 	if !ok || s.ConnStateOf(id).Status == StatusConnecting {
 		return
 	}
+	s.stopAllTails()
 	s.setConnState(id, ConnState{Status: StatusIdle, Message: "已断开", CheckedAt: time.Now()})
 	wasActive := s.ActiveProfileID.Peek() == id
 	if wasActive {
@@ -563,6 +630,7 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 		s.TopicsError.Set("")
 		s.TopicsProfile.Set("")
 		s.groupsData = newGroupsData()
+		s.resetHealth()
 	}
 	var kept []WorkspaceTab
 	for _, t := range s.Tabs.Peek() {
@@ -627,6 +695,9 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 		s.Topics.Set(res.topics)
 		s.TopicsError.Set("")
 		s.TopicsProfile.Set(id)
+		// Kick off health / disk / metrics collection for the new session.
+		s.resetHealth()
+		s.RefreshHealth(c)
 		summary := fmt.Sprintf("%d 个 Broker，%d 个 Topic", res.test.Brokers, res.test.Topics)
 		if preserveTabs {
 			// Reconnect of the active profile: keep open tabs, refresh their
@@ -687,6 +758,7 @@ func (s *AppState) RefreshTopics(c *ui.Context) {
 		}
 		s.Topics.Set(topics)
 		s.TopicsProfile.Set(p.ID)
+		s.RefreshHealth(c)
 		// Update partition watermarks of open topic tabs.
 		for _, t := range s.Tabs.Peek() {
 			if t.Kind != TabTopic || t.ProfileID != p.ID {
@@ -716,6 +788,65 @@ func (s *AppState) RefreshBrokers(c *ui.Context) {
 			return
 		}
 		s.Brokers.Set(brokers)
+		s.RefreshHealth(c)
+	})
+}
+
+// resetHealth clears the health snapshot and invalidates in-flight refreshes.
+func (s *AppState) resetHealth() {
+	s.healthMu.Lock()
+	s.healthGen++
+	s.metricsPrev = nil
+	s.healthMu.Unlock()
+	s.Health.Set(nil)
+	s.HealthError.Set("")
+	s.HealthLoading.Set(false)
+}
+
+// RefreshHealth collects cluster health, disk usage and optional host metrics
+// for the active profile in the background. DescribeLogDirs and metrics
+// failures degrade gracefully inside the snapshot instead of failing it.
+func (s *AppState) RefreshHealth(c *ui.Context) {
+	p, ok := s.ActiveProfile()
+	if !ok || s.HealthLoading.Peek() {
+		return
+	}
+	s.HealthLoading.Set(true)
+	s.HealthError.Set("")
+	metricsURL := ""
+	if s.Prefs != nil {
+		metricsURL = s.Prefs.Peek().EffectiveMetricsURL()
+	}
+	s.healthMu.Lock()
+	gen := s.healthGen
+	prev := s.metricsPrev
+	s.healthMu.Unlock()
+	type result struct {
+		health *kafka.ClusterHealth
+		prev   *kafka.MetricsPrev
+	}
+	RunAsync(c, 40*time.Second, func(ctx context.Context) (result, error) {
+		h, next, err := kafka.CollectHealth(ctx, p, metricsURL, prev)
+		if err != nil {
+			return result{}, err
+		}
+		return result{health: h, prev: next}, nil
+	}, func(res result, err error) {
+		s.healthMu.Lock()
+		stale := gen != s.healthGen
+		if !stale && res.prev != nil {
+			s.metricsPrev = res.prev
+		}
+		s.healthMu.Unlock()
+		if stale {
+			return
+		}
+		s.HealthLoading.Set(false)
+		if err != nil {
+			s.HealthError.Set(kafka.FriendlyError(err))
+			return
+		}
+		s.Health.Set(res.health)
 	})
 }
 
@@ -1067,18 +1198,124 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	})
 }
 
+// StartTail begins a live follow on the topic tab. It starts at the current
+// end offset of each selected partition and streams newly arriving records
+// into d.Messages. Each batch is posted back to the UI thread. No consumer
+// group is joined and no offset is committed.
+func (s *AppState) StartTail(c *ui.Context, tabID string) {
+	tab, ok := s.TabByID(tabID)
+	if !ok {
+		return
+	}
+	d := s.TopicDataFor(tabID, tab.Topic)
+	if d.TailRunning.Peek() {
+		return
+	}
+	p, ok := s.Profile(tab.ProfileID)
+	if !ok {
+		return
+	}
+	req := kafka.TailRequest{Topic: tab.Topic, Partition: -1, Start: kafka.TailEnd}
+	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
+		n, err := parseInt64Field(ps, "分区")
+		if err != nil || n < 0 {
+			d.TailErr.Set("分区选择无效")
+			return
+		}
+		req.Partition = int32(n)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	d.tailCancel = cancel
+	d.tailGen++
+	gen := d.tailGen
+	d.TailRunning.Set(true)
+	d.TailErr.Set("")
+	d.Fetched.Set(true)
+
+	go func() {
+		defer cancel()
+		stream, err := kafka.StartTailStream(ctx, p, req)
+		if err != nil {
+			c.Post(func() {
+				if gen != d.tailGen {
+					return
+				}
+				d.TailErr.Set(kafka.FriendlyError(err))
+				d.TailRunning.Set(false)
+			})
+			return
+		}
+		defer stream.Close()
+		for {
+			batch, err := stream.Poll(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				c.Post(func() {
+					if gen != d.tailGen {
+						return
+					}
+					d.TailErr.Set(kafka.FriendlyError(err))
+					d.TailRunning.Set(false)
+				})
+				return
+			}
+			if len(batch) == 0 {
+				continue
+			}
+			got := batch
+			c.Post(func() {
+				if gen != d.tailGen {
+					return
+				}
+				msgs := append(d.Messages.Peek(), got...)
+				if len(msgs) > MaxFetchLimit {
+					msgs = msgs[len(msgs)-MaxFetchLimit:]
+				}
+				d.Messages.Set(msgs)
+				if d.SelectedKey.Peek() == "" && len(msgs) > 0 {
+					d.SelectedKey.Set(MessageKey(msgs[0]))
+				}
+			})
+		}
+	}()
+}
+
+// StopTail ends the live follow of a topic tab. It is safe to call when no
+// tail is running; pending posts from the previous generation are discarded.
+func (s *AppState) StopTail(tabID string) {
+	d, ok := s.topicData[tabID]
+	if !ok {
+		return
+	}
+	d.tailGen++
+	if d.tailCancel != nil {
+		d.tailCancel()
+		d.tailCancel = nil
+	}
+	d.TailRunning.Set(false)
+}
+
+// stopAllTails ends every active live tail. Called before disconnect,
+// reconnect or delete so no background poll loop outlives its connection.
+func (s *AppState) stopAllTails() {
+	for id, d := range s.topicData {
+		if d.TailRunning.Peek() || d.tailCancel != nil {
+			s.StopTail(id)
+		}
+	}
+}
+
 // MessageKey uniquely identifies a fetched record within its tab.
 func MessageKey(m kafka.MessageRecord) string {
 	return fmt.Sprintf("%d-%d", m.Partition, m.Offset)
 }
 
-// MessageMatches reports whether a record contains the given keyword. It
-// searches the raw and preview forms of Key/Value and all header keys/values.
-func MessageMatches(m kafka.MessageRecord, keyword string) bool {
-	q := strings.ToLower(strings.TrimSpace(keyword))
-	if q == "" {
-		return true
-	}
+// messageSearchText builds the haystack searched by both keyword and regex
+// filters: raw and preview forms of Key/Value plus every header key/value.
+func messageSearchText(m kafka.MessageRecord) string {
 	var b strings.Builder
 	b.WriteString(m.KeyPreview)
 	b.WriteByte('\n')
@@ -1093,7 +1330,17 @@ func MessageMatches(m kafka.MessageRecord, keyword string) bool {
 		b.WriteByte('=')
 		b.Write(h.Value)
 	}
-	return strings.Contains(strings.ToLower(b.String()), q)
+	return b.String()
+}
+
+// MessageMatches reports whether a record contains the given keyword. It
+// searches the raw and preview forms of Key/Value and all header keys/values.
+func MessageMatches(m kafka.MessageRecord, keyword string) bool {
+	q := strings.ToLower(strings.TrimSpace(keyword))
+	if q == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(messageSearchText(m)), q)
 }
 
 // FilterMessages keeps only records matching keyword, preserving order.
@@ -1108,6 +1355,50 @@ func FilterMessages(msgs []kafka.MessageRecord, keyword string) []kafka.MessageR
 		}
 	}
 	return out
+}
+
+// CompileFilter compiles the filter expression for the given mode. Keyword
+// mode is case-insensitive substring matching and needs no regexp; regex mode
+// compiles a Go regular expression and returns a friendly error on failure.
+// An empty expression returns a nil regexp and no error (no filtering).
+func CompileFilter(expr, mode string) (*regexp.Regexp, error) {
+	expr = strings.TrimSpace(expr)
+	if expr == "" {
+		return nil, nil
+	}
+	if mode != FilterRegex {
+		return nil, nil
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return nil, fmt.Errorf("正则表达式无效：%w", err)
+	}
+	return re, nil
+}
+
+// FilterMessagesMode applies either keyword or regex filtering. It returns
+// the filtered records, the compiled regexp (for callers that cache it) and
+// an error for an invalid regex. On error the caller should keep the previous
+// result and surface the message.
+func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.MessageRecord, *regexp.Regexp, error) {
+	trimmed := strings.TrimSpace(expr)
+	if trimmed == "" {
+		return msgs, nil, nil
+	}
+	if mode != FilterRegex {
+		return FilterMessages(msgs, trimmed), nil, nil
+	}
+	re, err := regexp.Compile(trimmed)
+	if err != nil {
+		return msgs, nil, fmt.Errorf("正则表达式无效：%w", err)
+	}
+	out := make([]kafka.MessageRecord, 0, len(msgs))
+	for _, m := range msgs {
+		if re.MatchString(messageSearchText(m)) {
+			out = append(out, m)
+		}
+	}
+	return out, re, nil
 }
 
 // BuildFetchRequest turns the topic tab's form signals into a FetchRequest.
@@ -1406,8 +1697,18 @@ func (s *AppState) LoadGroupDetail(c *ui.Context, group string) {
 			gd.DetailErr.Set(kafka.FriendlyError(err))
 			return
 		}
+		// Seed per-partition target inputs from the current committed offsets.
+		inputs := make(map[string]*ui.Signal[string], len(detail.Partitions))
+		for _, pl := range detail.Partitions {
+			val := ""
+			if pl.Current >= 0 {
+				val = strconv.FormatInt(pl.Current, 10)
+			}
+			inputs[PartitionTargetKey(pl.Topic, pl.Partition)] = ui.NewSignal(val)
+		}
+		gd.TargetInputs = inputs
 		gd.Detail.Set(detail)
-		// Seed the reset form with the first topic if empty.
+		// Seed the modification form with the first topic if empty.
 		if len(detail.Partitions) > 0 {
 			topics := DetailTopics(detail)
 			cur := gd.ResetTopic.Peek()
@@ -1452,7 +1753,7 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	}, func(results []kafka.ResetPartitionResult, err error) {
 		gd.Resetting.Set(false)
 		if err != nil {
-			c.AddToast(ui.Toast{Title: "重置 Offset 失败", Description: kafka.FriendlyError(err), Type: "error"})
+			c.AddToast(ui.Toast{Title: "修改 Offset 失败", Description: kafka.FriendlyError(err), Type: "error"})
 			return
 		}
 		gd.ResetResult.Set(results)
@@ -1463,9 +1764,9 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 			}
 		}
 		if failed > 0 {
-			c.AddToast(ui.Toast{Title: fmt.Sprintf("Offset 重置部分失败（%d/%d）", failed, len(results)), Type: "error"})
+			c.AddToast(ui.Toast{Title: fmt.Sprintf("Offset 修改部分失败（%d/%d）", failed, len(results)), Type: "error"})
 		} else {
-			c.AddToast(ui.Toast{Title: fmt.Sprintf("已重置 %d 个分区的 Offset", len(results))})
+			c.AddToast(ui.Toast{Title: fmt.Sprintf("已修改 %d 个分区的 Offset", len(results))})
 		}
 		// Reloading the list also reloads the selected group's detail.
 		s.LoadGroups(c)

@@ -28,12 +28,96 @@ type Preferences struct {
 	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark"
 	LastTopic       map[string]string `json:"last_topic,omitempty"`
 	LastTab         string            `json:"last_tab,omitempty"`
+
+	// Message browsing defaults applied to newly opened Topic tabs.
+	DefaultFetchLimit   int    `json:"default_fetch_limit,omitempty"`
+	DefaultFetchStart   string `json:"default_fetch_start,omitempty"` // "latest" | "earliest"
+	DefaultFilterMode   string `json:"default_filter_mode,omitempty"` // "keyword" | "regex"
+	DefaultDecodeMode   string `json:"default_decode_mode,omitempty"` // "text" | "json" | "hex" | "base64" | "xml"
+	HideDetailByDefault bool   `json:"hide_detail_by_default,omitempty"`
+
+	// Online updates.
+	AutoCheckUpdates *bool  `json:"auto_check_updates,omitempty"`
+	UpdateChannel    string `json:"update_channel,omitempty"` // "stable" | "prerelease"
+	UpdateFeedURL    string `json:"update_feed_url,omitempty"`
+
+	// MetricsURL is an optional Prometheus-format metrics endpoint used by the
+	// cluster overview for CPU / memory / disk IO. It may contain {host} or
+	// {broker} placeholders to scrape each broker individually.
+	MetricsURL string `json:"metrics_url,omitempty"`
+}
+
+// DefaultFetchLimit is used when no preference (or an invalid one) is stored.
+const DefaultFetchLimit = 100
+
+// MaxFetchLimit mirrors the preview cap enforced by the state layer.
+const MaxFetchLimit = 100000
+
+// EffectiveFetchLimit clamps the configured default fetch limit.
+func (p Preferences) EffectiveFetchLimit() int {
+	switch {
+	case p.DefaultFetchLimit < 1:
+		return DefaultFetchLimit
+	case p.DefaultFetchLimit > MaxFetchLimit:
+		return MaxFetchLimit
+	default:
+		return p.DefaultFetchLimit
+	}
+}
+
+// EffectiveFetchStart returns "latest" or "earliest".
+func (p Preferences) EffectiveFetchStart() string {
+	if p.DefaultFetchStart == string(kafka.StartEarliest) {
+		return string(kafka.StartEarliest)
+	}
+	return string(kafka.StartLatest)
+}
+
+// EffectiveFilterMode returns "keyword" or "regex".
+func (p Preferences) EffectiveFilterMode() string {
+	if p.DefaultFilterMode == "regex" {
+		return "regex"
+	}
+	return "keyword"
+}
+
+// EffectiveDecodeMode returns one of text/json/hex/base64/xml.
+func (p Preferences) EffectiveDecodeMode() string {
+	switch p.DefaultDecodeMode {
+	case "json", "hex", "base64", "xml":
+		return p.DefaultDecodeMode
+	default:
+		return "text"
+	}
+}
+
+// AutoCheckEnabled reports whether updates are checked automatically on
+// startup. It defaults to true when unset.
+func (p Preferences) AutoCheckEnabled() bool {
+	return p.AutoCheckUpdates == nil || *p.AutoCheckUpdates
+}
+
+// EffectiveUpdateChannel returns "stable" or "prerelease".
+func (p Preferences) EffectiveUpdateChannel() string {
+	if p.UpdateChannel == "prerelease" {
+		return "prerelease"
+	}
+	return "stable"
+}
+
+// EffectiveMetricsURL returns the trimmed Prometheus metrics endpoint, or ""
+// when no host metrics source is configured.
+func (p Preferences) EffectiveMetricsURL() string {
+	return strings.TrimSpace(p.MetricsURL)
 }
 
 // Data is everything Load returns.
 type Data struct {
 	Profiles    []kafka.ClusterProfile
 	Preferences Preferences
+	// UpdateToken is the optional access token for private release feeds,
+	// stored in credentials.json rather than preferences.json.
+	UpdateToken string
 }
 
 type connectionsFile struct {
@@ -43,8 +127,10 @@ type connectionsFile struct {
 }
 
 type credentialsFile struct {
-	Version   int               `json:"version"`
-	Passwords map[string]string `json:"passwords"`
+	Version     int               `json:"version"`
+	Passwords   map[string]string `json:"passwords"`
+	JAASConfigs map[string]string `json:"jaas_configs,omitempty"`
+	UpdateToken string            `json:"update_token,omitempty"`
 }
 
 // Store is rooted at a directory holding the JSON files.
@@ -107,7 +193,16 @@ func (s *Store) Load() (*Data, error) {
 			if pw, ok := creds.Passwords[data.Profiles[i].ID]; ok {
 				data.Profiles[i].SASLPassword = pw
 			}
+			if jaas, ok := creds.JAASConfigs[data.Profiles[i].ID]; ok {
+				for j := range data.Profiles[i].ExtraProperties {
+					if strings.EqualFold(strings.TrimSpace(data.Profiles[i].ExtraProperties[j].Key), "sasl.jaas.config") &&
+						strings.TrimSpace(data.Profiles[i].ExtraProperties[j].Value) == "" {
+						data.Profiles[i].ExtraProperties[j].Value = jaas
+					}
+				}
+			}
 		}
+		data.UpdateToken = creds.UpdateToken
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", credentialsName, err)
 	}
@@ -130,12 +225,20 @@ func (s *Store) Load() (*Data, error) {
 func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	sanitized := make([]kafka.ClusterProfile, len(profiles))
 	passwords := make(map[string]string)
+	jaasConfigs := make(map[string]string)
 	for i, p := range profiles {
 		c := p.Clone()
 		if c.SASLPassword != "" {
 			passwords[c.ID] = c.SASLPassword
 		}
 		c.SASLPassword = ""
+		for j := range c.ExtraProperties {
+			if strings.EqualFold(strings.TrimSpace(c.ExtraProperties[j].Key), "sasl.jaas.config") &&
+				strings.TrimSpace(c.ExtraProperties[j].Value) != "" {
+				jaasConfigs[c.ID] = c.ExtraProperties[j].Value
+				c.ExtraProperties[j].Value = ""
+			}
+		}
 		sanitized[i] = c
 	}
 	cf := connectionsFile{
@@ -150,7 +253,28 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	if err := writeFileAtomic(s.path(connectionsName), raw, 0o600); err != nil {
 		return fmt.Errorf("写入 %s 失败：%w", connectionsName, err)
 	}
-	creds := credentialsFile{Version: fileVersion, Passwords: passwords}
+	creds := s.readCredentials()
+	creds.Passwords = passwords
+	creds.JAASConfigs = jaasConfigs
+	if err := s.writeCredentials(creds); err != nil {
+		return err
+	}
+	return nil
+}
+
+// readCredentials loads credentials.json tolerantly; a missing or corrupt
+// file yields empty credentials so callers can rewrite it.
+func (s *Store) readCredentials() credentialsFile {
+	var creds credentialsFile
+	if raw, err := os.ReadFile(s.path(credentialsName)); err == nil {
+		_ = json.Unmarshal(raw, &creds)
+	}
+	return creds
+}
+
+// writeCredentials atomically writes credentials.json with 0600 permissions.
+func (s *Store) writeCredentials(creds credentialsFile) error {
+	creds.Version = fileVersion
 	craw, err := json.MarshalIndent(creds, "", "  ")
 	if err != nil {
 		return err
@@ -159,6 +283,14 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 		return fmt.Errorf("写入 %s 失败：%w", credentialsName, err)
 	}
 	return nil
+}
+
+// SaveUpdateToken stores the optional release-feed access token in
+// credentials.json (0600), preserving stored passwords and JAAS configs.
+func (s *Store) SaveUpdateToken(token string) error {
+	creds := s.readCredentials()
+	creds.UpdateToken = strings.TrimSpace(token)
+	return s.writeCredentials(creds)
 }
 
 // SavePreferences writes preferences.json atomically.
@@ -233,6 +365,11 @@ func Export(profiles []kafka.ClusterProfile, redact bool) ([]byte, error) {
 		c.Normalize()
 		if redact {
 			c.SASLPassword = ""
+			for j := range c.ExtraProperties {
+				if strings.EqualFold(strings.TrimSpace(c.ExtraProperties[j].Key), "sasl.jaas.config") {
+					c.ExtraProperties[j].Value = ""
+				}
+			}
 		}
 		out[i] = c
 	}

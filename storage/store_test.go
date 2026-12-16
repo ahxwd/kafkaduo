@@ -86,6 +86,158 @@ func TestSaveLoadRoundTripIsolatesPassword(t *testing.T) {
 	}
 }
 
+func TestJAASConfigIsolatedToCredentials(t *testing.T) {
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := testProfile()
+	jaasValue := `org.apache.kafka.common.security.scram.ScramLoginModule required username="alice" password="jaas-s3cret";`
+	p.ExtraProperties = append(p.ExtraProperties, kafka.ExtraPropItem{
+		Key: "sasl.jaas.config", Value: jaasValue, Enabled: true,
+	})
+	if err := st.SaveProfiles([]kafka.ClusterProfile{p}); err != nil {
+		t.Fatal(err)
+	}
+
+	connRaw, err := os.ReadFile(filepath.Join(dir, connectionsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(connRaw), "jaas-s3cret") {
+		t.Fatalf("connections.json leaked jaas password: %s", connRaw)
+	}
+	if !strings.Contains(string(connRaw), "sasl.jaas.config") {
+		t.Errorf("connections.json should keep the jaas property row: %s", connRaw)
+	}
+	credRaw, err := os.ReadFile(filepath.Join(dir, credentialsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(credRaw), "jaas_configs") || !strings.Contains(string(credRaw), "jaas-s3cret") {
+		t.Errorf("credentials.json missing jaas config: %s", credRaw)
+	}
+
+	data, err := st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Profiles) != 1 {
+		t.Fatalf("loaded %d profiles", len(data.Profiles))
+	}
+	var restored string
+	for _, item := range data.Profiles[0].ExtraProperties {
+		if strings.EqualFold(item.Key, "sasl.jaas.config") {
+			restored = item.Value
+		}
+	}
+	if restored != jaasValue {
+		t.Errorf("jaas value = %q, want %q", restored, jaasValue)
+	}
+
+	redacted, err := Export([]kafka.ClusterProfile{p}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(redacted), "jaas-s3cret") {
+		t.Errorf("redacted export leaked jaas password: %s", redacted)
+	}
+	full, err := Export([]kafka.ClusterProfile{p}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), "jaas-s3cret") {
+		t.Errorf("full export should keep jaas config: %s", full)
+	}
+}
+
+func TestPreferencesDefaultsAndHelpers(t *testing.T) {
+	var zero Preferences
+	if zero.EffectiveFetchLimit() != 100 || zero.EffectiveFetchStart() != string(kafka.StartLatest) ||
+		zero.EffectiveFilterMode() != "keyword" || zero.EffectiveDecodeMode() != "text" ||
+		!zero.AutoCheckEnabled() || zero.EffectiveUpdateChannel() != "stable" ||
+		zero.EffectiveMetricsURL() != "" {
+		t.Errorf("zero prefs defaults = %+v", zero)
+	}
+	p := Preferences{
+		DefaultFetchLimit: 500,
+		DefaultFetchStart: string(kafka.StartEarliest),
+		DefaultFilterMode: "regex",
+		DefaultDecodeMode: "json",
+		UpdateChannel:     "prerelease",
+		MetricsURL:        "  http://{host}:7071/metrics  ",
+	}
+	off := false
+	p.AutoCheckUpdates = &off
+	if p.EffectiveFetchLimit() != 500 || p.EffectiveFetchStart() != string(kafka.StartEarliest) ||
+		p.EffectiveFilterMode() != "regex" || p.EffectiveDecodeMode() != "json" ||
+		p.AutoCheckEnabled() || p.EffectiveUpdateChannel() != "prerelease" ||
+		p.EffectiveMetricsURL() != "http://{host}:7071/metrics" {
+		t.Errorf("prefs helpers = %+v", p)
+	}
+	p.DefaultFetchLimit = 999999
+	if p.EffectiveFetchLimit() != MaxFetchLimit {
+		t.Errorf("clamp = %d", p.EffectiveFetchLimit())
+	}
+	p.DefaultDecodeMode = "bogus"
+	if p.EffectiveDecodeMode() != "text" {
+		t.Errorf("decode fallback = %q", p.EffectiveDecodeMode())
+	}
+}
+
+func TestUpdateTokenIsolatedAndPreserved(t *testing.T) {
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveUpdateToken("ghp_secret_token"); err != nil {
+		t.Fatal(err)
+	}
+	// Saving profiles must keep the token.
+	if err := st.SaveProfiles([]kafka.ClusterProfile{testProfile()}); err != nil {
+		t.Fatal(err)
+	}
+	credPath := filepath.Join(dir, credentialsName)
+	info, err := os.Stat(credPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("credentials.json mode = %o, want 600", info.Mode().Perm())
+	}
+	credRaw, _ := os.ReadFile(credPath)
+	if !strings.Contains(string(credRaw), "ghp_secret_token") {
+		t.Errorf("credentials.json missing update token: %s", credRaw)
+	}
+	connRaw, _ := os.ReadFile(filepath.Join(dir, connectionsName))
+	if strings.Contains(string(connRaw), "ghp_secret_token") {
+		t.Errorf("connections.json leaked update token: %s", connRaw)
+	}
+	data, err := st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.UpdateToken != "ghp_secret_token" {
+		t.Errorf("loaded token = %q", data.UpdateToken)
+	}
+	if len(data.Profiles) != 1 || data.Profiles[0].SASLPassword != "s3cret" {
+		t.Errorf("profiles lost after token save: %+v", data.Profiles)
+	}
+	// Clearing the token keeps passwords intact.
+	if err := st.SaveUpdateToken(""); err != nil {
+		t.Fatal(err)
+	}
+	data, err = st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.UpdateToken != "" || data.Profiles[0].SASLPassword != "s3cret" {
+		t.Errorf("after clearing token: token=%q profiles=%+v", data.UpdateToken, data.Profiles)
+	}
+}
+
 func TestLoadMissingFilesAndCorruptFile(t *testing.T) {
 	dir := t.TempDir()
 	st, err := New(dir)

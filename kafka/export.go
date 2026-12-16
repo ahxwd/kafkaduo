@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -100,6 +101,99 @@ func ExportMessages(records []MessageRecord, format string, mode DecodeMode) ([]
 				base64.StdEncoding.EncodeToString(r.Key),
 				base64.StdEncoding.EncodeToString(r.Value),
 				string(hj),
+			})
+		}
+		w.Flush()
+		if err := w.Error(); err != nil {
+			return nil, err
+		}
+		return buf.Bytes(), nil
+	default:
+		return nil, fmt.Errorf("不支持的导出格式 %q（可选 json / csv）", format)
+	}
+}
+
+// ExportedGroupPartition is one partition row in a consumer-group lag export.
+type ExportedGroupPartition struct {
+	Topic          string `json:"topic"`
+	Partition      int32  `json:"partition"`
+	CurrentOffset  int64  `json:"current_offset"` // -1 when no offset is committed
+	LogStartOffset int64  `json:"log_start_offset"`
+	LogEndOffset   int64  `json:"log_end_offset"`
+	Lag            int64  `json:"lag"`
+	MemberID       string `json:"member_id,omitempty"`
+	ClientID       string `json:"client_id,omitempty"`
+	ClientHost     string `json:"client_host,omitempty"`
+	Error          string `json:"error,omitempty"`
+}
+
+// ExportGroupLag renders a consumer group's partition lag as JSON or CSV. The
+// payload includes lag, log end offsets and the export timestamp so external
+// scripts can estimate when consumption will catch up.
+func ExportGroupLag(detail *GroupDetail, format string) ([]byte, error) {
+	if detail == nil {
+		return nil, errors.New("没有可导出的消费组详情")
+	}
+	exportedAt := time.Now()
+	rows := make([]ExportedGroupPartition, 0, len(detail.Partitions))
+	for _, pl := range detail.Partitions {
+		rows = append(rows, ExportedGroupPartition{
+			Topic:          pl.Topic,
+			Partition:      pl.Partition,
+			CurrentOffset:  pl.Current,
+			LogStartOffset: pl.LogStart,
+			LogEndOffset:   pl.LogEnd,
+			Lag:            pl.Lag,
+			MemberID:       pl.MemberID,
+			ClientID:       pl.ClientID,
+			ClientHost:     pl.ClientHost,
+			Error:          pl.Error,
+		})
+	}
+	switch format {
+	case "", "json":
+		payload := struct {
+			Group        string                   `json:"group"`
+			State        string                   `json:"state"`
+			ExportedAt   string                   `json:"exported_at"`
+			ExportedAtMs int64                    `json:"exported_at_ms"`
+			TotalLag     int64                    `json:"total_lag"`
+			TotalCurrent int64                    `json:"total_current"`
+			TotalEnd     int64                    `json:"total_end"`
+			Partitions   []ExportedGroupPartition `json:"partitions"`
+		}{
+			Group:        detail.Group,
+			State:        detail.State,
+			ExportedAt:   exportedAt.Format(time.RFC3339),
+			ExportedAtMs: exportedAt.UnixMilli(),
+			TotalLag:     detail.TotalLag,
+			TotalCurrent: detail.TotalCurrent,
+			TotalEnd:     detail.TotalEnd,
+			Partitions:   rows,
+		}
+		return json.MarshalIndent(payload, "", "  ")
+	case "csv":
+		var buf bytes.Buffer
+		w := csv.NewWriter(&buf)
+		_ = w.Write([]string{
+			"group", "topic", "partition", "current_offset", "log_start_offset", "log_end_offset",
+			"lag", "member_id", "client_id", "client_host", "error", "exported_at", "exported_at_ms",
+		})
+		for _, r := range rows {
+			_ = w.Write([]string{
+				detail.Group,
+				r.Topic,
+				strconv.Itoa(int(r.Partition)),
+				strconv.FormatInt(r.CurrentOffset, 10),
+				strconv.FormatInt(r.LogStartOffset, 10),
+				strconv.FormatInt(r.LogEndOffset, 10),
+				strconv.FormatInt(r.Lag, 10),
+				r.MemberID,
+				r.ClientID,
+				r.ClientHost,
+				r.Error,
+				exportedAt.Format(time.RFC3339),
+				strconv.FormatInt(exportedAt.UnixMilli(), 10),
 			})
 		}
 		w.Flush()

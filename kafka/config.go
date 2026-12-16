@@ -29,11 +29,6 @@ const (
 	SecuritySASLSSL       = "SASL_SSL"
 )
 
-// SASL mechanisms supported in the first release.
-const (
-	SASLPlain = "PLAIN"
-)
-
 // DefaultZKTimeout is used when a profile does not set zk_timeout_ms.
 const DefaultZKTimeout = 10 * time.Second
 
@@ -249,14 +244,21 @@ func (p ClusterProfile) Validate() []string {
 	switch p.SecurityProtocol {
 	case SecurityPlaintext:
 	case SecuritySASLPlaintext, SecuritySASLSSL:
-		if p.SASLMechanism != SASLPlain {
-			problems = append(problems, fmt.Sprintf("当前版本仅支持 PLAIN 认证机制，收到 %q", p.SASLMechanism))
-		}
-		if strings.TrimSpace(p.SASLUsername) == "" {
-			problems = append(problems, "SASL 认证需要填写用户名")
-		}
-		if p.SASLPassword == "" {
-			problems = append(problems, "SASL 认证需要填写密码")
+		mech, user, pass, saslErr := p.EffectiveSASL()
+		if saslErr != nil {
+			problems = append(problems, saslErr.Error())
+		} else {
+			switch mech {
+			case SASLPlain, SASLScramSHA256, SASLScramSHA512:
+			default:
+				problems = append(problems, fmt.Sprintf("当前版本仅支持 PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512 认证机制，收到 %q", mech))
+			}
+			if strings.TrimSpace(user) == "" {
+				problems = append(problems, "SASL 认证需要填写用户名")
+			}
+			if pass == "" {
+				problems = append(problems, "SASL 认证需要填写密码")
+			}
 		}
 	case "":
 		problems = append(problems, "请选择安全协议")
@@ -360,10 +362,17 @@ func (p ClusterProfile) Effective(resolvedBootstrap string) EffectiveConfig {
 		slots[key] = &slot{key: key, value: value, source: src, masked: IsSensitiveKey(key), note: note}
 	}
 
+	// Resolve SASL settings once so an enabled sasl.jaas.config extra
+	// property can supply mechanism/credentials when the form is empty.
+	saslMech, saslUser, saslPass, saslErr := p.EffectiveSASL()
+	if saslErr != nil {
+		saslMech, saslUser, saslPass = defaultStr(p.SASLMechanism, SASLPlain), p.SASLUsername, p.SASLPassword
+	}
+
 	// 1. Baseline defaults.
 	set("security.protocol", defaultStr(p.SecurityProtocol, SecurityPlaintext), SourceDefault, "")
 	if p.UsesSASL() {
-		set("sasl.mechanism", defaultStr(p.SASLMechanism, SASLPlain), SourceDefault, "")
+		set("sasl.mechanism", defaultStr(saslMech, SASLPlain), SourceDefault, "")
 	}
 	set("request.timeout.ms", "30000", SourceDefault, "客户端默认请求超时基线")
 	set("metadata.max.age.ms", "300000", SourceDefault, "元数据刷新基线")
@@ -387,9 +396,9 @@ func (p ClusterProfile) Effective(resolvedBootstrap string) EffectiveConfig {
 	// 3. Explicit form fields.
 	set("security.protocol", defaultStr(p.SecurityProtocol, SecurityPlaintext), SourceForm, "")
 	if p.UsesSASL() {
-		set("sasl.mechanism", defaultStr(p.SASLMechanism, SASLPlain), SourceForm, "")
-		set("sasl.username", p.SASLUsername, SourceForm, "")
-		set("sasl.password", p.SASLPassword, SourceForm, "")
+		set("sasl.mechanism", defaultStr(saslMech, SASLPlain), SourceForm, "")
+		set("sasl.username", saslUser, SourceForm, "")
+		set("sasl.password", saslPass, SourceForm, "")
 	} else {
 		// Plaintext profiles do not carry SASL credentials.
 		delete(slots, "sasl.username")
@@ -509,6 +518,19 @@ func Presets() []PropertyPreset {
 			Description: "企业命名规范的 client.id 示例（默认仍由显式 ClientID 兜底，可在高级选项中允许覆盖）",
 			Items: []ExtraPropItem{
 				{Key: "client.id", Value: "kafkaduo-prod-ops-01", Enabled: true, Note: "client.id 模板"},
+			},
+		},
+		{
+			ID:          "jaas-config",
+			Name:        "JAAS 配置（sasl.jaas.config）",
+			Description: "以 sasl.jaas.config 属性声明 SASL 认证；支持 PlainLoginModule 与 ScramLoginModule，请替换用户名和密码",
+			Items: []ExtraPropItem{
+				{
+					Key:     "sasl.jaas.config",
+					Value:   `org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="change-me";`,
+					Enabled: true,
+					Note:    "JAAS 配置（密码保存于 0600 凭据文件）",
+				},
 			},
 		},
 		{

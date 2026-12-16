@@ -31,6 +31,11 @@ func Root(st *state.AppState) {
 		st.SavePrefs(c)
 	})
 
+	// Check for updates once after the window opens (packaged builds only).
+	if st.AutoCheckEnabled() {
+		c.After(1500*time.Millisecond, func() { st.AutoCheckUpdates(c) })
+	}
+
 	// Auto-connect the last active profile shortly after the window opens.
 	if id := st.Prefs.Peek().ActiveProfileID; id != "" {
 		if _, ok := st.Profile(id); ok && st.ConnStateOf(id).Status == state.StatusIdle {
@@ -44,7 +49,7 @@ func Root(st *state.AppState) {
 
 	ui.Column().Style(fillCol).Children(func() {
 		ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
-			ui.Box().Style(s.Width(s.Fill), s.Padding(8, 14), s.Background(s.Palette.Danger.Alpha(0.15))).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
 				ui.Text(func() string { return "读取本地配置失败：" + st.LoadErr.Get() }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 			})
 		})
@@ -58,26 +63,24 @@ func Root(st *state.AppState) {
 	})
 }
 
-// Workspace is the right-hand side: profile summary bar, tab bar, the active
-// tab's content and the status bar.
+// Workspace is the right-hand side: a slim profile context bar, the tab strip,
+// the active tab's content and the status bar.
 func Workspace(st *state.AppState) {
 	ui.Column().Style(mainBox).Children(func() {
-		// Profile summary bar.
+		// Slim context bar: name + state + refresh. Discovery / security /
+		// client.id live in the sidebar so they are not repeated here.
 		ui.Dynamic(func() {
 			p, ok := st.ActiveProfile()
 			if !ok {
 				ui.Row().Style(topBar).Children(func() {
-					ui.Text("KafkaDuo").Style(s.FontSize(15), s.FontWeight(s.Bold))
+					ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold))
 					ui.Text("在左侧新建或选择一个连接，点击“连接”开始使用").Style(hintStyle)
 				})
 				return
 			}
 			ui.Row().Style(topBar).Children(func() {
-				ui.Text(p.Name).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
-				pill(discoveryLabel(p), "accent")
-				pill(securityShort(p.SecurityProtocol), "")
-				ui.Text("client.id: "+p.ClientID).Style(hintStyle, s.SingleLine(true))
-				ui.Spacer()
+				ui.Text(p.Name).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
+				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
 				ui.Text(func() string {
 					cs := st.ConnStateOf(p.ID)
 					switch cs.Status {
@@ -91,27 +94,35 @@ func Workspace(st *state.AppState) {
 						return "未连接"
 					}
 				}).Style(hintStyle)
-				ui.Button("刷新").Label("刷新 Topic 与 Broker").Tooltip("刷新 Topic 与 Broker").Style(smallBtn).OnClick(func() {
+				ui.Spacer()
+				ui.Show(func() bool { return st.Update.Release.Get() != nil }, func() {
+					ui.Button(func() string {
+						if rel := st.Update.Release.Get(); rel != nil {
+							return "发现新版本 v" + rel.Version
+						}
+						return "发现新版本"
+					}).Style(smallBtn).Tooltip("打开设置查看更新").OnClick(func() { st.SettingsOpen.Set(true) })
+				})
+				ui.Button("刷新").Label("刷新 Topic 与 Broker").Tooltip("刷新 Topic 与 Broker").Style(iconBtn).OnClick(func() {
 					st.RefreshTopics(ui.Current())
 					st.RefreshBrokers(ui.Current())
 				})
 			})
 		})
 
-		// Tab bar.
+		// Slim tab strip.
 		ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
 			ui.Row().Style(tabBar).Children(func() {
 				ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
 					ui.Row().Style(
 						tabChip,
-						s.Cursor(s.CursorPointer),
 						s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
 					).OnClick(func() { st.ActiveTabID.Set(t.ID) }).Children(func() {
-						ui.Text(t.Title).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(220))
+						ui.Text(t.Title).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(200))
 						ui.Button("×").Label("关闭 "+t.Title).Tooltip("关闭标签").Style(
-							s.Padding(0, 5), s.FontSize(12), s.MinWidth(0), s.Radius(4),
-							s.Background(s.Transparent),
-							s.Hover(s.Background(s.Palette.SurfacePressed)),
+							s.Padding(0, 5), s.FontSize(12), s.MinWidth(0), s.Radius(radiusSm),
+							s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+							s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 						).OnClick(func() { st.CloseTab(t.ID) })
 					})
 				})
@@ -191,15 +202,20 @@ func itoa(n int) string {
 
 func emptyWorkspace(st *state.AppState) {
 	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
-		ui.Column().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Text("KafkaDuo").Style(s.FontSize(24), s.FontWeight(s.Bold))
+		ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
+			ui.Text("KafkaDuo").Style(s.FontSize(22), s.FontWeight(s.Bold))
 			ui.Text("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现").Style(hintStyle)
 			ui.Show(func() bool { return st.ActiveProfileID.Get() == "" }, func() {
-				ui.Text("① 在左侧点击“＋ 连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）").Style(small)
-				ui.Text("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性").Style(small)
-				ui.Text("③ 点击连接后，在左侧选择 Topic 浏览消息、解码查看或发送测试消息").Style(small)
+				ui.Column().Style(
+					s.Gap(space1), s.Padding(space3, space4), s.Radius(radiusLg),
+					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				).Children(func() {
+					ui.Text("① 在左侧点击“＋ 连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）").Style(small, muted)
+					ui.Text("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性").Style(small, muted)
+					ui.Text("③ 点击连接后，在左侧选择 Topic 浏览消息、解码查看或发送测试消息").Style(small, muted)
+				})
 			}, func() {
-				ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Gap(space2)).Children(func() {
 					ui.PrimaryButton("打开集群概览").Style(smallBtn).OnClick(func() { st.OpenBrokersTab(ui.Current()) })
 					ui.Button("查看消费组").Style(smallBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
 					ui.Button("刷新 Topics").Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })

@@ -258,9 +258,12 @@ const (
 	ResetLatest    ResetMode = "latest"
 	ResetOffset    ResetMode = "offset"
 	ResetTimestamp ResetMode = "timestamp"
+	// ResetPerPartition sets an explicit target offset for each listed
+	// partition, allowing different offsets per partition in one commit.
+	ResetPerPartition ResetMode = "per_partition"
 )
 
-// ResetRequest describes an offset reset for one group and topic.
+// ResetRequest describes an offset modification for one group and topic.
 type ResetRequest struct {
 	Group       string    `json:"group"`
 	Topic       string    `json:"topic"`
@@ -268,6 +271,9 @@ type ResetRequest struct {
 	Mode        ResetMode `json:"mode"`
 	Offset      int64     `json:"offset,omitempty"`
 	TimestampMs int64     `json:"timestamp_ms,omitempty"`
+	// Targets holds per-partition target offsets when Mode is
+	// ResetPerPartition. Keys are partition numbers of Topic.
+	Targets map[int32]int64 `json:"targets,omitempty"`
 }
 
 // ResetPartitionResult reports the before/after offset for one partition.
@@ -310,76 +316,104 @@ func ResetGroupOffsets(ctx context.Context, p ClusterProfile, req ResetRequest) 
 		}
 	}
 
-	// Which partitions to reset.
+	// Which partitions to modify and their target offsets.
 	var parts []int32
-	if len(req.Partitions) > 0 {
-		parts = append(parts, req.Partitions...)
-	} else {
-		seen := map[int32]bool{}
-		for part := range oldOffsets {
-			seen[part] = true
+	targets := map[int32]int64{}
+	if req.Mode == ResetPerPartition {
+		if len(req.Targets) == 0 {
+			return nil, errors.New("逐分区修改需要至少指定一个分区的目标 Offset")
 		}
-		// Include every partition of the topic from metadata so a group
-		// without commits can still be reset.
-		if td, err := adm.ListTopics(cctx, req.Topic); err == nil {
-			if detail, ok := td[req.Topic]; ok && detail.Err == nil {
-				for part := range detail.Partitions {
-					seen[part] = true
+		for part, at := range req.Targets {
+			if part < 0 {
+				return nil, fmt.Errorf("分区号不能为负数：%d", part)
+			}
+			if at < 0 {
+				return nil, fmt.Errorf("分区 %d 的目标 Offset 不能为负数", part)
+			}
+			parts = append(parts, part)
+			targets[part] = at
+		}
+		sort.Slice(parts, func(i, j int) bool { return parts[i] < parts[j] })
+		// Validate the partitions exist on the topic when metadata is
+		// available, so a typo cannot commit an offset to a phantom partition.
+		if td, lerr := adm.ListTopics(cctx, req.Topic); lerr == nil {
+			if detail, ok := td[req.Topic]; ok && detail.Err == nil && len(detail.Partitions) > 0 {
+				for _, part := range parts {
+					if _, ok := detail.Partitions[part]; !ok {
+						return nil, fmt.Errorf("Topic %q 不存在分区 %d", req.Topic, part)
+					}
 				}
 			}
 		}
-		for part := range seen {
-			parts = append(parts, part)
-		}
-		sort.Slice(parts, func(i, j int) bool { return parts[i] < parts[j] })
-	}
-	if len(parts) == 0 {
-		return nil, fmt.Errorf("Topic %q 没有可重置的分区", req.Topic)
-	}
-
-	// Resolve target offsets.
-	targets := map[int32]int64{}
-	switch req.Mode {
-	case ResetEarliest, ResetLatest:
-		var listed kadm.ListedOffsets
-		if req.Mode == ResetEarliest {
-			listed, err = adm.ListStartOffsets(cctx, req.Topic)
+	} else {
+		if len(req.Partitions) > 0 {
+			parts = append(parts, req.Partitions...)
 		} else {
-			listed, err = adm.ListEndOffsets(cctx, req.Topic)
-		}
-		if err != nil {
-			return nil, errors.New(FriendlyError(err))
-		}
-		for _, part := range parts {
-			if lo, ok := listed.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
-				targets[part] = lo.Offset
+			seen := map[int32]bool{}
+			for part := range oldOffsets {
+				seen[part] = true
 			}
-		}
-	case ResetOffset:
-		if req.Offset < 0 {
-			return nil, errors.New("指定 Offset 不能为负数")
-		}
-		for _, part := range parts {
-			targets[part] = req.Offset
-		}
-	case ResetTimestamp:
-		listed, err := adm.ListOffsetsAfterMilli(cctx, req.TimestampMs, req.Topic)
-		if err != nil {
-			return nil, errors.New(FriendlyError(err))
-		}
-		ends, _ := adm.ListEndOffsets(cctx, req.Topic)
-		for _, part := range parts {
-			if lo, ok := listed.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
-				targets[part] = lo.Offset
-			} else if e, ok := ends.Lookup(req.Topic, part); ok && e.Err == nil && e.Offset >= 0 {
-				targets[part] = e.Offset
+			// Include every partition of the topic from metadata so a group
+			// without commits can still be modified.
+			if td, err := adm.ListTopics(cctx, req.Topic); err == nil {
+				if detail, ok := td[req.Topic]; ok && detail.Err == nil {
+					for part := range detail.Partitions {
+						seen[part] = true
+					}
+				}
 			}
+			for part := range seen {
+				parts = append(parts, part)
+			}
+			sort.Slice(parts, func(i, j int) bool { return parts[i] < parts[j] })
 		}
-	default:
-		return nil, fmt.Errorf("未知的重置方式 %q", req.Mode)
+		if len(parts) == 0 {
+			return nil, fmt.Errorf("Topic %q 没有可修改的分区", req.Topic)
+		}
+
+		// Resolve target offsets.
+		switch req.Mode {
+		case ResetEarliest, ResetLatest:
+			var listed kadm.ListedOffsets
+			if req.Mode == ResetEarliest {
+				listed, err = adm.ListStartOffsets(cctx, req.Topic)
+			} else {
+				listed, err = adm.ListEndOffsets(cctx, req.Topic)
+			}
+			if err != nil {
+				return nil, errors.New(FriendlyError(err))
+			}
+			for _, part := range parts {
+				if lo, ok := listed.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
+					targets[part] = lo.Offset
+				}
+			}
+		case ResetOffset:
+			if req.Offset < 0 {
+				return nil, errors.New("指定 Offset 不能为负数")
+			}
+			for _, part := range parts {
+				targets[part] = req.Offset
+			}
+		case ResetTimestamp:
+			listed, err := adm.ListOffsetsAfterMilli(cctx, req.TimestampMs, req.Topic)
+			if err != nil {
+				return nil, errors.New(FriendlyError(err))
+			}
+			ends, _ := adm.ListEndOffsets(cctx, req.Topic)
+			for _, part := range parts {
+				if lo, ok := listed.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
+					targets[part] = lo.Offset
+				} else if e, ok := ends.Lookup(req.Topic, part); ok && e.Err == nil && e.Offset >= 0 {
+					targets[part] = e.Offset
+				}
+			}
+		default:
+			return nil, fmt.Errorf("未知的修改方式 %q", req.Mode)
+		}
 	}
 
-	if len(targets) == 0 {
+	if len(parts) == 0 || len(targets) == 0 {
 		return nil, errors.New("没有解析出任何目标 Offset")
 	}
 

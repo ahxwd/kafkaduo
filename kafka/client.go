@@ -10,6 +10,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
+	"github.com/twmb/franz-go/pkg/sasl/scram"
 )
 
 // extraOptionKeys maps librdkafka-style property names that KafkaDuo knows
@@ -21,6 +22,7 @@ var extraOptionKeys = map[string]string{
 	"sasl.mechanism":    "由表单认证机制接管",
 	"sasl.username":     "由表单用户名接管",
 	"sasl.password":     "由表单密码接管",
+	"sasl.jaas.config":  "由 JAAS 配置解析接管",
 
 	"request.timeout.ms":                 "请求超时开销",
 	"metadata.max.age.ms":                "元数据最大缓存时间",
@@ -108,10 +110,22 @@ func clientOpts(p ClusterProfile, target *ResolvedTarget) ([]kgo.Opt, error) {
 	opts = append(opts, kgo.RequestTimeoutOverhead(30*time.Second), kgo.MetadataMaxAge(5*time.Minute))
 
 	if p.UsesSASL() {
-		opts = append(opts, kgo.SASL(plain.Auth{
-			User: p.SASLUsername,
-			Pass: p.SASLPassword,
-		}.AsMechanism()))
+		mech, user, pass, err := p.EffectiveSASL()
+		if err != nil {
+			return nil, err
+		}
+		scramAuth := scram.Auth{User: user, Pass: pass}
+		switch strings.ToUpper(strings.TrimSpace(mech)) {
+		case SASLScramSHA256:
+			opts = append(opts, kgo.SASL(scramAuth.AsSha256Mechanism()))
+		case SASLScramSHA512:
+			opts = append(opts, kgo.SASL(scramAuth.AsSha512Mechanism()))
+		default:
+			opts = append(opts, kgo.SASL(plain.Auth{
+				User: user,
+				Pass: pass,
+			}.AsMechanism()))
+		}
 	}
 	if p.UsesTLS() {
 		opts = append(opts, kgo.DialTLSConfig(&tls.Config{
