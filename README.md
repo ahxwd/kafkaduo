@@ -7,9 +7,23 @@
 ![languages](https://img.shields.io/badge/languages-%E4%B8%AD%E6%96%87%20%7C%20English-green)
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue)
 
-[功能特性](#features) · [安装与运行](#install) · [从源码构建](#build-from-source) · [更新日志](CHANGELOG.md) · [许可证](LICENSE)
+[功能特性](#features) · [界面预览](#界面预览) · [安装与运行](#install) · [从源码构建](#build-from-source) · [使用指南](docs/guide.md) · [更新日志](CHANGELOG.md) · [许可证](LICENSE)
 
 **KafkaDuo 是一个基于 Go + MyGo Native UI 的跨平台 Kafka 桌面客户端** —— 原生 GPU 渲染、零 WebView、纯 Go 无 cgo，覆盖 macOS / Windows / Linux。
+
+---
+
+## 界面预览
+
+| 连接配置与连通性测试 | 集群概览与健康监控 |
+| --- | --- |
+| ![连接配置与连通性测试](docs/screenshots/connection-modal.png) | ![集群概览与健康监控](docs/screenshots/cluster-overview.png) |
+| **Topic 分区水位** | **消息浏览与详情解码** |
+| ![Topic 分区水位](docs/screenshots/topic-partitions.png) | ![消息浏览与详情解码](docs/screenshots/message-browser.png) |
+| **消费组积压与 Offset** | **设置与在线更新** |
+| ![消费组积压与 Offset](docs/screenshots/consumer-group.png) | ![设置与在线更新](docs/screenshots/settings.png) |
+
+> 截图取自 v0.1.2 连接本地 Kafka 集群的示例数据（macOS 浅色主题）。每个界面的详细操作说明见 [使用指南](docs/guide.md)。
 
 ---
 
