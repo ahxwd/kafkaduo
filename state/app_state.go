@@ -161,7 +161,6 @@ type GroupsData struct {
 	Err           *ui.Signal[string]
 	Loaded        *ui.Signal[bool]
 	Filter        *ui.Signal[string]
-	StateFilter   *ui.Signal[string] // "" = all states
 	SelectedGroup *ui.Signal[string]
 	Detail        *ui.Signal[*kafka.GroupDetail]
 	DetailLoading *ui.Signal[bool]
@@ -332,7 +331,6 @@ func newGroupsData() *GroupsData {
 		Err:             ui.NewSignal(""),
 		Loaded:          ui.NewSignal(false),
 		Filter:          ui.NewSignal(""),
-		StateFilter:     ui.NewSignal(""),
 		SelectedGroup:   ui.NewSignal(""),
 		Detail:          ui.NewSignal[*kafka.GroupDetail](nil),
 		DetailLoading:   ui.NewSignal(false),
@@ -456,7 +454,6 @@ func resetGroupsData(gd *GroupsData) {
 	gd.Err.Set("")
 	gd.Loaded.Set(false)
 	gd.Filter.Set("")
-	gd.StateFilter.Set("")
 	gd.SelectedGroup.Set("")
 	gd.Detail.Set(nil)
 	gd.DetailLoading.Set(false)

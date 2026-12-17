@@ -72,10 +72,10 @@
 - 发送消息：目标分区（自动或指定）、Key/Value（Text / Hex / Base64 编码）、多组 Headers、单条或批量 1–1000 条（`{i}` 占位符替换为序号）；返回写入的 Partition 与 Offset。
 
 ### 6. 消费组与 Offset
-- 消费组列表：Group、State、成员数、总 Lag、Topics、Coordinator，支持按 **Group ID 与 State 组合过滤**及刷新。
-- 详情：成员（Client ID、Host、分配分区）、分区积压表（Current Offset、Log End Offset、Lag、消费成员）。
+- 消费组列表与搜索位于**侧边栏**连接树：展示 Group（含状态点与总 Lag），支持按 **Group ID 搜索**及刷新；点击消费组在右侧打开详情。
+- 详情页不再重复展示消费组列表与过滤框，仅展示消费组概览（成员数、分区数、总积压、已提交 Offset、Log End）、成员（Client ID、Host、分配分区）和分区积压表（Current Offset、Log End Offset、Lag、消费成员）。
 - **分区积压导出**：积压表支持导出 JSON / CSV，包含消费组、State、导出时间（`exported_at` / `exported_at_ms`）、总积压 / 已提交 / Log End 合计，以及逐分区的 Current / Log Start / Log End / Lag / 消费成员；可用于外部脚本估算何时消费完成（按导出时间与 Lag 计算追赶速度）。
-- **修改 Offset**：按 Topic（可选分区列表）修改为 Earliest / Latest / 指定 Offset / 指定 Timestamp，或选择「逐分区指定 Offset」为每个分区填写不同目标值（支持「全部设为 Log End」「全部设为 Current」快捷填充，留空或保持当前值表示不修改该分区）；提交前弹出高风险确认，明确展示**修改方式、受影响分区列表**，以及每个分区的 Current Offset / Log End Offset / Lag / 目标位点（超过 Log End 会标注）；执行后展示成功/失败统计与逐分区 `旧值 → 新值` 结果。
+- **修改 Offset**：详情页默认收起，点击消费组名称同一行的编辑图标（✎）后展开修改面板；按 Topic（可选分区列表）修改为 Earliest / Latest / 指定 Offset / 指定 Timestamp，或选择「逐分区指定 Offset」为每个分区填写不同目标值（支持「全部设为 Log End」「全部设为 Current」快捷填充，留空或保持当前值表示不修改该分区）；提交前弹出高风险确认，明确展示**修改方式、受影响分区列表**，以及每个分区的 Current Offset / Log End Offset / Lag / 目标位点（超过 Log End 会标注）；执行后展示成功/失败统计与逐分区 `旧值 → 新值` 结果。
 
 ### 7. ksqlDB 集成
 - **连接配置**：连接弹窗新增「ksqlDB 集成（可选）」卡片，可填写 ksqlDB REST 地址（如 `http://localhost:8088`）、用户名、密码与「跳过 TLS 证书校验」；密码隔离保存到 `credentials.json`，不写入 `connections.json`。也可在 ksqlDB 标签页点击「配置 ksqlDB」随时修改（在线保存后自动刷新）。
@@ -220,7 +220,7 @@ mygo-kafkatool/
 │   ├── backup_dialogs.go   # 备份弹窗（立即备份 / 另存为 JSON / 最近备份与加密状态）与恢复弹窗（粘贴或选择文件、解密密钥、覆盖确认）
 │   ├── ksqldb_view.go      # ksqlDB 标签页（对象浏览 / 详情、SQL 控制台与实时结果 / 查询日志、历史与日志、配置 ksqlDB 弹窗）
 │   ├── topic_view.go       # 分区/配置/浏览消息/发送消息四子标签、ISR 健康、配置搜索编辑与变更确认、实时消费、过滤模式与详情分栏
-│   ├── groups_view.go      # 消费组列表/详情/成员/积压导出与 Offset 修改（批量 + 逐分区）
+│   ├── groups_view.go      # 消费组详情/成员/积压导出与按需展开的 Offset 修改（批量 + 逐分区）
 │   ├── brokers_view.go     # 集群概览（健康评分、资源监控、磁盘日志目录、Brokers、连接信息、生效配置）
 │   ├── workspace.go        # 整体布局（可拖拽侧栏 Split）、标签栏、状态栏、空状态、新版本提示与启动检查
 │   ├── settings_modal.go   # 设置弹窗（外观 / 消息浏览默认值 / 集群监控 / 在线更新 / 调试模式 / 启动行为 / 备份与恢复 / 配置目录）

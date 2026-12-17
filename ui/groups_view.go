@@ -44,13 +44,6 @@ type resetConfirm struct {
 	Parts []int32
 }
 
-func stateFilterLabel(v string) string {
-	if v == "" {
-		return tr("全部状态")
-	}
-	return v
-}
-
 // affectedPartitions resolves the concrete partitions of a reset request from
 // the loaded group detail. Explicitly listed partitions are always included.
 func affectedPartitions(detail *kafka.GroupDetail, req *kafka.ResetRequest) []int32 {
@@ -214,93 +207,37 @@ func buildResetRequest(group string, gd *state.GroupsData) (*kafka.ResetRequest,
 	return req, nil
 }
 
-// GroupsView renders the consumer-groups tab: group list, members, partition
-// lag and the guarded offset reset panel.
+// GroupsView renders the consumer-groups tab: group detail, members,
+// partition lag and the guarded offset reset panel (shown on demand from the
+// edit icon next to the group name). Group selection and filtering live in
+// the sidebar tree.
 func GroupsView(st *state.AppState) {
 	gd := st.Groups()
 	c := ui.Current()
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
-	leftWidth := ui.NewSignal[float32](380)
+	showReset := ui.NewSignal(false)
 
 	// Load the detail whenever the selection changes; switching groups clears
-	// the previous reset report.
+	// the previous reset report and collapses the offset editor again.
 	ui.Watch(gd.SelectedGroup.Get, func(group, prev string) {
-		if prev != "" && prev != group {
+		if prev != group {
 			gd.ResetResult.Set(nil)
+			showReset.Set(false)
 		}
 		if group != "" {
 			st.LoadGroupDetail(c, group)
 		}
 	})
 
-	stateOptions := ui.NewMemoFunc(func() []string {
-		out := []string{""}
-		seen := map[string]bool{"": true}
-		for _, g := range gd.Groups.Get() {
-			if g.State == "" || seen[g.State] {
-				continue
-			}
-			seen[g.State] = true
-			out = append(out, g.State)
-		}
-		for _, common := range []string{"Stable", "Empty", "Dead", "PreparingRebalance", "CompletingRebalance", "Assigning"} {
-			if !seen[common] {
-				seen[common] = true
-				out = append(out, common)
-			}
-		}
-		return out
-	}, nil)
-
-	filtered := ui.NewMemoFunc(func() []kafka.GroupSummary {
-		all := gd.Groups.Get()
-		q := strings.ToLower(strings.TrimSpace(gd.Filter.Get()))
-		state := gd.StateFilter.Get()
-		out := make([]kafka.GroupSummary, 0, len(all))
-		for _, g := range all {
-			if q != "" && !strings.Contains(strings.ToLower(g.Group), q) {
-				continue
-			}
-			if state != "" && !strings.EqualFold(g.State, state) {
-				continue
-			}
-			out = append(out, g)
-		}
-		return out
-	}, nil)
-
 	ui.Column().Style(fillCol).Children(func() {
-		// Header.
-		ui.Row().Style(topBar).Children(func() {
-			ui.Text(tr("消费组")).Style(s.FontSize(16), s.FontWeight(s.Bold))
-			ui.Text(func() string {
-				groups := gd.Groups.Get()
-				var lag int64
-				for _, g := range groups {
-					if g.TotalLag > 0 {
-						lag += g.TotalLag
-					}
-				}
-				return fmt.Sprintf(tr("%d 个消费组 · 总积压 %s"), len(groups), formatCount(lag))
-			}).Style(hintStyle)
-			ui.Spacer()
-			ui.Show(gd.Loading, func() {
-				ui.Spinner().Style(s.Width(16), s.Height(16))
+		ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
+			ui.Box().Style(s.Padding(space2, space4, 0, space4)).Children(func() {
+				errorBanner(func() string { return gd.Err.Get() })
 			})
-			ui.Button(tr("刷新列表")).Style(smallBtn).Disabled(gd.Loading).OnClick(func() { st.LoadGroups(ui.Current()) })
 		})
-
-		ui.Box().Style(s.Padding(space2, space4, 0, space4)).Children(func() {
-			errorBanner(func() string { return gd.Err.Get() })
-		})
-
-		ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Padding(space2, space4, space3, space4)).Children(func() {
-			ui.Split(leftWidth, func() {
-				groupsListPane(gd, filtered, stateOptions)
-			}, func() {
-				groupDetailPane(st, gd, confirmReset, resetErr)
-			}).Reset(380).Limits(ui.SplitLimits{FirstMin: 260, SecondMin: 420}).Style(s.Width(s.Fill), s.Height(s.Fill))
+		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			groupDetailPane(st, gd, confirmReset, resetErr, showReset)
 		})
 	})
 
@@ -358,68 +295,15 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 	})
 }
 
-func groupsListPane(gd *state.GroupsData, filtered *ui.Memo[[]kafka.GroupSummary], stateOptions *ui.Memo[[]string]) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space2)).Children(func() {
-		ui.TextInput(gd.Filter).Placeholder(tr("过滤消费组 ID…")).Label(tr("过滤消费组")).Style(s.Width(s.Fill), s.FontSize(12))
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-			ui.Text(tr("状态")).Style(fieldLabelStyle)
-			ui.SelectNamed(gd.StateFilter, stateOptions, stateFilterLabel).Label(tr("状态过滤")).Style(s.Width(170))
-			ui.Text(tr("按 Group ID 或 State 组合过滤。")).Style(hintStyle)
-		})
-		ui.Box().Style(tableBox, s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Show(func() bool { return len(gd.Groups.Get()) == 0 && gd.Loaded.Get() && !gd.Loading.Get() }, func() {
-				ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(space4)).Children(func() {
-					ui.Text(tr("该集群没有消费组（或当前账号无权限查看）")).Style(hintStyle)
-				})
-			})
-			ui.Show(func() bool { return len(gd.Groups.Get()) > 0 && len(filtered.Get()) == 0 }, func() {
-				ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Text(tr("没有匹配的消费组（检查 Group ID 或状态过滤）")).Style(hintStyle)
-				})
-			})
-			ui.Show(func() bool { return len(gd.Groups.Get()) > 0 && len(filtered.Get()) > 0 }, func() {
-				cols := []ui.TableColumn{
-					{Title: tr("消费组"), Width: 0},
-					{Title: tr("状态"), Width: 70},
-					{Title: tr("成员"), Width: 52, Align: s.End},
-					{Title: "Lag", Width: 72, Align: s.End},
-				}
-				ui.Table(filtered, func(g kafka.GroupSummary) string { return g.Group }, cols, func(g kafka.GroupSummary, col int) {
-					switch col {
-					case 0:
-						ui.Text(g.Group).Style(small, s.SingleLine(true))
-					case 1:
-						if g.Error != "" {
-							ui.Text(tr("异常")).Style(small, s.TextColor(s.Palette.Danger))
-						} else {
-							ui.Text(g.State).Style(small, muted)
-						}
-					case 2:
-						ui.Textf("%d", g.Members).Style(small, s.NoWrap(true))
-					case 3:
-						lagStyle := s.Of(small, s.NoWrap(true))
-						if g.TotalLag > 0 {
-							lagStyle = s.Of(lagStyle, s.TextColor(s.Palette.Warning))
-						} else {
-							lagStyle = s.Of(lagStyle, muted)
-						}
-						ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
-					}
-				}).Select(gd.SelectedGroup).RowHeight(32).Label(tr("消费组列表")).Style(s.Grow(1), s.MinHeight(0))
-			})
-		})
-	})
-}
-
-func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string]) {
+func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string], showReset *ui.Signal[bool]) {
 	ui.DynamicOn(gd.SelectedGroup.Get, func(group string) {
 		if group == "" {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("在左侧选择一个消费组查看成员、分区 Lag 与 Offset 修改")).Style(hintStyle)
+				ui.Text(tr("在左侧边栏选择一个消费组查看成员与分区积压")).Style(hintStyle)
 			})
 			return
 		}
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space3), s.Padding(0, 2, space3, 2)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space3), s.Padding(space2, space4, space3, space4)).Children(func() {
 			ui.Dynamic(func() {
 				loading := gd.DetailLoading.Get()
 				errText := gd.DetailErr.Get()
@@ -439,22 +323,27 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 				if detail == nil {
 					return
 				}
-				detailHeader(detail)
+				detailHeader(detail, showReset)
 				detailMembers(detail)
 				detailLagTable(gd, detail)
-				detailResetPanel(gd, group, confirmReset, resetErr)
-				ui.Show(func() bool { return len(gd.ResetResult.Get()) > 0 }, func() {
-					detailResetResults(gd)
+				ui.Show(showReset, func() {
+					detailResetPanel(gd, group, confirmReset, resetErr)
+					ui.Show(func() bool { return len(gd.ResetResult.Get()) > 0 }, func() {
+						detailResetResults(gd)
+					})
 				})
 			})
 		})
 	})
 }
 
-func detailHeader(d *kafka.GroupDetail) {
+func detailHeader(d *kafka.GroupDetail, showReset *ui.Signal[bool]) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(d.Group).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Button("✎").Label(tr("修改消费组 Offset")).Tooltip(tr("修改或收起消费组 Offset 修改面板")).Style(sidebarIconBtn).OnClick(func() {
+				showReset.Set(!showReset.Peek())
+			})
 			pill("State: "+d.State, stateTone(d.State))
 			if d.ProtocolType != "" {
 				pill(d.ProtocolType+" / "+d.Protocol, "")

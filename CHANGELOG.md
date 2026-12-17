@@ -62,6 +62,8 @@
 - 设置弹窗新增「集群监控」分区，可配置监控指标源 URL（保存在 `preferences.json` 的 `metrics_url`）；连接成功、刷新 Brokers/Topics 与保存设置后自动重新采集健康数据，断开/删除连接时清理健康快照。
 
 ### 消费组
+- 消费组详情页左侧的消费组过滤与列表已移除（与侧边栏重复）；Topic 主题搜索与消费组 ID 搜索统一放在侧边栏对应列表中，详情页只展示成员与分区积压。
+- 「修改消费组 Offset」入口移至消费组名称同一行的编辑图标（✎），默认隐藏修改面板与最近修改结果；点击图标展开/收起，切换消费组时自动收起。
 - 「重置消费组 Offset」更名为「修改消费组 Offset」，相关按钮、确认弹窗与结果文案统一为「修改」。
 - 新增「逐分区指定 Offset」模式：可为同一 Topic 的每个分区填写不同的目标 Offset，支持「全部设为 Log End」「全部设为 Current」快捷填充，留空或保持当前值表示不修改该分区；确认弹窗逐个分区展示 Current / Log End / Lag / 目标位点（超过 Log End 会标注），后端支持 `ResetPerPartition` 与 `Targets` 映射并校验分区存在性与非负值。
 - 分区积压表支持导出 JSON / CSV（`kafka.ExportGroupLag`），包含消费组、State、导出时间（`exported_at` / `exported_at_ms`）、总积压 / 已提交 / Log End 合计与逐分区 Current / Log Start / Log End / Lag / 消费成员，便于外部脚本估算消费完成时间。

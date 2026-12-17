@@ -199,6 +199,9 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	filteredTopics := ui.NewMemoFunc(func() []kafka.TopicSummary {
 		return filteredFor(st, topicFilter, p.ID)
 	}, nil)
+	filteredGroups := ui.NewMemoFunc(func() []kafka.GroupSummary {
+		return filteredGroupsFor(gd, p.ID)
+	}, nil)
 	moreMenu := func(m *ui.Menu) {
 		busy := st.ProfileBusy(p.ID)
 		if busy {
@@ -372,7 +375,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 					})
 					ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
-						ui.TextInput(topicFilter).Placeholder(tr("过滤 Topic…")).Label(tr("过滤 Topic")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
+						ui.TextInput(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
 					})
 					errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
 					ui.Show(func() bool {
@@ -412,7 +415,15 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							OnClick(func() { st.LoadGroupsFor(ui.Current(), p.ID) })
 					})
 					ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
-						ui.For(func() []kafka.GroupSummary { return groupsFor(gd, p.ID) },
+						ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
+							ui.TextInput(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
+						})
+						ui.Show(func() bool {
+							return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
+						}, func() {
+							ui.Text(tr("没有匹配的消费组")).Style(hintStyle, s.Padding(0, 2))
+						})
+						ui.For(filteredGroups,
 							func(g kafka.GroupSummary) string { return p.ID + ":" + g.Group }, func(g kafka.GroupSummary) {
 								lagStyle := s.Of(tiny, muted, s.NoWrap(true))
 								if g.TotalLag > 0 {
@@ -428,7 +439,14 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 								})
 							})
 					}, func() {
-						ui.Text(tr("连接后自动加载消费组")).Style(hintStyle, s.Padding(0, 2, 2, 2))
+						ui.Column().Style(s.Gap(2)).Children(func() {
+							ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
+								errorBanner(func() string { return gd.Err.Get() })
+							})
+							ui.Show(func() bool { return gd.Err.Get() == "" }, func() {
+								ui.Text(tr("连接后自动加载消费组")).Style(hintStyle, s.Padding(0, 2, 2, 2))
+							})
+						})
 					})
 				}, func() {
 					ui.Text(tr("连接后加载 Topics 与消费组")).Style(hintStyle, s.Padding(space1, space2))
@@ -479,6 +497,26 @@ func groupsFor(gd *state.GroupsData, profileID string) []kafka.GroupSummary {
 		return nil
 	}
 	return gd.Groups.Get()
+}
+
+// filteredGroupsFor applies the sidebar consumer-group search to one
+// profile's loaded groups.
+func filteredGroupsFor(gd *state.GroupsData, profileID string) []kafka.GroupSummary {
+	all := groupsFor(gd, profileID)
+	if len(all) == 0 {
+		return nil
+	}
+	q := strings.ToLower(strings.TrimSpace(gd.Filter.Get()))
+	if q == "" {
+		return all
+	}
+	out := make([]kafka.GroupSummary, 0, len(all))
+	for _, g := range all {
+		if state.ContainsFold(g.Group, q) {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
