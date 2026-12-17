@@ -436,6 +436,7 @@ func TestGroupsTabRendering(t *testing.T) {
 	st.ActiveTabID.Set(tab.ID)
 	gd := st.Groups()
 	gd.Loaded.Set(true)
+	gd.GroupsProfile.Set(p.ID)
 	gd.Groups.Set([]kafka.GroupSummary{
 		{Group: "order-consumers", State: "Stable", ProtocolType: "consumer", Protocol: "range", Members: 2, TotalLag: 42},
 		{Group: "empty-group", State: "Empty", Members: 0, TotalLag: 0},
@@ -444,10 +445,87 @@ func TestGroupsTabRendering(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	for _, want := range []string{"order-consumers", "empty-group", "Stable", "总积压 42", "在左侧选择一个消费组"} {
+	for _, want := range []string{
+		"order-consumers", "empty-group", "搜索 Topic 主题", "搜索消费组",
+		"在左侧边栏选择一个消费组查看成员与分区积压",
+	} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q; texts=%q", want, tt.Texts())
 		}
+	}
+	// The detail page no longer duplicates the group list/filter from the
+	// sidebar.
+	for _, gone := range []string{"过滤消费组", "消费组列表"} {
+		if tt.HasText(gone) {
+			t.Errorf("old group list/filter still present: %q; texts=%q", gone, tt.Texts())
+		}
+	}
+	checkClean(t, tt)
+}
+
+func TestSidebarSearchTopicsAndGroups(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	st.Topics.Set([]kafka.TopicSummary{
+		{Name: "orders", PartitionCount: 1},
+		{Name: "payments", PartitionCount: 1},
+	})
+	st.TopicsProfile.Set(p.ID)
+	gd := st.Groups()
+	gd.Loaded.Set(true)
+	gd.GroupsProfile.Set(p.ID)
+	gd.Groups.Set([]kafka.GroupSummary{
+		{Group: "order-consumers", State: "Stable", TotalLag: 42},
+		{Group: "empty-group", State: "Empty"},
+	})
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	// Topic search lives in the sidebar.
+	if err := tt.Click("搜索 Topic 主题"); err != nil {
+		t.Fatalf("focus sidebar topic search: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Type("PAY")
+	tt.Frame()
+	if !tt.HasText("payments") || tt.HasText("orders") {
+		t.Errorf("sidebar topic search did not apply; texts=%q", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if !tt.HasText("orders") || !tt.HasText("payments") {
+		t.Errorf("clearing topic search did not restore topics; texts=%q", tt.Texts())
+	}
+
+	// Consumer group search also lives in the sidebar.
+	if err := tt.Click("搜索消费组"); err != nil {
+		t.Fatalf("focus sidebar group search: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Type("empty")
+	tt.Frame()
+	if !tt.HasText("empty-group") || tt.HasText("order-consumers") {
+		t.Errorf("sidebar group search did not apply; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("搜索消费组"); err != nil {
+		t.Fatalf("refocus sidebar group search: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("no-such-group")
+	tt.Frame()
+	if !tt.HasText("没有匹配的消费组") {
+		t.Errorf("missing empty search hint; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("搜索消费组"); err != nil {
+		t.Fatalf("refocus sidebar group search: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if !tt.HasText("order-consumers") || !tt.HasText("empty-group") {
+		t.Errorf("clearing group search did not restore groups; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }
@@ -868,20 +946,49 @@ func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
 	}
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
+	showReset := ui.NewSignal(false)
 	tt := ui.NewTester(func() {
-		groupDetailPane(st, gd, confirmReset, resetErr)
+		groupDetailPane(st, gd, confirmReset, resetErr, showReset)
 		resetConfirmDialog(st, gd, confirmReset)
 	}, 1380, 900)
 	t.Cleanup(tt.Close)
 
-	for _, want := range []string{"修改消费组 Offset", "修改方式", "分区积压（2）", "导出 JSON", "导出 CSV"} {
+	for _, want := range []string{"分区积压（2）", "导出 JSON", "导出 CSV"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q; texts=%q", want, tt.Texts())
 		}
 	}
+	// The offset editor stays collapsed until the edit icon is clicked.
+	for _, hidden := range []string{"修改方式", "修改 Offset…", "逐分区目标 Offset"} {
+		if tt.HasText(hidden) {
+			t.Errorf("offset editor should start collapsed, found %q; texts=%q", hidden, tt.Texts())
+		}
+	}
+
+	// The edit icon sits on the group-name row and toggles the editor.
+	row, ok := tt.Find("orders-group")
+	if !ok {
+		t.Fatalf("group name row missing; texts=%q", tt.Texts())
+	}
+	icon, ok := tt.Find("修改消费组 Offset")
+	if !ok {
+		t.Fatalf("edit offset icon missing; texts=%q", tt.Texts())
+	}
+	if icon.Center().Y < row.Y || icon.Center().Y > row.Y+row.H {
+		t.Errorf("edit icon not on group name row: icon=%+v row=%+v", icon, row)
+	}
+	if err := tt.Click("修改消费组 Offset"); err != nil {
+		t.Fatalf("click edit offset icon: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"修改方式", "修改 Offset…"} {
+		if !tt.HasText(want) {
+			t.Errorf("offset editor missing %q after opening; texts=%q", want, tt.Texts())
+		}
+	}
 
 	// Switch to per-partition mode and use the "set all to Log End" shortcut.
-	scrollAt(t, tt, "修改消费组 Offset", 400)
+	scrollAt(t, tt, "修改方式", 400)
 	if err := tt.Click("修改方式"); err != nil {
 		t.Fatalf("open mode select: %v (texts %q)", err, tt.Texts())
 	}
@@ -944,6 +1051,15 @@ func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
 	tt.Frame()
 	if confirmReset.Peek() != nil {
 		t.Errorf("confirm dialog should be closed")
+	}
+
+	// Toggling the icon again collapses the offset editor and results.
+	if err := tt.Click("修改消费组 Offset"); err != nil {
+		t.Fatalf("click edit offset icon to collapse: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText("修改方式") || tt.HasText("修改 Offset…") {
+		t.Errorf("offset editor should be collapsed after second icon click; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }

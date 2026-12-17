@@ -637,7 +637,7 @@ func TestBlackBoxSidebarTopicFilter(t *testing.T) {
 	if !tt.HasText("orders") || !tt.HasText("payments") {
 		t.Fatalf("topics missing from sidebar; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("过滤 Topic"); err != nil {
+	if err := tt.Click("搜索 Topic 主题"); err != nil {
 		t.Fatalf("focus topic filter: %v", err)
 	}
 	tt.Type("PAY")
