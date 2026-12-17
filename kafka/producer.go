@@ -1,9 +1,11 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,6 +21,7 @@ const (
 	EncodingText   InputEncoding = "text"
 	EncodingHex    InputEncoding = "hex"
 	EncodingBase64 InputEncoding = "base64"
+	EncodingJSON   InputEncoding = "json"
 )
 
 // EncodeInput converts composer text into bytes using the chosen encoding.
@@ -58,9 +61,32 @@ func EncodeInput(s string, enc InputEncoding) ([]byte, error) {
 			return nil, fmt.Errorf("Base64 解码失败：%w", err)
 		}
 		return b, nil
+	case EncodingJSON:
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
+			return nil, nil
+		}
+		if _, err := FormatJSONInput(trimmed); err != nil {
+			return nil, fmt.Errorf("JSON 格式无效：%w", err)
+		}
+		return []byte(trimmed), nil
 	default:
 		return []byte(s), nil
 	}
+}
+
+// FormatJSONInput validates a JSON document and pretty-prints it with two
+// spaces of indentation, preserving object key order and number literals.
+func FormatJSONInput(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("JSON 内容为空")
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, []byte(trimmed), "", "  "); err != nil {
+		return "", err
+	}
+	return out.String(), nil
 }
 
 // ProduceRequest describes one send action. Count > 1 sends N copies as a
@@ -135,11 +161,17 @@ func ProduceMessages(ctx context.Context, p ClusterProfile, req ProduceRequest) 
 			Value:     val,
 			Timestamp: time.Now(),
 		}
+		headerEnc := req.ValueEnc
+		if headerEnc == EncodingJSON {
+			// JSON validates and sends only the record value; header values
+			// remain plain UTF-8 text as written in the composer.
+			headerEnc = EncodingText
+		}
 		for _, h := range req.Headers {
 			if strings.TrimSpace(h.Key) == "" {
 				continue
 			}
-			hv, err := EncodeInput(expand(string(h.Value)), req.ValueEnc)
+			hv, err := EncodeInput(expand(string(h.Value)), headerEnc)
 			if err != nil {
 				return nil, fmt.Errorf("Header %q：%w", h.Key, err)
 			}

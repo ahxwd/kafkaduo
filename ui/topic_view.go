@@ -20,8 +20,9 @@ var (
 		string(kafka.StartLatest), string(kafka.StartEarliest),
 		string(kafka.StartOffset), string(kafka.StartTimestamp),
 	}
-	encodeModes = []string{string(kafka.EncodingText), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
-	decodeModes = []kafka.DecodeMode{kafka.DecodeText, kafka.DecodeJSON, kafka.DecodeHex, kafka.DecodeBase64, kafka.DecodeXML}
+	encodeModes    = []string{string(kafka.EncodingText), string(kafka.EncodingJSON), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
+	keyEncodeModes = []string{string(kafka.EncodingText), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
+	decodeModes    = []kafka.DecodeMode{kafka.DecodeText, kafka.DecodeJSON, kafka.DecodeHex, kafka.DecodeBase64, kafka.DecodeXML}
 )
 
 func startModeLabel(v string) string {
@@ -39,6 +40,8 @@ func startModeLabel(v string) string {
 
 func encodeModeLabel(v string) string {
 	switch kafka.InputEncoding(v) {
+	case kafka.EncodingJSON:
+		return "JSON"
 	case kafka.EncodingHex:
 		return "Hex"
 	case kafka.EncodingBase64:
@@ -706,6 +709,45 @@ func detailArea(d *state.TopicData) {
 	}, nil)
 
 	c := ui.Current()
+	// Find-in-detail state: every visible body text (Key / Headers / Message)
+	// is highlighted for the query and the current match is revealed by the
+	// TextHighlight as the index changes.
+	findCount := ui.NewSignal(0)
+	highlight := &ui.TextHighlight{
+		Terms: func() []string {
+			q := strings.TrimSpace(d.DetailFindQuery.Get())
+			if q == "" {
+				return nil
+			}
+			return []string{q}
+		},
+		Current: d.DetailFindIndex.Get,
+	}
+	ui.Watch(d.DetailFindQuery.Get, func(q, prev string) {
+		if q != prev {
+			d.DetailFindIndex.Set(0)
+		}
+	})
+	ui.Watch(highlight.Count, func(n, prev int) {
+		findCount.Set(n)
+		if n <= 0 {
+			if d.DetailFindIndex.Peek() != 0 {
+				d.DetailFindIndex.Set(0)
+			}
+			return
+		}
+		if cur := d.DetailFindIndex.Peek(); cur < 0 || cur >= n {
+			d.DetailFindIndex.Set(0)
+		}
+	})
+	stepFind := func(delta int) {
+		n := findCount.Peek()
+		if n <= 0 {
+			return
+		}
+		cur := d.DetailFindIndex.Peek()
+		d.DetailFindIndex.Set((cur + delta + n) % n)
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Radius(radiusLg), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
 		// Inspector header: tab switch on the left, format switch (Message
@@ -765,7 +807,38 @@ func detailArea(d *state.TopicData) {
 						ui.Text(fmt.Sprintf(tr("分区水位 %d → %d"), m.PartitionStart, m.PartitionEnd)).Style(hintStyle, s.NoWrap(true))
 					}
 				})
-				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(space3, space4), s.Gap(space2)).Children(func() {
+				// Find row: search visible detail text, jump between matches;
+				// matches are highlighted and the current one scrolls into view.
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space1, space3),
+					s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+					ui.Text(tr("搜索")).Style(fieldLabelStyle)
+					ui.TextInput(d.DetailFindQuery).Placeholder(tr("在消息详情中搜索定位…")).OnSubmit(func() { stepFind(1) }).
+						Label(tr("搜索消息详情")).Style(s.Width(220), s.FontSize(12))
+					ui.Button(tr("上一个")).Label(tr("上一个匹配")).Tooltip(tr("上一个匹配")).Style(ghostBtn).
+						Disabled(func() bool { return findCount.Get() == 0 }).
+						OnClick(func() { stepFind(-1) })
+					ui.Button(tr("下一个")).Label(tr("下一个匹配")).Tooltip(tr("下一个匹配")).Style(ghostBtn).
+						Disabled(func() bool { return findCount.Get() == 0 }).
+						OnClick(func() { stepFind(1) })
+					ui.Text(func() string {
+						q := strings.TrimSpace(d.DetailFindQuery.Get())
+						if q == "" {
+							return tr("输入关键字定位并高亮匹配字符")
+						}
+						n := findCount.Get()
+						if n == 0 {
+							return tr("无匹配")
+						}
+						cur := d.DetailFindIndex.Get()
+						if cur < 0 || cur >= n {
+							cur = 0
+						}
+						return fmt.Sprintf(tr("%d / %d 个匹配"), cur+1, n)
+					}).Style(hintStyle)
+					ui.Spacer()
+					ui.Text(tr("仅搜索当前详情标签内容")).Style(hintStyle)
+				})
+				body := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(space3, space4), s.Gap(space2)).Children(func() {
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabKey }, func() {
 						detailText("Key", "accent", func() string { return fmt.Sprintf("%d B · Text", m.KeySize) }, func() string {
 							return kafka.DecodeBytes(m.Key, kafka.DecodeText)
@@ -784,6 +857,7 @@ func detailArea(d *state.TopicData) {
 						}, tr("（空 / tombstone）"))
 					})
 				})
+				body.HighlightText(highlight)
 			})
 		})
 	})
@@ -914,26 +988,50 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 			ui.Column().Style(s.Gap(space1)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Key").Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendKeyEnc, encodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(100), s.FontSize(12))
+					ui.SelectNamed(d.SendKeyEnc, keyEncodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(100), s.FontSize(12))
 				})
 				ui.TextInput(d.SendKey).Placeholder(tr("Key（可空）；Hex 形如 0xdeadbeef；Base64 形如 aGVsbG8=")).Label("Key").Style(s.Width(s.Fill))
 			})
 
-			// Value: grows to take the remaining card height.
+			// Value: grows to take the remaining card height. JSON mode
+			// validates the value before sending and offers one-click formatting.
 			ui.Column().Style(s.Gap(space1), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Value").Style(fieldLabelStyle)
 					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(100), s.FontSize(12))
+					ui.Show(func() bool { return d.SendValueEnc.Get() == string(kafka.EncodingJSON) }, func() {
+						ui.Button(tr("格式化 JSON")).Label(tr("格式化 JSON")).Tooltip(tr("校验并按 2 空格缩进格式化 Value JSON")).Style(ghostBtn).OnClick(func() {
+							pretty, err := kafka.FormatJSONInput(d.SendValue.Peek())
+							if err != nil {
+								d.SendResult.Set(tr("JSON 格式错误：") + err.Error())
+								return
+							}
+							d.SendValue.Set(pretty)
+							d.SendResult.Set(tr("已格式化 Value JSON"))
+						})
+					})
 				})
 				ui.TextArea(d.SendValue).Placeholder(`{"orderId": 1001, "status": "PAID"}`).Lines(4, 12).Label("Value").
 					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80))
+				ui.Show(func() bool { return d.SendValueEnc.Get() == string(kafka.EncodingJSON) }, func() {
+					ui.Text(func() string {
+						raw := strings.TrimSpace(d.SendValue.Get())
+						if raw == "" {
+							return tr("JSON 模式：留空发送空值；填写 JSON 后将校验格式")
+						}
+						if _, err := kafka.FormatJSONInput(raw); err != nil {
+							return tr("JSON 格式错误：") + err.Error()
+						}
+						return tr("JSON 格式有效；发送时按原始文本字节写入")
+					}).Style(hintStyle)
+				})
 			})
 
 			// Headers.
 			ui.Column().Style(s.Gap(space2)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Text("Headers").Style(fieldLabelStyle)
-					ui.Text(tr("可添加多组 Key/Value；Header 值使用 Value 的编码。")).Style(hintStyle)
+					ui.Text(tr("可添加多组 Key/Value；Header 值使用 Value 的编码（JSON 仅作用于 Value）。")).Style(hintStyle)
 				})
 				ui.Show(func() bool { return len(d.SendHeaders.Get()) == 0 }, func() {
 					ui.Text(tr("暂无 Header")).Style(hintStyle)

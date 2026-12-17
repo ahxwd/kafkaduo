@@ -102,6 +102,10 @@ type TopicData struct {
 	// Key / Headers / Message is shown inside the inspector.
 	DetailVisible *ui.Signal[bool]
 	DetailTab     *ui.Signal[int]
+	// Detail finding: query highlights matches inside the selected message's
+	// visible detail (Key / Headers / Message) and index chooses the current one.
+	DetailFindQuery *ui.Signal[string]
+	DetailFindIndex *ui.Signal[int]
 	// Live tail: TailRunning reflects an active follow, TailErr its last error.
 	// tailCancel/tailGen are runtime-only (not signals) used to stop the
 	// background poll loop and discard posts from a previous session.
@@ -134,7 +138,7 @@ type TopicData struct {
 	FetchLimit     *ui.Signal[string]
 
 	// Composer form. SendPartition is "" for automatic or a decimal number;
-	// encodings are text|hex|base64.
+	// encodings are text|json|hex|base64 (JSON is Value-only).
 	SendPartition *ui.Signal[string]
 	SendKey       *ui.Signal[string]
 	SendKeyEnc    *ui.Signal[string]
@@ -161,6 +165,7 @@ type GroupsData struct {
 	Err           *ui.Signal[string]
 	Loaded        *ui.Signal[bool]
 	Filter        *ui.Signal[string]
+	LagFilter     *ui.Signal[string]
 	SelectedGroup *ui.Signal[string]
 	Detail        *ui.Signal[*kafka.GroupDetail]
 	DetailLoading *ui.Signal[bool]
@@ -331,6 +336,7 @@ func newGroupsData() *GroupsData {
 		Err:             ui.NewSignal(""),
 		Loaded:          ui.NewSignal(false),
 		Filter:          ui.NewSignal(""),
+		LagFilter:       ui.NewSignal(""),
 		SelectedGroup:   ui.NewSignal(""),
 		Detail:          ui.NewSignal[*kafka.GroupDetail](nil),
 		DetailLoading:   ui.NewSignal(false),
@@ -454,6 +460,7 @@ func resetGroupsData(gd *GroupsData) {
 	gd.Err.Set("")
 	gd.Loaded.Set(false)
 	gd.Filter.Set("")
+	gd.LagFilter.Set("")
 	gd.SelectedGroup.Set("")
 	gd.Detail.Set(nil)
 	gd.DetailLoading.Set(false)
@@ -540,47 +547,49 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 	}
 	prefs := s.Prefs.Peek()
 	d := &TopicData{
-		Topic:          topic,
-		Partitions:     ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
-		Messages:       ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
-		Loading:        ui.NewSignal(false),
-		Err:            ui.NewSignal(""),
-		Fetched:        ui.NewSignal(false),
-		SelectedKey:    ui.NewSignal(""),
-		MessageFilter:  ui.NewSignal(""),
-		FilterMode:     ui.NewSignal(prefs.EffectiveFilterMode()),
-		FilterErr:      ui.NewSignal(""),
-		DecodeMode:     ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
-		DetailVisible:  ui.NewSignal(!prefs.HideDetailByDefault),
-		DetailTab:      ui.NewSignal(DetailTabMessage),
-		TailRunning:    ui.NewSignal(false),
-		TailErr:        ui.NewSignal(""),
-		SubTab:         ui.NewSignal(0),
-		ShowParts:      ui.NewSignal(true),
-		Configs:        ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
-		ConfigFilter:   ui.NewSignal(""),
-		ConfigInputs:   map[string]*ui.Signal[string]{},
-		ConfigRemoved:  ui.NewSignalFunc(map[string]bool{}, maps.Equal),
-		ConfigEdit:     ui.NewSignal(""),
-		ConfigLoading:  ui.NewSignal(false),
-		ConfigLoaded:   ui.NewSignal(false),
-		ConfigErr:      ui.NewSignal(""),
-		ConfigSaving:   ui.NewSignal(false),
-		ConfigResult:   ui.NewSignal(""),
-		FetchPartition: ui.NewSignal(""),
-		FetchStart:     ui.NewSignal(prefs.EffectiveFetchStart()),
-		FetchOffset:    ui.NewSignal(""),
-		FetchTimestamp: ui.NewSignal(""),
-		FetchLimit:     ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit())),
-		SendPartition:  ui.NewSignal(""),
-		SendKey:        ui.NewSignal(""),
-		SendKeyEnc:     ui.NewSignal(string(kafka.EncodingText)),
-		SendValue:      ui.NewSignal(""),
-		SendValueEnc:   ui.NewSignal(string(kafka.EncodingText)),
-		SendCount:      ui.NewSignal("1"),
-		SendHeaders:    ui.NewSignalFunc([]HeaderRow{}, nil),
-		SendResult:     ui.NewSignal(""),
-		Sending:        ui.NewSignal(false),
+		Topic:           topic,
+		Partitions:      ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
+		Messages:        ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
+		Loading:         ui.NewSignal(false),
+		Err:             ui.NewSignal(""),
+		Fetched:         ui.NewSignal(false),
+		SelectedKey:     ui.NewSignal(""),
+		MessageFilter:   ui.NewSignal(""),
+		FilterMode:      ui.NewSignal(prefs.EffectiveFilterMode()),
+		FilterErr:       ui.NewSignal(""),
+		DecodeMode:      ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
+		DetailVisible:   ui.NewSignal(!prefs.HideDetailByDefault),
+		DetailTab:       ui.NewSignal(DetailTabMessage),
+		DetailFindQuery: ui.NewSignal(""),
+		DetailFindIndex: ui.NewSignal(0),
+		TailRunning:     ui.NewSignal(false),
+		TailErr:         ui.NewSignal(""),
+		SubTab:          ui.NewSignal(0),
+		ShowParts:       ui.NewSignal(true),
+		Configs:         ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
+		ConfigFilter:    ui.NewSignal(""),
+		ConfigInputs:    map[string]*ui.Signal[string]{},
+		ConfigRemoved:   ui.NewSignalFunc(map[string]bool{}, maps.Equal),
+		ConfigEdit:      ui.NewSignal(""),
+		ConfigLoading:   ui.NewSignal(false),
+		ConfigLoaded:    ui.NewSignal(false),
+		ConfigErr:       ui.NewSignal(""),
+		ConfigSaving:    ui.NewSignal(false),
+		ConfigResult:    ui.NewSignal(""),
+		FetchPartition:  ui.NewSignal(""),
+		FetchStart:      ui.NewSignal(prefs.EffectiveFetchStart()),
+		FetchOffset:     ui.NewSignal(""),
+		FetchTimestamp:  ui.NewSignal(""),
+		FetchLimit:      ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit())),
+		SendPartition:   ui.NewSignal(""),
+		SendKey:         ui.NewSignal(""),
+		SendKeyEnc:      ui.NewSignal(string(kafka.EncodingText)),
+		SendValue:       ui.NewSignal(""),
+		SendValueEnc:    ui.NewSignal(string(kafka.EncodingText)),
+		SendCount:       ui.NewSignal("1"),
+		SendHeaders:     ui.NewSignalFunc([]HeaderRow{}, nil),
+		SendResult:      ui.NewSignal(""),
+		Sending:         ui.NewSignal(false),
 	}
 	s.topicData[tabID] = d
 	return d
