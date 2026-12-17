@@ -851,4 +851,9 @@ var Catalog = map[string]string{
 	"可选：可与直连同时启用，通过 <chroot>/brokers/ids/* 发现 Broker":                                            "Optional: can run together with direct bootstrap, discovering brokers via <chroot>/brokers/ids/*",
 	"多个节点用英文逗号分隔，例如 zk1:2181,zk2:2181,zk3:2181。":                                                 "Separate multiple nodes with commas, e.g. zk1:2181,zk2:2181,zk3:2181.",
 	"读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers。":    "Reads endpoints/host:port from <chroot>/brokers/ids/*, matches the listener for the security protocol, then builds bootstrap.servers.",
+	"收起或展开 Topics":    "Collapse or expand Topics",
+	"收起或展开 Topics 列表": "Collapse or expand Topics list",
+	"收起或展开消费组":        "Collapse or expand consumer groups",
+	"收起或展开消费组列表":      "Collapse or expand consumer group list",
+	"刷新当前消费组":         "Refresh current consumer group",
 }

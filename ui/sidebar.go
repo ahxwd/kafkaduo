@@ -47,6 +47,7 @@ func Sidebar(st *state.AppState) {
 	showBackup := ui.NewSignal(false)
 	showRestore := ui.NewSignal(false)
 	topicFilter := ui.NewSignal("")
+	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
 	for _, p := range st.Profiles.Peek() {
@@ -118,7 +119,7 @@ func Sidebar(st *state.AppState) {
 				})
 			})
 			ui.For(st.Profiles, func(p kafka.ClusterProfile) string { return p.ID }, func(p kafka.ClusterProfile) {
-				connectionTree(st, p, expanded, topicFilter, creatingTopic,
+				connectionTree(st, p, expanded, collapsedSections, topicFilter, creatingTopic,
 					func(p kafka.ClusterProfile) {
 						cp := p.Clone()
 						editing.Set(&cp)
@@ -162,9 +163,30 @@ func Sidebar(st *state.AppState) {
 // profile's isolated runtime data so multiple connections can stay online at
 // once.
 func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Signal[map[string]bool],
-	topicFilter *ui.Signal[string], creatingTopic *ui.Signal[bool],
+	collapsedSections *ui.Signal[map[string]bool], topicFilter *ui.Signal[string], creatingTopic *ui.Signal[bool],
 	edit func(kafka.ClusterProfile), askDelete func(string)) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
+	sectionKey := func(kind string) string { return p.ID + ":" + kind }
+	sectionCollapsed := func(kind string) bool { return collapsedSections.Get()[sectionKey(kind)] }
+	toggleSection := func(kind string) {
+		key := sectionKey(kind)
+		collapsedSections.Update(func(m map[string]bool) map[string]bool {
+			cp := maps.Clone(m)
+			if cp == nil {
+				cp = map[string]bool{}
+			}
+			cp[key] = !cp[key]
+			return cp
+		})
+	}
+	sectionChevron := func(kind, label, tooltip string) {
+		ui.Button(func() string {
+			if sectionCollapsed(kind) {
+				return "▸"
+			}
+			return "▾"
+		}).Label(label).Tooltip(tooltip).Style(sidebarIconBtn).OnClick(func() { toggleSection(kind) })
+	}
 	active := func() bool { return st.ActiveProfileID.Get() == p.ID }
 	rt := st.Runtime(p.ID)
 	gd := rt.Groups
@@ -361,6 +383,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					})
 
 					ui.Row().Style(clickRow, s.Padding(2, 6), s.Cursor(s.CursorDefault)).Children(func() {
+						sectionChevron("topics", tr("收起或展开 Topics"), tr("收起或展开 Topics 列表"))
 						ui.Text("Topics").Style(sectionTitle)
 						ui.Text(func() string { return fmt.Sprintf("(%d)", len(topicsForProfile(st, p.ID))) }).Style(tiny, muted)
 						ui.Spacer()
@@ -374,34 +397,37 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 								creatingTopic.Set(true)
 							})
 					})
-					ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
-						ui.TextInput(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
-					})
-					errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
-					ui.Show(func() bool {
-						return len(topicsForProfile(st, p.ID)) > 0 && len(filteredTopics.Get()) == 0
-					}, func() {
-						ui.Text(tr("没有匹配的 Topic")).Style(hintStyle, s.Padding(0, 2))
-					})
-					ui.For(filteredTopics,
-						func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }, func(t kafka.TopicSummary) {
-							ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
-								activate()
-								st.OpenTopicTab(ui.Current(), t.Name)
-							}).Children(func() {
-								ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
-									Tooltip(fmt.Sprintf(tr("%s · %d 分区 · %s 条消息"), t.Name, t.PartitionCount, formatCount(t.MessageCount)))
-								if t.Internal {
-									pill(tr("内部"), "")
-								}
-								ui.Textf(tr("%d 分区"), t.PartitionCount).Style(tiny, muted, s.NoWrap(true))
-							})
+					ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
+						ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
+							ui.TextInput(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
 						})
+						errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
+						ui.Show(func() bool {
+							return len(topicsForProfile(st, p.ID)) > 0 && len(filteredTopics.Get()) == 0
+						}, func() {
+							ui.Text(tr("没有匹配的 Topic")).Style(hintStyle, s.Padding(0, 2))
+						})
+						ui.For(filteredTopics,
+							func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }, func(t kafka.TopicSummary) {
+								ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+									activate()
+									st.OpenTopicTab(ui.Current(), t.Name)
+								}).Children(func() {
+									ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
+										Tooltip(fmt.Sprintf(tr("%s · %d 分区 · %s 条消息"), t.Name, t.PartitionCount, formatCount(t.MessageCount)))
+									if t.Internal {
+										pill(tr("内部"), "")
+									}
+									ui.Textf(tr("%d 分区"), t.PartitionCount).Style(tiny, muted, s.NoWrap(true))
+								})
+							})
+					})
 
 					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
 						activate()
 						st.OpenGroupsTab(ui.Current())
 					}).Children(func() {
+						sectionChevron("groups", tr("收起或展开消费组"), tr("收起或展开消费组列表"))
 						ui.Text(tr("消费组")).Style(sectionTitle)
 						ui.Text(func() string {
 							if gd.GroupsProfile.Get() == p.ID {
@@ -414,37 +440,39 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							Disabled(func() bool { return gd.Loading.Get() }).
 							OnClick(func() { st.LoadGroupsFor(ui.Current(), p.ID) })
 					})
-					ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
-						ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
-							ui.TextInput(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
-						})
-						ui.Show(func() bool {
-							return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
-						}, func() {
-							ui.Text(tr("没有匹配的消费组")).Style(hintStyle, s.Padding(0, 2))
-						})
-						ui.For(filteredGroups,
-							func(g kafka.GroupSummary) string { return p.ID + ":" + g.Group }, func(g kafka.GroupSummary) {
-								lagStyle := s.Of(tiny, muted, s.NoWrap(true))
-								if g.TotalLag > 0 {
-									lagStyle = s.Of(lagStyle, s.TextColor(s.Palette.Warning))
-								}
-								ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
-									activate()
-									st.OpenGroupsTab(ui.Current(), g.Group)
-								}).Children(func() {
-									toneDot(stateTone(g.State))
-									ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
-									ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
+					ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
+						ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
+							ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
+								ui.TextInput(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
+							})
+							ui.Show(func() bool {
+								return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
+							}, func() {
+								ui.Text(tr("没有匹配的消费组")).Style(hintStyle, s.Padding(0, 2))
+							})
+							ui.For(filteredGroups,
+								func(g kafka.GroupSummary) string { return p.ID + ":" + g.Group }, func(g kafka.GroupSummary) {
+									lagStyle := s.Of(tiny, muted, s.NoWrap(true))
+									if g.TotalLag > 0 {
+										lagStyle = s.Of(lagStyle, s.TextColor(s.Palette.Warning))
+									}
+									ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+										activate()
+										st.OpenGroupsTab(ui.Current(), g.Group)
+									}).Children(func() {
+										toneDot(stateTone(g.State))
+										ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
+										ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
+									})
 								})
-							})
-					}, func() {
-						ui.Column().Style(s.Gap(2)).Children(func() {
-							ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
-								errorBanner(func() string { return gd.Err.Get() })
-							})
-							ui.Show(func() bool { return gd.Err.Get() == "" }, func() {
-								ui.Text(tr("连接后自动加载消费组")).Style(hintStyle, s.Padding(0, 2, 2, 2))
+						}, func() {
+							ui.Column().Style(s.Gap(2)).Children(func() {
+								ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
+									errorBanner(func() string { return gd.Err.Get() })
+								})
+								ui.Show(func() bool { return gd.Err.Get() == "" }, func() {
+									ui.Text(tr("连接后自动加载消费组")).Style(hintStyle, s.Padding(0, 2, 2, 2))
+								})
 							})
 						})
 					})
