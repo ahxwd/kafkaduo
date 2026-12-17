@@ -1,0 +1,253 @@
+package uiapp
+
+import (
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Theme keys persisted in preferences.json. "system", "light" and "dark"
+// keep MyGo's built-in appearance; the others are app-defined palettes
+// inspired by popular editor colour schemes, with flat surfaces and hairline
+// borders.
+const (
+	themeSystem              = "system"
+	themeLight               = "light"
+	themeDark                = "dark"
+	themeOneDarkProFlat      = "one-dark-pro-flat"
+	themeOneDarkProNightFlat = "one-dark-pro-night-flat"
+	themeOneLightFlat        = "one-light-flat"
+	themeGitHubLight         = "github-light"
+	themeGitHubLightFlat     = "github-light-flat"
+)
+
+// themeModes lists the themes in the order the settings selector shows them:
+// the built-in modes first, then the dark editor palettes and the light ones.
+var themeModes = []string{
+	themeSystem,
+	themeLight,
+	themeDark,
+	themeOneDarkProFlat,
+	themeOneDarkProNightFlat,
+	themeOneLightFlat,
+	themeGitHubLight,
+	themeGitHubLightFlat,
+}
+
+// themeIndex returns the position of v in themeModes, or 0 (follow system)
+// for an unknown or empty value so stale preferences fall back safely.
+func themeIndex(v string) int {
+	for i, m := range themeModes {
+		if m == v {
+			return i
+		}
+	}
+	return 0
+}
+
+// themeLabel is the display name of a theme key. Editor palettes keep their
+// proper names in every language; the built-in modes are translated.
+func themeLabel(v string) string {
+	switch v {
+	case themeLight:
+		return tr("浅色")
+	case themeDark:
+		return tr("深色")
+	case themeOneDarkProFlat:
+		return "One Dark Pro Flat"
+	case themeOneDarkProNightFlat:
+		return "One Dark Pro Night Flat"
+	case themeOneLightFlat:
+		return "One Light Flat"
+	case themeGitHubLight:
+		return "GitHub Light"
+	case themeGitHubLightFlat:
+		return "GitHub Light Flat"
+	default:
+		return tr("跟随系统")
+	}
+}
+
+// customThemes holds one shared *ui.Theme per custom key. Reusing the same
+// pointer keeps Context.SetTheme a no-op when the same theme is applied again
+// (for example when the view is rebuilt after a language switch).
+var customThemes = map[string]*ui.Theme{
+	themeOneDarkProFlat:      oneDarkProFlatTheme(),
+	themeOneDarkProNightFlat: oneDarkProNightFlatTheme(),
+	themeOneLightFlat:        oneLightFlatTheme(),
+	themeGitHubLight:         githubLightTheme(),
+	themeGitHubLightFlat:     githubLightFlatTheme(),
+}
+
+// customTheme returns the app-defined theme for key, or nil for the built-in
+// system / light / dark modes that MyGo's own themes handle.
+func customTheme(key string) *ui.Theme { return customThemes[key] }
+
+// ThemeSourceFor maps a preference value to the native appearance the app
+// asks MyGo for. "system" follows the OS; every other theme pins light or
+// dark so the title bar, window buttons and native menus match the palette.
+func ThemeSourceFor(key string) mygo.ThemeSource {
+	switch key {
+	case themeLight, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat:
+		return mygo.ThemeLight
+	case themeDark, themeOneDarkProFlat, themeOneDarkProNightFlat:
+		return mygo.ThemeDark
+	default:
+		return mygo.ThemeSystem
+	}
+}
+
+// applyWindowTheme installs the palette for key on the window whose context
+// is c. The built-in modes hand control back to MyGo (SetTheme(nil)) so the
+// window follows the appearance ThemeSourceFor selected.
+func applyWindowTheme(c *ui.Context, key string) {
+	if t := customTheme(key); t != nil {
+		c.SetTheme(t)
+		return
+	}
+	c.SetTheme(nil)
+}
+
+// oneDarkProFlatTheme is One Dark Pro's Flat variant: the editor, sidebar
+// and panels share the same #282c34 canvas, with quiet borders and the
+// palette's blue accent.
+func oneDarkProFlatTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#282c34")
+	t.Surface = s.Hex("#2c313a")
+	t.SurfaceHover = s.Hex("#333944")
+	t.SurfacePressed = s.Hex("#3a414d")
+	t.Border = s.Hex("#3b414d")
+	t.BorderStrong = s.Hex("#4b5263")
+	t.Text = s.Hex("#abb2bf")
+	t.TextMuted = s.Hex("#969aa4")
+	t.Accent = s.Hex("#61afef")
+	t.AccentHover = s.Hex("#7cc0ff")
+	t.AccentPressed = s.Hex("#4d9de0")
+	t.AccentText = s.Hex("#1b1f27")
+	t.InactiveAccent = s.Hex("#5c6370")
+	t.Danger = s.Hex("#e06c75")
+	t.Warning = s.Hex("#d19a66")
+	t.Success = s.Hex("#98c379")
+	t.Selection = s.RGBA(103, 118, 150, 0.45)
+	t.Focus = s.RGBA(97, 175, 239, 0.65)
+	t.Scrollbar = s.RGBA(78, 86, 102, 0.60)
+	t.Inverse = s.Hex("#1e2227")
+	t.InverseText = s.Hex("#d7dae0")
+	return &t
+}
+
+// oneDarkProNightFlatTheme is One Dark Pro's Night Flat variant: a deeper
+// #16191d canvas with #1e2227 widgets and #23272e raised elements.
+func oneDarkProNightFlatTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#16191d")
+	t.Surface = s.Hex("#1e2227")
+	t.SurfaceHover = s.Hex("#262b33")
+	t.SurfacePressed = s.Hex("#2c313a")
+	t.Border = s.Hex("#2f343b")
+	t.BorderStrong = s.Hex("#3e4452")
+	t.Text = s.Hex("#abb2bf")
+	t.TextMuted = s.Hex("#868e9c")
+	t.Accent = s.Hex("#61afef")
+	t.AccentHover = s.Hex("#7cc0ff")
+	t.AccentPressed = s.Hex("#4d9de0")
+	t.AccentText = s.Hex("#16191d")
+	t.InactiveAccent = s.Hex("#5c6370")
+	t.Danger = s.Hex("#e06c75")
+	t.Warning = s.Hex("#d19a66")
+	t.Success = s.Hex("#98c379")
+	t.Selection = s.RGBA(103, 118, 150, 0.45)
+	t.Focus = s.RGBA(97, 175, 239, 0.65)
+	t.Scrollbar = s.RGBA(78, 86, 102, 0.60)
+	t.Inverse = s.Hex("#23272e")
+	t.InverseText = s.Hex("#d7dae0")
+	return &t
+}
+
+// oneLightFlatTheme is the light counterpart of One Dark Pro Flat, built
+// from Atom One Light's palette: a flat #fafafa canvas, #f2f2f3 surfaces,
+// #383a42 text and the #4078f2 blue accent. The syntax reds, greens and
+// oranges are darkened slightly so they stay readable as UI text.
+func oneLightFlatTheme() *ui.Theme {
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#fafafa")
+	t.Surface = s.Hex("#f2f2f3")
+	t.SurfaceHover = s.Hex("#e9e9eb")
+	t.SurfacePressed = s.Hex("#e0e0e3")
+	t.Border = s.Hex("#dcdcde")
+	t.BorderStrong = s.Hex("#c2c3c6")
+	t.Text = s.Hex("#383a42")
+	t.TextMuted = s.Hex("#696c74")
+	t.Accent = s.Hex("#4078f2")
+	t.AccentHover = s.Hex("#2f66e0")
+	t.AccentPressed = s.Hex("#2457cc")
+	t.AccentText = s.Hex("#ffffff")
+	t.InactiveAccent = s.Hex("#a0a1a7")
+	t.Danger = s.Hex("#d1382a")
+	t.Warning = s.Hex("#986801")
+	t.Success = s.Hex("#3a8a39")
+	t.Selection = s.RGBA(64, 120, 242, 0.22)
+	t.Focus = s.RGBA(64, 120, 242, 0.50)
+	t.Scrollbar = s.RGBA(78, 86, 102, 0.45)
+	t.Inverse = s.Hex("#383a42")
+	t.InverseText = s.Hex("#fafafa")
+	return &t
+}
+
+// githubLightTheme follows GitHub's Light VS Code theme: a white editor
+// canvas, #f6f8fa sidebar and panels, and Primer's #0969da blue accent.
+func githubLightTheme() *ui.Theme {
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#ffffff")
+	t.Surface = s.Hex("#f6f8fa")
+	t.SurfaceHover = s.Hex("#eaeef2")
+	t.SurfacePressed = s.Hex("#dfe3e8")
+	t.Border = s.Hex("#d8dee4")
+	t.BorderStrong = s.Hex("#afb8c1")
+	t.Text = s.Hex("#24292e")
+	t.TextMuted = s.Hex("#57606a")
+	t.Accent = s.Hex("#0969da")
+	t.AccentHover = s.Hex("#0860ca")
+	t.AccentPressed = s.Hex("#0757ba")
+	t.AccentText = s.Hex("#ffffff")
+	t.InactiveAccent = s.Hex("#8c959f")
+	t.Danger = s.Hex("#cf222e")
+	t.Warning = s.Hex("#9a6700")
+	t.Success = s.Hex("#1a7f37")
+	t.Selection = s.RGBA(9, 105, 218, 0.22)
+	t.Focus = s.RGBA(9, 105, 218, 0.50)
+	t.Scrollbar = s.RGBA(140, 149, 159, 0.60)
+	t.Inverse = s.Hex("#24292f")
+	t.InverseText = s.Hex("#ffffff")
+	return &t
+}
+
+// githubLightFlatTheme is the flat take on GitHub Light: the canvas, sidebar
+// and cards all sit on white, separated only by Primer's #d0d7de hairline
+// borders, with hover and selection tints for feedback.
+func githubLightFlatTheme() *ui.Theme {
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#ffffff")
+	t.Surface = s.Hex("#ffffff")
+	t.SurfaceHover = s.Hex("#f3f4f6")
+	t.SurfacePressed = s.Hex("#eaeef2")
+	t.Border = s.Hex("#d0d7de")
+	t.BorderStrong = s.Hex("#afb8c1")
+	t.Text = s.Hex("#1f2328")
+	t.TextMuted = s.Hex("#59636e")
+	t.Accent = s.Hex("#0969da")
+	t.AccentHover = s.Hex("#0860ca")
+	t.AccentPressed = s.Hex("#0757ba")
+	t.AccentText = s.Hex("#ffffff")
+	t.InactiveAccent = s.Hex("#8c959f")
+	t.Danger = s.Hex("#cf222e")
+	t.Warning = s.Hex("#9a6700")
+	t.Success = s.Hex("#1a7f37")
+	t.Selection = s.RGBA(9, 105, 218, 0.22)
+	t.Focus = s.RGBA(9, 105, 218, 0.50)
+	t.Scrollbar = s.RGBA(140, 149, 159, 0.60)
+	t.Inverse = s.Hex("#24292f")
+	t.InverseText = s.Hex("#ffffff")
+	return &t
+}

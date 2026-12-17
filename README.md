@@ -42,7 +42,7 @@
 - **面向真实集群的发现与拨号**：Broker 直连与 ZooKeeper 发现可共存，支持 chroot 规范化、命名监听器匹配、Kafka 0.11–3.7 协议版本上限，以及 Kubernetes / NAT 场景下的回环地址改写。
 - **多连接同时在线**：每个连接拥有独立的 Brokers / Topics / 健康快照 / 消费组 / ksqlDB 运行时数据，切换与断开互不影响。
 - **完整运维闭环**：集群健康与磁盘目录、Topic 配置编辑、消息过滤与实时消费、消费组积压导出与逐分区 Offset 修改、ksqlDB SQL 控制台都在同一个应用内完成。
-- **可诊断、可国际化**：内置调试模式输出详细协议与拨号日志；界面支持中文 / English 全量切换，启动时恢复上次语言与主题。
+- **可诊断、可国际化**：内置调试模式输出详细协议与拨号日志；界面支持中文 / English 全量切换，启动时恢复上次语言与主题；内置 One Dark Pro Flat、One Dark Pro Night Flat、One Light Flat、GitHub Light、GitHub Light Flat 等多套扁平风格主题。
 
 ---
 
@@ -137,7 +137,8 @@
 
 ### 设置、主题与国际化
 
-- **设置弹窗**：主题（跟随系统 / 浅色 / 深色）、界面语言（中文 / English）、消息浏览默认值（拉取条数、起始位置、过滤模式、解码方式、默认显示详情）、集群监控指标源、启动行为、备份与恢复、在线更新、调试模式与配置目录。
+- **设置弹窗**：主题（跟随系统 / 浅色 / 深色 / One Dark Pro Flat / One Dark Pro Night Flat / One Light Flat / GitHub Light / GitHub Light Flat）、界面语言（中文 / English）、消息浏览默认值（拉取条数、起始位置、过滤模式、解码方式、默认显示详情）、集群监控指标源、启动行为、备份与恢复、在线更新、调试模式与配置目录。
+- **多套主题**：除跟随系统与内置浅色 / 深色外，提供 5 套扁平风格配色——深色系的 One Dark Pro Flat（`#282c34` 画布）、One Dark Pro Night Flat（`#16191d` 深夜画布），浅色系的 One Light Flat（`#fafafa` 画布）、GitHub Light（白色画布 + `#f6f8fa` 侧栏）、GitHub Light Flat（纯白画布 + 细线边框）；切换后标题栏与原生窗口外观同步明暗，选择结果持久化到 `preferences.json` 并在启动时恢复。
 - **消息浏览默认值**：仅影响之后新打开的 Topic 标签页；主题、语言与更新通道在启动时恢复。
 - **界面语言**：内置轻量 `i18n` 翻译目录（以中文源串为键，缺失时回退中文）；切换语言后通过 `ui.DynamicOn` 重建整个视图，侧栏、工作区、弹窗、Toast 与状态文案同步切换，语言持久化到 `preferences.json`。
 - **启动行为**：默认不自动连接任何集群；可在设置中显式开启「启动时自动连接上次活跃连接」。
@@ -258,6 +259,7 @@ mygo-kafkatool/
 │   └── *_test.go               # 配置、断开清理、多连接隔离、备份恢复、过滤基准测试
 ├── ui/                         # 原生 UI 视图（package uiapp）
 │   ├── theme.go                # 样式 tokens 与通用小组件
+│   ├── themes.go               # 内置主题配色（One Dark Pro Flat / Night Flat、One Light Flat、GitHub Light / Flat）
 │   ├── sidebar.go              # 紧凑连接树、创建 / 删除 / 备份 / 恢复弹窗
 │   ├── conn_modal.go           # 连接配置弹窗（发现方式、版本、认证、JAAS、扩展属性、测试连接）
 │   ├── brokers_view.go         # 集群概览（健康、资源监控、磁盘目录、Brokers、生效配置）

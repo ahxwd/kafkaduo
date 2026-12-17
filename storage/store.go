@@ -25,7 +25,7 @@ const (
 type Preferences struct {
 	ActiveProfileID string            `json:"active_profile_id,omitempty"`
 	SidebarWidth    float32           `json:"sidebar_width,omitempty"`
-	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark"
+	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
 	LastTopic       map[string]string `json:"last_topic,omitempty"`
 	LastTab         string            `json:"last_tab,omitempty"`
 

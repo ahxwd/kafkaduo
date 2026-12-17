@@ -1,0 +1,236 @@
+package uiapp
+
+import (
+	"image/color"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/i18n"
+)
+
+func TestThemeModesAndLabels(t *testing.T) {
+	// Every key appears once and resolves back to its own index.
+	seen := map[string]bool{}
+	for i, key := range themeModes {
+		if seen[key] {
+			t.Fatalf("duplicate theme key %q", key)
+		}
+		seen[key] = true
+		if got := themeIndex(key); got != i {
+			t.Errorf("themeIndex(%q) = %d, want %d", key, got, i)
+		}
+		if label := themeLabel(key); label == "" {
+			t.Errorf("themeLabel(%q) is empty", key)
+		}
+	}
+	// Unknown or empty preferences fall back to follow-system.
+	for _, key := range []string{"", "no-such-theme"} {
+		if got := themeIndex(key); got != 0 {
+			t.Errorf("themeIndex(%q) = %d, want 0 (system)", key, got)
+		}
+		if got := ThemeSourceFor(key); got != "system" {
+			t.Errorf("ThemeSourceFor(%q) = %q, want system", key, got)
+		}
+	}
+	// The new palettes are offered alongside the built-in modes.
+	for _, want := range []string{
+		themeOneDarkProFlat, themeOneDarkProNightFlat, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat,
+	} {
+		if !seen[want] {
+			t.Errorf("themeModes is missing %q", want)
+		}
+	}
+}
+
+func TestCustomThemePalettes(t *testing.T) {
+	cases := []struct {
+		key     string
+		dark    bool
+		bg      string
+		surface string
+		text    string
+		accent  string
+	}{
+		{themeOneDarkProFlat, true, "#282c34", "#2c313a", "#abb2bf", "#61afef"},
+		{themeOneDarkProNightFlat, true, "#16191d", "#1e2227", "#abb2bf", "#61afef"},
+		{themeOneLightFlat, false, "#fafafa", "#f2f2f3", "#383a42", "#4078f2"},
+		{themeGitHubLight, false, "#ffffff", "#f6f8fa", "#24292e", "#0969da"},
+		{themeGitHubLightFlat, false, "#ffffff", "#ffffff", "#1f2328", "#0969da"},
+	}
+	for _, tc := range cases {
+		th := customTheme(tc.key)
+		if th == nil {
+			t.Fatalf("customTheme(%q) = nil", tc.key)
+		}
+		if th != customTheme(tc.key) {
+			t.Errorf("customTheme(%q) returns a new pointer each call", tc.key)
+		}
+		if th.Dark != tc.dark {
+			t.Errorf("%s Dark = %v, want %v", tc.key, th.Dark, tc.dark)
+		}
+		if th.Background != s.Hex(tc.bg) {
+			t.Errorf("%s Background = %v, want %s", tc.key, th.Background, tc.bg)
+		}
+		if th.Surface != s.Hex(tc.surface) {
+			t.Errorf("%s Surface = %v, want %s", tc.key, th.Surface, tc.surface)
+		}
+		if th.Text != s.Hex(tc.text) {
+			t.Errorf("%s Text = %v, want %s", tc.key, th.Text, tc.text)
+		}
+		if th.Accent != s.Hex(tc.accent) {
+			t.Errorf("%s Accent = %v, want %s", tc.key, th.Accent, tc.accent)
+		}
+		// Metrics are inherited from the built-in base theme.
+		if th.FontSize <= 0 || th.Radius <= 0 || th.FocusRingWidth <= 0 {
+			t.Errorf("%s lost inherited metrics: %+v", tc.key, th)
+		}
+		// Every token the views paint with must be set.
+		for name, c := range map[string]s.Color{
+			"SurfaceHover": th.SurfaceHover, "SurfacePressed": th.SurfacePressed, "Border": th.Border,
+			"BorderStrong": th.BorderStrong, "TextMuted": th.TextMuted, "AccentHover": th.AccentHover,
+			"AccentPressed": th.AccentPressed, "AccentText": th.AccentText, "Danger": th.Danger,
+			"Warning": th.Warning, "Success": th.Success, "Selection": th.Selection, "Focus": th.Focus,
+			"Scrollbar": th.Scrollbar, "Inverse": th.Inverse, "InverseText": th.InverseText,
+		} {
+			if !c.IsSet() {
+				t.Errorf("%s token %s is unset", tc.key, name)
+			}
+		}
+	}
+	// Built-in modes are left to MyGo's own themes.
+	for _, key := range []string{themeSystem, themeLight, themeDark} {
+		if customTheme(key) != nil {
+			t.Errorf("customTheme(%q) should be nil for a built-in mode", key)
+		}
+	}
+	// Light palettes use dark text on light backgrounds, dark palettes the
+	// other way round.
+	for _, key := range []string{themeOneDarkProFlat, themeOneDarkProNightFlat} {
+		if customTheme(key).Text != s.Hex("#abb2bf") {
+			t.Errorf("%s should use One Dark's #abb2bf text", key)
+		}
+	}
+	for _, key := range []string{themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat} {
+		th := customTheme(key)
+		if th.Background == th.Text {
+			t.Errorf("%s has identical background and text", key)
+		}
+	}
+}
+
+func TestThemeSourceFor(t *testing.T) {
+	want := map[string]string{
+		themeSystem:              "system",
+		themeLight:               "light",
+		themeDark:                "dark",
+		themeOneDarkProFlat:      "dark",
+		themeOneDarkProNightFlat: "dark",
+		themeOneLightFlat:        "light",
+		themeGitHubLight:         "light",
+		themeGitHubLightFlat:     "light",
+	}
+	for key, src := range want {
+		if got := string(ThemeSourceFor(key)); got != src {
+			t.Errorf("ThemeSourceFor(%q) = %q, want %q", key, got, src)
+		}
+	}
+}
+
+// sidebarPixel samples the sidebar surface, which is painted with the
+// window theme's Surface token.
+func sidebarPixel(tt *ui.Tester) color.RGBA {
+	img := tt.Image()
+	return img.RGBAAt(6, img.Bounds().Dy()/2)
+}
+
+func TestSettingsSelectCustomTheme(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(func() {
+		i18n.Set(i18n.LanguageChinese)
+		tt.Close()
+	})
+
+	// The default built-in light theme paints the sidebar with #f4f4f5.
+	if got := sidebarPixel(tt); got != (color.RGBA{0xf4, 0xf4, 0xf5, 0xff}) {
+		t.Errorf("default sidebar pixel = %v, want #f4f4f5", got)
+	}
+
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("主题"); err != nil {
+		t.Fatalf("open theme select: %v (texts=%q)", err, tt.Texts())
+	}
+	for _, label := range []string{"One Dark Pro Flat", "One Dark Pro Night Flat", "One Light Flat", "GitHub Light", "GitHub Light Flat"} {
+		if !tt.HasText(label) {
+			t.Fatalf("theme option %q missing; texts=%q", label, tt.Texts())
+		}
+	}
+	if err := tt.Click("One Dark Pro Flat"); err != nil {
+		t.Fatalf("choose One Dark Pro Flat: %v (texts=%q)", err, tt.Texts())
+	}
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "theme applied", func() bool {
+		return sidebarPixel(tt) == (color.RGBA{0x2c, 0x31, 0x3a, 0xff})
+	})
+
+	if got := st.Prefs.Peek().Theme; got != themeOneDarkProFlat {
+		t.Errorf("saved theme = %q, want %q", got, themeOneDarkProFlat)
+	}
+	loaded, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.Preferences.Theme; got != themeOneDarkProFlat {
+		t.Errorf("persisted theme = %q, want %q", got, themeOneDarkProFlat)
+	}
+
+	// Switch to a light flat palette and back to follow-system.
+	for _, step := range []struct {
+		label string
+		key   string
+		pixel color.RGBA
+	}{
+		{"GitHub Light Flat", themeGitHubLightFlat, color.RGBA{0xff, 0xff, 0xff, 0xff}},
+		{"One Light Flat", themeOneLightFlat, color.RGBA{0xf2, 0xf2, 0xf3, 0xff}},
+	} {
+		if err := tt.Click("打开设置"); err != nil {
+			t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
+		if err := tt.Click("主题"); err != nil {
+			t.Fatalf("open theme select: %v (texts=%q)", err, tt.Texts())
+		}
+		if err := tt.Click(step.label); err != nil {
+			t.Fatalf("choose %s: %v (texts=%q)", step.label, err, tt.Texts())
+		}
+		if err := tt.Click("保存设置"); err != nil {
+			t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
+		}
+		waitFor(t, tt, "theme applied "+step.key, func() bool {
+			return sidebarPixel(tt) == step.pixel && st.Prefs.Peek().Theme == step.key
+		})
+	}
+	checkClean(t, tt)
+}
+
+func TestRootRestoresCustomTheme(t *testing.T) {
+	st := newTestState(t)
+	prefs := st.Prefs.Peek()
+	prefs.Theme = themeGitHubLight
+	st.Prefs.Set(prefs)
+
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+	// GitHub Light paints the sidebar with its #f6f8fa Surface token.
+	if got := sidebarPixel(tt); got != (color.RGBA{0xf6, 0xf8, 0xfa, 0xff}) {
+		t.Errorf("restored GitHub Light sidebar pixel = %v, want #f6f8fa", got)
+	}
+	checkClean(t, tt)
+}

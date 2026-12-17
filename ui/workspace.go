@@ -16,8 +16,14 @@ import (
 func Root(st *state.AppState) {
 	c := ui.Current()
 
+	// Install the saved palette before building the view: built-in modes
+	// follow the system appearance, the editor-inspired ones pin their own
+	// theme on the window.
+	prefs := st.Prefs.Peek()
+	applyWindowTheme(c, prefs.Theme)
+
 	// Restore sidebar width.
-	width := st.Prefs.Peek().SidebarWidth
+	width := prefs.SidebarWidth
 	if width < 220 {
 		width = 290
 	}

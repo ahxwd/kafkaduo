@@ -2,6 +2,14 @@
 
 本文件记录 KafkaDuo 各版本的新增功能、变更、修复与安全改进。版本号遵循语义化版本。
 
+## 未发布
+
+### 新增功能
+
+#### 主题
+- **多套扁平风格主题**：设置 → 外观 → 主题新增 5 套内置配色——深色系 **One Dark Pro Flat**（`#282c34` 画布、`#2c313a` 卡片、`#61afef` 强调色）与 **One Dark Pro Night Flat**（`#16191d` 深夜画布、`#1e2227` 卡片）；浅色系 **One Light Flat**（`#fafafa` 画布、`#383a42` 文字、`#4078f2` 强调色）、**GitHub Light**（白色画布 + `#f6f8fa` 侧栏、`#0969da` 强调色）与 **GitHub Light Flat**（纯白画布 + `#d0d7de` 细线边框）。
+- **原生外观联动**：选择主题后标题栏、窗口按钮与原生菜单同步切换为对应的浅色 / 深色外观；主题键持久化到 `preferences.json`（`one-dark-pro-flat` / `one-dark-pro-night-flat` / `one-light-flat` / `github-light` / `github-light-flat`），启动时自动恢复，未知值回退为跟随系统。
+
 ## v0.1.2
 
 ### 新增功能
