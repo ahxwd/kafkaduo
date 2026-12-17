@@ -112,13 +112,17 @@ jobs:
         shell: bash
         run: |
           # Multiple platform jobs can emit files with the same basename
-          # (icon.png, kafkaduo, install.sh, ...). Keep the first occurrence
-          # of each basename so the release upload never races on duplicates.
+          # (icon.png, install.sh, kafkaduo vs KafkaDuo, ...). Keep the first
+          # occurrence of each case-insensitive basename so the release
+          # upload never races on duplicate asset names.
           mkdir -p release-assets
+          declare -A seen=()
           while IFS= read -r file; do
             name="$(basename "$file")"
             [ "$name" = ".mygo-files" ] && continue
-            [ -e "release-assets/$name" ] && continue
+            key="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+            [ -n "${seen[$key]:-}" ] && continue
+            seen[$key]=1
             cp "$file" "release-assets/$name"
           done < <(find artifacts -type f | sort)
           echo "Staged $(find release-assets -type f | wc -l) unique asset(s):"
