@@ -241,3 +241,17 @@ func TestAppStateProfileCRUDWithStore(t *testing.T) {
 		t.Errorf("delete failed: %+v", st.Profiles.Peek())
 	}
 }
+
+func TestBuildProduceRequestJSONValue(t *testing.T) {
+	d := newTopicData()
+	d.SendValue.Set(`{"a": 1}`)
+	d.SendValueEnc.Set(string(kafka.EncodingJSON))
+	req, err := BuildProduceRequest("orders", d)
+	if err != nil || req.ValueEnc != kafka.EncodingJSON || req.Value != `{"a": 1}` {
+		t.Fatalf("json produce request = %+v err=%v", req, err)
+	}
+	d.SendValue.Set(`{"a":`)
+	if _, err := BuildProduceRequest("orders", d); err == nil || !strings.Contains(err.Error(), "Value") || !strings.Contains(err.Error(), "JSON") {
+		t.Errorf("invalid JSON error = %v", err)
+	}
+}

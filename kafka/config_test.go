@@ -372,6 +372,25 @@ func TestEncodeInput(t *testing.T) {
 	if b, err := EncodeInput("aGVsbG8=", EncodingBase64); err != nil || string(b) != "hello" {
 		t.Errorf("base64 = %q %v", b, err)
 	}
+	if b, err := EncodeInput(`  {"a": 1, "b": [2, 3]}  `, EncodingJSON); err != nil || string(b) != `{"a": 1, "b": [2, 3]}` {
+		t.Errorf("json = %q %v", b, err)
+	}
+	if _, err := EncodeInput(`{"a":`, EncodingJSON); err == nil || !strings.Contains(err.Error(), "JSON 格式无效") {
+		t.Errorf("invalid json error = %v", err)
+	}
+	if b, err := EncodeInput("  ", EncodingJSON); err != nil || b != nil {
+		t.Errorf("empty json = %q %v", b, err)
+	}
+	pretty, err := FormatJSONInput(`{"orderId":1,"tags":["a","b"]}`)
+	if err != nil {
+		t.Fatalf("FormatJSONInput: %v", err)
+	}
+	if pretty != "{\n  \"orderId\": 1,\n  \"tags\": [\n    \"a\",\n    \"b\"\n  ]\n}" {
+		t.Errorf("pretty json = %q", pretty)
+	}
+	if _, err := FormatJSONInput(""); err == nil {
+		t.Error("expected empty JSON validation error")
+	}
 }
 
 func TestExtraPropertyOptsValidation(t *testing.T) {

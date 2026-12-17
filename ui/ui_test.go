@@ -1259,3 +1259,206 @@ func TestSidebarSectionsCollapseToggle(t *testing.T) {
 	}
 	checkClean(t, tt)
 }
+
+// TestTopicDetailFindHighlightAndNavigate checks the search box in the message
+// inspector: visible matches are counted, highlighted and navigated with
+// previous / next, and the search follows the selected detail tab.
+func TestTopicDetailFindHighlightAndNavigate(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	tab := state.WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: state.TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	d := st.TopicDataFor(tab.ID, "orders")
+	d.SubTab.Set(subTabMessages)
+	msgs := []kafka.MessageRecord{{
+		Topic: "orders", Partition: 0, Offset: 0, Timestamp: 1700000000000,
+		Key: []byte("k1"), Value: []byte(`{"orderId":1,"status":"PAID"}`),
+		Headers: []kafka.MessageHeader{{Key: "trace-id", Value: []byte("abc-123")}},
+		KeySize: 2, ValueSize: 30, KeyPreview: "k1", ValPreview: `{"orderId":1,"status":"PAID"}`,
+		PartitionStart: 0, PartitionEnd: 3,
+	}}
+	d.Messages.Set(msgs)
+	d.Fetched.Set(true)
+	d.SelectedKey.Set(state.MessageKey(msgs[0]))
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	if !tt.HasText("搜索消息详情") || !tt.HasText("输入关键字定位并高亮匹配字符") {
+		t.Fatalf("detail search box missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("搜索消息详情"); err != nil {
+		t.Fatalf("focus detail search: %v", err)
+	}
+	tt.Type(`"`)
+	waitFor(t, tt, "six quote matches", func() bool { return tt.HasText("1 / 6 个匹配") })
+
+	if err := tt.Click("下一个匹配"); err != nil {
+		t.Fatalf("next match: %v", err)
+	}
+	waitFor(t, tt, "second match", func() bool { return tt.HasText("2 / 6 个匹配") })
+	if err := tt.Click("上一个匹配"); err != nil {
+		t.Fatalf("previous match: %v", err)
+	}
+	waitFor(t, tt, "first match again", func() bool { return tt.HasText("1 / 6 个匹配") })
+
+	// No match feedback.
+	if err := tt.Click("搜索消息详情"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Type("no-such-text")
+	waitFor(t, tt, "no matches", func() bool { return tt.HasText("无匹配") })
+
+	// Switching to Headers searches the headers content too.
+	if err := tt.Click("Headers"); err != nil {
+		t.Fatalf("click Headers tab: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("搜索消息详情"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Type("trace-id")
+	waitFor(t, tt, "header match", func() bool { return tt.HasText("1 / 1 个匹配") })
+	checkClean(t, tt)
+}
+
+// TestGroupsDetailLagTopicFilter checks filtering the partition lag table by
+// Topic from the search box on the right of its header.
+func TestGroupsDetailLagTopicFilter(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	gd := st.Groups()
+	detail := &kafka.GroupDetail{
+		Group: "g-detail", State: "Stable",
+		Partitions: []kafka.GroupPartitionLag{
+			{Topic: "alpha-topic", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90},
+			{Topic: "alpha-topic", Partition: 1, Current: 20, LogStart: 0, LogEnd: 100, Lag: 80},
+			{Topic: "beta-topic", Partition: 0, Current: 5, LogStart: 0, LogEnd: 50, Lag: 45},
+		},
+		TotalLag: 215, TotalCurrent: 35, TotalEnd: 250,
+	}
+	gd.SelectedGroup.Set("g-detail")
+	gd.Detail.Set(detail)
+	gd.ResetTopic.Set("alpha-topic")
+	gd.TargetInputs = map[string]*ui.Signal[string]{
+		state.PartitionTargetKey("alpha-topic", 0): ui.NewSignal("10"),
+		state.PartitionTargetKey("alpha-topic", 1): ui.NewSignal("20"),
+		state.PartitionTargetKey("beta-topic", 0):  ui.NewSignal("5"),
+	}
+	confirmReset := ui.NewSignal[*resetConfirm](nil)
+	resetErr := ui.NewSignal("")
+	showReset := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		groupDetailPane(st, gd, confirmReset, resetErr, showReset)
+	}, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	if !tt.HasText("alpha-topic") || !tt.HasText("beta-topic") {
+		t.Fatalf("lag rows missing before filtering; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("过滤积压 Topic"); err != nil {
+		t.Fatalf("focus lag topic filter: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Type("beta")
+	tt.Frame()
+	if !tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+		t.Errorf("topic filter did not limit rows; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("过滤积压 Topic"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("missing-topic")
+	tt.Frame()
+	if !tt.HasText("没有匹配的 Topic 分区积压") || tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+		t.Errorf("missing no-match hint; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("过滤积压 Topic"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if !tt.HasText("alpha-topic") || !tt.HasText("beta-topic") {
+		t.Errorf("clearing filter did not restore rows; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}
+
+// TestTopicSendJSONValue validates the composer's JSON Value encoding: format
+// button pretty-prints valid JSON, reports invalid JSON, and the validation
+// hint follows the editor content.
+func TestTopicSendJSONValue(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	tab := state.WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: state.TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	d := st.TopicDataFor(tab.ID, "orders")
+	d.SubTab.Set(subTabSend)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("Value 编码"); err != nil {
+		t.Fatalf("open value encoding: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("JSON"); err != nil {
+		t.Fatalf("choose JSON encoding: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if got := d.SendValueEnc.Peek(); got != string(kafka.EncodingJSON) {
+		t.Fatalf("value encoding = %q, want json", got)
+	}
+	if !tt.HasText("JSON 模式") {
+		t.Errorf("JSON mode hint missing; texts=%q", tt.Texts())
+	}
+
+	if err := tt.Click("Value"); err != nil {
+		t.Fatalf("focus value editor: %v", err)
+	}
+	tt.Type(`{"a":`)
+	tt.Frame()
+	if !tt.HasText("JSON 格式错误") {
+		t.Errorf("invalid JSON hint missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("格式化 JSON"); err != nil {
+		t.Fatalf("format invalid JSON: %v", err)
+	}
+	tt.Frame()
+	if d.SendValue.Peek() != `{"a":` || !strings.Contains(d.SendResult.Peek(), "JSON 格式错误") {
+		t.Errorf("invalid JSON format result: value=%q result=%q", d.SendValue.Peek(), d.SendResult.Peek())
+	}
+
+	if err := tt.Click("Value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Type(`{"orderId":1,"tags":["a","b"]}`)
+	tt.Frame()
+	if !tt.HasText("JSON 格式有效") {
+		t.Errorf("valid JSON hint missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("格式化 JSON"); err != nil {
+		t.Fatalf("format JSON: %v", err)
+	}
+	tt.Frame()
+	want := "{\n  \"orderId\": 1,\n  \"tags\": [\n    \"a\",\n    \"b\"\n  ]\n}"
+	if got := d.SendValue.Peek(); got != want {
+		t.Errorf("formatted JSON = %q, want %q", got, want)
+	}
+	if d.SendResult.Peek() != "已格式化 Value JSON" {
+		t.Errorf("format result = %q", d.SendResult.Peek())
+	}
+	checkClean(t, tt)
+}

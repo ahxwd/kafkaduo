@@ -68,13 +68,15 @@
 - 分区水位表（Partition / Leader / Replicas / ISR / Start / End / 消息数）。
 - 消息表格：Partition、Offset、Timestamp、Key、Value 摘要、大小；点击行查看详情。
 - 详情检查器：可**整体显示 / 隐藏**（隐藏后消息表格铺满，显示更多消息）；内部为 `Key / Headers / Message` **分栏切换**，仅 Message 栏提供 `Text / JSON / Hex / Base64 / XML` 解码，Key/Headers 固定文本展示；区块标题显示大小与解码方式；非 UTF-8 二进制自动回退为十六进制预览并提示；支持复制当前栏内容。
+- **详情内搜索定位**：详情检查器新增搜索框，按当前栏可见内容（Key / Headers / Message）实时查找并高亮全部匹配字符，当前匹配以不同颜色标示并自动滚动定位；支持「上一个 / 下一个」、Enter 跳到下一处及 `N / M 个匹配` / `无匹配` 状态提示。
 - 导出当前结果：JSON（含 Base64 原始值与解码值）或 CSV；存在过滤条件时按钮切换为「导出过滤 JSON / 导出过滤 CSV」，仅导出当前匹配结果（文件名带 `filtered-messages`）。
-- 发送消息：目标分区（自动或指定）、Key/Value（Text / Hex / Base64 编码）、多组 Headers、单条或批量 1–1000 条（`{i}` 占位符替换为序号）；返回写入的 Partition 与 Offset。
+- 发送消息：目标分区（自动或指定）、Key（Text / Hex / Base64 编码）、Value（Text / JSON / Hex / Base64 编码；JSON 模式实时校验格式、支持一键按 2 空格缩进格式化，发送前再次校验，Header 仍按文本写入）、多组 Headers、单条或批量 1–1000 条（`{i}` 占位符替换为序号）；返回写入的 Partition 与 Offset。
 
 ### 6. 消费组与 Offset
 - 消费组列表与搜索位于**侧边栏**连接树：展示 Group（含状态点与总 Lag），支持按 **Group ID 搜索**及刷新；Topics 与消费组分组可分别通过箭头展开/收起；点击消费组在右侧打开详情。
 - 详情页自适应铺满右侧工作区：名称后提供刷新当前消费组按钮（↻）与 Offset 修改图标（✎）；成员表与分区积压表随窗口高度伸缩，最大化/还原均充满可用空间。
 - 详情页不再重复展示消费组列表与过滤框，仅展示消费组概览（成员数、分区数、总积压、已提交 Offset、Log End）、成员（Client ID、Host、分配分区）和分区积压表（Current Offset、Log End Offset、Lag、消费成员）。
+- **分区积压筛选**：积压表标题右侧提供搜索框，按 Topic 名称过滤显示某个 Topic 的分区积压行，无匹配时给出提示，切换消费组时自动清空。
 - **分区积压导出**：积压表支持导出 JSON / CSV，包含消费组、State、导出时间（`exported_at` / `exported_at_ms`）、总积压 / 已提交 / Log End 合计，以及逐分区的 Current / Log Start / Log End / Lag / 消费成员；可用于外部脚本估算何时消费完成（按导出时间与 Lag 计算追赶速度）。
 - **修改 Offset**：详情页默认收起，点击消费组名称同一行的编辑图标（✎）后展开修改面板；按 Topic（可选分区列表）修改为 Earliest / Latest / 指定 Offset / 指定 Timestamp，或选择「逐分区指定 Offset」为每个分区填写不同目标值（支持「全部设为 Log End」「全部设为 Current」快捷填充，留空或保持当前值表示不修改该分区）；提交前弹出高风险确认，明确展示**修改方式、受影响分区列表**，以及每个分区的 Current Offset / Log End Offset / Lag / 目标位点（超过 Log End 会标注）；执行后展示成功/失败统计与逐分区 `旧值 → 新值` 结果。
 

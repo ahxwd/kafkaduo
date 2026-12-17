@@ -223,6 +223,7 @@ func GroupsView(st *state.AppState) {
 	ui.Watch(gd.SelectedGroup.Get, func(group, prev string) {
 		if prev != group {
 			gd.ResetResult.Set(nil)
+			gd.LagFilter.Set("")
 			showReset.Set(false)
 		}
 		if group != "" {
@@ -456,11 +457,27 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 	if fill {
 		cardStyle = s.Of(cardStyle, s.Grow(1), s.MinHeight(0))
 	}
+	filtered := ui.NewMemoFunc(func() []kafka.GroupPartitionLag {
+		all := d.Partitions
+		q := strings.TrimSpace(gd.LagFilter.Get())
+		if q == "" {
+			return all
+		}
+		out := make([]kafka.GroupPartitionLag, 0, len(all))
+		for _, pl := range all {
+			if state.ContainsFold(pl.Topic, q) {
+				out = append(out, pl)
+			}
+		}
+		return out
+	}, nil)
 	ui.Column().Style(cardStyle).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(13), s.FontWeight(s.Bold))
 			ui.Text(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间")).Style(hintStyle)
 			ui.Spacer()
+			ui.TextInput(gd.LagFilter).Placeholder(tr("按 Topic 过滤…")).Label(tr("过滤积压 Topic")).
+				Style(s.Width(200), s.FontSize(12))
 			ui.Button(tr("导出 JSON")).Style(smallBtn).Disabled(func() bool { return len(d.Partitions) == 0 }).OnClick(func() {
 				exportGroupLag(ui.Current(), d.Group, d, "json")
 			})
@@ -478,47 +495,55 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 		} else {
 			tableStyle = s.Of(tableStyle, s.Height(210))
 		}
-		ui.Box().Style(tableStyle).Children(func() {
-			cols := []ui.TableColumn{
-				{Title: "Topic", Width: 0},
-				{Title: "Partition", Width: 74, Align: s.End},
-				{Title: "Current Offset", Width: 112, Align: s.End},
-				{Title: "Log End Offset", Width: 112, Align: s.End},
-				{Title: "Lag", Width: 70, Align: s.End},
-				{Title: tr("消费成员"), Width: 190},
-			}
-			ui.Table(d.Partitions, func(p kafka.GroupPartitionLag) string {
-				return fmt.Sprintf("%s-%d", p.Topic, p.Partition)
-			}, cols, func(p kafka.GroupPartitionLag, col int) {
-				switch col {
-				case 0:
-					ui.Text(p.Topic).Style(small, s.SingleLine(true))
-				case 1:
-					ui.Textf("%d", p.Partition).Style(small, s.NoWrap(true))
-				case 2:
-					if p.Current < 0 {
-						ui.Text(tr("未提交")).Style(small, muted)
-					} else {
-						ui.Textf("%d", p.Current).Style(small, s.NoWrap(true))
-					}
-				case 3:
-					ui.Textf("%d", p.LogEnd).Style(small, s.NoWrap(true))
-				case 4:
-					if p.Error != "" {
-						ui.Text("ERR").Style(small, s.TextColor(s.Palette.Danger))
-					} else if p.Lag > 0 {
-						ui.Textf("%d", p.Lag).Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.NoWrap(true))
-					} else {
-						ui.Text("0").Style(small, muted)
-					}
-				case 5:
-					if p.ClientID != "" {
-						ui.Text(p.ClientID+" @ "+p.ClientHost).Style(small, s.SingleLine(true))
-					} else {
-						ui.Text("-").Style(small, muted)
-					}
+		ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space2), s.Radius(radiusMd),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.Text(tr("没有匹配的 Topic 分区积压")).Style(hintStyle)
+			})
+		})
+		ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
+			ui.Box().Style(tableStyle).Children(func() {
+				cols := []ui.TableColumn{
+					{Title: "Topic", Width: 0},
+					{Title: "Partition", Width: 74, Align: s.End},
+					{Title: "Current Offset", Width: 112, Align: s.End},
+					{Title: "Log End Offset", Width: 112, Align: s.End},
+					{Title: "Lag", Width: 70, Align: s.End},
+					{Title: tr("消费成员"), Width: 190},
 				}
-			}).RowHeight(30).Label(tr("分区积压")).Style(s.Grow(1), s.MinHeight(0))
+				ui.Table(filtered, func(p kafka.GroupPartitionLag) string {
+					return fmt.Sprintf("%s-%d", p.Topic, p.Partition)
+				}, cols, func(p kafka.GroupPartitionLag, col int) {
+					switch col {
+					case 0:
+						ui.Text(p.Topic).Style(small, s.SingleLine(true))
+					case 1:
+						ui.Textf("%d", p.Partition).Style(small, s.NoWrap(true))
+					case 2:
+						if p.Current < 0 {
+							ui.Text(tr("未提交")).Style(small, muted)
+						} else {
+							ui.Textf("%d", p.Current).Style(small, s.NoWrap(true))
+						}
+					case 3:
+						ui.Textf("%d", p.LogEnd).Style(small, s.NoWrap(true))
+					case 4:
+						if p.Error != "" {
+							ui.Text("ERR").Style(small, s.TextColor(s.Palette.Danger))
+						} else if p.Lag > 0 {
+							ui.Textf("%d", p.Lag).Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.NoWrap(true))
+						} else {
+							ui.Text("0").Style(small, muted)
+						}
+					case 5:
+						if p.ClientID != "" {
+							ui.Text(p.ClientID+" @ "+p.ClientHost).Style(small, s.SingleLine(true))
+						} else {
+							ui.Text("-").Style(small, muted)
+						}
+					}
+				}).RowHeight(30).Label(tr("分区积压")).Style(s.Grow(1), s.MinHeight(0))
+			})
 		})
 	})
 }
