@@ -877,4 +877,7 @@ var Catalog = map[string]string{
 	"无匹配":         "No matches",
 	"%d / %d 个匹配": "%d / %d matches",
 	"仅搜索当前详情标签内容": "Searches the current detail tab only",
+	"模糊搜索 Topic / 分区 / Offset / 成员…": "Fuzzy search Topic / partition / offset / member…",
+	"模糊过滤分区积压":                       "Fuzzy filter partition lag",
+	"没有匹配的分区积压":                      "No matching partition lag",
 }

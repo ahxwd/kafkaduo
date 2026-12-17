@@ -459,13 +459,14 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 	}
 	filtered := ui.NewMemoFunc(func() []kafka.GroupPartitionLag {
 		all := d.Partitions
-		q := strings.TrimSpace(gd.LagFilter.Get())
+		q := strings.ToLower(strings.TrimSpace(gd.LagFilter.Get()))
 		if q == "" {
 			return all
 		}
+		terms := strings.Fields(q)
 		out := make([]kafka.GroupPartitionLag, 0, len(all))
 		for _, pl := range all {
-			if state.ContainsFold(pl.Topic, q) {
+			if groupLagMatches(pl, terms) {
 				out = append(out, pl)
 			}
 		}
@@ -476,8 +477,8 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(13), s.FontWeight(s.Bold))
 			ui.Text(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间")).Style(hintStyle)
 			ui.Spacer()
-			ui.TextInput(gd.LagFilter).Placeholder(tr("按 Topic 过滤…")).Label(tr("过滤积压 Topic")).
-				Style(s.Width(200), s.FontSize(12))
+			ui.TextInput(gd.LagFilter).Placeholder(tr("模糊搜索 Topic / 分区 / Offset / 成员…")).Label(tr("模糊过滤分区积压")).
+				Style(s.Width(250), s.FontSize(12))
 			ui.Button(tr("导出 JSON")).Style(smallBtn).Disabled(func() bool { return len(d.Partitions) == 0 }).OnClick(func() {
 				exportGroupLag(ui.Current(), d.Group, d, "json")
 			})
@@ -498,25 +499,25 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 		ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space2), s.Radius(radiusMd),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
-				ui.Text(tr("没有匹配的 Topic 分区积压")).Style(hintStyle)
+				ui.Text(tr("没有匹配的分区积压")).Style(hintStyle)
 			})
 		})
 		ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
 			ui.Box().Style(tableStyle).Children(func() {
 				cols := []ui.TableColumn{
 					{Title: "Topic", Width: 0},
-					{Title: "Partition", Width: 74, Align: s.End},
-					{Title: "Current Offset", Width: 112, Align: s.End},
-					{Title: "Log End Offset", Width: 112, Align: s.End},
-					{Title: "Lag", Width: 70, Align: s.End},
-					{Title: tr("消费成员"), Width: 190},
+					{Title: "Partition", Width: 96, Align: s.End},
+					{Title: "Current Offset", Width: 140, Align: s.End},
+					{Title: "Log End Offset", Width: 150, Align: s.End},
+					{Title: "Lag", Width: 88, Align: s.End},
+					{Title: tr("消费成员"), Width: 230},
 				}
 				ui.Table(filtered, func(p kafka.GroupPartitionLag) string {
 					return fmt.Sprintf("%s-%d", p.Topic, p.Partition)
 				}, cols, func(p kafka.GroupPartitionLag, col int) {
 					switch col {
 					case 0:
-						ui.Text(p.Topic).Style(small, s.SingleLine(true))
+						ui.Text(p.Topic).Style(small, s.SingleLine(true)).Tooltip(p.Topic)
 					case 1:
 						ui.Textf("%d", p.Partition).Style(small, s.NoWrap(true))
 					case 2:
@@ -537,7 +538,8 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 						}
 					case 5:
 						if p.ClientID != "" {
-							ui.Text(p.ClientID+" @ "+p.ClientHost).Style(small, s.SingleLine(true))
+							member := p.ClientID + " @ " + p.ClientHost
+							ui.Text(member).Style(small, s.SingleLine(true)).Tooltip(member)
 						} else {
 							ui.Text("-").Style(small, muted)
 						}
@@ -546,6 +548,31 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 			})
 		})
 	})
+}
+
+// groupLagMatches reports whether a partition lag row matches every
+// lower-case term across its Topic, partition, offsets, lag, consuming
+// member and error. Empty terms match everything.
+func groupLagMatches(p kafka.GroupPartitionLag, terms []string) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	current := "-"
+	if p.Current >= 0 {
+		current = fmt.Sprintf("%d", p.Current)
+	}
+	member := ""
+	if p.ClientID != "" {
+		member = p.ClientID + " @ " + p.ClientHost
+	}
+	hay := strings.ToLower(fmt.Sprintf("%s %d %s %d %d %s %s",
+		p.Topic, p.Partition, current, p.LogEnd, p.Lag, member, p.Error))
+	for _, term := range terms {
+		if !strings.Contains(hay, term) {
+			return false
+		}
+	}
+	return true
 }
 
 func detailResetPanel(gd *state.GroupsData, group string, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string]) {

@@ -1328,9 +1328,10 @@ func TestTopicDetailFindHighlightAndNavigate(t *testing.T) {
 	checkClean(t, tt)
 }
 
-// TestGroupsDetailLagTopicFilter checks filtering the partition lag table by
-// Topic from the search box on the right of its header.
-func TestGroupsDetailLagTopicFilter(t *testing.T) {
+// TestGroupsDetailLagFuzzyFilter checks the fuzzy search box in the partition
+// lag header: case-insensitive matching across Topic, partition, offsets,
+// lag, consuming member and errors, with multi-term AND matching.
+func TestGroupsDetailLagFuzzyFilter(t *testing.T) {
 	p := sampleProfile()
 	st := newTestState(t, p)
 	st.ActiveProfileID.Set(p.ID)
@@ -1338,9 +1339,9 @@ func TestGroupsDetailLagTopicFilter(t *testing.T) {
 	detail := &kafka.GroupDetail{
 		Group: "g-detail", State: "Stable",
 		Partitions: []kafka.GroupPartitionLag{
-			{Topic: "alpha-topic", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90},
-			{Topic: "alpha-topic", Partition: 1, Current: 20, LogStart: 0, LogEnd: 100, Lag: 80},
-			{Topic: "beta-topic", Partition: 0, Current: 5, LogStart: 0, LogEnd: 50, Lag: 45},
+			{Topic: "alpha-topic", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90, ClientID: "client-a", ClientHost: "10.0.0.1"},
+			{Topic: "alpha-topic", Partition: 1, Current: 20, LogStart: 0, LogEnd: 100, Lag: 80, ClientID: "client-b", ClientHost: "10.0.0.2"},
+			{Topic: "beta-topic", Partition: 0, Current: 5, LogStart: 0, LogEnd: 50, Lag: 45, ClientID: "client-c", ClientHost: "10.0.0.3"},
 		},
 		TotalLag: 215, TotalCurrent: 35, TotalEnd: 250,
 	}
@@ -1363,29 +1364,48 @@ func TestGroupsDetailLagTopicFilter(t *testing.T) {
 	if !tt.HasText("alpha-topic") || !tt.HasText("beta-topic") {
 		t.Fatalf("lag rows missing before filtering; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("过滤积压 Topic"); err != nil {
-		t.Fatalf("focus lag topic filter: %v (texts=%q)", err, tt.Texts())
+	setQuery := func(q string) {
+		if err := tt.Click("模糊过滤分区积压"); err != nil {
+			t.Fatalf("focus lag filter: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(0, ui.KeyDelete)
+		if q != "" {
+			tt.Type(q)
+		}
+		tt.Frame()
 	}
-	tt.Type("beta")
-	tt.Frame()
+
+	// Uppercase Topic matching is case-insensitive and filters rows.
+	setQuery("BETA")
 	if !tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
-		t.Errorf("topic filter did not limit rows; texts=%q", tt.Texts())
+		t.Errorf("fuzzy topic filter did not limit rows; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("过滤积压 Topic"); err != nil {
-		t.Fatal(err)
+
+	// Multi-term AND across Topic and Lag value narrows to one row.
+	setQuery("ALPHA 80")
+	if !tt.HasText("alpha-topic") || !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("beta-topic") {
+		t.Errorf("multi-term filter did not limit rows; texts=%q", tt.Texts())
 	}
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("missing-topic")
-	tt.Frame()
-	if !tt.HasText("没有匹配的 Topic 分区积压") || tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+
+	// Matches numeric offsets, not just Topic.
+	setQuery("50")
+	if !tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+		t.Errorf("offset fuzzy filter did not limit rows; texts=%q", tt.Texts())
+	}
+
+	// Matches consuming member Client ID and host.
+	setQuery("CLIENT-B")
+	if !tt.HasText("alpha-topic") || !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("beta-topic") {
+		t.Errorf("member fuzzy filter did not limit rows; texts=%q", tt.Texts())
+	}
+
+	setQuery("missing-topic")
+	if !tt.HasText("没有匹配的分区积压") || tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
 		t.Errorf("missing no-match hint; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("过滤积压 Topic"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(0, ui.KeyDelete)
-	tt.Frame()
+
+	setQuery("")
 	if !tt.HasText("alpha-topic") || !tt.HasText("beta-topic") {
 		t.Errorf("clearing filter did not restore rows; texts=%q", tt.Texts())
 	}
