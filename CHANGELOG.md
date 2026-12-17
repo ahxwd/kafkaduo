@@ -2,14 +2,6 @@
 
 本文件记录 KafkaDuo 各版本的新增功能、变更、修复与安全改进。版本号遵循语义化版本。
 
-## 未发布
-
-### 新增功能
-
-#### 主题
-- **多套扁平风格主题**：设置 → 外观 → 主题新增 5 套内置配色——深色系 **One Dark Pro Flat**（`#282c34` 画布、`#2c313a` 卡片、`#61afef` 强调色）与 **One Dark Pro Night Flat**（`#16191d` 深夜画布、`#1e2227` 卡片）；浅色系 **One Light Flat**（`#fafafa` 画布、`#383a42` 文字、`#4078f2` 强调色）、**GitHub Light**（白色画布 + `#f6f8fa` 侧栏、`#0969da` 强调色）与 **GitHub Light Flat**（纯白画布 + `#d0d7de` 细线边框）。
-- **原生外观联动**：选择主题后标题栏、窗口按钮与原生菜单同步切换为对应的浅色 / 深色外观；主题键持久化到 `preferences.json`（`one-dark-pro-flat` / `one-dark-pro-night-flat` / `one-light-flat` / `github-light` / `github-light-flat`），启动时自动恢复，未知值回退为跟随系统。
-
 ## v0.1.2
 
 ### 新增功能
@@ -59,8 +51,12 @@
 - **恢复行为**：恢复前先断开全部连接、关闭标签页并清空运行时数据，再替换配置 / 凭据 / 偏好；支持加密备份与旧版明文导出包，恢复后不会自动连接。
 - **凭据隔离**：SASL 密码、`sasl.jaas.config`、ksqlDB 密码、更新 Token 与备份密钥仅保存在 `0600` 的 `credentials.json`；`connections.json`、导出与默认备份均不包含明文密码。
 
+#### 主题
+- **多套扁平风格主题**：设置 → 外观 → 主题新增 5 套内置配色——深色系 **One Dark Pro Flat**（`#282c34` 画布、`#2c313a` 卡片、`#61afef` 强调色）与 **One Dark Pro Night Flat**（`#16191d` 深夜画布、`#1e2227` 卡片）；浅色系 **One Light Flat**（`#fafafa` 画布、`#383a42` 文字、`#4078f2` 强调色）、**GitHub Light**（白色画布 + `#f6f8fa` 侧栏、`#0969da` 强调色）与 **GitHub Light Flat**（纯白画布 + `#d0d7de` 细线边框）。
+- **原生外观联动**：选择主题后标题栏、窗口按钮与原生菜单同步切换为对应的浅色 / 深色外观；主题键持久化到 `preferences.json`（`one-dark-pro-flat` / `one-dark-pro-night-flat` / `one-light-flat` / `github-light` / `github-light-flat`），启动时自动恢复，未知值回退为跟随系统。
+
 #### 设置、调试与在线更新
-- **设置弹窗**：主题（跟随系统 / 浅色 / 深色）、界面语言（中文 / English）、消息浏览默认值（拉取条数、起始位置、过滤模式、解码方式、默认显示详情）、集群监控指标源、启动行为、备份与恢复、在线更新、调试模式与配置目录。
+- **设置弹窗**：主题（跟随系统 / 浅色 / 深色 / One Dark Pro Flat / One Dark Pro Night Flat / One Light Flat / GitHub Light / GitHub Light Flat）、界面语言（中文 / English）、消息浏览默认值（拉取条数、起始位置、过滤模式、解码方式、默认显示详情）、集群监控指标源、启动行为、备份与恢复、在线更新、调试模式与配置目录。
 - **界面语言全量切换**：新增轻量 `i18n` 翻译目录（中文源串为键，缺失回退中文）；切换语言后重建整个视图，侧栏、工作区、弹窗、Toast 与状态文案同步切换并持久化。
 - **调试模式**：采集连接、刷新、拉取、实时消费、发送、Topic 配置、消费组、Offset 修改、连通性测试与错误日志（不含密码与 Token），追加写入 `debug.log` 并保留最近 1000 行内存缓冲；提供日志预览、复制、导出、清空与打开目录。
 - **协议层调试埋点**：记录地址解析、ZooKeeper 节点注册与解析地址、最终种子列表、Metadata 原始 Broker 列表、每次拨号的原地址 / DNS 结果 / 改写候选与耗时、各操作原始错误。
@@ -93,6 +89,7 @@
 - 新增 `kafka/ksqldb_test.go`：URL 校验、`/info` / `/healthcheck` / Basic Auth、对象列表与 `DESCRIBE`、`/ksql` 表格与命令、SQL 错误、`/query` NDJSON 流式结果与取消、Schema 解析与标识符引用。
 - 新增 `kafka/connectivity_test.go`、`kafka/loopback_test.go`、`kafka/groups_export_test.go`、`kafka/topic_configs_integration_test.go`：连通性探测、回环改写与候选顺序、积压导出、Topic 配置修改。
 - 新增 `state/backup_test.go`、`state/multi_conn_test.go`、`state/filter_bench_test.go`：备份与恢复、多连接运行时隔离、过滤性能基准。
+- 新增 `ui/themes_test.go`：主题键 / 标签 / 原生明暗映射、5 套调色板 token 完整性，并通过像素采样验证设置弹窗切换主题、保存生效与重启恢复。
 - 新增 UI 黑盒与端到端测试：备份 / 恢复弹窗、设置语言切换、连接弹窗防误关闭、双发现与 Kafka 版本保存、消费组积压模糊筛选与列宽、自适应布局、侧栏折叠、刷新按钮、详情搜索高亮、JSON Value 发送与格式化、ksqlDB 浏览 / 控制台 / 历史、多连接侧栏切换与重连焦点保持、连接弹窗连通性测试。
 - 全量 `go test ./...`、`go test -race`、`go vet ./...` 与 `go tool mygo vet .` 通过；Windows amd64 产物可编译并打包，macOS 15.3 完成 `.app` 启动验证。
 
