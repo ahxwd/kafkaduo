@@ -23,14 +23,9 @@ func main() {
 	// Restore appearance, language and update channel before the window opens.
 	prefs := st.Prefs.Peek()
 	i18n.Set(prefs.EffectiveLanguage())
-	switch prefs.Theme {
-	case "light":
-		mygo.Theme.SetSource(mygo.ThemeLight)
-	case "dark":
-		mygo.Theme.SetSource(mygo.ThemeDark)
-	default:
-		mygo.Theme.SetSource(mygo.ThemeSystem)
-	}
+	// Pin the native appearance (title bar, window buttons, menus) to the
+	// saved theme's light/dark family; Root installs the window palette.
+	mygo.Theme.SetSource(uiapp.ThemeSourceFor(prefs.Theme))
 	mygo.Updater.SetPrereleases(prefs.EffectiveUpdateChannel() == update.ChannelPrerelease)
 
 	mygo.App.WhenReady(func() {

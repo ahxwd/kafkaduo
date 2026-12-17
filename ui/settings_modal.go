@@ -63,21 +63,15 @@ func decodeModeKeyLabel(v string) string {
 	}
 }
 
-// applyThemeMode switches the native appearance when the app is running.
-// Headless testers and pre-Run calls skip it (main applies the saved theme
-// before the window opens).
+// applyThemeMode switches the native appearance and the window palette when
+// the app is running. Headless testers and pre-Run calls skip the native
+// switch (main applies the saved theme before the window opens); the window
+// palette is still applied so tests can exercise theme switching.
 func applyThemeMode(mode string) {
-	if !mygo.App.IsReady() {
-		return
+	if mygo.App.IsReady() {
+		mygo.Theme.SetSource(ThemeSourceFor(mode))
 	}
-	switch mode {
-	case "light":
-		mygo.Theme.SetSource(mygo.ThemeLight)
-	case "dark":
-		mygo.Theme.SetSource(mygo.ThemeDark)
-	default:
-		mygo.Theme.SetSource(mygo.ThemeSystem)
-	}
+	applyWindowTheme(ui.Current(), mode)
 }
 
 // settingsDialog renders the app settings: appearance, message browsing
@@ -211,13 +205,13 @@ func settingsDialog(st *state.AppState, open *ui.Signal[bool]) {
 					ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
 						ui.Column().Style(s.Gap(space1)).Children(func() {
 							ui.Text(tr("主题")).Style(fieldLabelStyle)
-							ui.SelectNamed(theme, themeModes, themeLabel).Label(tr("主题")).Style(s.Width(180))
+							ui.SelectNamed(theme, themeModes, themeLabel).Label(tr("主题")).Style(s.Width(220))
 						})
 						ui.Column().Style(s.Gap(space1)).Children(func() {
 							ui.Text(tr("界面语言")).Style(fieldLabelStyle)
 							ui.SelectNamed(language, languageOptions, languageLabel).Label(tr("界面语言")).Style(s.Width(180))
 						})
-						ui.Text(tr("跟随系统会随操作系统的浅色 / 深色外观自动切换；界面语言支持中文与 English。")).Style(hintStyle)
+						ui.Text(tr("跟随系统会随操作系统的浅色 / 深色外观自动切换；也可选择 One Dark Pro Flat、One Dark Pro Night Flat、One Light Flat、GitHub Light、GitHub Light Flat 等内置配色；界面语言支持中文与 English。")).Style(hintStyle)
 					})
 				})
 
