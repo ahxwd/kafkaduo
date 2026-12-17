@@ -977,6 +977,17 @@ func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
 	if icon.Center().Y < row.Y || icon.Center().Y > row.Y+row.H {
 		t.Errorf("edit icon not on group name row: icon=%+v row=%+v", icon, row)
 	}
+	// The refresh button sits on the group name row right after the name.
+	refresh, ok := tt.Find("刷新当前消费组")
+	if !ok {
+		t.Fatalf("refresh group button missing; texts=%q", tt.Texts())
+	}
+	if refresh.Center().Y < row.Y || refresh.Center().Y > row.Y+row.H {
+		t.Errorf("refresh button not on group name row: refresh=%+v row=%+v", refresh, row)
+	}
+	if refresh.X < row.X+row.W || refresh.X > icon.X {
+		t.Errorf("refresh button should follow the group name and precede the edit icon: row=%+v refresh=%+v edit=%+v", row, refresh, icon)
+	}
 	if err := tt.Click("修改消费组 Offset"); err != nil {
 		t.Fatalf("click edit offset icon: %v (texts=%q)", err, tt.Texts())
 	}
@@ -1107,6 +1118,144 @@ func TestSidebarIconHitTargets(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("刷新 Topic 列表") || !tt.HasText("orders") {
 		t.Errorf("tree not expanded; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}
+
+// TestGroupsDetailAdaptiveFill checks the detail table stretches to fill the
+// workspace at different window heights (restore vs maximize) and that the
+// sidebar can collapse/expand its Topics and consumer-group sections
+// independently.
+func TestGroupsDetailAdaptiveFill(t *testing.T) {
+	var prevBottom float32
+	for i, h := range []float32{760, 1080} {
+		p := sampleProfile()
+		st := newTestState(t, p)
+		st.ActiveProfileID.Set(p.ID)
+		// Leave the profile idle so mounting the groups tab does not start a
+		// real detail fetch that would replace the seeded snapshot.
+		tab := state.WorkspaceTab{ID: "groups:" + p.ID, Kind: state.TabGroups, Title: "消费组", ProfileID: p.ID}
+		st.Tabs.Set([]state.WorkspaceTab{tab})
+		st.ActiveTabID.Set(tab.ID)
+		gd := st.Groups()
+		gd.Loaded.Set(true)
+		gd.GroupsProfile.Set(p.ID)
+		gd.Groups.Set([]kafka.GroupSummary{{Group: "orders-group", State: "Stable", TotalLag: 90}})
+		gd.Detail.Set(&kafka.GroupDetail{Group: "orders-group", State: "Stable",
+			Members:    []kafka.GroupMember{{MemberID: "m1", ClientID: "c1", ClientHost: "10.0.0.1"}},
+			Partitions: []kafka.GroupPartitionLag{{Topic: "orders", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90}},
+			TotalLag:   90, TotalCurrent: 10, TotalEnd: 100,
+		})
+		gd.SelectedGroup.Set("orders-group")
+
+		tt := ui.NewTester(func() { Root(st) }, 1380, h)
+		tt.Frame()
+		r, ok := tt.Find("分区积压")
+		if !ok {
+			t.Fatalf("partitions table not found at height %.0f; texts=%q", h, tt.Texts())
+		}
+		bottom := r.Y + r.H
+		if bottom < h-80 {
+			t.Errorf("partitions table does not fill window at height %.0f: rect=%+v bottom=%.0f", h, r, bottom)
+		}
+		if i > 0 && bottom < prevBottom+200 {
+			t.Errorf("partitions table did not grow with window height: prev=%.0f now=%.0f", prevBottom, bottom)
+		}
+		prevBottom = bottom
+		tt.Close()
+	}
+}
+
+// TestTopicSendComposerFillsWorkspace checks the message composer card stretches
+// to the bottom of the workspace at different window heights.
+func TestTopicSendComposerFillsWorkspace(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	tab := state.WorkspaceTab{ID: "topic:" + p.ID, Kind: state.TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	d := st.TopicDataFor(tab.ID, "orders")
+	d.SubTab.Set(subTabSend)
+
+	var prevY float32
+	for i, h := range []float32{760, 1080} {
+		tt := ui.NewTester(func() { Root(st) }, 1380, h)
+		tt.Frame()
+		r, ok := tt.Find("发送")
+		if !ok {
+			t.Fatalf("send button not found at height %.0f; texts=%q", h, tt.Texts())
+		}
+		bottom := r.Y + r.H
+		if bottom < h-110 {
+			t.Errorf("composer does not fill workspace at height %.0f: rect=%+v bottom=%.0f", h, r, bottom)
+		}
+		if i > 0 && bottom < prevY+200 {
+			t.Errorf("composer did not grow with window height: prev=%.0f now=%.0f", prevY, bottom)
+		}
+		prevY = bottom
+		tt.Close()
+	}
+	_ = d
+}
+
+// TestSidebarSectionsCollapseToggle verifies Topics and consumer-group sections
+// can be collapsed and expanded independently in the sidebar tree.
+func TestSidebarSectionsCollapseToggle(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	st.Topics.Set([]kafka.TopicSummary{{Name: "orders", PartitionCount: 1}, {Name: "payments", PartitionCount: 1}})
+	st.TopicsProfile.Set(p.ID)
+	gd := st.Groups()
+	gd.Loaded.Set(true)
+	gd.GroupsProfile.Set(p.ID)
+	gd.Groups.Set([]kafka.GroupSummary{
+		{Group: "order-consumers", State: "Stable", TotalLag: 42},
+		{Group: "empty-group", State: "Empty"},
+	})
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	// Collapse Topics only: topic search/list disappear, groups remain.
+	if err := tt.Click("收起或展开 Topics"); err != nil {
+		t.Fatalf("collapse topics: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText("orders") || tt.HasText("payments") || tt.HasText("搜索 Topic 主题") {
+		t.Errorf("topics section did not collapse; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("order-consumers") || !tt.HasText("搜索消费组") {
+		t.Errorf("consumer groups should stay expanded; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("收起或展开 Topics"); err != nil {
+		t.Fatalf("expand topics: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("orders") || !tt.HasText("payments") || !tt.HasText("搜索 Topic 主题") {
+		t.Errorf("topics section did not expand; texts=%q", tt.Texts())
+	}
+
+	// Collapse consumer groups only: group search/list disappear, Topics stay.
+	if err := tt.Click("收起或展开消费组"); err != nil {
+		t.Fatalf("collapse groups: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText("order-consumers") || tt.HasText("empty-group") || tt.HasText("搜索消费组") {
+		t.Errorf("consumer groups section did not collapse; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("orders") || !tt.HasText("搜索 Topic 主题") {
+		t.Errorf("topics should stay expanded; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("收起或展开消费组"); err != nil {
+		t.Fatalf("expand groups: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("order-consumers") || !tt.HasText("empty-group") || !tt.HasText("搜索消费组") {
+		t.Errorf("consumer groups section did not expand; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }

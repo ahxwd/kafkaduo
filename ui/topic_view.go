@@ -889,10 +889,12 @@ func sanitizeFilename(s string) string {
 	return r.Replace(s)
 }
 
-// sendPane renders the message composer for the tab's topic.
+// sendPane renders the message composer for the tab's topic. The composer
+// card fills the workspace and the Value editor grows with it, so the layout
+// uses the full right-hand area on resize / maximize / restore.
 func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
-	ui.ScrollView().Style(s.Grow(1), s.Padding(space4), s.Gap(space3)).Children(func() {
-		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+	ui.Column().Style(fillCol, s.Padding(space4)).Children(func() {
+		ui.Column().Style(cardCol, s.Grow(1), s.MinHeight(0), s.Gap(space3)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 				ui.Text(tr("发送消息")).Style(s.FontSize(13), s.FontWeight(s.Bold))
 				ui.Text(tr("目标 Topic：") + tab.Topic).Style(hintStyle)
@@ -917,13 +919,14 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 				ui.TextInput(d.SendKey).Placeholder(tr("Key（可空）；Hex 形如 0xdeadbeef；Base64 形如 aGVsbG8=")).Label("Key").Style(s.Width(s.Fill))
 			})
 
-			// Value.
-			ui.Column().Style(s.Gap(space1)).Children(func() {
+			// Value: grows to take the remaining card height.
+			ui.Column().Style(s.Gap(space1), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Value").Style(fieldLabelStyle)
 					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(100), s.FontSize(12))
 				})
-				ui.TextArea(d.SendValue).Placeholder(`{"orderId": 1001, "status": "PAID"}`).Lines(4, 12).Label("Value").Style(s.Width(s.Fill))
+				ui.TextArea(d.SendValue).Placeholder(`{"orderId": 1001, "status": "PAID"}`).Lines(4, 12).Label("Value").
+					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80))
 			})
 
 			// Headers.
