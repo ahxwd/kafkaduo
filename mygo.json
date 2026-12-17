@@ -1,0 +1,6 @@
+{
+  "name": "KafkaDuo",
+  "identifier": "dev.kafkaduo.app",
+  "version": "0.1.1",
+  "out": "build"
+}

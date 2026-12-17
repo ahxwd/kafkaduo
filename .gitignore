@@ -1,0 +1,19 @@
+# Build artifacts
+/build/
+*.exe
+*.dmg
+*.deb
+*.rpm
+*.tar.gz
+*.zip
+
+# OS / editor noise
+.DS_Store
+**/.DS_Store
+__MACOSX/
+
+# Local tooling and temporary files
+/.workbuddy/
+/.tmpwrap/
+/.tmpwrap2/
+*.log
