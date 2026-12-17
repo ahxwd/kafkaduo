@@ -1,0 +1,137 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # A queued macOS runner can be cancelled by GitHub without any build
+    # error. Keep the matrix non-fatal so a single unavailable runner never
+    # blocks the release of the other platforms' artifacts.
+    continue-on-error: ${{ matrix.optional }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+            target: darwin/universal
+            args: ""
+            optional: true
+          - os: windows-latest
+            name: Windows
+            target: windows/amd64
+            args: "-skip-installer -skip-dmg"
+            optional: false
+          - os: ubuntu-latest
+            name: Linux
+            target: linux/amd64
+            args: "-skip-installer -skip-dmg"
+            optional: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Run tests
+        if: matrix.os == 'ubuntu-latest'
+        run: go test ./...
+
+      - name: Build ${{ matrix.target }}
+        shell: bash
+        # Optional: when the repository defines the MYGO_UPDATER_PRIVATE_KEY
+        # secret and mygo.json configures updates, mygo build also signs
+        # update archives/manifests for in-app self-updates.
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -n "${{ matrix.args }}" ]; then
+            go tool mygo build -platform "${{ matrix.target }}" ${{ matrix.args }}
+          else
+            go tool mygo build -platform "${{ matrix.target }}"
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KafkaDuo-${{ matrix.name }}
+          path: build/**
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    # always() lets the release run even if one (optional) build job failed.
+    if: always() && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          if-no-files-found: warn
+
+      - name: Verify at least one installer was produced
+        id: check
+        shell: bash
+        run: |
+          count=$(find artifacts -type f 2>/dev/null | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No build artifacts were produced; refusing to create an empty Release."
+            exit 1
+          fi
+          echo "Found $count artifact file(s)."
+          find artifacts -maxdepth 3 -type f -print | sort
+
+      - name: Stage unique release assets
+        shell: bash
+        run: |
+          # Multiple platform jobs can emit files with the same basename
+          # (icon.png, kafkaduo, install.sh, ...). Keep the first occurrence
+          # of each basename so the release upload never races on duplicates.
+          mkdir -p release-assets
+          while IFS= read -r file; do
+            name="$(basename "$file")"
+            [ "$name" = ".mygo-files" ] && continue
+            [ -e "release-assets/$name" ] && continue
+            cp "$file" "release-assets/$name"
+          done < <(find artifacts -type f | sort)
+          echo "Staged $(find release-assets -type f | wc -l) unique asset(s):"
+          ls -la release-assets
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: KafkaDuo ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            release-assets/*
