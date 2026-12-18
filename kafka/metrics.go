@@ -378,8 +378,6 @@ func friendlyMetricsError(err error) string {
 	return msg
 }
 
-var metricsHTTPClient = &http.Client{Timeout: 8 * time.Second}
-
 func scrapePrometheus(ctx context.Context, url string) ([]promSample, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -387,7 +385,12 @@ func scrapePrometheus(ctx context.Context, url string) ([]promSample, error) {
 	}
 	req.Header.Set("Accept", "text/plain; version=0.0.4")
 	req.Header.Set("User-Agent", "KafkaDuo-Metrics/1.0")
-	resp, err := metricsHTTPClient.Do(req)
+	// Each scrape owns its HTTP transport and connection pool: clusters
+	// checked concurrently must not share goroutines or keep-alive sockets.
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Timeout: 8 * time.Second, Transport: tr}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}

@@ -22,7 +22,7 @@ func Root(st *state.AppState) {
 	prefs := st.Prefs.Peek()
 	applyWindowTheme(c, prefs.Theme)
 
-	// Restore sidebar width.
+	// Restore sidebar width and collapsed state.
 	width := prefs.SidebarWidth
 	if width < 220 {
 		width = 290
@@ -34,6 +34,16 @@ func Root(st *state.AppState) {
 		}
 		prefs := st.Prefs.Peek()
 		prefs.SidebarWidth = v
+		st.Prefs.Set(prefs)
+		st.SavePrefs(c)
+	})
+	sidebarCollapsed := ui.NewSignal(prefs.SidebarCollapsed)
+	ui.Watch(sidebarCollapsed.Get, func(v, prev bool) {
+		if v == prev {
+			return
+		}
+		prefs := st.Prefs.Peek()
+		prefs.SidebarCollapsed = v
 		st.Prefs.Set(prefs)
 		st.SavePrefs(c)
 	})
@@ -73,18 +83,27 @@ func Root(st *state.AppState) {
 			})
 			ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Split(sidebarWidth, func() {
-					Sidebar(st)
+					Sidebar(st, sidebarCollapsed)
 				}, func() {
-					Workspace(st)
-				}).Reset(290).Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).Style(s.Width(s.Fill), s.Height(s.Fill))
+					Workspace(st, sidebarCollapsed)
+				}).Reset(290).Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
+					Collapsed(sidebarCollapsed).
+					Style(s.Width(s.Fill), s.Height(s.Fill))
 			})
 		})
 	})
 }
 
 // Workspace is the right-hand side: a slim profile context bar, the tab strip,
-// the active tab's content and the status bar.
-func Workspace(st *state.AppState) {
+// the active tab's content and the status bar. When the sidebar is collapsed,
+// the context bar shows the expand toggle so it can always be brought back.
+func Workspace(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
+	expandSidebar := func() {
+		ui.Show(sidebarCollapsed, func() {
+			ui.Button("»").Label(tr("展开侧边栏")).Tooltip(tr("展开侧边栏")).Style(iconBtn).
+				OnClick(func() { sidebarCollapsed.Set(false) })
+		})
+	}
 	ui.Column().Style(mainBox).Children(func() {
 		// Slim context bar: name + state + refresh. Discovery / security /
 		// client.id live in the sidebar so they are not repeated here.
@@ -92,12 +111,14 @@ func Workspace(st *state.AppState) {
 			p, ok := st.ActiveProfile()
 			if !ok {
 				ui.Row().Style(topBar).Children(func() {
+					expandSidebar()
 					ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold))
 					ui.Text(tr("在左侧新建或选择一个连接，点击“连接”开始使用")).Style(hintStyle)
 				})
 				return
 			}
 			ui.Row().Style(topBar).Children(func() {
+				expandSidebar()
 				ui.Text(p.Name).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
 				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
 				ui.Text(func() string {

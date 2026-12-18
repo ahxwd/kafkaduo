@@ -155,18 +155,30 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 	s.ConnStates.Set(map[string]ConnState{})
 	s.Tabs.Set([]WorkspaceTab{})
 	s.ActiveTabID.Set("")
+	// Cancel every profile's in-flight background tasks before discarding
+	// their runtimes.
+	for _, rt := range s.runtimes {
+		if rt != nil && rt.cancel != nil {
+			rt.cancel()
+		}
+	}
 	s.runtimes = map[string]*ProfileRuntime{}
 	s.topicData = map[string]*TopicData{}
 	s.groupsData = newGroupsData()
 
 	profiles := make([]kafka.ClusterProfile, 0, len(data.Profiles))
 	seen := map[string]bool{}
+	seenClientIDs := map[string]bool{}
 	for i, p := range data.Profiles {
 		p.Normalize()
 		if p.ID == "" || seen[p.ID] {
 			p.ID = kafka.NewID()
 		}
 		seen[p.ID] = true
+		if seenClientIDs[p.ClientID] {
+			p.ClientID = kafka.NewClientID()
+		}
+		seenClientIDs[p.ClientID] = true
 		if strings.TrimSpace(p.Name) == "" {
 			p.Name = fmt.Sprintf(tr("连接 %d"), i+1)
 		}

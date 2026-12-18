@@ -207,7 +207,7 @@ func (s *AppState) RefreshKSQLDB(c *ui.Context, profileID string) {
 		queries []kafka.KSQLDBQuery
 		topics  []kafka.KSQLDBTopic
 	}
-	RunAsync(c, 35*time.Second, func(ctx context.Context) (result, error) {
+	s.RunProfileAsync(c, profileID, 35*time.Second, func(ctx context.Context) (result, error) {
 		var r result
 		info, err := client.Info(ctx)
 		if err != nil {
@@ -300,7 +300,7 @@ func (s *AppState) describeKSQLDB(c *ui.Context, profileID string, kind int, nam
 	krt.detailGen++
 	gen := krt.detailGen
 	krt.DetailLoading.Set(true)
-	RunAsync(c, 20*time.Second, func(ctx context.Context) (*kafka.KSQLDBSourceDetail, error) {
+	s.RunProfileAsync(c, profileID, 20*time.Second, func(ctx context.Context) (*kafka.KSQLDBSourceDetail, error) {
 		return client.Describe(ctx, kindName, name)
 	}, func(d *kafka.KSQLDBSourceDetail, err error) {
 		if gen != krt.detailGen {
@@ -468,7 +468,11 @@ func (s *AppState) RunKSQL(c *ui.Context, profileID, sql string) {
 	krt.ResultStatus.Set(tr("正在执行…"))
 	krt.ksqlGen++
 	gen := krt.ksqlGen
-	ctx, cancel := context.WithCancel(context.Background())
+	parent := s.Runtime(profileID).ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
 	krt.ksqlCancel = cancel
 	entryID := s.beginKSQLHistory(p, sql)
 	streaming := ksqlIsSelect(sql)

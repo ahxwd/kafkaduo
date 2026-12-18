@@ -847,7 +847,7 @@ var Catalog = map[string]string{
 	"（%d 行）":           "(%d rows)",
 
 	// Connection dialog compact layout hints.
-	"client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01）；Kafka 集群版本限制协议版本上限，支持 0.11 至 3.7。": "client.id is the explicit client identifier, forced into client init properties (e.g. kafkaduo-prod-ops-01); the Kafka cluster version caps the negotiated protocol version, supporting 0.11 through 3.7.",
+	"client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01），新建连接时自动随机生成且互不相同；Kafka 集群版本限制协议版本上限，支持 0.10.0 至 3.7。": "client.id is the explicit client identifier, forced into client init properties (e.g. kafkaduo-prod-ops-01), randomly generated and unique for each new connection; the Kafka cluster version caps the negotiated protocol version, supporting 0.10.0 through 3.7.",
 	"可选：可与直连同时启用，通过 <chroot>/brokers/ids/* 发现 Broker":                                            "Optional: can run together with direct bootstrap, discovering brokers via <chroot>/brokers/ids/*",
 	"多个节点用英文逗号分隔，例如 zk1:2181,zk2:2181,zk3:2181。":                                                 "Separate multiple nodes with commas, e.g. zk1:2181,zk2:2181,zk3:2181.",
 	"读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers。":    "Reads endpoints/host:port from <chroot>/brokers/ids/*, matches the listener for the security protocol, then builds bootstrap.servers.",
@@ -880,4 +880,18 @@ var Catalog = map[string]string{
 	"模糊搜索 Topic / 分区 / Offset / 成员…": "Fuzzy search Topic / partition / offset / member…",
 	"模糊过滤分区积压":                       "Fuzzy filter partition lag",
 	"没有匹配的分区积压":                      "No matching partition lag",
+	"保存失败":      "Save failed",
+	"收起侧边栏":     "Collapse sidebar",
+	"展开侧边栏":     "Expand sidebar",
+	"收起侧边栏，让工作区使用全部宽度": "Collapse the sidebar to give the workspace the full width",
+	"搜索连接":            "Search connections",
+	"搜索连接名称 / 地址 / client.id": "Search connection name / address / client.id",
+	"匹配 %d / %d 个连接":  "Matching %d / %d connections",
+	"%d 个连接 · %d 个在线": "%d connections · %d online",
+	"全部收起":     "Collapse all",
+	"全部展开":     "Expand all",
+	"全部展开或收起连接": "Expand or collapse all connections",
+	"展开或收起全部连接的 Topics 与消费组": "Expand or collapse Topics and consumer groups of all connections",
+	"没有匹配的连接，试试其它关键词或清空搜索框。": "No matching connections; try another keyword or clear the search box.",
+	"/（根路径，默认），或 /kafka": "/ (root, default), or /kafka",
 }

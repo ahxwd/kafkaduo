@@ -16,7 +16,8 @@ import (
 // Sidebar renders the left navigation: a compact connection list that expands
 // into the cluster overview, topics and consumer groups, plus the dialogs that
 // belong to them (connection editor, create topic, import/export, deletes).
-func Sidebar(st *state.AppState) {
+// collapsed hides the whole pane (the workspace then shows the expand button).
+func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 	c := ui.Current()
 	editing := ui.NewSignal[*kafka.ClusterProfile](nil)
 	creatingTopic := ui.NewSignal(false)
@@ -25,6 +26,7 @@ func Sidebar(st *state.AppState) {
 	showBackup := ui.NewSignal(false)
 	showRestore := ui.NewSignal(false)
 	topicFilter := ui.NewSignal("")
+	connFilter := ui.NewSignal("")
 	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
@@ -76,16 +78,91 @@ func Sidebar(st *state.AppState) {
 		}
 	}, maps.Equal)
 
+	// filteredProfiles narrows the connection list by name, address,
+	// client.id or ksqlDB endpoint so large connection lists stay navigable.
+	filteredProfiles := ui.NewMemoFunc(func() []kafka.ClusterProfile {
+		all := st.Profiles.Get()
+		q := strings.ToLower(strings.TrimSpace(connFilter.Get()))
+		if q == "" {
+			return all
+		}
+		out := make([]kafka.ClusterProfile, 0, len(all))
+		for _, p := range all {
+			hay := strings.ToLower(strings.Join([]string{
+				p.Name, p.BootstrapServers, p.ZKHosts, p.ClientID, p.KSQLDBURL,
+			}, "\n"))
+			if strings.Contains(hay, q) {
+				out = append(out, p)
+			}
+		}
+		return out
+	}, nil)
+	anyExpanded := func() bool {
+		exp := expanded.Get()
+		for _, p := range st.Profiles.Get() {
+			if exp[p.ID] {
+				return true
+			}
+		}
+		return false
+	}
+	onlineCount := func() int {
+		n := 0
+		for _, cs := range st.ConnStates.Get() {
+			if cs.Status == state.StatusConnected || cs.Status == state.StatusConnecting {
+				n++
+			}
+		}
+		return n
+	}
+	toggleAllExpanded := func() {
+		next := map[string]bool{}
+		if !anyExpanded() {
+			for _, p := range st.Profiles.Peek() {
+				next[p.ID] = true
+			}
+		}
+		expanded.Set(next)
+	}
+
 	ui.Column().Style(sidebarBox).Children(func() {
-		// ---- Header: brand + new connection ----
+		// ---- Header: brand + collapse + new connection ----
 		ui.Row().Style(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 			s.Padding(space3, space3, space2, space3),
 		).Children(func() {
 			ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold), s.Grow(1))
+			ui.Button("«").Label(tr("收起侧边栏")).Tooltip(tr("收起侧边栏，让工作区使用全部宽度")).Style(sidebarIconBtn).
+				OnClick(func() { collapsed.Set(true) })
 			ui.Button(tr("新建连接")).Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(s.Of(smallBtn, s.MinHeight(28))).OnClick(func() {
 				p := kafka.NewProfile()
 				editing.Set(&p)
+			})
+		})
+
+		// ---- Connection search and bulk expand/collapse ----
+		ui.Column().Style(s.Padding(0, space3, space2, space3), s.Gap(space1)).Children(func() {
+			ui.TextInput(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
+				Style(s.Width(s.Fill), s.FontSize(12), s.Padding(4, 8), s.MinHeight(26))
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
+				ui.Text(func() string {
+					total := len(st.Profiles.Get())
+					matched := len(filteredProfiles.Get())
+					if matched != total {
+						return fmt.Sprintf(tr("匹配 %d / %d 个连接"), matched, total)
+					}
+					return fmt.Sprintf(tr("%d 个连接 · %d 个在线"), total, onlineCount())
+				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
+				ui.Show(func() bool { return len(st.Profiles.Get()) > 1 }, func() {
+					ui.Button(func() string {
+						if anyExpanded() {
+							return tr("全部收起")
+						}
+						return tr("全部展开")
+					}).Label(tr("全部展开或收起连接")).Tooltip(tr("展开或收起全部连接的 Topics 与消费组")).
+						Style(s.Of(smallBtn, s.Padding(2, 8), s.FontSize(11), s.MinHeight(22))).
+						OnClick(toggleAllExpanded)
+				})
 			})
 		})
 
@@ -96,7 +173,14 @@ func Sidebar(st *state.AppState) {
 					ui.Text(tr("还没有连接。点击右上角“新建连接”新建，支持 Broker 直连与 ZooKeeper(chroot) 发现。")).Style(hintStyle, s.LineHeight(1.5))
 				})
 			})
-			ui.For(st.Profiles, func(p kafka.ClusterProfile) string { return p.ID }, func(p kafka.ClusterProfile) {
+			ui.Show(func() bool {
+				return len(st.Profiles.Get()) > 0 && len(filteredProfiles.Get()) == 0
+			}, func() {
+				ui.Box().Style(s.Padding(space2, space2)).Children(func() {
+					ui.Text(tr("没有匹配的连接，试试其它关键词或清空搜索框。")).Style(hintStyle, s.LineHeight(1.5))
+				})
+			})
+			ui.For(filteredProfiles, func(p kafka.ClusterProfile) string { return p.ID }, func(p kafka.ClusterProfile) {
 				connectionTree(st, p, expanded, collapsedSections, topicFilter, creatingTopic,
 					func(p kafka.ClusterProfile) {
 						cp := p.Clone()

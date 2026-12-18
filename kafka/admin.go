@@ -109,6 +109,8 @@ func FriendlyError(err error) string {
 		return "SASL 认证失败：请检查用户名、密码与认证机制（" + raw + "）"
 	case strings.Contains(lower, "client quota"):
 		return "已触发客户端配额限制：" + raw
+	case strings.Contains(lower, "broker is too old"):
+		return "Broker 版本过旧或不支持该请求：该功能需要较新的 Kafka 协议（例如 Topic 配置查看/修改需要 Kafka 0.11+，Topic 创建/删除需要 0.10.1+）；请确认连接配置中的 Kafka 版本与集群实际版本一致，或升级集群（" + raw + "）"
 	}
 	return raw
 }
@@ -511,8 +513,23 @@ func listTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, 
 	if err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
-	starts, startErr := adm.ListStartOffsets(ctx)
-	ends, endErr := adm.ListEndOffsets(ctx)
+	starts, startErr := listOffsetsCompat(ctx, cl, -2)
+	ends, endErr := listOffsetsCompat(ctx, cl, -1)
+	if startErr != nil {
+		debugf("topics", "ListStartOffsets error: %v", startErr)
+	}
+	if endErr != nil {
+		debugf("topics", "ListEndOffsets error: %v", endErr)
+	}
+	loggedWMErrs := 0
+	logWMErr := func(topic string, part int32, side string, err error) {
+		// Keep diagnostics bounded on clusters with many broken partitions.
+		if loggedWMErrs >= 20 {
+			return
+		}
+		loggedWMErrs++
+		debugf("topics", "watermark %s topic=%q partition=%d error: %v", side, topic, part, err)
+	}
 
 	out := make([]TopicSummary, 0, len(details))
 	for _, td := range details.Sorted() {
@@ -538,15 +555,23 @@ func listTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, 
 				Start:           -1,
 				End:             -1,
 			}
-			if startErr == nil {
-				if lo, ok := starts.Lookup(td.Topic, pd.Partition); ok && lo.Err == nil {
+			if lo, ok := starts.Lookup(td.Topic, pd.Partition); ok {
+				if lo.Err != nil {
+					logWMErr(td.Topic, pd.Partition, "start", lo.Err)
+				} else {
 					pw.Start = lo.Offset
 				}
+			} else if startErr == nil {
+				logWMErr(td.Topic, pd.Partition, "start", errors.New("missing partition in response"))
 			}
-			if endErr == nil {
-				if lo, ok := ends.Lookup(td.Topic, pd.Partition); ok && lo.Err == nil {
+			if lo, ok := ends.Lookup(td.Topic, pd.Partition); ok {
+				if lo.Err != nil {
+					logWMErr(td.Topic, pd.Partition, "end", lo.Err)
+				} else {
 					pw.End = lo.Offset
 				}
+			} else if endErr == nil {
+				logWMErr(td.Topic, pd.Partition, "end", errors.New("missing partition in response"))
 			}
 			if pw.Start >= 0 && pw.End >= 0 && pw.End >= pw.Start {
 				pw.Count = pw.End - pw.Start

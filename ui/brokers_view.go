@@ -443,7 +443,11 @@ func diskCard(st *state.AppState) {
 				return
 			}
 			if h.LogDirsErr != "" {
-				infoBanner(tr("日志目录信息不可用：")+h.LogDirsErr, "warning")
+				if h.LogDirsUnsupported {
+					infoBanner(h.LogDirsErr, "info")
+				} else {
+					infoBanner(tr("日志目录信息不可用：")+h.LogDirsErr, "warning")
+				}
 			}
 			if len(h.Dirs) == 0 {
 				if h.LogDirsErr == "" {

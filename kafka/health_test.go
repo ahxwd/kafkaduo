@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kfake"
 )
 
@@ -104,6 +106,48 @@ jvm_memory_bytes_used{area="nonheap"} 134217728
 	}
 	if h.Metrics.MemPercent < 24.9 || h.Metrics.MemPercent > 25.1 {
 		t.Errorf("mem percent = %v", h.Metrics.MemPercent)
+	}
+}
+
+// TestBrokerTooOldErr covers the kadm ShardErrors shape that old clusters
+// produce for DescribeLogDirs ("request describeLogDir has N separate shard
+// errors, first: broker is too old; ...").
+func TestBrokerTooOldErr(t *testing.T) {
+	tooOld := errors.New("broker is too old; the broker has already indicated it will not know how to handle the request")
+	se := &kadm.ShardErrors{
+		Name:      "DescribeLogDirs",
+		AllFailed: true,
+		Errs:      []kadm.ShardError{{Err: tooOld}, {Err: tooOld}},
+	}
+	if !brokerTooOldErr(se) {
+		t.Error("ShardErrors with all broker-too-old errors should be detected")
+	}
+	if !brokerTooOldErr(tooOld) {
+		t.Error("direct broker-too-old error should be detected")
+	}
+	mixed := &kadm.ShardErrors{Errs: []kadm.ShardError{{Err: tooOld}, {Err: errors.New("permission denied")}}}
+	if brokerTooOldErr(mixed) {
+		t.Error("mixed shard errors must not be treated as version-unsupported")
+	}
+	if brokerTooOldErr(errors.New("connection refused")) || brokerTooOldErr(nil) {
+		t.Error("unrelated errors must not be treated as broker-too-old")
+	}
+
+	// The version-unsupported degradation is informational, not a raw shard
+	// error dump, and must not downgrade the cluster status.
+	h := &ClusterHealth{
+		Controller: 1, ControllerOnline: true, Brokers: 7, ExpectedBrokers: 7,
+		Topics: 2, Partitions: 8, LeaderPartitions: 8,
+		Disk: DiskSummary{Usage: -1},
+		LogDirsErr: "当前 Kafka 集群版本过旧，不支持 DescribeLogDirs（需要 Kafka 1.0+），已跳过日志目录与卷容量采集",
+		LogDirsUnsupported: true,
+	}
+	evaluateClusterHealth(h)
+	if h.Status != HealthHealthy || h.Score != 100 {
+		t.Errorf("old-broker log dirs should not lower health: status=%s score=%d", h.Status, h.Score)
+	}
+	if len(h.Issues) != 1 || h.Issues[0].Severity != "info" || strings.Contains(h.Issues[0].Detail, "separate shard errors") {
+		t.Errorf("unexpected issues: %+v", h.Issues)
 	}
 }
 

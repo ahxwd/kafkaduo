@@ -374,11 +374,19 @@ type ProfileRuntime struct {
 	Groups        *GroupsData
 	KSQL          *KSQLDBRuntime
 
+	// ctx/cancel scope every background task of this connection. Each
+	// profile owns its own context, so disconnecting, reconnecting or
+	// deleting one cluster cancels only that cluster's in-flight work and
+	// never touches tasks or resources of another online connection.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	healthGen   int
 	metricsPrev *kafka.MetricsPrev
 }
 
 func newProfileRuntime() *ProfileRuntime {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &ProfileRuntime{
 		Brokers:       ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
 		BrokersError:  ui.NewSignal(""),
@@ -391,6 +399,8 @@ func newProfileRuntime() *ProfileRuntime {
 		HealthError:   ui.NewSignal(""),
 		Groups:        newGroupsData(),
 		KSQL:          newKSQLDBRuntime(),
+		ctx:           ctx,
+		cancel:        cancel,
 	}
 }
 
@@ -414,11 +424,25 @@ func (s *AppState) dropRuntime(id string) {
 		if rt.KSQL != nil {
 			rt.KSQL.stop()
 		}
+		if rt.cancel != nil {
+			rt.cancel()
+		}
 		s.healthMu.Lock()
 		rt.healthGen++
 		s.healthMu.Unlock()
 		delete(s.runtimes, id)
 	}
+}
+
+// resetProfileContext cancels every background task currently bound to one
+// profile and installs a fresh task context for its next session. Other
+// profiles keep their own contexts untouched.
+func (s *AppState) resetProfileContext(id string) {
+	rt := s.Runtime(id)
+	if rt.cancel != nil {
+		rt.cancel()
+	}
+	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 }
 
 // resetRuntime clears a profile's runtime data in place, keeping the same
@@ -433,6 +457,12 @@ func (s *AppState) resetRuntime(id string) {
 	rt.healthGen++
 	rt.metricsPrev = nil
 	s.healthMu.Unlock()
+	// End the old session's background tasks and give the profile a fresh
+	// context; other profiles' tasks are unaffected.
+	if rt.cancel != nil {
+		rt.cancel()
+	}
+	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	rt.Brokers.Set(nil)
 	rt.BrokersError.Set("")
 	rt.Topics.Set(nil)
@@ -615,6 +645,31 @@ func RunAsync[T any](c *ui.Context, timeout time.Duration, fn func(ctx context.C
 	}()
 }
 
+// RunProfileAsync runs fn on its own goroutine with a timeout, but derives its
+// context from the given profile's runtime context. Disconnecting,
+// reconnecting or deleting that profile cancels its in-flight tasks and
+// discards their results; tasks of other profiles are never affected. Use
+// this instead of RunAsync for anything that talks to one cluster.
+func (s *AppState) RunProfileAsync[T any](c *ui.Context, profileID string, timeout time.Duration, fn func(ctx context.Context) (T, error), onDone func(T, error)) {
+	parent := s.Runtime(profileID).ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(parent, timeout)
+		defer cancel()
+		v, err := fn(ctx)
+		c.Post(func() {
+			// The profile session ended while the task was in flight (for
+			// example the user disconnected): drop the stale result silently.
+			if parent.Err() != nil {
+				return
+			}
+			onDone(v, err)
+		})
+	}()
+}
+
 // Profile returns the profile with the given ID.
 func (s *AppState) Profile(id string) (kafka.ClusterProfile, bool) {
 	for _, p := range s.Profiles.Peek() {
@@ -793,6 +848,9 @@ func (s *AppState) DuplicateProfile(c *ui.Context, id string) {
 	}
 	cp := p.Clone()
 	cp.ID = kafka.NewID()
+	// A duplicated connection is a separate client on the broker, so give it
+	// its own random client.id instead of sharing the source profile's.
+	cp.ClientID = kafka.NewClientID()
 	cp.Name = p.Name + tr(" 副本")
 	profiles := append([]kafka.ClusterProfile(nil), s.Profiles.Peek()...)
 	profiles = append(profiles, cp)
@@ -897,6 +955,26 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 	}
 	s.stopTailsFor(id)
 	s.stopKSQLFor(id)
+	// Cancel background work of the previous session before reconnecting;
+	// other profiles keep running their own tasks. Canceled tasks discard
+	// their callbacks, so clear their loading flags for the new session.
+	s.resetProfileContext(id)
+	if rt, ok := s.runtimes[id]; ok {
+		rt.TopicsLoading.Set(false)
+		rt.HealthLoading.Set(false)
+		if rt.Groups != nil {
+			rt.Groups.Loading.Set(false)
+			rt.Groups.DetailLoading.Set(false)
+		}
+		if rt.KSQL != nil {
+			rt.KSQL.Loading.Set(false)
+			rt.KSQL.DetailLoading.Set(false)
+		}
+		if s.ActiveProfileID.Peek() == id {
+			s.TopicsLoading.Set(false)
+			s.HealthLoading.Set(false)
+		}
+	}
 	if s.Store != nil {
 		data, err := s.Store.Load()
 		if err != nil {
@@ -988,7 +1066,7 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 		brokers []kafka.BrokerInfo
 		topics  []kafka.TopicSummary
 	}
-	RunAsync(c, 45*time.Second, func(ctx context.Context) (result, error) {
+	s.RunProfileAsync(c, id, 45*time.Second, func(ctx context.Context) (result, error) {
 		test := kafka.TestConnection(ctx, p)
 		if !test.OK {
 			return result{test: test}, errors.New(test.Error)
@@ -1107,7 +1185,7 @@ func (s *AppState) RefreshTopicsFor(c *ui.Context, id string) {
 		s.TopicsLoading.Set(true)
 		s.TopicsError.Set("")
 	}
-	RunAsync(c, 40*time.Second, func(ctx context.Context) ([]kafka.TopicSummary, error) {
+	s.RunProfileAsync(c, id, 40*time.Second, func(ctx context.Context) ([]kafka.TopicSummary, error) {
 		return kafka.ListTopics(ctx, p)
 	}, func(topics []kafka.TopicSummary, err error) {
 		rt.TopicsLoading.Set(false)
@@ -1165,7 +1243,7 @@ func (s *AppState) RefreshBrokersFor(c *ui.Context, id string) {
 	if s.ActiveProfileID.Peek() == id {
 		s.BrokersError.Set("")
 	}
-	RunAsync(c, 25*time.Second, func(ctx context.Context) ([]kafka.BrokerInfo, error) {
+	s.RunProfileAsync(c, id, 25*time.Second, func(ctx context.Context) ([]kafka.BrokerInfo, error) {
 		return kafka.Brokers(ctx, p)
 	}, func(brokers []kafka.BrokerInfo, err error) {
 		if err != nil {
@@ -1244,7 +1322,7 @@ func (s *AppState) refreshHealthFor(c *ui.Context, id string) {
 		health *kafka.ClusterHealth
 		prev   *kafka.MetricsPrev
 	}
-	RunAsync(c, 40*time.Second, func(ctx context.Context) (result, error) {
+	s.RunProfileAsync(c, id, 40*time.Second, func(ctx context.Context) (result, error) {
 		h, next, err := kafka.CollectHealth(ctx, p, metricsURL, prev)
 		if err != nil {
 			return result{}, err
@@ -1331,7 +1409,7 @@ func (s *AppState) LoadTopicConfigs(c *ui.Context, tabID string) {
 	}
 	d.ConfigLoading.Set(true)
 	d.ConfigErr.Set("")
-	RunAsync(c, 30*time.Second, func(ctx context.Context) ([]kafka.TopicConfig, error) {
+	s.RunProfileAsync(c, p.ID, 30*time.Second, func(ctx context.Context) ([]kafka.TopicConfig, error) {
 		return kafka.DescribeTopicConfigs(ctx, p, tab.Topic)
 	}, func(list []kafka.TopicConfig, err error) {
 		d.ConfigLoading.Set(false)
@@ -1416,7 +1494,7 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 	}
 	d.ConfigSaving.Set(true)
 	d.ConfigResult.Set("")
-	RunAsync(c, 30*time.Second, func(ctx context.Context) (bool, error) {
+	s.RunProfileAsync(c, p.ID, 30*time.Second, func(ctx context.Context) (bool, error) {
 		return true, kafka.AlterTopicConfigs(ctx, p, tab.Topic, changes)
 	}, func(_ bool, err error) {
 		d.ConfigSaving.Set(false)
@@ -1652,7 +1730,7 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	d.Loading.Set(true)
 	d.Err.Set("")
 	s.Debugf("fetch", tr("拉取消息 %s（分区=%d 起始=%s 条数=%d）"), req.Topic, req.Partition, req.Start, req.Limit)
-	RunAsync(c, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
+	s.RunProfileAsync(c, p.ID, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
 		return kafka.FetchMessages(ctx, p, req)
 	}, func(msgs []kafka.MessageRecord, err error) {
 		d.Loading.Set(false)
@@ -1716,7 +1794,14 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 		req.Partition = int32(n)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	// The tail context derives from this profile's task context so that a
+	// disconnect/reconnect/delete cancels the poll loop even if the tab-level
+	// StopTail path is missed; other profiles' tails are independent.
+	parent := s.Runtime(p.ID).ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
 	d.tailCancel = cancel
 	d.tailGen++
 	gen := d.tailGen
@@ -2159,7 +2244,7 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 	d.Sending.Set(true)
 	d.SendResult.Set("")
 	s.Debugf("send", tr("发送消息 %s（分区=%d 条数=%d）"), tab.Topic, req.Partition, req.Count)
-	RunAsync(c, 45*time.Second, func(ctx context.Context) ([]kafka.ProduceResult, error) {
+	s.RunProfileAsync(c, p.ID, 45*time.Second, func(ctx context.Context) ([]kafka.ProduceResult, error) {
 		return kafka.ProduceMessages(ctx, p, req)
 	}, func(results []kafka.ProduceResult, err error) {
 		d.Sending.Set(false)
@@ -2248,7 +2333,7 @@ func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replicati
 		c.AddToast(ui.Toast{Title: tr("分区数与副本因子必须大于 0"), Type: "error"})
 		return
 	}
-	RunAsync(c, 35*time.Second, func(ctx context.Context) (string, error) {
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
 		err := kafka.CreateTopic(ctx, p, name, int32(partitions), int16(replication))
 		return name, err
 	}, func(name string, err error) {
@@ -2270,7 +2355,7 @@ func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 	if !ok {
 		return
 	}
-	RunAsync(c, 35*time.Second, func(ctx context.Context) (string, error) {
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
 		err := kafka.DeleteTopic(ctx, p, topic)
 		return topic, err
 	}, func(topic string, err error) {
@@ -2314,7 +2399,7 @@ func (s *AppState) LoadGroupsFor(c *ui.Context, id string) {
 	}
 	gd.Loading.Set(true)
 	gd.Err.Set("")
-	RunAsync(c, 35*time.Second, func(ctx context.Context) ([]kafka.GroupSummary, error) {
+	s.RunProfileAsync(c, id, 35*time.Second, func(ctx context.Context) ([]kafka.GroupSummary, error) {
 		return kafka.ListGroups(ctx, p)
 	}, func(groups []kafka.GroupSummary, err error) {
 		gd.Loading.Set(false)
@@ -2376,7 +2461,7 @@ func (s *AppState) LoadGroupDetailFor(c *ui.Context, id, group string) {
 	gd.SelectedGroup.Set(group)
 	gd.DetailLoading.Set(true)
 	gd.DetailErr.Set("")
-	RunAsync(c, 35*time.Second, func(ctx context.Context) (*kafka.GroupDetail, error) {
+	s.RunProfileAsync(c, id, 35*time.Second, func(ctx context.Context) (*kafka.GroupDetail, error) {
 		return kafka.GetGroupDetail(ctx, p, group)
 	}, func(detail *kafka.GroupDetail, err error) {
 		if seq != gd.detailSeq || gd.SelectedGroup.Peek() != group {
@@ -2446,7 +2531,7 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	gd.ResetResult.Set(nil)
 	s.Debugf("groups", tr("修改消费组 Offset：组=%s 主题=%s 模式=%s 分区=%v 目标数=%d"),
 		req.Group, req.Topic, req.Mode, req.Partitions, len(req.Targets))
-	RunAsync(c, 35*time.Second, func(ctx context.Context) ([]kafka.ResetPartitionResult, error) {
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) ([]kafka.ResetPartitionResult, error) {
 		return kafka.ResetGroupOffsets(ctx, p, req)
 	}, func(results []kafka.ResetPartitionResult, err error) {
 		gd.Resetting.Set(false)

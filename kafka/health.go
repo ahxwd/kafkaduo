@@ -105,7 +105,11 @@ type ClusterHealth struct {
 	Disk          DiskSummary    `json:"disk"`
 	Dirs          []DiskDir      `json:"dirs,omitempty"`
 	LogDirsErr    string         `json:"log_dirs_error,omitempty"`
-	BrokersHealth []BrokerHealth `json:"brokers_health"`
+	// LogDirsUnsupported is true when DescribeLogDirs failed because the
+	// cluster's Kafka version predates the API (Kafka < 1.0). It is an
+	// expected limitation of old clusters, not a fault of the cluster.
+	LogDirsUnsupported bool           `json:"log_dirs_unsupported,omitempty"`
+	BrokersHealth      []BrokerHealth `json:"brokers_health"`
 
 	Metrics ResourceMetrics `json:"metrics"`
 }
@@ -233,7 +237,17 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 	// Log dirs: partition sizes and (Kafka 3.3+) volume capacity.
 	dirs, dirErr := adm.DescribeAllLogDirs(cctx, nil)
 	if dirErr != nil {
-		h.LogDirsErr = FriendlyError(dirErr)
+		if brokerTooOldErr(dirErr) {
+			h.LogDirsUnsupported = true
+			if len(dirs) == 0 {
+				h.LogDirsErr = "当前 Kafka 集群版本过旧，不支持 DescribeLogDirs（需要 Kafka 1.0+），已跳过日志目录与卷容量采集"
+			} else {
+				h.LogDirsErr = "部分 Broker 版本过旧，不支持 DescribeLogDirs（需要 Kafka 1.0+），仅显示支持该接口的节点"
+			}
+			debugf("health", "DescribeLogDirs unsupported by broker version: %v", dirErr)
+		} else {
+			h.LogDirsErr = FriendlyError(dirErr)
+		}
 	}
 	for _, d := range dirs.Sorted() {
 		dd := DiskDir{
@@ -299,6 +313,33 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 
 	evaluateClusterHealth(h)
 	return h, nextPrev, nil
+}
+
+// brokerTooOldErr reports whether err is franz-go's "broker is too old"
+// error, either directly or wrapped inside kadm's per-broker ShardErrors
+// (for example "request describeLogDir has 7 separate shard errors, first:
+// broker is too old; ...").
+func brokerTooOldErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	const marker = "broker is too old"
+	isTooOld := func(e error) bool {
+		return e != nil && strings.Contains(strings.ToLower(e.Error()), marker)
+	}
+	var se *kadm.ShardErrors
+	if errors.As(err, &se) {
+		if len(se.Errs) == 0 {
+			return false
+		}
+		for _, shard := range se.Errs {
+			if !isTooOld(shard.Err) {
+				return false
+			}
+		}
+		return true
+	}
+	return isTooOld(err)
 }
 
 func countDirPartitions(topics kadm.DescribedLogDirTopics) int {
@@ -384,8 +425,13 @@ func evaluateClusterHealth(h *ClusterHealth) {
 		score -= 4
 	}
 	if h.LogDirsErr != "" {
-		add("info", "日志目录信息不可用",
-			"DescribeLogDirs 失败："+h.LogDirsErr+"（可能是 Kafka 版本较旧或当前账号缺少 Describe 权限）")
+		if h.LogDirsUnsupported {
+			add("info", "日志目录信息不可用",
+				h.LogDirsErr+"；Broker、Topic、分区与消费组信息不受影响")
+		} else {
+			add("info", "日志目录信息不可用",
+				"DescribeLogDirs 失败："+h.LogDirsErr+"（可能是 Kafka 版本较旧或当前账号缺少 Describe 权限）")
+		}
 	}
 
 	// Resource pressure warnings from the optional metrics source.

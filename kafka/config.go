@@ -35,6 +35,7 @@ const DefaultZKTimeout = 10 * time.Second
 // KafkaVersionOptions lists the Kafka cluster protocol versions the form
 // lets the user pick. Newer releases can be added at the front of the list.
 var kafkaVersionOptions = []string{
+	"0.10.0", "0.10.1", "0.10.2",
 	"0.11", "1.0", "1.1", "2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8",
 	"3.0", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7",
 }
@@ -112,7 +113,9 @@ type ClusterProfile struct {
 	KSQLDBInsecureSkipVerify bool   `json:"ksqldb_insecure_skip_verify,omitempty"`
 }
 
-// NewProfile returns a profile with sensible first-run defaults.
+// NewProfile returns a profile with sensible first-run defaults. Every call
+// gets a fresh random ID and client.id so concurrently added connections
+// never share a client identity.
 func NewProfile() ClusterProfile {
 	return ClusterProfile{
 		ID:               NewID(),
@@ -121,8 +124,18 @@ func NewProfile() ClusterProfile {
 		SASLMechanism:    SASLPlain,
 		ZKTimeoutMs:      int(DefaultZKTimeout / time.Millisecond),
 		KafkaVersion:     DefaultKafkaVersion,
-		ClientID:         "kafkaduo-" + randomSuffix(4),
+		ClientID:         NewClientID(),
+		// ZooKeeper root path is the common default; Normalize canonicalises
+		// it to "" and the UI always renders "" as "/".
+		ZKChroot: "/",
 	}
+}
+
+// NewClientID returns a random client.id ("kafkaduo-" + 12 hex chars). It is
+// used for new connections and regenerated when a connection is duplicated so
+// each cluster connection appears as a distinct client on the broker.
+func NewClientID() string {
+	return "kafkaduo-" + randomSuffix(6)
 }
 
 // NewID returns a short random identifier for a profile.
@@ -234,6 +247,11 @@ func (p *ClusterProfile) Normalize() {
 		p.KafkaVersion = DefaultKafkaVersion
 	}
 	p.ClientID = strings.TrimSpace(p.ClientID)
+	if p.ClientID == "" {
+		// Legacy profiles saved without a client.id get a random one instead
+		// of failing validation.
+		p.ClientID = NewClientID()
+	}
 	p.SecurityProtocol = strings.ToUpper(strings.TrimSpace(p.SecurityProtocol))
 	if p.SecurityProtocol == "" {
 		p.SecurityProtocol = SecurityPlaintext

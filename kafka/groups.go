@@ -383,9 +383,9 @@ func ResetGroupOffsets(ctx context.Context, p ClusterProfile, req ResetRequest) 
 		case ResetEarliest, ResetLatest:
 			var listed kadm.ListedOffsets
 			if req.Mode == ResetEarliest {
-				listed, err = adm.ListStartOffsets(cctx, req.Topic)
+				listed, err = listOffsetsCompat(cctx, cl, -2, req.Topic)
 			} else {
-				listed, err = adm.ListEndOffsets(cctx, req.Topic)
+				listed, err = listOffsetsCompat(cctx, cl, -1, req.Topic)
 			}
 			if err != nil {
 				return nil, errors.New(FriendlyError(err))
@@ -403,11 +403,11 @@ func ResetGroupOffsets(ctx context.Context, p ClusterProfile, req ResetRequest) 
 				targets[part] = req.Offset
 			}
 		case ResetTimestamp:
-			listed, err := adm.ListOffsetsAfterMilli(cctx, req.TimestampMs, req.Topic)
+			listed, err := listOffsetsCompat(cctx, cl, req.TimestampMs, req.Topic)
 			if err != nil {
 				return nil, errors.New(FriendlyError(err))
 			}
-			ends, _ := adm.ListEndOffsets(cctx, req.Topic)
+			ends, _ := listOffsetsCompat(cctx, cl, -1, req.Topic)
 			for _, part := range parts {
 				if lo, ok := listed.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
 					targets[part] = lo.Offset

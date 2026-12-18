@@ -76,6 +76,34 @@ func validProfile() ClusterProfile {
 	}
 }
 
+// TestNewProfileGeneratesDistinctClientIDs verifies that every new profile
+// gets its own random client.id and that legacy profiles without one are
+// backfilled during Normalize.
+func TestNewProfileGeneratesDistinctClientIDs(t *testing.T) {
+	seen := map[string]bool{}
+	for i := 0; i < 50; i++ {
+		p := NewProfile()
+		if !strings.HasPrefix(p.ClientID, "kafkaduo-") || len(p.ClientID) <= len("kafkaduo-") {
+			t.Fatalf("client.id = %q", p.ClientID)
+		}
+		if seen[p.ClientID] {
+			t.Fatalf("duplicate client.id generated: %q", p.ClientID)
+		}
+		seen[p.ClientID] = true
+		if seen[p.ID] {
+			t.Fatalf("duplicate profile id generated: %q", p.ID)
+		}
+		seen[p.ID] = true
+	}
+
+	legacy := validProfile()
+	legacy.ClientID = ""
+	legacy.Normalize()
+	if !strings.HasPrefix(legacy.ClientID, "kafkaduo-") {
+		t.Fatalf("legacy profile client.id not backfilled: %q", legacy.ClientID)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	p := validProfile()
 	if problems := p.Validate(); len(problems) != 0 {
@@ -487,7 +515,7 @@ func TestProfileCloneAndNormalize(t *testing.T) {
 
 func TestKafkaVersionOptionsAndSelection(t *testing.T) {
 	opts := KafkaVersionOptions()
-	for _, want := range []string{"0.11", "1.0", "1.1", "2.0", "2.1", "2.8", "3.0", "3.7"} {
+	for _, want := range []string{"0.10.0", "0.10.2", "0.11", "1.0", "1.1", "2.0", "2.1", "2.8", "3.0", "3.7"} {
 		found := false
 		for _, got := range opts {
 			if got == want {
@@ -511,7 +539,7 @@ func TestKafkaVersionOptionsAndSelection(t *testing.T) {
 
 	// Callers get a copy of the option list.
 	opts[0] = "mutated"
-	if KafkaVersionOptions()[0] != "0.11" {
+	if KafkaVersionOptions()[0] != "0.10.0" {
 		t.Error("KafkaVersionOptions exposed internal slice")
 	}
 

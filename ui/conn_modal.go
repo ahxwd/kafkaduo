@@ -115,7 +115,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		kafkaVersion := ui.NewSignal(orig.EffectiveKafkaVersion())
 		bootstrap := ui.NewSignal(orig.BootstrapServers)
 		zkHosts := ui.NewSignal(orig.ZKHosts)
-		zkChroot := ui.NewSignal(orig.ZKChroot)
+		// Root ("/", stored canonically as "") is shown as "/" so the field is
+		// never blank on a new or root-scoped ZooKeeper connection.
+		zkChroot := ui.NewSignal(kafka.ChrootDisplay(orig.ZKChroot))
 		zkTimeout := ui.NewSignal(strconv.Itoa(orig.ZKTimeoutMs))
 		clientID := ui.NewSignal(orig.ClientID)
 		allowOverride := ui.NewSignal(orig.AllowExtraOverrideClientID)
@@ -403,15 +405,24 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			}
 			p := buildProfile()
 			if probs := blockingProblems(p); len(probs) > 0 {
-				formErr.Set(tr("请先修正：") + strings.Join(probs, "；"))
+				msg := tr("请先修正：") + strings.Join(probs, "；")
+				formErr.Set(msg)
+				// The form body may be scrolled away from the banner, so also
+				// surface the failure as a toast; otherwise Save looks like it
+				// silently did nothing.
+				c.AddToast(ui.Toast{Title: tr("保存失败"), Description: msg, Type: "error"})
 				return
 			}
 			if st.ProfileBusy(orig.ID) {
-				formErr.Set(tr("请先断开连接后再修改连接配置"))
+				msg := tr("请先断开连接后再修改连接配置")
+				formErr.Set(msg)
+				c.AddToast(ui.Toast{Title: tr("保存失败"), Description: msg, Type: "error"})
 				return
 			}
 			if !st.UpsertProfile(ui.Current(), p) {
-				formErr.Set(tr("请先断开连接后再修改连接配置"))
+				msg := tr("请先断开连接后再修改连接配置")
+				formErr.Set(msg)
+				c.AddToast(ui.Toast{Title: tr("保存失败"), Description: msg, Type: "error"})
 				return
 			}
 			closeDialog()
@@ -513,7 +524,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								Label(tr("Kafka 集群版本"))
 						})
 					})
-					ui.Text(tr("client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01）；Kafka 集群版本限制协议版本上限，支持 0.11 至 3.7。")).Style(hintStyle)
+					ui.Text(tr("client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01），新建连接时自动随机生成且互不相同；Kafka 集群版本限制协议版本上限，支持 0.10.0 至 3.7。")).Style(hintStyle)
 					ui.Switch(allowOverride, tr("允许 ExtraProperties 中的 client.id 覆盖显式 ClientID（默认关闭）"))
 					ui.Text(tr("默认由显式 ClientID 兜底生效；开启后，已启用的扩展属性 client.id 优先。")).Style(hintStyle)
 				})
@@ -548,7 +559,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 								ui.Text(tr("chroot 路径")).Style(fieldLabelStyle)
-								ui.TextInput(zkChroot).Placeholder(tr("/kafka 或 /（根路径）")).Label(tr("chroot 路径"))
+								ui.TextInput(zkChroot).Placeholder(tr("/（根路径，默认），或 /kafka")).Label(tr("chroot 路径"))
 							})
 							ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
 								ui.Text(tr("会话超时（毫秒）")).Style(fieldLabelStyle)
@@ -908,7 +919,13 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			// Footer.
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(10, 18),
 				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-				ui.Text(tr("保存后可在左侧一键连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)
+				ui.Dynamic(func() {
+					if msg := formErr.Get(); msg != "" {
+						ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
+						return
+					}
+					ui.Text(tr("保存后可在左侧一键连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)
+				})
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)
 				if existing {

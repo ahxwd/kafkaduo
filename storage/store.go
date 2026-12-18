@@ -23,9 +23,10 @@ const (
 
 // Preferences holds app-level settings that survive restarts.
 type Preferences struct {
-	ActiveProfileID string            `json:"active_profile_id,omitempty"`
-	SidebarWidth    float32           `json:"sidebar_width,omitempty"`
-	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
+	ActiveProfileID  string            `json:"active_profile_id,omitempty"`
+	SidebarWidth     float32           `json:"sidebar_width,omitempty"`
+	SidebarCollapsed bool              `json:"sidebar_collapsed,omitempty"`
+	Theme            string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
 	LastTopic       map[string]string `json:"last_topic,omitempty"`
 	LastTab         string            `json:"last_tab,omitempty"`
 
@@ -504,12 +505,18 @@ func Import(raw []byte) ([]kafka.ClusterProfile, error) {
 		return nil, errors.New("导入内容里没有连接配置")
 	}
 	seen := map[string]bool{}
+	seenClientIDs := map[string]bool{}
 	for i := range profiles {
 		profiles[i].Normalize()
 		if profiles[i].ID == "" || seen[profiles[i].ID] {
 			profiles[i].ID = kafka.NewID()
 		}
 		seen[profiles[i].ID] = true
+		// Imported connections must not share a client.id with each other.
+		if seenClientIDs[profiles[i].ClientID] {
+			profiles[i].ClientID = kafka.NewClientID()
+		}
+		seenClientIDs[profiles[i].ClientID] = true
 		if strings.TrimSpace(profiles[i].Name) == "" {
 			profiles[i].Name = fmt.Sprintf("导入连接 %d", i+1)
 		}

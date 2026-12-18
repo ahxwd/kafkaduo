@@ -144,60 +144,68 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 		return nil, nil
 	}
 
-	starts, err := adm.ListStartOffsets(ctx, req.Topic)
+	starts, err := listOffsetsCompat(ctx, cl, -2, req.Topic)
 	if err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
-	ends, err := adm.ListEndOffsets(ctx, req.Topic)
+	ends, err := listOffsetsCompat(ctx, cl, -1, req.Topic)
 	if err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
 
-	// Resolve per-partition start offsets.
+	// Resolve per-partition start offsets. Per-partition ListOffsets errors
+	// (authorization, leader/epoch issues, etc.) must not be mistaken for an
+	// empty partition: they are recorded and surfaced below.
 	begin := map[int32]int64{}
 	partStart := map[int32]int64{}
 	partEnd := map[int32]int64{}
+	offsetErrs := map[int32]error{}
+	resolveRange := func(part int32) {
+		start, end, offErr := offsetRangeChecked(starts, ends, req.Topic, part)
+		partStart[part], partEnd[part] = start, end
+		if offErr != nil {
+			offsetErrs[part] = offErr
+		}
+	}
 	switch req.Start {
 	case StartTimestamp:
-		tsList, err := adm.ListOffsetsAfterMilli(ctx, req.TimestampMs, req.Topic)
+		tsList, err := listOffsetsCompat(ctx, cl, req.TimestampMs, req.Topic)
 		if err != nil {
 			return nil, errors.New(FriendlyError(err))
 		}
 		for _, part := range partitions {
+			resolveRange(part)
 			lo, ok := tsList.Lookup(req.Topic, part)
-			start, end := int64(0), int64(0)
-			if s, ok2 := starts.Lookup(req.Topic, part); ok2 && s.Err == nil {
-				start = s.Offset
-			}
-			if e, ok2 := ends.Lookup(req.Topic, part); ok2 && e.Err == nil {
-				end = e.Offset
-			}
-			partStart[part], partEnd[part] = start, end
-			if ok && lo.Err == nil && lo.Offset >= 0 {
+			start, end := partStart[part], partEnd[part]
+			switch {
+			case !ok:
+				offsetErrs[part] = fmt.Errorf("分区 %d 未返回时间戳 Offset", part)
+				begin[part] = end
+			case lo.Err != nil:
+				offsetErrs[part] = fmt.Errorf("分区 %d 按时间戳查询 Offset 失败：%w", part, lo.Err)
+				begin[part] = end
+			case lo.Offset >= 0:
 				begin[part] = clampOffset(lo.Offset, start, end)
-			} else {
+			default:
 				begin[part] = end // nothing at or after that timestamp
 			}
 		}
 	case StartOffset:
 		for _, part := range partitions {
-			start, end := offsetRange(starts, ends, req.Topic, part)
-			partStart[part], partEnd[part] = start, end
-			begin[part] = clampOffset(req.Offset, start, end)
+			resolveRange(part)
+			begin[part] = clampOffset(req.Offset, partStart[part], partEnd[part])
 		}
 	case StartEarliest:
 		for _, part := range partitions {
-			start, end := offsetRange(starts, ends, req.Topic, part)
-			partStart[part], partEnd[part] = start, end
-			begin[part] = start
+			resolveRange(part)
+			begin[part] = partStart[part]
 		}
 	default: // StartLatest
 		for _, part := range partitions {
-			start, end := offsetRange(starts, ends, req.Topic, part)
-			partStart[part], partEnd[part] = start, end
-			b := end - int64(req.Limit)
-			if b < start {
-				b = start
+			resolveRange(part)
+			b := partEnd[part] - int64(req.Limit)
+			if b < partStart[part] {
+				b = partStart[part]
 			}
 			begin[part] = b
 		}
@@ -205,13 +213,27 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 
 	consume := map[string]map[int32]kgo.Offset{req.Topic: {}}
 	empty := true
+	var failedParts []int32
 	for _, part := range partitions {
-		if begin[part] < partEnd[part] {
+		line := fmt.Sprintf("FetchMessages range topic=%q partition=%d start=%d end=%d begin=%d",
+			req.Topic, part, partStart[part], partEnd[part], begin[part])
+		if offErr := offsetErrs[part]; offErr != nil {
+			failedParts = append(failedParts, part)
+			line += fmt.Sprintf(" offsetErr=%v", offErr)
+		} else if begin[part] < partEnd[part] {
 			empty = false
 		}
+		debugf("fetch", "%s", line)
 		consume[req.Topic][part] = kgo.NewOffset().At(begin[part])
 	}
+	if empty && len(failedParts) > 0 {
+		// Do not report "no messages" when the offsets could not actually be
+		// read: surface the underlying ListOffsets error instead.
+		return nil, fmt.Errorf("读取 Topic %q 的 %d/%d 个分区 Offset 失败：%s",
+			req.Topic, len(failedParts), len(partitions), FriendlyError(offsetErrs[failedParts[0]]))
+	}
 	if empty {
+		debugf("fetch", "FetchMessages topic=%q empty: all %d partitions have begin>=end", req.Topic, len(partitions))
 		return nil, nil
 	}
 	cl.AddConsumePartitions(consume)
@@ -238,10 +260,14 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 
 	var records []MessageRecord
 	var firstErr error
+	pollStart := time.Now()
+	timedOut := false
 	for !done() && collected < maxTotal {
 		fetches := cl.PollFetches(pollCtx)
 		if pollCtx.Err() != nil {
-			// Our own poll window elapsed; that is not an error.
+			// Our own poll window elapsed; that is not an error unless we
+			// have partitions with data to read and got nothing at all.
+			timedOut = true
 			break
 		}
 		if errs := fetches.Errors(); len(errs) > 0 {
@@ -268,11 +294,17 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 			break
 		}
 		if got == 0 && pollCtx.Err() != nil {
+			timedOut = true
 			break
 		}
 	}
 	if len(records) == 0 && firstErr != nil {
 		return nil, errors.New(FriendlyError(firstErr))
+	}
+	if len(records) == 0 && timedOut {
+		debugf("fetch", "FetchMessages topic=%q poll timeout after %s (partitions=%d, collected=0)", req.Topic, time.Since(pollStart).Round(time.Millisecond), len(partitions))
+		return nil, fmt.Errorf("等待 %s 未收到 Topic %q 的任何消息：分区存在可读区间，但 Broker 未返回数据（可能网络/Leader 异常、请求超时过短或数据已被清理）",
+			pollTimeout, req.Topic)
 	}
 	// Apply the global limit: for Latest keep the newest records, for the
 	// other start modes keep the oldest ones (ordered by timestamp, then
@@ -407,12 +439,12 @@ func StartTailStream(ctx context.Context, p ClusterProfile, req TailRequest) (*T
 		return nil, errors.New("Topic 没有可消费的分区")
 	}
 
-	starts, err := adm.ListStartOffsets(ctx, req.Topic)
+	starts, err := listOffsetsCompat(ctx, cl, -2, req.Topic)
 	if err != nil {
 		cl.Close()
 		return nil, errors.New(FriendlyError(err))
 	}
-	ends, err := adm.ListEndOffsets(ctx, req.Topic)
+	ends, err := listOffsetsCompat(ctx, cl, -1, req.Topic)
 	if err != nil {
 		cl.Close()
 		return nil, errors.New(FriendlyError(err))
@@ -426,7 +458,10 @@ func StartTailStream(ctx context.Context, p ClusterProfile, req TailRequest) (*T
 	}
 	consume := map[string]map[int32]kgo.Offset{req.Topic: {}}
 	for _, part := range partitions {
-		start, end := offsetRange(starts, ends, req.Topic, part)
+		start, end, offErr := offsetRangeChecked(starts, ends, req.Topic, part)
+		if offErr != nil {
+			debugf("tail", "StartTailStream offset error topic=%q partition=%d: %v", req.Topic, part, offErr)
+		}
 		stream.partStart[part], stream.partEnd[part] = start, end
 		// Live tail always begins at the current log end. We intentionally do
 		// not look back: the user asked to follow data produced from now on.
@@ -482,16 +517,44 @@ func (t *TailStream) Close() {
 	}
 }
 
-func offsetRange(starts, ends kadm.ListedOffsets, topic string, part int32) (start, end int64) {
-	if lo, ok := starts.Lookup(topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
-		start = lo.Offset
+func offsetRangeChecked(starts, ends kadm.ListedOffsets, topic string, part int32) (start, end int64, err error) {
+	slo, ok := starts.Lookup(topic, part)
+	switch {
+	case !ok:
+		err = fmt.Errorf("分区 %d 未返回起始 Offset", part)
+	case slo.Err != nil:
+		err = fmt.Errorf("分区 %d 读取起始 Offset 失败：%w", part, slo.Err)
+	case slo.Offset >= 0:
+		start = slo.Offset
 	}
-	if lo, ok := ends.Lookup(topic, part); ok && lo.Err == nil && lo.Offset >= 0 {
-		end = lo.Offset
+	elo, ok := ends.Lookup(topic, part)
+	switch {
+	case !ok:
+		if err == nil {
+			err = fmt.Errorf("分区 %d 未返回结束 Offset", part)
+		}
+	case elo.Err != nil:
+		if err == nil {
+			err = fmt.Errorf("分区 %d 读取结束 Offset 失败：%w", part, elo.Err)
+		}
+	case elo.Offset >= 0:
+		end = elo.Offset
+	}
+	if err != nil {
+		// A range obtained from partial/failed lookups is not trustworthy:
+		// return a zero-width range so callers never treat it as data.
+		return 0, 0, err
 	}
 	if end < start {
 		end = start
 	}
+	return start, end, nil
+}
+
+// offsetRange is the lenient variant kept for callers that only need a
+// best-effort range. It never reports ListOffsets errors.
+func offsetRange(starts, ends kadm.ListedOffsets, topic string, part int32) (start, end int64) {
+	start, end, _ = offsetRangeChecked(starts, ends, topic, part)
 	return start, end
 }
 

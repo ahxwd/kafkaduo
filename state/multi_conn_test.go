@@ -6,6 +6,30 @@ import (
 	"mygo-kafkatool/kafka"
 )
 
+// TestDuplicateProfileRegeneratesClientID verifies that copying a connection
+// gives the copy its own random client.id instead of sharing the source's.
+func TestDuplicateProfileRegeneratesClientID(t *testing.T) {
+	st := newStateWithStore(t)
+	a := kafka.NewProfile()
+	a.ID = "conn-dup-src"
+	a.Name = "源连接"
+	a.BootstrapServers = "127.0.0.1:9092"
+	a.ClientID = "kafkaduo-source"
+	st.Profiles.Set([]kafka.ClusterProfile{a})
+	st.DuplicateProfile(nil, a.ID)
+	profiles := st.Profiles.Peek()
+	if len(profiles) != 2 {
+		t.Fatalf("profiles = %+v", profiles)
+	}
+	cp := profiles[1]
+	if cp.ID == a.ID {
+		t.Fatalf("duplicate kept the source id %q", cp.ID)
+	}
+	if cp.ClientID == a.ClientID || cp.ClientID == "" {
+		t.Fatalf("duplicate client.id = %q, want a fresh value distinct from %q", cp.ClientID, a.ClientID)
+	}
+}
+
 // TestMultiConnectionRuntimesAreIsolated verifies that two connected profiles
 // keep independent brokers/topics/health/groups data, that switching the
 // active profile mirrors the right runtime into the workspace view signals,

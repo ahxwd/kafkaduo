@@ -152,6 +152,86 @@ func TestConnectionDialogCreateAndSave(t *testing.T) {
 	checkClean(t, tt)
 }
 
+// TestConnectionDialogEditPersistsChanges verifies that editing an existing
+// connection updates the in-memory profile, the persisted files, the sidebar
+// and the reopened dialog (including the root chroot shown as "/").
+func TestConnectionDialogEditPersistsChanges(t *testing.T) {
+	p := sampleProfile()
+	p.ZKDiscoveryEnabled = true
+	p.DiscoveryMode = kafka.DiscoveryZooKeeper
+	p.ZKHosts = "zk1:2181"
+	st := newTestState(t, p)
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if err := tt.Click("更多操作 " + p.Name); err != nil {
+		t.Fatalf("open menu: %v (texts=%q)", err, tt.Texts())
+	}
+	if err := tt.Click("编辑连接"); err != nil {
+		t.Fatalf("open editor: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("规范化 chroot：/（根路径）→ 读取 /brokers/ids/*") {
+		t.Fatalf("root chroot not shown as / in editor; texts=%q", tt.Texts())
+	}
+
+	if err := tt.Click("连接名称"); err != nil {
+		t.Fatalf("focus name: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("改名后的连接")
+	if err := tt.Click("client.id"); err != nil {
+		t.Fatalf("focus client.id: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("kafkaduo-edited")
+	if err := tt.Click("chroot 路径"); err != nil {
+		t.Fatalf("focus chroot: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("/kafka")
+	tt.Frame()
+
+	if err := tt.Click("保存连接"); err != nil {
+		t.Fatalf("save: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText("基础信息") {
+		t.Fatalf("editor still open after save; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("改名后的连接") {
+		t.Errorf("sidebar missing edited name; texts=%q", tt.Texts())
+	}
+	got := st.Profiles.Peek()[0]
+	if got.Name != "改名后的连接" || got.ClientID != "kafkaduo-edited" || got.ZKChroot != "/kafka" {
+		t.Fatalf("profile not updated: %+v", got)
+	}
+	loaded, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Profiles) != 1 || loaded.Profiles[0].Name != "改名后的连接" ||
+		loaded.Profiles[0].ClientID != "kafkaduo-edited" || loaded.Profiles[0].ZKChroot != "/kafka" {
+		t.Fatalf("edit not persisted: %+v", loaded.Profiles)
+	}
+
+	// Reopening shows the new values.
+	if err := tt.Click("更多操作 改名后的连接"); err != nil {
+		t.Fatalf("open menu after save: %v (texts=%q)", err, tt.Texts())
+	}
+	if err := tt.Click("编辑连接"); err != nil {
+		t.Fatalf("reopen editor: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("kafkaduo-edited") || tt.HasText("kafkaduo-test") {
+		t.Errorf("reopened editor did not prefill new client.id; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("规范化 chroot：/kafka → 读取 /kafka/brokers/ids/*") {
+		t.Errorf("reopened editor missing edited chroot; texts=%q", tt.Texts())
+	}
+}
+
 func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 	st := newTestState(t)
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
@@ -163,9 +243,14 @@ func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 	if err := tt.Click("ZooKeeper 发现"); err != nil {
 		t.Fatalf("switch to zookeeper: %v", err)
 	}
+	// The chroot path defaults to the ZooKeeper root "/".
+	if !tt.HasText("规范化 chroot：/（根路径）→ 读取 /brokers/ids/*") {
+		t.Errorf("chroot root default hint missing; texts=%q", tt.Texts())
+	}
 	if err := tt.Click("chroot 路径"); err != nil {
 		t.Fatalf("focus chroot: %v", err)
 	}
+	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("kafka/")
 	tt.Frame()
 	if !tt.HasText("规范化 chroot：/kafka → 读取 /kafka/brokers/ids/*") {

@@ -555,6 +555,12 @@ func kafkaVersionsFor(v string) (*kversion.Versions, error) {
 	switch strings.TrimSpace(v) {
 	case "", "3.7":
 		return kversion.V3_7_0(), nil
+	case "0.10.0":
+		return kversion.V0_10_0(), nil
+	case "0.10.1":
+		return kversion.V0_10_1(), nil
+	case "0.10.2":
+		return kversion.V0_10_2(), nil
 	case "0.11":
 		return kversion.V0_11_0(), nil
 	case "1.0":
