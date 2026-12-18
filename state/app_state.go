@@ -107,12 +107,15 @@ type TopicData struct {
 	DetailFindQuery *ui.Signal[string]
 	DetailFindIndex *ui.Signal[int]
 	// Live tail: TailRunning reflects an active follow, TailErr its last error.
-	// tailCancel/tailGen are runtime-only (not signals) used to stop the
-	// background poll loop and discard posts from a previous session.
-	TailRunning *ui.Signal[bool]
-	TailErr     *ui.Signal[string]
-	tailCancel  context.CancelFunc
-	tailGen     int
+	// TailReceived counts every record received in the current or last tail
+	// session while Messages keeps only the newest records within the left
+	// "条数" limit. tailCancel/tailGen are runtime-only (not signals) used to
+	// stop the background poll loop and discard posts from a previous session.
+	TailRunning  *ui.Signal[bool]
+	TailErr      *ui.Signal[string]
+	TailReceived *ui.Signal[int]
+	tailCancel   context.CancelFunc
+	tailGen      int
 	// SubTab: 0 partitions, 1 configs, 2 browse messages, 3 send.
 	SubTab    *ui.Signal[int]
 	ShowParts *ui.Signal[bool]
@@ -594,6 +597,7 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		DetailFindIndex: ui.NewSignal(0),
 		TailRunning:     ui.NewSignal(false),
 		TailErr:         ui.NewSignal(""),
+		TailReceived:    ui.NewSignal(0),
 		SubTab:          ui.NewSignal(0),
 		ShowParts:       ui.NewSignal(true),
 		Configs:         ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
@@ -1743,6 +1747,7 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 			return
 		}
 		s.Debugf("fetch", tr("拉取消息成功 %s：%d 条"), tab.Topic, len(msgs))
+		d.TailReceived.Set(0)
 		d.Messages.Set(msgs)
 		if len(msgs) == 0 {
 			d.SelectedKey.Set("")
@@ -1763,10 +1768,62 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	})
 }
 
+// tailFlushInterval bounds how often coalesced live records are flushed to the
+// UI thread, so a busy topic cannot flood the event loop with one post per
+// fetch batch. Live records also keep only the newest records within the
+// left "条数" (FetchLimit) window instead of growing without bound.
+const tailFlushInterval = 80 * time.Millisecond
+
+// tailEvent carries one poll result from the fetch goroutine to the tail loop.
+type tailEvent struct {
+	batch []kafka.MessageRecord
+	err   error
+}
+
+// tailLimitFrom reads the left "条数" input as the live window size.
+func tailLimitFrom(d *TopicData) (int, error) {
+	raw := strings.TrimSpace(d.FetchLimit.Peek())
+	if raw == "" {
+		return storage.DefaultFetchLimit, nil
+	}
+	n, err := parseInt64Field(raw, tr("拉取条数"))
+	if err != nil {
+		return 0, err
+	}
+	if n < 1 || n > MaxFetchLimit {
+		return 0, fmt.Errorf(tr("拉取条数需在 1–%d 之间"), MaxFetchLimit)
+	}
+	return int(n), nil
+}
+
+// trimTailWindow keeps only the newest limit records in a fresh slice so the
+// previous backing array (and the dropped payloads) can be collected.
+func trimTailWindow(msgs []kafka.MessageRecord, limit int) []kafka.MessageRecord {
+	if limit <= 0 || len(msgs) <= limit {
+		return msgs
+	}
+	out := make([]kafka.MessageRecord, limit)
+	copy(out, msgs[len(msgs)-limit:])
+	return out
+}
+
+// containsMessageKey reports whether key still exists in msgs.
+func containsMessageKey(msgs []kafka.MessageRecord, key string) bool {
+	for i := range msgs {
+		if MessageKey(msgs[i]) == key {
+			return true
+		}
+	}
+	return false
+}
+
 // StartTail begins a live follow on the topic tab. It starts at the current
 // end offset of each selected partition and streams newly arriving records
-// into d.Messages. Each batch is posted back to the UI thread. No consumer
-// group is joined and no offset is committed.
+// into d.Messages, keeping only the newest records within the left "条数"
+// limit. Fetch results from the background poller are coalesced and flushed
+// to the UI thread at most every tailFlushInterval, so high-throughput topics
+// cannot flood the event loop or grow the message list without bound. No
+// consumer group is joined and no offset is committed.
 func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	tab, ok := s.TabByID(tabID)
 	if !ok {
@@ -1793,6 +1850,11 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 		}
 		req.Partition = int32(n)
 	}
+	limit, err := tailLimitFrom(d)
+	if err != nil {
+		d.TailErr.Set(err.Error())
+		return
+	}
 
 	// The tail context derives from this profile's task context so that a
 	// disconnect/reconnect/delete cancels the poll loop even if the tab-level
@@ -1808,7 +1870,12 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	d.TailRunning.Set(true)
 	d.TailErr.Set("")
 	d.Fetched.Set(true)
-	s.Debugf("tail", tr("开始实时消费 %s（分区=%d）"), tab.Topic, req.Partition)
+	d.TailReceived.Set(0)
+	// Start each live session from a clean, bounded live view instead of
+	// mixing a previous snapshot with the live stream.
+	d.Messages.Set([]kafka.MessageRecord{})
+	d.SelectedKey.Set("")
+	s.Debugf("tail", tr("开始实时消费 %s（分区=%d，保留最近 %d 条）"), tab.Topic, req.Partition, limit)
 
 	go func() {
 		defer cancel()
@@ -1826,40 +1893,90 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 			return
 		}
 		defer stream.Close()
-		for {
-			batch, err := stream.Poll(ctx)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				msg := kafka.FriendlyError(err)
-				c.Post(func() {
-					if gen != d.tailGen {
-						return
+
+		// The poller runs separately so the tail loop can coalesce records on
+		// a fixed cadence while Poll blocks waiting for new data.
+		events := make(chan tailEvent, 4)
+		go func() {
+			defer close(events)
+			for {
+				batch, perr := stream.Poll(ctx)
+				if ctx.Err() != nil {
+					return
+				}
+				if perr != nil {
+					select {
+					case events <- tailEvent{err: perr}:
+					case <-ctx.Done():
 					}
-					s.Debugf("tail", tr("实时消费中断 %s：%s"), tab.Topic, msg)
-					d.TailErr.Set(msg)
-					d.TailRunning.Set(false)
-				})
+					return
+				}
+				if len(batch) == 0 {
+					continue
+				}
+				select {
+				case events <- tailEvent{batch: batch}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+
+		ticker := time.NewTicker(tailFlushInterval)
+		defer ticker.Stop()
+		pending := make([]kafka.MessageRecord, 0, limit)
+		received := 0
+		flush := func() {
+			if len(pending) == 0 {
 				return
 			}
-			if len(batch) == 0 {
-				continue
-			}
-			got := batch
+			batch := slices.Clone(pending)
+			total := received
+			pending = pending[:0]
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
 				}
-				msgs := append(d.Messages.Peek(), got...)
-				if len(msgs) > MaxFetchLimit {
-					msgs = msgs[len(msgs)-MaxFetchLimit:]
-				}
+				msgs := trimTailWindow(append(d.Messages.Peek(), batch...), limit)
 				d.Messages.Set(msgs)
-				if d.SelectedKey.Peek() == "" && len(msgs) > 0 {
-					d.SelectedKey.Set(MessageKey(msgs[0]))
+				d.TailReceived.Set(total)
+				if len(msgs) > 0 {
+					key := d.SelectedKey.Peek()
+					if key == "" || !containsMessageKey(msgs, key) {
+						d.SelectedKey.Set(MessageKey(msgs[len(msgs)-1]))
+					}
 				}
 			})
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case ev, ok := <-events:
+				if !ok {
+					return
+				}
+				if ev.err != nil {
+					flush()
+					msg := kafka.FriendlyError(ev.err)
+					c.Post(func() {
+						if gen != d.tailGen {
+							return
+						}
+						s.Debugf("tail", tr("实时消费中断 %s：%s"), tab.Topic, msg)
+						d.TailErr.Set(msg)
+						d.TailRunning.Set(false)
+					})
+					return
+				}
+				pending = append(pending, ev.batch...)
+				received += len(ev.batch)
+				if len(pending) > limit {
+					pending = slices.Clone(pending[len(pending)-limit:])
+				}
+			case <-ticker.C:
+				flush()
+			}
 		}
 	}()
 }

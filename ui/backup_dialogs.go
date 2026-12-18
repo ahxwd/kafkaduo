@@ -59,13 +59,13 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 			backups.Set(list)
 		}
 
-		ui.Text(tr("备份")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("备份")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(tr("备份包含全部连接配置、SASL 密码、JAAS 配置、ksqlDB 凭据、偏好设置与更新 Token，保存为一个 JSON 文件。")).Style(hintStyle, s.LineHeight(1.5))
 		ui.Dynamic(func() {
 			if strings.TrimSpace(st.BackupKey.Get()) != "" {
-				ui.Text(tr("✓ 已配置备份密钥：敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存")).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+				ui.Text(tr("✓ 已配置备份密钥：敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
 			} else {
-				ui.Text(tr("未配置备份密钥：备份将以明文 JSON 保存。可在 设置 → 备份与恢复 中配置后量子加密密钥。")).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+				ui.Text(tr("未配置备份密钥：备份将以明文 JSON 保存。可在 设置 → 备份与恢复 中配置后量子加密密钥。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning))
 			}
 		})
 		ui.Text(func() string {
@@ -104,7 +104,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 			})
 		})
 		ui.Show(func() bool { return notice.Get() != "" }, func() {
-			ui.Text(notice).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+			ui.Text(notice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
 		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
@@ -204,7 +204,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 			c.Toast(fmt.Sprintf(tr("已从备份恢复（创建于 %s）"), bf.CreatedAt))
 		}
 
-		ui.Text(tr("恢复备份")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("恢复备份")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(tr("恢复会先断开所有现有连接并关闭标签页，然后用备份中的连接、凭据与偏好设置替换当前配置。恢复后不会自动连接集群。")).Style(hintStyle, s.LineHeight(1.5))
 		ui.TextArea(text).Placeholder(tr("粘贴 kafkaduo-backup.json 的内容…")).Lines(6, 12).Label(tr("备份 JSON")).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {

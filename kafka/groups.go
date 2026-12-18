@@ -87,6 +87,9 @@ func ListGroups(ctx context.Context, p ClusterProfile) ([]GroupSummary, error) {
 	if lagErr != nil {
 		debugf("groups", "ListGroups Lag error (lags=%d): %v", len(lags), lagErr)
 	}
+	if lags != nil {
+		repairGroupLagOffsets(cctx, cl, lags)
+	}
 	if lagErr != nil && lags == nil {
 		// Fall back to plain describe so the list still works on clusters
 		// where lag calculation is not permitted.
@@ -176,6 +179,7 @@ func GetGroupDetail(ctx context.Context, p ClusterProfile, group string) (*Group
 	if err := l.Error(); err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
+	repairGroupLagOffsets(cctx, cl, lags)
 	return detailFromLag(l), nil
 }
 

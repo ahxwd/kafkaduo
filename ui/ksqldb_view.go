@@ -58,7 +58,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 	ui.Column().Style(fillCol).Children(func() {
 		// Header.
 		ui.Row().Style(topBar).Children(func() {
-			ui.Text("ksqlDB").Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text("ksqlDB").Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 			ui.Dynamic(func() {
 				p, ok := ksqlProfile(st, tab.ProfileID)
 				if !ok || !p.HasKSQLDB() {
@@ -94,7 +94,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 		}, func() {
 			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 				ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
-					ui.Text(tr("尚未配置 ksqlDB 端点")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+					ui.Text(tr("尚未配置 ksqlDB 端点")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 					ui.Text(tr("填写 ksqlDB REST 地址（如 http://localhost:8088）后，即可在此浏览 Streams / Tables / Queries / Topics、查看对象详情、执行 ksqlDB SQL 并查看实时查询结果与历史日志。")).Style(hintStyle, s.LineHeight(1.6))
 					ui.Button(tr("配置 ksqlDB")).Style(smallBtn).OnClick(func() { cfgOpen.Set(true) })
 				})
@@ -275,7 +275,7 @@ func ksqlDetailPane(st *state.AppState, profileID string, krt *state.KSQLDBRunti
 					if msg := krt.DetailErr.Get(); msg != "" {
 						ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 							s.Background(s.Palette.Danger.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35))).Children(func() {
-							ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+							ui.Text(msg).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
 						})
 						return
 					}
@@ -312,7 +312,7 @@ func ksqlDetailPane(st *state.AppState, profileID string, krt *state.KSQLDBRunti
 func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 	ui.Column().Style(s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(d.Name).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text(d.Name).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 			if d.Kind != "" {
 				pill(d.Kind, "accent")
 			}
@@ -331,7 +331,7 @@ func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 				kvRow(tr("统计"), d.Statistics)
 			}
 		})
-		ui.Text(fmt.Sprintf(tr("字段（%d）"), len(d.Fields))).Style(s.FontSize(13), s.FontWeight(s.Bold))
+		ui.Text(fmt.Sprintf(tr("字段（%d）"), len(d.Fields))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 		if len(d.Fields) == 0 {
 			ui.Text(tr("该对象没有字段信息。")).Style(hintStyle)
 		} else {
@@ -344,7 +344,7 @@ func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 					})
 					for _, f := range d.Fields {
 						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(2, 4)).Children(func() {
-							ui.Text(f.Name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.Width(180), s.NoShrink(true), s.SingleLine(true)).Tooltip(f.Name)
+							ui.Text(f.Name).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.Width(180), s.NoShrink(true), s.SingleLine(true)).Tooltip(f.Name)
 							ui.Text(f.Type).Style(small, s.Width(140), s.NoShrink(true), s.SingleLine(true)).Tooltip(f.Type)
 							if f.Schema != "" {
 								ui.Text(f.Schema).Style(tiny, muted, s.Grow(1), s.SingleLine(true)).Tooltip(f.Schema)
@@ -357,7 +357,7 @@ func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 			})
 		}
 		if len(d.ReadQueries) > 0 {
-			ui.Text(fmt.Sprintf(tr("读取查询（%d）"), len(d.ReadQueries))).Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(fmt.Sprintf(tr("读取查询（%d）"), len(d.ReadQueries))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Column().Style(s.Gap(4)).Children(func() {
 				for _, q := range d.ReadQueries {
 					ui.Text(q).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
@@ -365,7 +365,7 @@ func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 			})
 		}
 		if len(d.WriteQueries) > 0 {
-			ui.Text(fmt.Sprintf(tr("写入查询（%d）"), len(d.WriteQueries))).Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(fmt.Sprintf(tr("写入查询（%d）"), len(d.WriteQueries))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Column().Style(s.Gap(4)).Children(func() {
 				for _, q := range d.WriteQueries {
 					ui.Text(q).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
@@ -378,7 +378,7 @@ func ksqlSourceDetail(d *kafka.KSQLDBSourceDetail) {
 func ksqlQueryDetail(q *kafka.KSQLDBQuery) {
 	ui.Column().Style(s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text("Query "+q.ID).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text("Query "+q.ID).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 			if q.State != "" {
 				pill(q.State, "accent")
 			}
@@ -396,12 +396,12 @@ func ksqlQueryDetail(q *kafka.KSQLDBQuery) {
 			}
 		})
 		if q.Schema != "" {
-			ui.Text("Schema").Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text("Schema").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Box().Style(insetBox).Children(func() {
 				ui.Text(q.Schema).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
 			})
 		}
-		ui.Text("SQL").Style(s.FontSize(13), s.FontWeight(s.Bold))
+		ui.Text("SQL").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 		ui.Box().Style(insetBox).Children(func() {
 			ui.Text(q.QueryString).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
 		})
@@ -411,7 +411,7 @@ func ksqlQueryDetail(q *kafka.KSQLDBQuery) {
 func ksqlTopicDetail(st *state.AppState, profileID string, t *kafka.KSQLDBTopic) {
 	ui.Column().Style(s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(t.Name).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			ui.Text(t.Name).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 			ui.Spacer()
 			ui.Button(tr("打开 Topic 标签页")).Style(smallBtn).OnClick(func() {
 				st.ActivateProfile(ui.Current(), profileID)
@@ -472,12 +472,13 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 				for i, n := range names {
 					cols[i] = ui.TableColumn{Title: n, Width: 160}
 				}
-				ui.Table(krt.Rows, func(r state.KSQLRow) int { return r.ID }, cols, func(r state.KSQLRow, col int) {
+				tbl := ui.Table(krt.Rows, func(r state.KSQLRow) int { return r.ID }, cols, func(r state.KSQLRow, col int) {
 					if col < len(r.Values) {
 						v := r.Values[col]
 						ui.Text(v).Style(small, s.SingleLine(true)).Tooltip(v)
 					}
 				}).RowHeight(28).Label(tr("ksqlDB 查询结果")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
 			})
 		})
 
@@ -497,7 +498,7 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 					ui.Text(tr("暂无日志。运行查询后这里会显示流式开始 / 结束、行数统计与错误信息。")).Style(hintStyle)
 				})
 				ui.Text(func() string { return strings.Join(krt.Logs.Get(), "\n") }).
-					Style(s.FontSize(11), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
+					Style(s.FontSize(fs(11)), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true)).Selectable()
 			})
 		})
 	})
@@ -535,7 +536,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 					})
 					ui.Text(entry.SQL).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
 					if entry.Error != "" {
-						ui.Text(tr("错误：")+entry.Error).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.BreakAll(true))
+						ui.Text(tr("错误：")+entry.Error).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.BreakAll(true))
 					}
 					if len(entry.Logs) > 0 {
 						logs := entry.Logs
@@ -543,7 +544,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 							logs = logs[len(logs)-5:]
 						}
 						ui.Box().Style(insetBox).Children(func() {
-							ui.Text(strings.Join(logs, "\n")).Style(s.FontSize(11), muted, s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
+							ui.Text(strings.Join(logs, "\n")).Style(s.FontSize(fs(11)), muted, s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
 						})
 					}
 				})
@@ -587,7 +588,7 @@ func ksqldbConfigDialog(st *state.AppState, open *ui.Signal[bool], profileID str
 			c.Toast(tr("ksqlDB 配置已保存"))
 		}
 
-		ui.Text(tr("配置 ksqlDB")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("配置 ksqlDB")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(tr("ksqlDB 使用独立 REST 端点（默认端口 8088）。留空 URL 可关闭该连接的 ksqlDB 集成。")).Style(hintStyle, s.LineHeight(1.5))
 		field("ksqlDB URL", tr("例如 http://localhost:8088 或 https://ksqldb.example.com:8088"), func() {
 			ui.TextInput(urlSig).Placeholder("http://localhost:8088").Label("ksqlDB URL").Style(s.Width(s.Fill))

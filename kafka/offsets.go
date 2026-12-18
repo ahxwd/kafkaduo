@@ -78,6 +78,97 @@ func listOffsetsCompat(ctx context.Context, cl *kgo.Client, timestamp int64, top
 	return list, nil
 }
 
+// repairGroupLagOffsets fixes the start/end offsets (and the resulting lag)
+// of consumer group lag results on brokers that answer ListOffsets with v0.
+//
+// kadm's Lag calls ListStartOffsets/ListEndOffsets internally; on Kafka 0.10.0
+// those come back with Offset = -1 for every partition (the real values sit in
+// the v0 OldStyleOffsets array). The UI then shows "Log End 0" and lag 0. When
+// such unset end offsets are detected we re-list start/end offsets through
+// listOffsetsCompat and recompute each partition's lag with the same rules
+// kadm uses: end - commit for committed partitions, end - start otherwise.
+func repairGroupLagOffsets(ctx context.Context, cl *kgo.Client, lags kadm.DescribedGroupLags) {
+	if !groupLagsNeedOffsetRepair(lags) {
+		return
+	}
+	seen := map[string]struct{}{}
+	for _, l := range lags {
+		for t := range l.Lag {
+			seen[t] = struct{}{}
+		}
+	}
+	if len(seen) == 0 {
+		return
+	}
+	topics := make([]string, 0, len(seen))
+	for t := range seen {
+		topics = append(topics, t)
+	}
+	starts, startErr := listOffsetsCompat(ctx, cl, -2, topics...)
+	if startErr != nil {
+		debugf("groups", "repairGroupLagOffsets start offsets error: %v", startErr)
+	}
+	ends, endErr := listOffsetsCompat(ctx, cl, -1, topics...)
+	if endErr != nil {
+		debugf("groups", "repairGroupLagOffsets end offsets error: %v", endErr)
+	}
+	applyCompatOffsetsToGroupLags(lags, starts, ends)
+}
+
+// groupLagsNeedOffsetRepair reports whether any partition has an end offset
+// that kadm left unset (-1 with no error), which only happens when the broker
+// replied with the legacy v0 ListOffsets shape.
+func groupLagsNeedOffsetRepair(lags kadm.DescribedGroupLags) bool {
+	for _, l := range lags {
+		for _, parts := range l.Lag {
+			for _, ml := range parts {
+				if ml.Err == nil && ml.End.Err == nil && ml.End.Offset < 0 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// applyCompatOffsetsToGroupLags overlays compatible ListOffsets results onto
+// group lags and recomputes each partition's lag.
+func applyCompatOffsetsToGroupLags(lags kadm.DescribedGroupLags, starts, ends kadm.ListedOffsets) {
+	for _, l := range lags {
+		for t, parts := range l.Lag {
+			tstart := starts[t]
+			tend := ends[t]
+			for p, ml := range parts {
+				if e, ok := tend[p]; ok {
+					ml.End = e
+					if ml.Err == nil {
+						ml.Err = e.Err
+					}
+				}
+				if s, ok := tstart[p]; ok {
+					ml.Start = s
+				}
+				if ml.Err == nil && ml.End.Err == nil {
+					lag := ml.End.Offset
+					if ml.Start.Err == nil && ml.Start.Offset >= 0 {
+						lag = ml.End.Offset - ml.Start.Offset
+					}
+					if ml.Commit.At >= 0 {
+						lag = ml.End.Offset - ml.Commit.At
+					}
+					if lag < 0 {
+						lag = 0
+					}
+					ml.Lag = lag
+				} else if ml.Err != nil {
+					ml.Lag = -1
+				}
+				parts[p] = ml
+			}
+		}
+	}
+}
+
 // mergeListOffsetsResponse folds one ListOffsets response shard into list,
 // handling both the v1+ Offset field and the v0 OldStyleOffsets array.
 func mergeListOffsetsResponse(list kadm.ListedOffsets, resp *kmsg.ListOffsetsResponse) {

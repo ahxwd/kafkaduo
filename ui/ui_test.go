@@ -768,9 +768,18 @@ func TestSettingsDialogSavesDefaults(t *testing.T) {
 		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, want := range []string{"设置", "外观", "消息浏览默认值", "集群监控", "在线更新", "默认拉取条数", "默认起始位置", "默认过滤模式", "默认解码方式", "更新通道", "检查更新", "保存设置"} {
+	for _, want := range []string{"设置", "外观", "消息浏览", "侧边栏与操作", "集群监控", "备份与恢复", "在线更新", "调试与日志", "主题", "界面语言", "保存设置"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings dialog missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("消息浏览"); err != nil {
+		t.Fatalf("open message browsing category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"消息浏览默认值", "默认拉取条数", "默认起始位置", "默认过滤模式", "默认解码方式", "消息时间显示"} {
+		if !tt.HasText(want) {
+			t.Errorf("message browsing category missing %q; texts=%q", want, tt.Texts())
 		}
 	}
 
@@ -839,7 +848,10 @@ func TestSettingsOnlineUpdateCheck(t *testing.T) {
 		t.Fatalf("open settings: %v", err)
 	}
 	tt.Frame()
-	scrollAt(t, tt, "外观", 400)
+	if err := tt.Click("在线更新"); err != nil {
+		t.Fatalf("open updates category: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatalf("click check updates: %v (texts %q)", err, tt.Texts())
 	}
@@ -876,7 +888,10 @@ func TestSettingsMetricsURLPersists(t *testing.T) {
 		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	scrollAt(t, tt, "集群监控", 140)
+	if err := tt.Click("集群监控"); err != nil {
+		t.Fatalf("open monitoring category: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if err := tt.Click("监控指标源 URL"); err != nil {
 		t.Fatalf("focus metrics url: %v (texts %q)", err, tt.Texts())
 	}

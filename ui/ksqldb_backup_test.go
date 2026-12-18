@@ -74,16 +74,28 @@ func TestBackupDialogPlaintextAndEncrypted(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if !tt.HasText("备份") || !tt.HasText("恢复") {
-		t.Fatalf("sidebar missing 备份/恢复 buttons; texts=%q", tt.Texts())
+	if tt.HasText("备份") || tt.HasText("恢复") {
+		t.Errorf("sidebar should no longer host 备份/恢复, they moved to settings; texts=%q", tt.Texts())
 	}
 	if tt.HasText("导入") || tt.HasText("导出") {
 		t.Errorf("legacy 导入/导出 buttons should be gone; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("备份"); err != nil {
-		t.Fatalf("open backup dialog: %v (texts=%q)", err, tt.Texts())
+	openBackupFromSettings := func() {
+		t.Helper()
+		if err := tt.Click("打开设置"); err != nil {
+			t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
+		if err := tt.Click("备份与恢复"); err != nil {
+			t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
+		if err := tt.Click("备份"); err != nil {
+			t.Fatalf("open backup dialog from settings: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
 	}
-	tt.Frame()
+	openBackupFromSettings()
 	for _, want := range []string{"最近备份", "未配置备份密钥", "自动备份：已关闭 · 间隔 24 小时 · 保留 7 份", "立即备份", "另存为 JSON…", "打开备份目录", "备份目录"} {
 		if !tt.HasText(want) {
 			t.Errorf("backup dialog missing %q; texts=%q", want, tt.Texts())
@@ -123,10 +135,7 @@ func TestBackupDialogPlaintextAndEncrypted(t *testing.T) {
 	// Configure a backup key and open the dialog again.
 	st.SetBackupKey(nil, "ui-post-quantum-key")
 	tt.Frame()
-	if err := tt.Click("备份"); err != nil {
-		t.Fatalf("reopen backup dialog: %v (texts=%q)", err, tt.Texts())
-	}
-	tt.Frame()
+	openBackupFromSettings()
 	if !tt.HasText("✓ 已配置备份密钥：敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存") {
 		t.Errorf("backup dialog missing configured-key notice; texts=%q", tt.Texts())
 	}
@@ -186,8 +195,16 @@ func TestRestoreDialogReplacesConnections(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
+	if err := tt.Click("打开设置"); err != nil {
+		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("备份与恢复"); err != nil {
+		t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if err := tt.Click("恢复"); err != nil {
-		t.Fatalf("open restore dialog: %v (texts=%q)", err, tt.Texts())
+		t.Fatalf("open restore dialog from settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
 	for _, want := range []string{"恢复备份", "备份 JSON", "备份解密密钥", "从文件选择…", "恢复并覆盖当前配置"} {
@@ -246,8 +263,11 @@ func TestSettingsStartupAndBackupSection(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	scrollAt(t, tt, "外观", 4000)
-	for _, want := range []string{"启动行为", "启动时自动连接上次活跃连接（默认关闭）", "备份与恢复", "自动备份间隔（小时）", "备份保留份数", "启用自动备份（默认开启）", "备份加密密钥"} {
+	if err := tt.Click("侧边栏与操作"); err != nil {
+		t.Fatalf("open sidebar category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"启动行为", "启动时自动连接上次活跃连接（默认关闭）", "侧边栏隐藏内部 Topic（如 __consumer_offsets）", "创建 Topic 默认值", "默认分区数", "默认副本因子"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings missing %q; texts=%q", want, tt.Texts())
 		}
@@ -261,6 +281,15 @@ func TestSettingsStartupAndBackupSection(t *testing.T) {
 		t.Fatalf("toggle auto connect: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	if err := tt.Click("备份与恢复"); err != nil {
+		t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"自动备份间隔（小时）", "备份保留份数", "启用自动备份（默认开启）", "备份加密密钥"} {
+		if !tt.HasText(want) {
+			t.Errorf("backup settings missing %q; texts=%q", want, tt.Texts())
+		}
+	}
 	if err := tt.Click("自动备份间隔（小时）"); err != nil {
 		t.Fatalf("focus backup interval: %v (texts=%q)", err, tt.Texts())
 	}

@@ -16,15 +16,14 @@ import (
 // Sidebar renders the left navigation: a compact connection list that expands
 // into the cluster overview, topics and consumer groups, plus the dialogs that
 // belong to them (connection editor, create topic, import/export, deletes).
-// collapsed hides the whole pane (the workspace then shows the expand button).
-func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
+// The whole-sidebar collapse/expand toggle and settings live in the window
+// title bar.
+func Sidebar(st *state.AppState) {
 	c := ui.Current()
 	editing := ui.NewSignal[*kafka.ClusterProfile](nil)
 	creatingTopic := ui.NewSignal(false)
 	confirmDeleteTopic := ui.NewSignal("")
 	confirmDeleteProfile := ui.NewSignal("")
-	showBackup := ui.NewSignal(false)
-	showRestore := ui.NewSignal(false)
 	topicFilter := ui.NewSignal("")
 	connFilter := ui.NewSignal("")
 	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
@@ -125,25 +124,19 @@ func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 		expanded.Set(next)
 	}
 
-	ui.Column().Style(sidebarBox).Children(func() {
-		// ---- Header: brand + collapse + new connection ----
-		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
-			s.Padding(space3, space3, space2, space3),
-		).Children(func() {
-			ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold), s.Grow(1))
-			ui.Button("«").Label(tr("收起侧边栏")).Tooltip(tr("收起侧边栏，让工作区使用全部宽度")).Style(sidebarIconBtn).
-				OnClick(func() { collapsed.Set(true) })
-			ui.Button(tr("新建连接")).Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(s.Of(smallBtn, s.MinHeight(28))).OnClick(func() {
-				p := kafka.NewProfile()
-				editing.Set(&p)
+	ui.Column().Style(sidebarBox, s.When(func() bool {
+		return st.Prefs.Peek().EffectiveSidebarPosition() == "right"
+	}, s.BorderWidth(0, 0, 0, 1))).Children(func() {
+		// ---- Header: connection search + new connection ----
+		ui.Column().Style(s.Padding(space2, space2, space1, space2), s.Gap(space1)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
+				ui.TextInput(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
+					Style(s.Grow(1), s.MinWidth(0), s.FontSize(fs(12)), s.Padding(4, 8), s.MinHeight(28))
+				ui.Button("＋").Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(sidebarIconBtn).OnClick(func() {
+					p := kafka.NewProfile()
+					editing.Set(&p)
+				})
 			})
-		})
-
-		// ---- Connection search and bulk expand/collapse ----
-		ui.Column().Style(s.Padding(0, space3, space2, space3), s.Gap(space1)).Children(func() {
-			ui.TextInput(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
-				Style(s.Width(s.Fill), s.FontSize(12), s.Padding(4, 8), s.MinHeight(26))
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text(func() string {
 					total := len(st.Profiles.Get())
@@ -153,6 +146,9 @@ func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 					}
 					return fmt.Sprintf(tr("%d 个连接 · %d 个在线"), total, onlineCount())
 				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
+				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+					pill(tr("调试中"), "warning")
+				})
 				ui.Show(func() bool { return len(st.Profiles.Get()) > 1 }, func() {
 					ui.Button(func() string {
 						if anyExpanded() {
@@ -160,7 +156,7 @@ func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 						}
 						return tr("全部展开")
 					}).Label(tr("全部展开或收起连接")).Tooltip(tr("展开或收起全部连接的 Topics 与消费组")).
-						Style(s.Of(smallBtn, s.Padding(2, 8), s.FontSize(11), s.MinHeight(22))).
+						Style(s.Of(compactActionBtn, s.Padding(1, 6))).
 						OnClick(toggleAllExpanded)
 				})
 			})
@@ -189,21 +185,6 @@ func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 			})
 		})
 
-		// ---- Footer ----
-		ui.Column().Style(s.Padding(space2, space3), s.Gap(space1), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(space1)).Children(func() {
-				ui.Text("v"+st.CurrentVersion()).Style(tiny, muted)
-				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
-					pill(tr("调试中"), "warning")
-				})
-				ui.Spacer()
-				ui.Button(tr("设置")).Label(tr("打开设置")).Tooltip(tr("设置与在线更新")).Style(ghostBtn).OnClick(func() {
-					st.SettingsOpen.Set(true)
-				})
-				ui.Button(tr("备份")).Label(tr("备份")).Tooltip(tr("备份连接、凭据与设置为 JSON 文件（可后量子加密）")).Style(ghostBtn).OnClick(func() { showBackup.Set(true) })
-				ui.Button(tr("恢复")).Label(tr("恢复")).Tooltip(tr("从备份文件恢复连接、凭据与设置")).Style(ghostBtn).OnClick(func() { showRestore.Set(true) })
-			})
-		})
 	})
 
 	// ---- Dialogs ----
@@ -211,9 +192,6 @@ func Sidebar(st *state.AppState, collapsed *ui.Signal[bool]) {
 	createTopicDialog(st, creatingTopic)
 	confirmDeleteTopicDialog(st, confirmDeleteTopic)
 	confirmDeleteProfileDialog(st, confirmDeleteProfile)
-	backupDialog(st, showBackup)
-	restoreDialog(st, showRestore)
-	settingsDialog(st, st.SettingsOpen)
 }
 
 // connectionTree renders one saved connection as a compact two-line row:
@@ -329,86 +307,75 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		m.Item(tr("编辑连接")).Disabled(busy).OnClick(func() { edit(p) })
 		m.Item(tr("复制连接")).Disabled(busy).OnClick(func() { st.DuplicateProfile(ui.Current(), p.ID) })
 		m.Separator()
+		m.Item(tr("复制连接名称")).OnClick(func() {
+			ui.Current().WriteClipboard(p.Name)
+			ui.Current().Toast(tr("已复制连接名称"))
+		})
+		m.Item(tr("复制 client.id")).OnClick(func() {
+			ui.Current().WriteClipboard(p.ClientID)
+			ui.Current().Toast(tr("已复制 client.id"))
+		})
+		m.Separator()
 		m.Item(tr("删除连接")).Danger().Disabled(busy).OnClick(func() { askDelete(p.ID) })
 	}
-	connectBtnStyle := s.Of(smallBtn, s.Padding(2, 8), s.FontSize(11), s.MinHeight(22))
-
-	ui.Column().Style(s.Gap(2)).Children(func() {
-		// Header card: two compact lines.
-		ui.Column().Style(
-			s.Direction(s.Vertical), s.Gap(2), s.Padding(6, space2), s.Radius(radiusLg),
+	ui.Column().Style(s.Gap(1)).Children(func() {
+		// Header: one compact line with expander, status dot, name and
+		// inline actions. Discovery, security and client.id stay in the
+		// tooltip so each connection takes minimal vertical space.
+		ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), s.Radius(radiusMd),
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(active, rowSelected),
 		).ContextMenu(contextMenu).Children(func() {
-			// Line 1: clickable expander + dot + name, then actions.
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Row().Style(
-					s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Grow(1), s.MinWidth(0), s.MinHeight(28),
-					s.Padding(2, 2), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
-					s.Hover(s.Background(s.Palette.SurfacePressed)),
-				).Label(tr("展开或收起 ") + p.Name).Tooltip(tr("左键展开或收起 Topics 与消费组；右键连接 / 断开 / 重连")).OnClick(toggleExpanded).Children(func() {
-					ui.Text(func() string {
-						if isExpanded() {
-							return "▾"
-						}
-						return "▸"
-					}).Style(
-						s.FontSize(16), s.FontWeight(s.Bold), s.Width(18), s.NoShrink(true),
-						s.TextColor(s.Palette.TextMuted),
-					)
-					statusDot(func() string { return st.ConnStateOf(p.ID).Status })
-					ui.Text(p.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true)).
-						Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，右键连接 / 断开 / 重连"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID))
-				})
-				ui.Show(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }, func() {
-					ui.Spinner().Style(s.Width(14), s.Height(14))
-				})
-				ui.Show(func() bool {
-					stt := st.ConnStateOf(p.ID).Status
-					return stt == state.StatusIdle || stt == state.StatusError
-				}, func() {
-					ui.Button(tr("连接")).Label(tr("连接 ") + p.Name).Tooltip(tr("连接到 ") + p.Name).Style(connectBtnStyle).OnClick(func() {
-						st.ConnectProfile(ui.Current(), p.ID)
-					})
-				})
-				ui.Button("⋯").Label(tr("更多操作 ") + p.Name).Tooltip(tr("编辑 / 复制 / 删除（需先断开连接）")).Style(sidebarIconBtn).PopoverMenuButton(moreMenu)
-			})
-			// Line 2: one secondary line with state or discovery/security.
-			ui.Row().Style(s.Gap(space1), s.Align(s.Center), s.Padding(0, 0, 0, 22)).Children(func() {
+			ui.Row().Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Grow(1), s.MinWidth(0), s.MinHeight(24),
+				s.Padding(1, 2), s.Radius(radiusSm), s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfacePressed)),
+			).Label(tr("展开或收起 ") + p.Name).Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，右键连接 / 断开 / 重连"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID)).OnClick(toggleExpanded).Children(func() {
 				ui.Text(func() string {
-					cs := st.ConnStateOf(p.ID)
-					switch cs.Status {
-					case state.StatusConnected:
-						return fmt.Sprintf(tr("已连接 · %d Broker / %d Topic"), cs.Brokers, cs.Topics)
-					case state.StatusConnecting:
-						return tr("连接中…")
-					case state.StatusError:
-						return tr("连接失败：") + cs.Message
-					default:
-						return discoveryLabel(p) + " · " + securityShort(p.SecurityProtocol)
+					if isExpanded() {
+						return "▾"
 					}
-				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
-				ui.Show(keepTree, func() {
-					ui.Button(tr("重连")).Label(tr("重新连接 ") + p.Name).Style(ghostBtn).
-						Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
-						OnClick(func() {
-							st.ReconnectCluster(ui.Current(), p.ID)
-						})
-					ui.Button(tr("断开")).Label(tr("断开连接 ") + p.Name).Style(ghostBtn).
-						Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
-						OnClick(func() {
-							st.DisconnectCluster(ui.Current(), p.ID)
-						})
+					return "▸"
+				}).Style(
+					s.FontSize(fs(12)), s.Width(10), s.NoShrink(true),
+					s.TextColor(s.Palette.TextMuted),
+				)
+				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
+				ui.Text(p.Name).Style(s.FontSize(fs(13)), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true))
+			})
+			ui.Show(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }, func() {
+				ui.Spinner().Style(s.Width(12), s.Height(12))
+			})
+			ui.Show(func() bool {
+				stt := st.ConnStateOf(p.ID).Status
+				return stt == state.StatusIdle || stt == state.StatusError
+			}, func() {
+				ui.Button(tr("连接")).Label(tr("连接 ") + p.Name).Tooltip(tr("连接到 ") + p.Name).Style(compactActionBtn).OnClick(func() {
+					st.ConnectProfile(ui.Current(), p.ID)
 				})
 			})
+			ui.Show(keepTree, func() {
+				ui.Button(tr("重连")).Label(tr("重新连接 ") + p.Name).Tooltip(tr("重新连接 ") + p.Name).Style(compactActionBtn).
+					Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
+					OnClick(func() {
+						st.ReconnectCluster(ui.Current(), p.ID)
+					})
+				ui.Button(tr("断开")).Label(tr("断开连接 ") + p.Name).Tooltip(tr("断开连接 ") + p.Name).Style(compactActionBtn).
+					Disabled(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }).
+					OnClick(func() {
+						st.DisconnectCluster(ui.Current(), p.ID)
+					})
+			})
+			ui.Button("⋯").Label(tr("更多操作 ") + p.Name).Tooltip(tr("编辑 / 复制 / 删除（需先断开连接）")).Style(sidebarIconBtn).PopoverMenuButton(moreMenu)
 		})
 
 		// Expanded tree children: every connected profile exposes its own
 		// cluster overview, Topics and consumer groups.
 		ui.Show(isExpanded, func() {
 			ui.Column().Style(
-				s.Padding(space1, 0, 2, 18), s.Gap(1),
+				s.Padding(1, 0, 2, 12), s.Gap(1),
 				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
 			).Children(func() {
 				ui.Show(keepTree, func() {
@@ -418,30 +385,27 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						st.OpenBrokersTab(ui.Current())
 					}).Children(func() {
 						ui.Text(tr("集群概览")).Style(small)
-						ui.Spacer()
-						ui.Text(func() string { return fmt.Sprintf("%d Brokers", len(rt.Brokers.Get())) }).Style(tiny, muted)
 					})
 
-					ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
-						activate()
-						st.OpenKSQLDBTab(ui.Current())
-					}).Children(func() {
-						ui.Text("ksqlDB").Style(sectionTitle)
-						ui.Text(func() string {
-							if strings.TrimSpace(p.KSQLDBURL) == "" {
-								return tr("未配置")
-							}
-							krt := rt.KSQL
-							if krt.Loaded.Get() {
-								return fmt.Sprintf("%d Streams · %d Tables · %d Queries", len(krt.Streams.Get()), len(krt.Tables.Get()), len(krt.Queries.Get()))
-							}
-							if krt.Loading.Get() {
-								return tr("加载中…")
-							}
-							return tr("已配置")
-						}).Style(tiny, muted, s.SingleLine(true))
-						ui.Spacer()
-						ui.Show(rt.KSQL.Loading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
+					ui.Show(func() bool { return strings.TrimSpace(p.KSQLDBURL) != "" }, func() {
+						ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+							activate()
+							st.OpenKSQLDBTab(ui.Current())
+						}).Children(func() {
+							ui.Text("ksqlDB").Style(sectionTitle)
+							ui.Text(func() string {
+								krt := rt.KSQL
+								if krt.Loaded.Get() {
+									return fmt.Sprintf("%d Streams · %d Tables · %d Queries", len(krt.Streams.Get()), len(krt.Tables.Get()), len(krt.Queries.Get()))
+								}
+								if krt.Loading.Get() {
+									return tr("加载中…")
+								}
+								return ""
+							}).Style(tiny, muted, s.SingleLine(true))
+							ui.Spacer()
+							ui.Show(rt.KSQL.Loading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
+						})
 					})
 
 					ui.Row().Style(clickRow, s.Padding(2, 6), s.Cursor(s.CursorDefault)).Children(func() {
@@ -461,7 +425,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					})
 					ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
 						ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
-							ui.TextInput(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
+							ui.TextInput(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 6), s.MinHeight(22))
 						})
 						errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
 						ui.Show(func() bool {
@@ -471,7 +435,16 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						})
 						ui.For(filteredTopics,
 							func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }, func(t kafka.TopicSummary) {
-								ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+								ui.Row().Style(clickRow, s.Padding(2, 6)).ContextMenu(func(m *ui.Menu) {
+									m.Item(tr("复制 Topic 名称")).OnClick(func() {
+										ui.Current().WriteClipboard(t.Name)
+										ui.Current().Toast(tr("已复制 Topic 名称"))
+									})
+									m.Item(tr("复制 Topic 与分区数")).OnClick(func() {
+										ui.Current().WriteClipboard(fmt.Sprintf("%s (%d)", t.Name, t.PartitionCount))
+										ui.Current().Toast(tr("已复制 Topic 信息"))
+									})
+								}).OnClick(func() {
 									activate()
 									st.OpenTopicTab(ui.Current(), t.Name)
 								}).Children(func() {
@@ -505,7 +478,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
 						ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
 							ui.Box().Style(s.Padding(0, 2, 2, 2)).Children(func() {
-								ui.TextInput(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(11), s.Padding(2, 6), s.MinHeight(22))
+								ui.TextInput(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 6), s.MinHeight(22))
 							})
 							ui.Show(func() bool {
 								return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
@@ -514,11 +487,22 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 							ui.For(filteredGroups,
 								func(g kafka.GroupSummary) string { return p.ID + ":" + g.Group }, func(g kafka.GroupSummary) {
-									lagStyle := s.Of(tiny, muted, s.NoWrap(true))
-									if g.TotalLag > 0 {
-										lagStyle = s.Of(lagStyle, s.TextColor(s.Palette.Warning))
-									}
-									ui.Row().Style(clickRow, s.Padding(2, 6)).OnClick(func() {
+									lagStyle := s.Of(
+										tiny, muted, s.NoWrap(true),
+										s.When(func() bool {
+											return g.TotalLag > 0 && g.TotalLag >= st.Prefs.Get().EffectiveLagWarnThreshold()
+										}, s.TextColor(s.Palette.Warning)),
+									)
+									ui.Row().Style(clickRow, s.Padding(2, 6)).ContextMenu(func(m *ui.Menu) {
+										m.Item(tr("复制消费组 ID")).OnClick(func() {
+											ui.Current().WriteClipboard(g.Group)
+											ui.Current().Toast(tr("已复制消费组 ID"))
+										})
+										m.Item(tr("复制消费组与积压")).OnClick(func() {
+											ui.Current().WriteClipboard(fmt.Sprintf("%s (lag %d)", g.Group, g.TotalLag))
+											ui.Current().Toast(tr("已复制消费组信息"))
+										})
+									}).OnClick(func() {
 										activate()
 										st.OpenGroupsTab(ui.Current(), g.Group)
 									}).Children(func() {
@@ -569,13 +553,17 @@ func filteredFor(st *state.AppState, filter *ui.Signal[string], profileID string
 	if len(all) == 0 {
 		return nil
 	}
+	hideInternal := st.Prefs.Get().HideInternalTopics
 	q := strings.ToLower(strings.TrimSpace(filter.Get()))
-	if q == "" {
+	if q == "" && !hideInternal {
 		return all
 	}
 	out := make([]kafka.TopicSummary, 0, len(all))
 	for _, t := range all {
-		if state.ContainsFold(t.Name, q) {
+		if hideInternal && t.Internal {
+			continue
+		}
+		if q == "" || state.ContainsFold(t.Name, q) {
 			out = append(out, t)
 		}
 	}
@@ -615,8 +603,8 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 		panel.Style(s.Width(460), s.Padding(18), s.Gap(12))
 		c := ui.Current()
 		name := ui.NewSignal("")
-		parts := ui.NewSignal("3")
-		repl := ui.NewSignal("1")
+		parts := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicPartitions()))
+		repl := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicReplicas()))
 		errSig := ui.NewSignal("")
 
 		submit := func() {
@@ -639,7 +627,7 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 			open.Set(false)
 		}
 
-		ui.Text(tr("创建 Topic")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("创建 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(tr("将在当前连接的集群中创建新 Topic。")).Style(hintStyle)
 		field(tr("Topic 名称 *"), tr("只允许字母、数字、点、下划线和短横线。"), func() {
 			ui.TextInput(name).Placeholder(tr("例如 orders-events")).OnSubmit(submit).Label(tr("Topic 名称"))
@@ -667,9 +655,9 @@ func confirmDeleteTopicDialog(st *state.AppState, topic *ui.Signal[string]) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
 		c := ui.Current()
-		ui.Text(tr("删除 Topic")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("删除 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"), name)).
-			Style(s.FontSize(13), s.TextColor(s.Palette.Danger))
+			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { topic.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).OnClick(func() {
@@ -690,13 +678,13 @@ func confirmDeleteProfileDialog(st *state.AppState, profileID *ui.Signal[string]
 			name = p.Name
 		}
 		busy := st.ProfileBusy(id)
-		ui.Text(tr("删除连接")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("删除连接")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		if busy {
 			ui.Text(fmt.Sprintf(tr("连接 “%s” 当前仍处于连接状态，请先在左侧断开连接后再删除。"), name)).
-				Style(s.FontSize(13), s.TextColor(s.Palette.Warning))
+				Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Warning))
 		} else {
 			ui.Text(fmt.Sprintf(tr("确定删除连接 “%s” 吗？保存的配置与隔离存储的密码会一并移除，不影响 Kafka 集群本身。"), name)).
-				Style(s.FontSize(13))
+				Style(s.FontSize(fs(13)))
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { profileID.Set("") })

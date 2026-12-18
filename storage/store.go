@@ -23,12 +23,20 @@ const (
 
 // Preferences holds app-level settings that survive restarts.
 type Preferences struct {
-	ActiveProfileID  string            `json:"active_profile_id,omitempty"`
-	SidebarWidth     float32           `json:"sidebar_width,omitempty"`
-	SidebarCollapsed bool              `json:"sidebar_collapsed,omitempty"`
-	Theme            string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
-	LastTopic       map[string]string `json:"last_topic,omitempty"`
-	LastTab         string            `json:"last_tab,omitempty"`
+	ActiveProfileID  string  `json:"active_profile_id,omitempty"`
+	SidebarWidth     float32 `json:"sidebar_width,omitempty"`
+	SidebarCollapsed bool    `json:"sidebar_collapsed,omitempty"`
+	// SidebarPosition places the sidebar on the "left" (default) or "right".
+	SidebarPosition string `json:"sidebar_position,omitempty"`
+	// FontScale multiplies interface text sizes (1 = design size).
+	FontScale float64 `json:"font_scale,omitempty"`
+	// Zoom scales the whole interface (1 = 100%).
+	Zoom float64 `json:"zoom,omitempty"`
+	// WindowOpacity is the window opacity between 0.5 and 1 (1 = opaque).
+	WindowOpacity float64           `json:"window_opacity,omitempty"`
+	Theme         string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
+	LastTopic     map[string]string `json:"last_topic,omitempty"`
+	LastTab       string            `json:"last_tab,omitempty"`
 
 	// Message browsing defaults applied to newly opened Topic tabs.
 	DefaultFetchLimit   int    `json:"default_fetch_limit,omitempty"`
@@ -36,6 +44,19 @@ type Preferences struct {
 	DefaultFilterMode   string `json:"default_filter_mode,omitempty"` // "keyword" | "regex"
 	DefaultDecodeMode   string `json:"default_decode_mode,omitempty"` // "text" | "json" | "hex" | "base64" | "xml"
 	HideDetailByDefault bool   `json:"hide_detail_by_default,omitempty"`
+	// MessageTimeMode controls how message timestamps are rendered:
+	// "local" (default, local time), "utc" or "raw" (Unix milliseconds).
+	MessageTimeMode string `json:"message_time_mode,omitempty"`
+
+	// HideInternalTopics hides internal topics (such as __consumer_offsets)
+	// from the sidebar topic list when enabled.
+	HideInternalTopics bool `json:"hide_internal_topics,omitempty"`
+	// Topic creation dialog defaults.
+	DefaultTopicPartitions int `json:"default_topic_partitions,omitempty"`
+	DefaultTopicReplicas   int `json:"default_topic_replicas,omitempty"`
+	// LagWarnThreshold highlights consumer-group lag at or above this value
+	// (default 1, meaning any positive lag is highlighted).
+	LagWarnThreshold int64 `json:"lag_warn_threshold,omitempty"`
 
 	// Language selects the UI language: "zh-CN" (default) or "en-US".
 	Language string `json:"language,omitempty"`
@@ -125,6 +146,121 @@ const (
 	LanguageChinese = "zh-CN"
 	LanguageEnglish = "en-US"
 )
+
+// Display preference defaults and bounds.
+const (
+	DefaultSidebarPosition = "left"
+	DefaultFontScale       = 1.0
+	MinFontScale           = 0.8
+	MaxFontScale           = 1.4
+	DefaultZoom            = 1.0
+	MinZoom                = 0.7
+	MaxZoom                = 1.6
+	DefaultWindowOpacity   = 1.0
+	MinWindowOpacity       = 0.5
+)
+
+// EffectiveSidebarPosition returns "left" or "right".
+func (p Preferences) EffectiveSidebarPosition() string {
+	if p.SidebarPosition == "right" {
+		return "right"
+	}
+	return DefaultSidebarPosition
+}
+
+// EffectiveFontScale clamps the text scale multiplier.
+func (p Preferences) EffectiveFontScale() float64 {
+	switch {
+	case p.FontScale <= 0:
+		return DefaultFontScale
+	case p.FontScale < MinFontScale:
+		return MinFontScale
+	case p.FontScale > MaxFontScale:
+		return MaxFontScale
+	default:
+		return p.FontScale
+	}
+}
+
+// EffectiveZoom clamps the interface zoom factor.
+func (p Preferences) EffectiveZoom() float64 {
+	switch {
+	case p.Zoom <= 0:
+		return DefaultZoom
+	case p.Zoom < MinZoom:
+		return MinZoom
+	case p.Zoom > MaxZoom:
+		return MaxZoom
+	default:
+		return p.Zoom
+	}
+}
+
+// EffectiveWindowOpacity clamps the window opacity.
+func (p Preferences) EffectiveWindowOpacity() float64 {
+	switch {
+	case p.WindowOpacity <= 0:
+		return DefaultWindowOpacity
+	case p.WindowOpacity < MinWindowOpacity:
+		return MinWindowOpacity
+	case p.WindowOpacity > 1:
+		return 1
+	default:
+		return p.WindowOpacity
+	}
+}
+
+// Defaults for topic creation and lag highlighting.
+const (
+	DefaultTopicPartitions  = 3
+	DefaultTopicReplicas    = 1
+	DefaultLagWarnThreshold = 1
+)
+
+// EffectiveMessageTimeMode returns "local", "utc" or "raw".
+func (p Preferences) EffectiveMessageTimeMode() string {
+	switch p.MessageTimeMode {
+	case "utc", "raw":
+		return p.MessageTimeMode
+	default:
+		return "local"
+	}
+}
+
+// EffectiveDefaultTopicPartitions clamps the default partition count used by
+// the create-topic dialog.
+func (p Preferences) EffectiveDefaultTopicPartitions() int {
+	switch {
+	case p.DefaultTopicPartitions < 1:
+		return DefaultTopicPartitions
+	case p.DefaultTopicPartitions > 4096:
+		return 4096
+	default:
+		return p.DefaultTopicPartitions
+	}
+}
+
+// EffectiveDefaultTopicReplicas clamps the default replication factor used by
+// the create-topic dialog.
+func (p Preferences) EffectiveDefaultTopicReplicas() int {
+	switch {
+	case p.DefaultTopicReplicas < 1:
+		return DefaultTopicReplicas
+	case p.DefaultTopicReplicas > 64:
+		return 64
+	default:
+		return p.DefaultTopicReplicas
+	}
+}
+
+// EffectiveLagWarnThreshold returns the lag value at or above which consumer
+// group lag is highlighted. Values below 1 fall back to the default (1).
+func (p Preferences) EffectiveLagWarnThreshold() int64 {
+	if p.LagWarnThreshold < 1 {
+		return DefaultLagWarnThreshold
+	}
+	return p.LagWarnThreshold
+}
 
 // EffectiveLanguage returns "zh-CN" or "en-US"; unknown values default to
 // Chinese.

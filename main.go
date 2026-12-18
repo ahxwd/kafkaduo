@@ -30,11 +30,14 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "KafkaDuo",
-			Width:     1380,
-			Height:    880,
-			MinWidth:  1040,
-			MinHeight: 680,
+			Title:          "KafkaDuo",
+			Width:          1380,
+			Height:         880,
+			MinWidth:       1040,
+			MinHeight:      680,
+			TitleBarStyle:  mygo.TitleBarHidden,
+			TitleBarHeight: 38,
+			Opacity:        prefs.EffectiveWindowOpacity(),
 			// Remember where the user left the window.
 			StateKey: "main",
 			Content:  ui.View(func() { uiapp.Root(st) }),

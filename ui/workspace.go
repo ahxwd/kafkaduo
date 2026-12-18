@@ -1,14 +1,27 @@
 package uiapp
 
 import (
+	"strconv"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-kafkatool/i18n"
 	"mygo-kafkatool/state"
+	"mygo-kafkatool/storage"
 )
+
+// applyDisplayPrefs applies the display preferences that live on the engine
+// and window: font size, zoom and opacity.
+func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences) {
+	setFontScale(prefs.EffectiveFontScale())
+	c.SetZoom(float32(prefs.EffectiveZoom()))
+	if w := mygo.CurrentWindow(); w != nil {
+		w.SetOpacity(prefs.EffectiveWindowOpacity())
+	}
+}
 
 // Root builds the whole window: a resizable split between the sidebar and the
 // workspace. It also restores the saved sidebar width and starts the optional
@@ -21,6 +34,8 @@ func Root(st *state.AppState) {
 	// theme on the window.
 	prefs := st.Prefs.Peek()
 	applyWindowTheme(c, prefs.Theme)
+	setMessageTimeMode(prefs.EffectiveMessageTimeMode())
+	applyDisplayPrefs(c, prefs)
 
 	// Restore sidebar width and collapsed state.
 	width := prefs.SidebarWidth
@@ -71,39 +86,120 @@ func Root(st *state.AppState) {
 	// Automatic backups: the first due check runs shortly after opening.
 	st.StartAutoBackup(c)
 
-	// Rebuild the whole view when the UI language changes so every static
-	// label across all modules switches language together.
-	ui.DynamicOn(func() string { return st.Prefs.Get().EffectiveLanguage() }, func(lang string) {
-		i18n.Set(lang)
+	// Backup and restore dialogs are opened from the settings dialog's
+	// "备份与恢复" section; their signals live at the root so they survive
+	// sidebar collapse and settings rebuilds.
+	showBackup := ui.NewSignal(false)
+	showRestore := ui.NewSignal(false)
+
+	// Rebuild the whole view when the UI language, font size or sidebar side
+	// changes so every static label switches together and the shared styles
+	// pick up the new text scale.
+	ui.DynamicOn(func() string {
+		p := st.Prefs.Get()
+		return p.EffectiveLanguage() + "|" + p.EffectiveSidebarPosition() + "|" + strconv.FormatFloat(p.EffectiveFontScale(), 'f', 2, 64)
+	}, func(string) {
+		p := st.Prefs.Peek()
+		i18n.Set(p.EffectiveLanguage())
+		setFontScale(p.EffectiveFontScale())
+		sidebarOnRight := p.EffectiveSidebarPosition() == "right"
 		ui.Column().Style(fillCol).Children(func() {
+			// Custom window title bar: icon-only settings and sidebar
+			// toggle at the far left of the row that also hosts the native
+			// window controls (drawn by MyGo over the top-right corner).
+			windowTitleBar(st, sidebarCollapsed)
 			ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
-					ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+					ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
 				})
 			})
 			ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-				ui.Split(sidebarWidth, func() {
-					Sidebar(st, sidebarCollapsed)
-				}, func() {
-					Workspace(st, sidebarCollapsed)
-				}).Reset(290).Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
-					Collapsed(sidebarCollapsed).
-					Style(s.Width(s.Fill), s.Height(s.Fill))
+				sidebarPane := func() { Sidebar(st) }
+				workspacePane := func() { Workspace(st) }
+				if sidebarOnRight {
+					ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(290).
+						Second().
+						Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
+						Collapsed(sidebarCollapsed).
+						Style(s.Width(s.Fill), s.Height(s.Fill))
+				} else {
+					ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(290).
+						Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
+						Collapsed(sidebarCollapsed).
+						Style(s.Width(s.Fill), s.Height(s.Fill))
+				}
 			})
+			// The settings dialog lives at the root rather than inside the
+			// collapsible sidebar tree, so the title-bar settings button keeps
+			// working while the sidebar is collapsed.
+			settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
+			backupDialog(st, showBackup)
+			restoreDialog(st, showRestore)
 		})
 	})
 }
 
-// Workspace is the right-hand side: a slim profile context bar, the tab strip,
-// the active tab's content and the status bar. When the sidebar is collapsed,
-// the context bar shows the expand toggle so it can always be brought back.
-func Workspace(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
-	expandSidebar := func() {
-		ui.Show(sidebarCollapsed, func() {
-			ui.Button("»").Label(tr("展开侧边栏")).Tooltip(tr("展开侧边栏")).Style(iconBtn).
-				OnClick(func() { sidebarCollapsed.Set(false) })
+// windowTitleBarHeight is the fallback title-bar height when the host reports
+// no custom title-bar metrics (e.g. headless tests or full screen).
+const windowTitleBarHeight float32 = 38
+
+// windowTitleBar draws the app's own title bar on a window with a hidden
+// native title bar. Settings and the sidebar collapse/expand toggle are
+// icon-only buttons at the far left, sitting in the same row as the system's
+// minimize / maximize / close buttons; padding on the right keeps clear of
+// them.
+func windowTitleBar(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
+	c := ui.Current()
+	bar := c.TitleBar()
+	ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		h := b.Height
+		if h < windowTitleBarHeight {
+			h = windowTitleBarHeight
+		}
+		return s.Of(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+			s.Width(s.Fill), s.Height(h), s.MinHeight(h), s.NoShrink(true),
+			s.Padding(0, b.Right+space2, 0, b.Left+space2),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		)
+	})).Children(func() {
+		ui.Button("").Label(tr("打开设置")).Tooltip(tr("设置与在线更新")).Style(titleBarIconBtn).OnClick(func() {
+			st.SettingsOpen.Set(true)
+		}).Children(func() {
+			ui.Icon(iconSettings).Style(s.Width(16), s.Height(16))
 		})
-	}
+		ui.Show(func() bool { return !sidebarCollapsed.Get() }, func() {
+			ui.Button("").Label(tr("收起侧边栏")).Tooltip(tr("收起侧边栏，让工作区使用全部宽度")).Style(titleBarIconBtn).
+				OnClick(func() { sidebarCollapsed.Set(true) }).Children(func() {
+				ui.Icon(iconSidebar).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
+					if st.Prefs.Peek().EffectiveSidebarPosition() == "right" {
+						return s.Rotate(180)
+					}
+					return s.Attr{}
+				}))
+			})
+		})
+		ui.Show(sidebarCollapsed, func() {
+			ui.Button("").Label(tr("展开侧边栏")).Tooltip(tr("展开侧边栏")).Style(titleBarIconBtn).
+				OnClick(func() { sidebarCollapsed.Set(false) }).Children(func() {
+				ui.Icon(iconSidebar).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
+					if st.Prefs.Peek().EffectiveSidebarPosition() == "right" {
+						return s.Rotate(180)
+					}
+					return s.Attr{}
+				}))
+			})
+		})
+		ui.Spacer()
+	})
+}
+
+// Workspace is the right-hand side: a slim profile context bar, the tab strip,
+// the active tab's content and the status bar. The sidebar collapse/expand
+// toggle lives in the window title bar.
+func Workspace(st *state.AppState) {
 	ui.Column().Style(mainBox).Children(func() {
 		// Slim context bar: name + state + refresh. Discovery / security /
 		// client.id live in the sidebar so they are not repeated here.
@@ -111,15 +207,13 @@ func Workspace(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 			p, ok := st.ActiveProfile()
 			if !ok {
 				ui.Row().Style(topBar).Children(func() {
-					expandSidebar()
-					ui.Text("KafkaDuo").Style(s.FontSize(14), s.FontWeight(s.Bold))
-					ui.Text(tr("在左侧新建或选择一个连接，点击“连接”开始使用")).Style(hintStyle)
+					ui.Text("KafkaDuo").Style(s.FontSize(fs(14)), s.FontWeight(s.Bold))
+					ui.Text(tr("新建或选择一个连接，点击“连接”开始使用")).Style(hintStyle)
 				})
 				return
 			}
 			ui.Row().Style(topBar).Children(func() {
-				expandSidebar()
-				ui.Text(p.Name).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(p.Name).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true))
 				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
 				ui.Text(func() string {
 					cs := st.ConnStateOf(p.ID)
@@ -162,9 +256,9 @@ func Workspace(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 						tabChip,
 						s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
 					).OnClick(func() { st.SelectTab(ui.Current(), t.ID) }).Children(func() {
-						ui.Text(t.Title).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(200))
+						ui.Text(t.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(200))
 						ui.Button("×").Label(tr("关闭 ")+t.Title).Tooltip(tr("关闭标签")).Style(
-							s.Padding(0, 5), s.FontSize(12), s.MinWidth(0), s.Radius(radiusSm),
+							s.Padding(0, 5), s.FontSize(fs(12)), s.MinWidth(0), s.Radius(radiusSm),
 							s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 							s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 						).OnClick(func() { st.CloseTab(t.ID) })
@@ -252,16 +346,16 @@ func itoa(n int) string {
 func emptyWorkspace(st *state.AppState) {
 	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 		ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
-			ui.Text("KafkaDuo").Style(s.FontSize(22), s.FontWeight(s.Bold))
+			ui.Text("KafkaDuo").Style(s.FontSize(fs(22)), s.FontWeight(s.Bold))
 			ui.Text(tr("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现")).Style(hintStyle)
 			ui.Show(func() bool { return st.ActiveProfileID.Get() == "" }, func() {
 				ui.Column().Style(
 					s.Gap(space1), s.Padding(space3, space4), s.Radius(radiusLg),
 					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				).Children(func() {
-					ui.Text(tr("① 在左侧点击“新建连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）")).Style(small, muted)
+					ui.Text(tr("① 点击“新建连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）")).Style(small, muted)
 					ui.Text(tr("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性")).Style(small, muted)
-					ui.Text(tr("③ 点击连接后，在左侧选择 Topic 浏览消息、解码查看或发送测试消息")).Style(small, muted)
+					ui.Text(tr("③ 点击连接后，在侧边栏选择 Topic 浏览消息、解码查看或发送测试消息")).Style(small, muted)
 				})
 			}, func() {
 				ui.Show(func() bool {
@@ -274,7 +368,7 @@ func emptyWorkspace(st *state.AppState) {
 						ui.Button(tr("刷新 Topics")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
 					})
 				}, func() {
-					ui.Text(tr("当前连接未连接，点击左侧连接行的“连接”重新连接后再浏览 Topic 与消费组。")).Style(small, muted)
+					ui.Text(tr("当前连接未连接，点击侧边栏连接行的“连接”重新连接后再浏览 Topic 与消费组。")).Style(small, muted)
 				})
 			})
 		})

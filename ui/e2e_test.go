@@ -53,7 +53,7 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 	waitFor(t, tt, "connection established", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
-	if !tt.HasText("已连接 · 3 Broker / 1 Topic") {
+	if !tt.HasText("重连") || !tt.HasText("断开") || !tt.HasText("1 个连接 · 1 个在线") {
 		t.Errorf("sidebar state missing; texts=%q", tt.Texts())
 	}
 	// The cluster overview tab opened automatically and health collection
@@ -246,7 +246,7 @@ func TestEndToEndTopicConfigs(t *testing.T) {
 	p.ClientID = "kafkaduo-cfg-e2e"
 
 	st := newTestState(t, p)
-	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 920)
 	t.Cleanup(tt.Close)
 
 	if err := tt.Click("连接"); err != nil {
@@ -562,7 +562,10 @@ func TestBlackBoxDebugModeSettings(t *testing.T) {
 			t.Fatalf("open settings: %v", err)
 		}
 		tt.Frame()
-		scrollAt(t, tt, "消息浏览默认值", 360)
+		if err := tt.Click("调试与日志"); err != nil {
+			t.Fatalf("open debug category: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
 	}
 
 	openDebugSection()

@@ -29,9 +29,18 @@ func TestSettingsLanguageSwitch(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	if err := tt.Click("在线更新"); err != nil {
+		t.Fatalf("open updates category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if !tt.HasText("启动时自动检查更新（正式构建生效）") {
 		t.Errorf("update check switch missing; texts=%q", tt.Texts())
 	}
+	// Back to appearance to switch the interface language.
+	if err := tt.Click("外观"); err != nil {
+		t.Fatalf("open appearance category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 
 	// Switch the interface to English and save.
 	if err := tt.Click("界面语言"); err != nil {
@@ -58,9 +67,17 @@ func TestSettingsLanguageSwitch(t *testing.T) {
 		t.Fatalf("open settings (en): %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	if err := tt.Click("Online updates"); err != nil {
+		t.Fatalf("open updates category (en): %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if !tt.HasText("Check for updates on startup (packaged builds)") {
 		t.Errorf("english update check label missing; texts=%q", tt.Texts())
 	}
+	if err := tt.Click("Appearance"); err != nil {
+		t.Fatalf("open appearance category (en): %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if err := tt.Click("Interface language"); err != nil {
 		t.Fatalf("open language select (en): %v (texts=%q)", err, tt.Texts())
 	}

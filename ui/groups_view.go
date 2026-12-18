@@ -254,9 +254,9 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 		c := ui.Current()
 		req := &cf.Req
 		detail := gd.Detail.Peek() // snapshot when the confirmation opens
-		ui.Text(tr("确认修改消费组 Offset")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+		ui.Text(tr("确认修改消费组 Offset")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Column().Style(s.Gap(4), s.Padding(10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-			ui.Text(tr("此操作会直接修改消费组的已提交位点，属于高风险运维操作：")).Style(s.FontSize(13), s.TextColor(s.Palette.Danger))
+			ui.Text(tr("此操作会直接修改消费组的已提交位点，属于高风险运维操作：")).Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
 			ui.Text(tr("• 请先停止该消费组的所有消费者，否则可能被重新提交的位点覆盖，或触发重平衡失败。")).Style(small)
 			ui.Text(tr("• 修改后消费者将按新位点继续消费，可能造成消息重复消费或漏消费。")).Style(small)
 		})
@@ -315,7 +315,7 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 				}
 				ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 					s.Background(s.Palette.Danger.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35))).Children(func() {
-					ui.Text(errText).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+					ui.Text(errText).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
 				})
 			}
 			if detail == nil {
@@ -338,7 +338,7 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 					detailErrBanner()
 					detailHeader(st, gd, detail, showReset)
 					detailMembers(detail)
-					detailLagTable(gd, detail, false)
+					detailLagTable(st, gd, detail, false)
 					detailResetPanel(gd, group, confirmReset, resetErr)
 					ui.Show(func() bool { return len(gd.ResetResult.Get()) > 0 }, func() {
 						detailResetResults(gd)
@@ -353,7 +353,7 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 				detailErrBanner()
 				detailHeader(st, gd, detail, showReset)
 				detailMembers(detail)
-				detailLagTable(gd, detail, true)
+				detailLagTable(st, gd, detail, true)
 			})
 		})
 	})
@@ -362,7 +362,7 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail, showReset *ui.Signal[bool]) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(d.Group).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(d.Group).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
 			ui.Button("↻").Label(tr("刷新当前消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 				Disabled(func() bool { return gd.DetailLoading.Get() }).
 				OnClick(func() { st.LoadGroupDetail(ui.Current(), d.Group) })
@@ -389,7 +389,7 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 func statBlock(label, value string) {
 	ui.Column().Style(s.Gap(1)).Children(func() {
 		ui.Text(label).Style(hintStyle)
-		ui.Text(value).Style(s.FontSize(17), s.FontWeight(s.Bold))
+		ui.Text(value).Style(s.FontSize(fs(17)), s.FontWeight(s.Bold))
 	})
 }
 
@@ -419,7 +419,7 @@ func assignmentsText(m kafka.GroupMember) string {
 
 func detailMembers(d *kafka.GroupDetail) {
 	ui.Column().Style(cardCol).Children(func() {
-		ui.Text(fmt.Sprintf(tr("成员（%d）"), len(d.Members))).Style(s.FontSize(13), s.FontWeight(s.Bold))
+		ui.Text(fmt.Sprintf(tr("成员（%d）"), len(d.Members))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 		if len(d.Members) == 0 {
 			ui.Text(tr("当前没有活跃成员（消费组可能处于 Empty 状态）。")).Style(hintStyle)
 			return
@@ -438,7 +438,7 @@ func detailMembers(d *kafka.GroupDetail) {
 				{Title: "Host", Width: 150},
 				{Title: tr("分配分区"), Width: 0},
 			}
-			ui.Table(d.Members, func(m kafka.GroupMember) string { return m.MemberID }, cols, func(m kafka.GroupMember, col int) {
+			tbl := ui.Table(d.Members, func(m kafka.GroupMember) string { return m.MemberID }, cols, func(m kafka.GroupMember, col int) {
 				switch col {
 				case 0:
 					ui.Text(m.ClientID).Style(small, s.SingleLine(true))
@@ -448,11 +448,12 @@ func detailMembers(d *kafka.GroupDetail) {
 					ui.Text(assignmentsText(m)).Style(small, s.SingleLine(true))
 				}
 			}).RowHeight(30).Label(tr("消费组成员")).Style(s.Grow(1), s.MinHeight(0))
+			tbl.Rows.Selectable()
 		})
 	})
 }
 
-func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
+func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 	cardStyle := s.Of(cardCol)
 	if fill {
 		cardStyle = s.Of(cardStyle, s.Grow(1), s.MinHeight(0))
@@ -474,11 +475,11 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 	}, nil)
 	ui.Column().Style(cardStyle).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间")).Style(hintStyle)
 			ui.Spacer()
 			ui.TextInput(gd.LagFilter).Placeholder(tr("模糊搜索 Topic / 分区 / Offset / 成员…")).Label(tr("模糊过滤分区积压")).
-				Style(s.Width(250), s.FontSize(12))
+				Style(s.Width(250), s.FontSize(fs(12)))
 			ui.Button(tr("导出 JSON")).Style(smallBtn).Disabled(func() bool { return len(d.Partitions) == 0 }).OnClick(func() {
 				exportGroupLag(ui.Current(), d.Group, d, "json")
 			})
@@ -512,7 +513,7 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 					{Title: "Lag", Width: 88, Align: s.End},
 					{Title: tr("消费成员"), Width: 230},
 				}
-				ui.Table(filtered, func(p kafka.GroupPartitionLag) string {
+				tbl := ui.Table(filtered, func(p kafka.GroupPartitionLag) string {
 					return fmt.Sprintf("%s-%d", p.Topic, p.Partition)
 				}, cols, func(p kafka.GroupPartitionLag, col int) {
 					switch col {
@@ -532,7 +533,11 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 						if p.Error != "" {
 							ui.Text("ERR").Style(small, s.TextColor(s.Palette.Danger))
 						} else if p.Lag > 0 {
-							ui.Textf("%d", p.Lag).Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.NoWrap(true))
+							ui.Textf("%d", p.Lag).Style(
+								small, s.NoWrap(true),
+								s.When(func() bool { return p.Lag >= st.Prefs.Get().EffectiveLagWarnThreshold() },
+									s.Of(s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning))),
+							)
 						} else {
 							ui.Text("0").Style(small, muted)
 						}
@@ -545,6 +550,7 @@ func detailLagTable(gd *state.GroupsData, d *kafka.GroupDetail, fill bool) {
 						}
 					}
 				}).RowHeight(30).Label(tr("分区积压")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
 			})
 		})
 	})
@@ -578,7 +584,7 @@ func groupLagMatches(p kafka.GroupPartitionLag, terms []string) bool {
 func detailResetPanel(gd *state.GroupsData, group string, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string]) {
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("修改消费组 Offset")).Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(tr("修改消费组 Offset")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			pill(tr("高风险操作"), "danger")
 			ui.Dynamic(func() { pill(resetModeLabel(gd.ResetMode.Get()), "accent") })
 		})
@@ -723,7 +729,7 @@ func fillPartitionTargets(gd *state.GroupsData, topic string, toEnd bool) {
 func detailResetResults(gd *state.GroupsData) {
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-			ui.Text(tr("最近一次修改结果")).Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(tr("最近一次修改结果")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Dynamic(func() { pill(resetModeLabel(gd.ResetMode.Get()), "accent") })
 			ui.Text(func() string {
 				results := gd.ResetResult.Get()

@@ -3,7 +3,7 @@ module mygo-kafkatool
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.13
+	github.com/egoist/mygo v1.0.0-beta.14
 	github.com/go-zookeeper/zk v1.0.4
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1

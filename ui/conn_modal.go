@@ -493,7 +493,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				if existing {
 					title = tr("编辑连接")
 				}
-				ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)
 				if existing {
@@ -583,7 +583,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 							).Children(func() {
 								if rep.Error != "" {
-									ui.Text(tr("✗ 连通性测试失败：")+rep.Error).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.Palette.Danger))
+									ui.Text(tr("✗ 连通性测试失败：")+rep.Error).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Danger))
 									return
 								}
 								reachable := 0
@@ -611,7 +611,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										summary = fmt.Sprintf(tr("%s：全部不可达（0/%d），耗时 %d ms"), targetLabel, len(rep.Results), rep.ElapsedMs)
 									}
 								}
-								ui.Text(mark+summary).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(tone))
+								ui.Text(mark+summary).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(tone))
 								for _, r := range rep.Results {
 									rTone := s.Palette.Success
 									rMark := "✓"
@@ -622,10 +622,10 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										detail = r.Error
 									}
 									ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										ui.Text(rMark).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(rTone))
-										ui.Text(r.Address).Style(s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true))
+										ui.Text(rMark).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(rTone))
+										ui.Text(r.Address).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.NoWrap(true))
 										ui.Spacer()
-										ui.Text(detail).Style(s.FontSize(12), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
+										ui.Text(detail).Style(s.FontSize(fs(12)), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
 									})
 								}
 								ui.Text(tr("仅探测 TCP 端口连通性（网络 / 端口 / 防火墙），不校验 SASL、TLS 或 Kafka 协议握手。")).Style(hintStyle)
@@ -699,7 +699,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 											})
 										}()
 									})
-									ui.Text(jaasNotice).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
+									ui.Text(jaasNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
 								})
 								errorBanner(func() string { return jaasErr.Get() })
 							})
@@ -837,12 +837,12 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Column().Style(s.Gap(3)).Children(func() {
 							for _, e := range pv.entries {
 								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
-									ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), s.FontSize(12))
+									ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), s.FontSize(fs(12)))
 									val := e.Value
 									if val == "" {
 										val = tr("(空)")
 									}
-									ui.Text(val).Style(s.Grow(1), s.FontSize(12), s.SingleLine(true), muted)
+									ui.Text(val).Style(s.Grow(1), s.FontSize(fs(12)), s.SingleLine(true), muted)
 									pill(string(e.Source), sourceTone(e.Source))
 								})
 							}
@@ -857,7 +857,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								if strings.Contains(pr, "后者将覆盖前者") {
 									tone = s.Palette.Warning
 								}
-								ui.Text("• "+pr).Style(s.FontSize(12), s.TextColor(tone))
+								ui.Text("• "+pr).Style(s.FontSize(fs(12)), s.TextColor(tone))
 							}
 						})
 					})
@@ -889,7 +889,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 									tone = s.Palette.Success
 									mark = "✓ "
 								}
-								ui.Text(mark+summary).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(tone))
+								ui.Text(mark+summary).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(tone))
 								for _, step := range steps {
 									stepTone := s.Palette.Success
 									stepMark := "✓"
@@ -902,12 +902,12 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 									}
 									ui.Column().Style(s.Gap(1), s.Padding(6, 8), s.Radius(6), s.Background(s.Palette.Background)).Children(func() {
 										ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-											ui.Text(stepMark).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(stepTone))
-											ui.Text(step.Name).Style(s.FontSize(12), s.FontWeight(s.Medium))
+											ui.Text(stepMark).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(stepTone))
+											ui.Text(step.Name).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium))
 											ui.Spacer()
 											ui.Text(fmt.Sprintf("%d ms", step.DurationMs)).Style(hintStyle)
 										})
-										ui.Text(step.Detail).Style(s.FontSize(12), muted)
+										ui.Text(step.Detail).Style(s.FontSize(fs(12)), muted)
 									})
 								}
 							})
@@ -921,7 +921,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.Dynamic(func() {
 					if msg := formErr.Get(); msg != "" {
-						ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
+						ui.Text(msg).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
 						return
 					}
 					ui.Text(tr("保存后可在左侧一键连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)

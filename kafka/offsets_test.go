@@ -41,6 +41,79 @@ func TestMergeListOffsetsResponseV0(t *testing.T) {
 	}
 }
 
+func TestApplyCompatOffsetsToGroupLags(t *testing.T) {
+	// Simulate kadm.Lag on a Kafka 0.10.0 broker: end offsets came back as -1
+	// (parsed from the v1+ field that is absent in v0 responses), so the UI
+	// showed Log End 0 and lag 0.
+	lags := kadm.DescribedGroupLags{
+		"g1": {
+			Group: "g1",
+			Lag: kadm.GroupLag{
+				"orders": {
+					0: {
+						Topic:     "orders",
+						Partition: 0,
+						Commit:    kadm.Offset{Topic: "orders", Partition: 0, At: 40},
+						Start:     kadm.ListedOffset{Topic: "orders", Partition: 0, Offset: -1},
+						End:       kadm.ListedOffset{Topic: "orders", Partition: 0, Offset: -1},
+						Lag:       0,
+					},
+					1: {
+						Topic:     "orders",
+						Partition: 1,
+						Commit:    kadm.Offset{Topic: "orders", Partition: 1, At: -1},
+						Start:     kadm.ListedOffset{Topic: "orders", Partition: 1, Offset: -1},
+						End:       kadm.ListedOffset{Topic: "orders", Partition: 1, Offset: -1},
+						Lag:       0,
+					},
+				},
+			},
+		},
+	}
+	if !groupLagsNeedOffsetRepair(lags) {
+		t.Fatal("unset end offsets should trigger repair")
+	}
+	starts := kadm.ListedOffsets{
+		"orders": {
+			0: {Topic: "orders", Partition: 0, Offset: 5},
+			1: {Topic: "orders", Partition: 1, Offset: 0},
+		},
+	}
+	ends := kadm.ListedOffsets{
+		"orders": {
+			0: {Topic: "orders", Partition: 0, Offset: 100},
+			1: {Topic: "orders", Partition: 1, Offset: 60},
+		},
+	}
+	applyCompatOffsetsToGroupLags(lags, starts, ends)
+
+	p0 := lags["g1"].Lag["orders"][0]
+	if p0.End.Offset != 100 || p0.Start.Offset != 5 || p0.Lag != 60 {
+		t.Fatalf("partition 0 = end %d start %d lag %d, want end 100 start 5 lag 60",
+			p0.End.Offset, p0.Start.Offset, p0.Lag)
+	}
+	if got := lags["g1"].Lag.Total(); got != 120 {
+		t.Fatalf("total lag = %d, want 120", got)
+	}
+	if groupLagsNeedOffsetRepair(lags) {
+		t.Fatal("repaired lags should no longer need repair")
+	}
+
+	// A genuinely valid lag must not trigger the extra ListOffsets calls.
+	ok := kadm.DescribedGroupLags{
+		"g2": {Group: "g2", Lag: kadm.GroupLag{
+			"orders": {0: {
+				Topic: "orders", Partition: 0,
+				End: kadm.ListedOffset{Topic: "orders", Partition: 0, Offset: 100},
+				Lag: 10,
+			}},
+		}},
+	}
+	if groupLagsNeedOffsetRepair(ok) {
+		t.Fatal("valid end offsets must not trigger repair")
+	}
+}
+
 func TestMergeListOffsetsResponseV1(t *testing.T) {
 	resp := kmsg.NewPtrListOffsetsResponse()
 	resp.Version = 1
