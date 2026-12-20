@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/storage"
@@ -64,6 +65,9 @@ func TestLagSnapshotPersistenceRetentionAndHydration(t *testing.T) {
 	} {
 		gd.Detail.Set(d)
 		st.SaveGroupLagSnapshot(nil, "g1")
+		// Snapshots are timestamped in milliseconds; keep successive saves in
+		// different milliseconds so rate analysis has a positive interval.
+		time.Sleep(2 * time.Millisecond)
 	}
 
 	// Only the newest two snapshots are kept (retention = 2).

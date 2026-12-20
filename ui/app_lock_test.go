@@ -218,6 +218,7 @@ func TestSettingsAppLockCategory(t *testing.T) {
 		t.Fatalf("focus new password: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Type("abcd")
+	scrollSettingsTo(t, tt, "确认新应用锁密码")
 	if err := tt.Click("确认新应用锁密码"); err != nil {
 		t.Fatalf("focus confirm password: %v (texts=%q)", err, tt.Texts())
 	}
@@ -234,6 +235,7 @@ func TestSettingsAppLockCategory(t *testing.T) {
 	}
 
 	// Fix the confirmation and save.
+	scrollSettingsTo(t, tt, "确认新应用锁密码")
 	if err := tt.Click("确认新应用锁密码"); err != nil {
 		t.Fatalf("focus confirm password: %v", err)
 	}
