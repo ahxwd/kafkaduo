@@ -113,6 +113,32 @@ func scrollSettingsTo(t *testing.T, tt *ui.Tester, label string) {
 	t.Fatalf("could not scroll settings item %q into view", label)
 }
 
+// chooseSettingSelect scrolls a settings drop-down into view and picks
+// option. The visible text label sits above its select; when the select
+// itself is covered at the bottom of the pane, clicking the plain label
+// does nothing, so the content is scrolled further and the click retried.
+func chooseSettingSelect(t *testing.T, tt *ui.Tester, label, option string) {
+	t.Helper()
+	scrollSettingsTo(t, tt, label)
+	for attempt := 0; attempt < 4; attempt++ {
+		if err := tt.Click(label); err == nil {
+			if err := tt.Click(option); err == nil {
+				tt.Frame()
+				return
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+		}
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("settings item %q not found; texts=%q", label, tt.Texts())
+		}
+		tt.Scroll(ui.Point{X: r.X + 120, Y: r.Y + r.H + 20}, 0, 80)
+		tt.Frame()
+	}
+	t.Fatalf("could not choose %q for %q; texts=%q", option, label, tt.Texts())
+}
+
 // scrollDialogTo scrolls a modal dialog's body until the element labeled
 // label sits inside the visible area between the dialog header and footer.
 func scrollDialogTo(t *testing.T, tt *ui.Tester, dialog, label string) {
@@ -729,7 +755,16 @@ func TestConnectionDialogJAASImportAndParse(t *testing.T) {
 		t.Fatalf("open security select: %v", err)
 	}
 	if err := tt.Click("SASL_PLAINTEXT (PLAIN)"); err != nil {
-		t.Fatalf("choose SASL_PLAINTEXT: %v", err)
+		// On platforms whose form layout pushes the select below the fold,
+		// the bare label is visible but clicking it does not open the
+		// pop-up: scroll the control into view and retry.
+		scrollDialogTo(t, tt, "连接配置", "安全协议")
+		if err := tt.Click("安全协议"); err != nil {
+			t.Fatalf("open security select: %v", err)
+		}
+		if err := tt.Click("SASL_PLAINTEXT (PLAIN)"); err != nil {
+			t.Fatalf("choose SASL_PLAINTEXT: %v", err)
+		}
 	}
 	tt.Frame()
 	if !tt.HasText("SASL 机制") {

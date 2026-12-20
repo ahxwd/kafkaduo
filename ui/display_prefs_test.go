@@ -101,37 +101,13 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 	}
 
 	// 字体大小 120%
-	scrollSettingsTo(t, tt, "字体大小")
-	if err := tt.Click("字体大小"); err != nil {
-		t.Fatalf("open font size select: %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("120%"); err != nil {
-		t.Fatalf("choose font size: %v (texts=%q)", err, tt.Texts())
-	}
+	chooseSettingSelect(t, tt, "字体大小", "120%")
 	// 界面缩放 125%
-	scrollSettingsTo(t, tt, "界面缩放")
-	if err := tt.Click("界面缩放"); err != nil {
-		t.Fatalf("open zoom select: %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("125%"); err != nil {
-		t.Fatalf("choose zoom: %v (texts=%q)", err, tt.Texts())
-	}
+	chooseSettingSelect(t, tt, "界面缩放", "125%")
 	// 窗口透明度 90%
-	scrollSettingsTo(t, tt, "窗口透明度")
-	if err := tt.Click("窗口透明度"); err != nil {
-		t.Fatalf("open opacity select: %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("90%"); err != nil {
-		t.Fatalf("choose opacity: %v (texts=%q)", err, tt.Texts())
-	}
+	chooseSettingSelect(t, tt, "窗口透明度", "90%")
 	// 侧边栏位置 右侧
-	scrollSettingsTo(t, tt, "侧边栏位置")
-	if err := tt.Click("侧边栏位置"); err != nil {
-		t.Fatalf("open sidebar position select: %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("右侧"); err != nil {
-		t.Fatalf("choose right sidebar: %v (texts=%q)", err, tt.Texts())
-	}
+	chooseSettingSelect(t, tt, "侧边栏位置", "右侧")
 
 	if err := tt.Click("保存设置"); err != nil {
 		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())

@@ -1,0 +1,94 @@
+# KafkaDuo
+
+**基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
+
+[![Version](https://img.shields.io/badge/version-0.1.3-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+[English](README.md) | 简体中文
+
+![KafkaDuo 集群概览](docs/screenshots/zh-CN/01-overview.png)
+
+KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、浏览与发送消息、调整 Topic、排查消费组积压、执行 ksqlDB 查询以及管理 ACL。它是单个自包含的可执行程序，界面由 GPU 直接渲染 —— 没有 Electron、没有浏览器内核，纯 Go 无 cgo。
+
+## 为什么选择 KafkaDuo
+
+- **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo。
+- **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`。
+- **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等。
+- **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中。
+- **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
+- **消费组尽在掌控** — Lag / TPS 心跳趋势、Lag 快照与追平时间估算、逐分区 Offset 修改与空消费组清理。
+- **默认安全** — 环境标识、只读连接、高危操作确认、凭据隔离保存在 `0600` 文件中、可选后量子加密备份（ML-KEM-768 + AES-256-GCM），以及支持 Touch ID / Windows Hello 的应用锁。
+- **个性化外观** — 浅色 / 深色与多套扁平主题、应用图标变体、字体、字号、界面缩放、窗口透明度，以及完整的中文 / English 界面切换。
+
+## 界面预览
+
+| Topic 分区与分布洞察 | 消息浏览与详情检查器 |
+| --- | --- |
+| ![Topic 分区水位与分布可视化](docs/screenshots/zh-CN/02-topic.png) | ![消息浏览与解码后的 JSON 详情](docs/screenshots/zh-CN/03-messages.png) |
+| **消费组积压与趋势** | **设置中心** |
+| ![消费组积压、趋势与分区积压表](docs/screenshots/zh-CN/04-group.png) | ![设置：主题、图标、语言与显示布局](docs/screenshots/zh-CN/05-settings.png) |
+
+## 下载
+
+预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面：
+
+| 平台 | 产物 | 说明 |
+| --- | --- | --- |
+| macOS | `kafkaduo-0.1.3.dmg`（通用）、`kafkaduo-0.1.3-arm64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
+| Windows | `KafkaDuo.exe` | 免安装单文件可执行程序 |
+| Linux | `.deb`、`.rpm`、`.tar.gz` | x86_64 安装包与压缩包 |
+
+## 快速开始
+
+1. 新建连接，填写 `bootstrap.servers`（或启用 ZooKeeper 发现并填写 `zk_hosts` / `chroot`）。
+2. 选择安全协议与凭据，可按需测试连通性，然后保存。
+3. 在左侧双击连接行即可连接，集群概览会自动打开。
+4. 展开连接即可浏览 Topics、消费组、ACL 与 ksqlDB，也可以用搜索框快速过滤。
+
+完整操作说明见 [使用指南](docs/guide.md)。
+
+## 从源码构建
+
+需要 Go 1.27.3 或更高版本，以及 `go.mod` 固定的 MyGo CLI 工具链。
+
+```bash
+go mod download
+go run .                          # 直接运行
+go test ./...                     # 单元、协议与无窗口 UI 测试
+go tool mygo build                # 构建当前平台
+go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64
+```
+
+## 数据与安全
+
+所有配置都保存在本机 `os.UserConfigDir()/KafkaDuo`（可用 `KAFKADUO_HOME` 覆盖）：
+
+- `connections.json` — 连接配置，不包含密码。
+- `credentials.json`（`0600`）— SASL 密码、`sasl.jaas.config`、ksqlDB 密码、应用锁哈希与备份密钥。
+- `preferences.json`、`lag_snapshots.json`、`ksqldb_history.json`、`backups/`。
+
+备份可使用你自己持有的密钥加密；密钥丢失后无法恢复加密备份。
+
+## 文档
+
+- [使用指南](docs/guide.md) — 每个界面与操作的详细说明。
+- [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
+- [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
+
+## 参与贡献
+
+欢迎提交 Pull Request；较大改动请先开 Issue 讨论。请保持协议层不依赖 UI、日志与导出不泄露凭据，并在提交前运行 `gofmt`、`go vet ./...`、`go tool mygo vet .` 与 `go test ./...`。
+
+## 致谢
+
+- [franz-go](https://github.com/twmb/franz-go) — 纯 Go Kafka 客户端。
+- [MyGo](https://github.com/egoist/mygo) — Go 原生界面与窗口运行时。
+- [go-zookeeper](https://github.com/go-zookeeper/zk) — ZooKeeper 客户端。
+
+## 许可证
+
+[Apache License 2.0](LICENSE)
