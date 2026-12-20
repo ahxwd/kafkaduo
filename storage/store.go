@@ -34,7 +34,7 @@ type Preferences struct {
 	// or "mono".
 	FontFamily string `json:"font_family,omitempty"`
 	// AppIcon selects the application icon variant: "default", "dark",
-	// "light" or "mono".
+	// "light", "mono" or "custom" (a user image saved in the config dir).
 	AppIcon string `json:"app_icon,omitempty"`
 	// Zoom scales the whole interface (1 = 100%).
 	Zoom float64 `json:"zoom,omitempty"`
@@ -432,7 +432,7 @@ func (p Preferences) EffectiveFontFamily() string {
 // EffectiveAppIcon returns the selected app icon variant.
 func (p Preferences) EffectiveAppIcon() string {
 	switch strings.ToLower(strings.TrimSpace(p.AppIcon)) {
-	case "dark", "light", "mono":
+	case "dark", "light", "mono", "custom":
 		return strings.ToLower(strings.TrimSpace(p.AppIcon))
 	default:
 		return "default"

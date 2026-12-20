@@ -22,7 +22,7 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 - **See what is wrong** — partition watermarks, broker × partition matrix, partition skew diagnosis, cluster health, disk usage and optional Prometheus resource metrics.
 - **Consumer groups under control** — lag / TPS trends, lag snapshots with catch-up estimates, per-partition offset reset and empty group cleanup.
 - **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM) and app lock with Touch ID / Windows Hello.
-- **Makes it yours** — light, dark and flat themes, app icon variants, fonts, text size, zoom, window opacity and full English / 中文 interface switching.
+- **Makes it yours** — themes grouped into light and dark sections, built-in or custom app icons, fonts, text size, zoom, window opacity and full English / 中文 interface switching.
 
 ## Screenshots
 

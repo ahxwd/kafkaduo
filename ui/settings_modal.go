@@ -33,7 +33,7 @@ var (
 	opacityOptions    = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
 	sidebarPositions  = []string{"left", "right"}
 	autoLockOptions   = []string{"0", "1", "5", "15", "30", "60"}
-	appIconOptions    = []string{"default", "dark", "light", "mono"}
+	appIconOptions    = []string{"default", "dark", "light", "mono", "custom"}
 	fontFamilyOptions = []string{"system", "sans", "serif", "mono"}
 )
 
@@ -52,6 +52,8 @@ func languageLabel(v string) string {
 
 func appIconLabel(v string) string {
 	switch v {
+	case "custom":
+		return tr("自定义")
 	case "dark":
 		return tr("深色")
 	case "light":
@@ -233,62 +235,76 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 				systemDark = t.Dark
 			}
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true)).Children(func() {
-			for _, mode := range themeModes {
-				key := mode
-				preview := themePreviewTheme(key, systemDark)
-				bg, surface, border := preview.Background, preview.Surface, preview.Border
-				accent, text, muted := preview.Accent, preview.Text, preview.TextMuted
-				selectedAttr := func() bool { return selected.Get() == key }
-				ui.Column().Style(s.Width(146), s.Gap(space1)).Children(func() {
-					ui.Column().Style(
-						s.Width(s.Fill), s.Height(84), s.Radius(8), s.Overflow(s.Clip),
-						s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
-						s.Cursor(s.CursorPointer),
-						s.When(selectedAttr,
-							s.BorderWidth(2), s.BorderColor(accent),
-							s.Shadow(s.BoxShadow{Blur: 10, Color: accent.Alpha(0.28)}),
-						),
-					).Label(tr("主题：") + themeLabel(key)).Tooltip(themeLabel(key)).OnClick(func() {
-						selected.Set(key)
-					}).Children(func() {
-						// Miniature title bar with the three macOS-style dots.
-						ui.Row().Style(
-							s.Width(s.Fill), s.Height(17), s.Padding(0, 6),
-							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
-							s.Background(surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(border),
+		// themeCard renders one selectable miniature window for key.
+		themeCard := func(key string) {
+			preview := themePreviewTheme(key, systemDark)
+			bg, surface, border := preview.Background, preview.Surface, preview.Border
+			accent, text, muted := preview.Accent, preview.Text, preview.TextMuted
+			selectedAttr := func() bool { return selected.Get() == key }
+			ui.Column().Style(s.Width(146), s.Gap(space1)).Children(func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(84), s.Radius(8), s.Overflow(s.Clip),
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+					s.Cursor(s.CursorPointer),
+					s.When(selectedAttr,
+						s.BorderWidth(2), s.BorderColor(accent),
+						s.Shadow(s.BoxShadow{Blur: 10, Color: accent.Alpha(0.28)}),
+					),
+				).Label(tr("主题：") + themeLabel(key)).Tooltip(themeLabel(key)).OnClick(func() {
+					selected.Set(key)
+				}).Children(func() {
+					// Miniature title bar with the three macOS-style dots.
+					ui.Row().Style(
+						s.Width(s.Fill), s.Height(17), s.Padding(0, 6),
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
+						s.Background(surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(border),
+					).Children(func() {
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 95, 86, 0.9)))
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 189, 46, 0.9)))
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(39, 201, 63, 0.9)))
+					})
+					ui.Row().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+						// Sidebar column.
+						ui.Column().Style(
+							s.Width(34), s.Height(s.Fill), s.Padding(6, 5), s.Gap(4),
+							s.Background(surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(border),
 						).Children(func() {
-							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 95, 86, 0.9)))
-							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 189, 46, 0.9)))
-							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(39, 201, 63, 0.9)))
+							for i := 0; i < 3; i++ {
+								ui.Box().Style(s.Width(20), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.45)))
+							}
 						})
-						ui.Row().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-							// Sidebar column.
-							ui.Column().Style(
-								s.Width(34), s.Height(s.Fill), s.Padding(6, 5), s.Gap(4),
-								s.Background(surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(border),
-							).Children(func() {
-								for i := 0; i < 3; i++ {
-									ui.Box().Style(s.Width(20), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.45)))
-								}
-							})
-							// Content column.
-							ui.Column().Style(s.Grow(1), s.Gap(5), s.Padding(8, 7), s.Background(bg)).Children(func() {
-								ui.Box().Style(s.Width(42), s.Height(6), s.Radius(3), s.Background(text.Alpha(0.78)))
-								ui.Box().Style(s.Width(60), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
-								ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center)).Children(func() {
-									ui.Box().Style(s.Width(30), s.Height(10), s.Radius(5), s.Background(accent))
-									ui.Box().Style(s.Width(22), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
-								})
+						// Content column.
+						ui.Column().Style(s.Grow(1), s.Gap(5), s.Padding(8, 7), s.Background(bg)).Children(func() {
+							ui.Box().Style(s.Width(42), s.Height(6), s.Radius(3), s.Background(text.Alpha(0.78)))
+							ui.Box().Style(s.Width(60), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
+							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center)).Children(func() {
+								ui.Box().Style(s.Width(30), s.Height(10), s.Radius(5), s.Background(accent))
+								ui.Box().Style(s.Width(22), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
 							})
 						})
 					})
-					ui.Text(themeLabel(key)).Style(
-						s.FontSize(fs(12)),
-						s.When(selectedAttr, s.TextColor(s.Palette.Accent), s.FontWeight(s.Medium)),
-					)
 				})
-			}
+				ui.Text(themeLabel(key)).Style(
+					s.FontSize(fs(12)),
+					s.When(selectedAttr, s.TextColor(s.Palette.Accent), s.FontWeight(s.Medium)),
+				)
+			})
+		}
+		// themeGroup renders a titled section with one row of preview cards.
+		themeGroup := func(title string, modes []string) {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
+				ui.Text(title).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true)).Children(func() {
+					for _, mode := range modes {
+						themeCard(mode)
+					}
+				})
+			})
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space4)).Children(func() {
+			themeGroup(tr("系统主题"), []string{themeSystem})
+			themeGroup(tr("浅色主题"), lightThemeModes)
+			themeGroup(tr("深色主题"), darkThemeModes)
 		})
 	})
 }
@@ -368,6 +384,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		search := ui.NewSignal("")
 		theme := ui.NewSignal(themeModes[themeIndex(prefs.Theme)])
 		appIcon := ui.NewSignal(prefs.EffectiveAppIcon())
+		customIconVer := ui.NewSignal(0)
 		fontFamily := ui.NewSignal(prefs.EffectiveFontFamily())
 		language := ui.NewSignal(languageChoice(prefs))
 		fontScale := ui.NewSignal(formatScaleKey(prefs.EffectiveFontScale()))
@@ -412,6 +429,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		loadForm := func(p storage.Preferences) {
 			theme.Set(themeModes[themeIndex(p.Theme)])
 			appIcon.Set(p.EffectiveAppIcon())
+			customIconVer.Set(customIconVer.Peek() + 1)
 			fontFamily.Set(p.EffectiveFontFamily())
 			language.Set(languageChoice(p))
 			fontScale.Set(formatScaleKey(p.EffectiveFontScale()))
@@ -547,6 +565,10 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			if oerr != nil {
 				oVal = storageDefaultOpacity
 			}
+			if appIcon.Peek() == appIconCustom && !hasCustomIcon(st.Store.Dir) {
+				formErr.Set(tr("请选择自定义图标图片"))
+				return false
+			}
 			formErr.Set("")
 			np := st.Prefs.Peek()
 			np.Theme = theme.Peek()
@@ -597,7 +619,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				np.AutoConnect, np.BackupAutoEnabled(), np.EffectiveBackupIntervalHours(), np.EffectiveBackupKeep(),
 				strings.TrimSpace(st.BackupKey.Peek()) != "", st.AppLockSet.Peek(), np.AutoLockMinutes)
 			mygo.Updater.SetPrereleases(np.EffectiveUpdateChannel() == update.ChannelPrerelease)
-			applyDisplayPrefs(c, np)
+			applyDisplayPrefs(c, np, st.Store.Dir)
 			// Re-collect the overview so a new metrics source takes effect now.
 			st.RefreshHealth(c)
 			return true
@@ -616,6 +638,37 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			}
 			settingsNotice.Set(tr("设置已应用"))
 			c.Toast(tr("设置已应用"))
+		}
+
+		// pickCustomIcon asks for a local PNG / JPEG, crops it to a square
+		// 512px PNG saved in the config dir, and selects the custom icon.
+		pickCustomIcon := func() {
+			go func() {
+				paths, derr := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Title: tr("选择自定义图标"),
+					Filters: []mygo.FileFilter{
+						{Name: tr("图片文件"), Extensions: []string{"png", "jpg", "jpeg"}},
+						{Name: tr("所有文件"), Extensions: []string{"*"}},
+					},
+				})
+				if derr != nil || len(paths) == 0 {
+					return
+				}
+				data, rerr := os.ReadFile(paths[0])
+				if rerr == nil {
+					rerr = saveCustomIcon(st.Store.Dir, data)
+				}
+				c.Post(func() {
+					if rerr != nil {
+						c.AddToast(ui.Toast{Title: tr("设置自定义图标失败"), Description: rerr.Error(), Type: "error"})
+						return
+					}
+					appIcon.Set(appIconCustom)
+					customIconVer.Set(customIconVer.Peek() + 1)
+					settingsNotice.Set(tr("已选择自定义图标，点击应用或保存设置生效"))
+					c.Toast(tr("已选择自定义图标"))
+				})
+			}()
 		}
 
 		// exportSettings writes the current preferences to a JSON file the
@@ -679,7 +732,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 					st.UpdatePrefs(c, imported)
 					loadForm(st.Prefs.Peek())
 					i18n.Set(imported.EffectiveLanguage())
-					applyDisplayPrefs(c, imported)
+					applyDisplayPrefs(c, imported, st.Store.Dir)
 					st.RefreshHealth(c)
 					settingsNotice.Set(tr("设置已导入并应用"))
 					c.Toast(tr("设置已导入"))
@@ -840,8 +893,25 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								settingItem(tr("主题"), tr("点击卡片预览并选择主题。"), func() {
 									themePreviewGrid(theme)
 								})
-								settingItem(tr("应用图标"), tr("选择默认、深色、浅色或单色图标。"), func() {
+								settingItem(tr("应用图标"), tr("选择默认、深色、浅色、单色图标，或选择本地图片作为自定义图标。"), func() {
 									ui.SelectNamed(appIcon, appIconOptions, appIconLabel).Label(tr("应用图标")).Style(s.Width(220))
+									ui.Dynamic(func() {
+										_ = customIconVer.Get()
+										if appIcon.Get() != appIconCustom {
+											return
+										}
+										ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+											if bmp := appIconBitmap(appIconCustom, st.Store.Dir); bmp != nil {
+												ui.Image(bmp).Fit(ui.Contain).Style(s.Width(36), s.Height(36), s.Radius(8))
+											}
+											ui.Button(tr("选择自定义图标…")).Label(tr("选择自定义图标")).OnClick(pickCustomIcon)
+											if hasCustomIcon(st.Store.Dir) {
+												ui.Text(tr("已加载自定义图标")).Style(hintStyle)
+											} else {
+												ui.Text(tr("尚未选择自定义图标图片")).Style(hintStyle)
+											}
+										})
+									})
 								})
 								settingItem(tr("界面语言"), "", func() {
 									ui.SelectNamed(language, languageOptions, languageLabel).Label(tr("界面语言")).Style(s.Width(220))

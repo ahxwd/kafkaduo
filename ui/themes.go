@@ -25,18 +25,24 @@ const (
 	themeGitHubLightFlat     = "github-light-flat"
 )
 
-// themeModes lists the themes in the order the settings selector shows them:
-// the built-in modes first, then the dark editor palettes and the light ones.
-var themeModes = []string{
-	themeSystem,
+// lightThemeModes and darkThemeModes group every curated palette by its
+// brightness so the settings picker can show separate Light and Dark sections.
+var lightThemeModes = []string{
 	themeLight,
-	themeDark,
-	themeOneDarkProFlat,
-	themeOneDarkProNightFlat,
 	themeOneLightFlat,
 	themeGitHubLight,
 	themeGitHubLightFlat,
 }
+
+var darkThemeModes = []string{
+	themeDark,
+	themeOneDarkProFlat,
+	themeOneDarkProNightFlat,
+}
+
+// themeModes lists every theme in selector order: follow-system first, then
+// the light group and the dark group.
+var themeModes = append([]string{themeSystem}, append(append([]string{}, lightThemeModes...), darkThemeModes...)...)
 
 // themeIndex returns the position of v in themeModes, or 0 (follow system)
 // for an unknown or empty value so stale preferences fall back safely.

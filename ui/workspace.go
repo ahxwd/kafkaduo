@@ -17,7 +17,7 @@ import (
 
 // applyDisplayPrefs applies the display preferences that live on the engine
 // and window: font size, zoom and opacity.
-func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences) {
+func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences, dirs ...string) {
 	setFontScale(prefs.EffectiveFontScale())
 	c.SetZoom(float32(prefs.EffectiveZoom()))
 	if w := mygo.CurrentWindow(); w != nil {
@@ -27,7 +27,7 @@ func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences) {
 		mygo.Theme.SetSource(ThemeSourceFor(prefs.Theme))
 	}
 	applyWindowTheme(c, prefs.Theme, prefs.EffectiveFontFamily())
-	applyAppIcon(prefs.EffectiveAppIcon())
+	applyAppIcon(prefs.EffectiveAppIcon(), dirs...)
 }
 
 // Root builds the whole window: a resizable split between the sidebar and the
@@ -42,7 +42,7 @@ func Root(st *state.AppState) {
 	prefs := st.Prefs.Peek()
 	setMessageTimeMode(prefs.EffectiveMessageTimeMode())
 	setMessageTimeLocation(loadTimeZone(prefs.EffectiveTimeZone()))
-	applyDisplayPrefs(c, prefs)
+	applyDisplayPrefs(c, prefs, st.Store.Dir)
 
 	// Restore sidebar width and collapsed state.
 	width := prefs.SidebarWidth

@@ -16,7 +16,7 @@ English release notes come first, followed by the Chinese version. Version numbe
 - **Categories and search**: settings categories are consolidated into General / Message browsing / Consumers & Topics / Visualization / Logs / About. A new "Search settings" box filters categories by Chinese or English keywords and jumps to the first match, showing "No matching settings" when nothing matches.
 - **Remove version display**: the version number beside the settings dialog title and at the bottom of the left sidebar are no longer shown (it remains on the About page).
 - **General consolidation**: appearance (theme preview grid, app icon picker, language: follow system / 中文 / English), display & layout (font, font size, interface zoom, window opacity, sidebar position), sidebar, startup behavior, config directory, export & import settings (JSON file excluding passwords, app lock hash, backup key and update token; applied immediately on import while keeping local connections), backup & restore, and app lock all live under General.
-- **Appearance applied live**: clicking a theme preview card selects it; app icons support default / dark / light / mono variants and are pushed to the Dock / window at runtime; fonts support system default / sans-serif / serif / monospace, resolved to fonts installed on each OS and applied to the whole window.
+- **Appearance applied live**: theme previews are grouped into System theme, Light themes and Dark themes sections, and clicking a card selects it; app icons support default / dark / light / mono variants plus a custom icon picked from a local PNG / JPEG image (center-cropped to a square 512px PNG stored in the config dir), pushed to the Dock / window at runtime; fonts support system default / sans-serif / serif / monospace, resolved to fonts installed on each OS and applied to the whole window.
 - **Consumers & Topics**: added a configurable "Lag monitor threshold" (used to highlight total lag warnings on the consumer group detail page), keeping the lag highlight threshold, heartbeat window and snapshot retention count; Create Topic defaults gain "Default retention (hours)", prefilled and validated in the Create Topic dialog and written to topic config via `retention.ms`.
 - **Log feedback**: the Logs category adds a "Report an issue" button that zips the debug log (reads the full `debug.log` when present, otherwise the in-memory snapshot) with environment info, copies the archive path to the clipboard and opens a pre-filled GitHub new-issue page with the title and environment.
 - **About and updates**: the About page links to the website, GitHub, sponsor and open-source licenses; "Changelog" now opens a scrollable in-app dialog showing the bundled `CHANGELOG.md` locally instead of navigating to GitHub. Software updates support the automatic check toggle, update channel and manual "Check for updates"; the custom update feed and access token settings were removed and update checks always read GitHub Releases.
@@ -31,6 +31,7 @@ English release notes come first, followed by the Chinese version. Version numbe
 
 #### Docs and UI screenshots
 - Rewrote `README.md`: English by default with a `README.zh-CN.md` Chinese translation, trimmed to feature highlights, preview screenshots, downloads, quick start, source build, data security and contributing; regenerated English and Chinese screenshots from the current build using a headless Go render test (`docs/screenshots/en`, `docs/screenshots/zh-CN`).
+- **Changelog**: every version in `CHANGELOG.md` now leads with English notes and follows with the Chinese version, so both the in-app changelog and GitHub Release notes show English first.
 
 ### 中文
 
@@ -43,7 +44,7 @@ English release notes come first, followed by the Chinese version. Version numbe
 - **分类与搜索**：设置左侧分类合并为「通用 / 消息浏览 / 消费者与 Topics / 可视化 / 日志 / 关于」；新增「搜索设置」输入框，按中英文关键词过滤分类并自动跳转到首个匹配分类，无匹配时显示「没有匹配的设置」。
 - **去除版本显示**：设置对话框顶部标题旁与左侧栏底部的版本号不再显示（版本号仍保留在「关于」页）。
 - **通用整合**：外观（主题预览卡片网格、应用图标选择、界面语言跟随系统 / 中文 / English）、显示与布局（字体、字体大小、界面缩放、窗口透明度、侧边栏位置）、侧边栏、启动行为、配置目录、导出与导入设置（JSON 文件，不包含密码 / 应用锁哈希 / 备份密钥 / 更新 Token，导入后立即应用并保留本机连接状态）、备份与恢复、应用锁全部收拢到通用。
-- **外观生效**：主题预览卡片点击即选；应用图标支持默认 / 深色 / 浅色 / 单色变体并在运行时推送到 Dock / 窗口；字体支持系统默认 / 无衬线 / 衬线 / 等宽，解析为各系统已安装字体并应用到整个窗口。
+- **外观生效**：主题预览按「系统主题 / 浅色主题 / 深色主题」分组展示，点击卡片即选；应用图标支持默认 / 深色 / 浅色 / 单色变体，并支持选择本地 PNG / JPEG 图片作为自定义图标（居中裁剪为 512px 方形 PNG 保存到配置目录），在运行时推送到 Dock / 窗口；字体支持系统默认 / 无衬线 / 衬线 / 等宽，解析为各系统已安装字体并应用到整个窗口。
 - **消费者与 Topics**：新增可配置的「积压监控阈值」（用于消费组详情页总积压告警高亮），保留 Lag 高亮阈值、心跳窗口与快照保留份数；创建 Topic 默认值新增「默认保存周期（小时）」，创建 Topic 对话框会预填并校验保存周期，通过 `retention.ms` 写入 Topic 配置。
 - **日志反馈**：日志分类新增「反馈问题」按钮，把调试日志（优先读取完整 `debug.log`，否则使用内存快照）与环境信息压缩为 zip，复制路径到剪贴板并打开预填标题 / 环境信息的 GitHub Issue 新建页面。
 - **关于与更新**：关于页提供官网、GitHub、赞助、开源许可链接；「更新日志」改为在应用内以可滚动对话框本地展示内置的 `CHANGELOG.md`，不再跳转 GitHub。软件更新支持自动检查更新开关、更新通道与手动「检查更新」；移除了自定义更新源与访问 Token 配置，更新检查固定读取 GitHub Releases。
@@ -58,8 +59,93 @@ English release notes come first, followed by the Chinese version. Version numbe
 
 #### 文档与界面截图
 - 重写 `README.md`：默认英文并提供 `README.zh-CN.md` 中文版，精简为特性亮点、界面预览、下载、快速开始、构建、数据安全与贡献说明；基于当前版本使用 Go 无窗口渲染测试重新生成英文与中文界面截图（`docs/screenshots/en`、`docs/screenshots/zh-CN`）。
+- **更新日志双语**：`CHANGELOG.md` 所有版本均改为英文在前、中文在后，应用内更新日志与 GitHub Release 说明统一优先展示英文。
 
-## v0.1.3 初版（2026-12-20）
+## v0.1.3 initial (2026-12-20)
+
+### English
+
+#### Typed confirmation for destructive deletes
+- **Deleting topics / consumer groups always asks for typed confirmation**: in every environment (dev / test / staging / prod) deleting a topic or a consumer group opens a confirmation dialog that requires manually typing "确认" (Confirm); the delete button stays disabled for empty or mismatched input and only executes when the text matches. Other high-risk operations on `prod` connections (editing configs, adding partitions, deleting records, modifying group offsets, editing ACLs) still require typing the resource name.
+- **Tests**: added `ui/delete_confirm_test.go` covering topic and consumer group deletion in all four environments (empty and wrong input keep the dialog open; typing "确认" closes it), and updated existing production-confirmation and end-to-end delete tests.
+
+#### Sidebar groups and folders
+- **Connection folders**: the sidebar header adds "New folder" with create, rename and delete (folder context menu). Connections can be moved via the connection context menu, the `⋯` menu ("Move to folder: <name>" / "Remove from folder") or the group field in the new/edit connection dialog. Folders collapse and show a connection count; deleting a folder only moves its connections back to the top level. The folder list and assignment persist in `preferences.json` and `connections.json` (`folder` field).
+- **Pick a group when creating / editing connections**: "Basic info" adds an optional group field (empty by default, shown at top level). Type a new group name or click an existing group chip; saving auto-creates missing groups (reusing case-insensitive duplicates, erroring and keeping the dialog open above 40 characters), and editing prefills the current group.
+- **Blank-area create and drag-to-folder**: right-clicking (macOS two-finger click) an empty part of the connection tree opens a "New connection / New folder" menu at the pointer; plain left-click no longer triggers it. Dragging a connection onto a folder row or its tree moves it into that folder (folder outlined while hovered); dropping on blank space moves it back to the top level. Context-menu and `⋯` move entries remain.
+- **Compact rows and double-click connect**: connection rows drop the inline Connect / Reconnect / Disconnect buttons, keeping the expand arrow, status dot, name, environment dot / badge, read-only badge and `⋯` menu. Connect / Reconnect / Disconnect live in the `⋯` and context menus according to live state ("Connecting…" while connecting); double-clicking a disconnected row connects it, while a single click still expands / collapses.
+- **Sidebar search polish**: connection, Topics and consumer group search boxes share a magnifier icon and one-click clear (`×`) button. Typing a connection keyword auto-expands collapsed folders with matches and hides folders without matches; active Topics / group filters keep their section expanded and show the no-match hint.
+- **Independent groups**: under the connection tree, Cluster (overview), ksqlDB (object browser) and ACL (permissions) become separately collapsible groups; Topics and consumer groups keep their collapse and search behavior. Collapse state is stored per connection.
+- **Alignment and noise reduction**: Topics / group search boxes align left with list names; topic rows drop the inline "N partitions" text (kept in tooltips and the copy context menu); group lag badges gain padding and right margin.
+
+#### Topic and consumer group visualizations
+- **Topic partition distribution**: the topic partitions page gains a read-only visualization card with four KPIs per row (estimated total and delta since last refresh, 0–100 balance score, healthy ISR partitions, watermark span) and a one-line diagnosis (no leader / offline replicas / low ISR / skew / too few messages / balanced). A Broker × Partition matrix draws role-colored cells for leader / ISR replica / lagging replica / missing, with hover details; clicking a cell opens Browse messages with that partition preselected. Horizontal partition-size bars highlight partitions well above average and also link to Browse messages; the throughput sparkline samples only on refresh / live consumption and shows a single-line hint instead of an empty chart when fewer than two samples exist.
+- **Consumer group insights**: the group detail page gains a collapsible insights section with a state pill (Stable / Rebalancing / Empty), total lag (highlighted above threshold), committed / Log End progress bar, member coverage, `Lag Δ` (reusing lag baseline snapshots, `—` without one) and a one-line diagnosis. A top-3 partition lag ranking (rest expandable) marks the assigned client ID or "Unassigned" and clicking a row highlights that partition in the table below; a compact member-assignment lane shows partitions per member, marking idle members "Unassigned".
+- **Bounded sampling and isolation**: `state/viz_state.go` keeps fixed-capacity 90-point ring buffers keyed by connection ID + scope so topic throughput and group lag / TPS samples never grow unbounded; switching tabs, stopping live consumption, switching groups or disconnecting / deleting a connection pauses and clears samples. New Chinese / English strings; all colors come from theme semantic tokens and work in light, dark and custom themes.
+- **Tests**: added `kafka/viz_metrics_test.go` (empty topic, balanced / skewed, missing ISR, no leader, empty group, lag ordering and snapshot delta), `state/viz_state_test.go` (ring overwrite, multi-connection isolation, cleanup on disconnect, pause on tab switch / stopping consumption) and `ui/viz_test.go` (empty samples, non-overlapping KPIs, matrix / bar selection, group overview / ranking / lanes / collapse / table highlight, light and dark themes).
+- **Layout and anti-squeeze**: visualization cards, diagnosis blocks, lanes and tables explicitly fill the workspace with consistent gaps and padding. Topic insights use a full-width KPI header, an equal-height two-column grid (Broker matrix / skew summary with diagnosis, top partition / average share / skew count and throughput chart) and full-width partition bars. The skew table's first column uses `MinWidth` so the header never truncates to `Partiti...`, and heights are computed from header + rows + padding so the last row is never clipped (member table fixed too). Group insights place member lanes beside the lag ranking in an equal-height two-column grid; the Lag / TPS heartbeat header splits title / trend pill / window on the left and TPS / Lag Δ / current lag on the right with explicit spacing, shows a centered single-line empty state, and trend charts use equal-width columns; sidebar sparklines gain horizontal padding and gap from lag numbers.
+- **Tests**: `ui/viz_test.go` adds layout regression assertions for full-width KPI headers, equal Broker matrix / skew summary widths and heights aligned with the bar panel, full-width bar rows, skew table first-column width and unclipped last row, equal-height group ranking / lane grid, non-overlapping heartbeat header and equal trend columns, centered single-line empty state and sidebar spacing.
+
+#### Persistent lag snapshots and catch-up estimates
+- **Persistent storage**: every "Save lag snapshot" appends history to a 0600 `lag_snapshots.json` that survives restarts and is restored when reloading the group list / detail; deleting a group or connection removes its snapshots.
+- **Retention count**: Settings → Consumers adds "Lag snapshots kept" (default 5; choices 1 / 3 / 5 / 10 / 20; configurable 1–50); older snapshots are dropped automatically and existing history is trimmed when saving settings.
+- **Produce / consume rates and catch-up**: the snapshot dialog computes the interval, produce rate (Log End growth), consume rate (committed offset growth), net catch-up rate and estimated catch-up time (no lag / cannot catch up / duration) from saved snapshots, and lists the six most recent snapshots; with fewer than two it asks to keep sampling.
+
+#### Settings category rearrangement
+- Settings categories become General / Message browsing / Consumers / Topics / Visualization / App lock / Logs / Backup & restore / About: General holds appearance, display & layout, sidebar and startup; Consumers holds lag highlight threshold, heartbeat window and snapshot retention; Topics holds create-topic defaults; Visualization holds the metrics source; About holds version, config directory and online updates.
+- All new strings are translated in Chinese and English.
+
+#### Rendering and layout fixes
+- **Pinned status bar and lock entry**: the bottom status bar (with the one-click Lock button at the bottom right) moves out of the workspace and pins to the window bottom across all tabs and pages; every modal dialog keeps the status bar above the overlay and reserves bottom space so Lock stays visible and clickable.
+- **Scrollable settings**: the settings dialog content starts at the top, has a definite height and scrolls to the last items instead of being vertically centered, clipped and covered by footer buttons.
+- **Clear app lock confirmation**: "Clear app lock password" opens its own confirmation dialog asking for the current password (Enter submits); empty or wrong passwords show an inline hint without closing, Cancel keeps the password, and success clears the password, disables auto-lock and resets drafts in the settings form.
+- **KPI wrapping**: group overview stat blocks use a 96px minimum column width and `NoShrink` so labels and values never wrap over each other.
+- **Heartbeat empty state**: with fewer than two Lag / TPS samples the block becomes a single-line hint (sample count and window) instead of two blank charts; with enough samples the trend header, stats and two mini charts return.
+- **Tab deduplication**: Cluster overview, consumer group, ksqlDB and ACL tabs deduplicate by connection ID + tab kind, focusing an existing tab and collapsing legacy duplicate tabs for the same cluster.
+- **Tables and toolbars**: numeric columns (Partition, Current Offset, Log End Offset, Lag, Lag Δ) use a monospace font, right alignment and no wrapping; "uncommitted" is muted italic; snapshot/export toolbar buttons share height and spacing.
+- **Card density**: group summary and heartbeat merge into one Overview & trends card; with no active members the member section collapses to one line so the partition lag table gets the height.
+
+#### Tests
+- Added `kafka/snapshots_test.go` (rates, net catch-up, ETA, fewer than two snapshots, total fallback), `storage/snapshots_test.go` (round-trip, 0600 permissions, corrupt tolerance), `state/v016_test.go` (persistence / trimming / reload / delete cleanup, folder CRUD and assignment, singleton tabs) and `ui/v016_test.go` (new categories, retention count, folders and independent groups, snapshot rate dialog, duration formatting).
+- `ui/ui_test.go` checks duplicate tabs (including close buttons) and the heartbeat empty state / collapsed member hint.
+- Added `ui/v016_fixes_test.go`: the pinned Lock button stays in place and clickable across tab switches, settings and folder dialogs; settings content scrolls from the top to the bottom items clear of footer and status bar; blank-area left-click does not open the menu while right-click opens it, and drag-to-folder / drop-to-blank move connections.
+- Added `ui/v016_search_folder_test.go`: matching connections inside collapsed folders expand when searching and the clear button restores collapse; saving a new group name in the connection dialog creates the folder, existing groups are reused, empty stays top level and over-long names keep the dialog open.
+- Updated end-to-end / interaction tests: connections connect by double-clicking the row, disconnect / reconnect use the `⋯` menu and inline Reconnect / Disconnect buttons are gone.
+- Added `ui/viz_test.go` coverage for empty samples, KPI overlap, matrix / bar selection, group ranking expand / collapse, member lanes, Lag Δ `—` without snapshots and light / dark rendering.
+
+#### Low-memory scanning, Auto decoding and heartbeat charts
+- **Unified fetch / scan cap (100,000 records) and memory**: the hard limit for message browsing and scanning is unified at **100,000 records** (down from 10,000,000); presets become `100 / 500 / 1000 / 5000 / 20000 / 100000` in both the message toolbar and Settings → Message browsing. Older `preferences.json` or imported / restored backups above 100000 are silently clamped to 100000 on load.
+- **Single scan path**: removed the preview / streaming huge-scan switch and the 200 MiB heap budget polling (`runtime.ReadMemStats`), leaving `kafka.FetchMessagesDetailed` as the only path. It inspects up to 100000 records, keeps the 48 MiB raw payload budget and bounded window semantics: `Latest` keeps the newest records within budget, other start offsets keep the earliest and stop when the next record exceeds the budget, and a single oversized record is kept alone. Summaries mark whether the scan limit was hit, the 48 MiB budget truncated results, or the scan was stopped.
+- **Scan progress and filter hits**: while fetching, the UI shows records scanned, matched, kept and bytes read, supports "Stop scanning" while keeping partial results, and matches keyword / regex filters against raw Key / Value / Headers bytes at the protocol layer without copying payloads for misses or decoding every record.
+- **Streaming export**: `kafka.ExportMessagesTo` writes chunked JSON / CSV without assembling the whole document or holding a second record slice; only live consumption copies records. Detail decoding (including nested Auto) is lazy and memoized per selected message, while list rows keep lightweight preview metadata.
+- **Memory return calibration**: `debug.FreeOSMemory` runs only after at least 8 MiB of payload is released (large fetch / scan / export / live window close) and no heavy task is running, debounced by 3 seconds; small fetches and normal tab closes no longer trigger stop-the-world collections. Disconnect, tab close, stopping live consumption and app lock release fetch buffers, sampling rings and pending callback references.
+- **Tests and benchmarks**: boundary tests cover the 100000 limit, clamping old configs / backups, 48 MiB budget truncation, cancel / stop flag reset and no goroutine / buffer leaks; added `state` filter / window benchmarks and `kafka` streaming export allocation and chunked-write assertions.
+- **Smart decoding (Auto)**: new `Auto` mode (`kafka/decode_auto.go`) detects and formats JSON, XML, Protobuf wire format, MsgPack, Avro container files (OCF) and Base64 / Gzip / Zlib / Bzip2 byte streams with nested layers (e.g. Base64(Gzip(JSON))), falling back to a hex preview. Available as the default decode mode in settings and as an Auto segment in the message detail decoder.
+- **App lock entry**: removed the title bar lock icon; the lock button with a lock glyph now sits at the far bottom-right of the status bar (shown once an app-lock password exists) and locks / disconnects everything in one click.
+- **Time zone setting**: Settings → Message browsing adds a time zone picker (follow system, UTC and 30+ Asian, European, African, American and Oceanian zones); Local time formats message timestamps in the chosen zone while UTC and raw timestamp modes are unaffected, applied immediately and restored at startup.
+- **Zero-config visual monitoring**: the client caches 5 / 10 / 30 minutes of group lag and committed-offset samples in memory (Settings → Cluster monitoring, heartbeat window); each list / detail refresh records a sample, the group detail header shows Lag trend and consume rate (TPS) mini charts with a verdict (catching up / slowing / possibly stuck / stable / sampling), and sidebar group rows show a sparkline. No Prometheus or Grafana required; disconnect clears samples. The topic partitions page adds a Skew diagnosis tab computing per-partition record share and disk share (via `DescribeLogDirs`), warning above 2× average (warning / severe) with likely causes (key distribution / large or compressed messages / mixed) and per-partition records, size, share and status.
+- **Sidebar polish and environment border**: removed placeholder "Load topics and groups after connect" text; crisp fixed-size SVG expand / collapse chevrons; aligned indentation plus an ACL entry row and env dot on connection rows. Connections gain `env_color` (`red` / `orange` / `yellow` / `green` / `blue` / `purple` / `gray` or follow environment) and the dialog a "Top warning border color" option; the workspace shows a 4px warning border (prod red, staging orange, test green, dev none) with matching sidebar dots.
+- **ACL permission management**: new ACL tab loads rules via `DescribeACLs`, aggregates by Principal / Host / resource type / resource name / pattern into a matrix across the nine Kafka operations (read, write, describe, create, delete, alter, describe_configs, alter_configs, all) with ✓ / ✗ / · and fuzzy filtering. A form grants or revokes `read / write / describe` in one click (auto `User:` prefix, `*` host default, Topic / Group / Cluster resources, Literal / Prefixed patterns), with row-level revoke, `modify_acl` write guards, read-only interception, `prod` typed resource confirmation, auto refresh and toasts.
+- **i18n and tests**: completed Chinese / English strings (including 35 time zone labels) and added `kafka/` tests for Auto decoding, streaming scan, skew diagnosis, ACL normalization / matrix / kfake operations, heartbeat trends and TPS, plus `ui/` tests for border persistence, time zone / heartbeat / Auto settings, ACL matrix, scan summaries, skew report, heartbeat rendering and updated app lock / sidebar tests.
+
+#### Environment badges, read-only mode and operations
+- **Environment badges and read-only mode**: connections gain `env` (`dev` / `test` / `staging` / `prod`, default `dev`, compatible with old configs) with badges in the sidebar and top context bar. `read_only` (default false) shows a locked state in the connection dialog, sidebar, context bar and topic views, and blocks writes at state and UI layers: deleting topics, editing topic configs, adding partitions, deleting records, sending messages, modifying group offsets and deleting groups.
+- **Production typed confirmation**: high-risk operations on `prod` connections require typing the topic name or group ID in the confirmation dialog.
+- **Topic operations**: added an Add partitions dialog (new total must exceed the current count, submitted via `CreatePartitions` and refreshing watermarks) and Delete records dialog (delete records before an offset for selected or all partitions, advancing Log Start Offset, clamping above Log End, per-partition feedback). Both join the read-only and production confirmation guards.
+- **Clone and resend / oversized details**: message detail adds Clone to composer and Resend to original partition, prefilling Key, Headers, Value, encoding and target partition and switching to the send tab; cloning is local and works read-only. Encoding fidelity maps Text / pretty JSON / Hex / Base64 / XML text fallback, using Hex for non-UTF-8 binary payloads. Detail bodies above 64 KiB collapse to a 16 KiB UTF-8-safe preview with Expand / Collapse and Save as… actions, resetting when selection changes.
+- **Delete consumer group**: only inactive, empty groups can be deleted (members or non-Empty state are blocked with a hint); confirmation is required and `prod` requires typing the group ID. Baselines and details are cleaned and the list refreshed.
+- **Lag snapshots per group**: the partition lag table adds Save lag snapshot / Clear snapshot storing per-group baselines, a `Lag Δ` column showing changes with semantic colors and "New" for new partitions, plus baseline time, baseline total lag, current total lag and total Δ, with an explanatory hint. View snapshots… opens a comparison dialog (baseline lag, current lag, Δ, status such as new / disappeared / increased / decreased / unchanged), supports Export snapshot JSON and Clear snapshot; disconnect clears all snapshots.
+- **App lock and auto-lock**: a new App lock settings category sets / changes / clears a password (at least 4 characters; changing / clearing verifies the current one). Passwords are stored only as a random-salt PBKDF2-HMAC-SHA256 (100000 iterations) hash in 0600 `credentials.json`. Manual locking (title bar / status bar button / settings) closes settings, disconnects everything, clears tabs, runtime data and snapshots, and replaces the workspace with the lock screen. Auto-lock can be 1 / 5 / 15 / 30 / 60 minutes or off (default off, requires a password) and resets on pointer or key activity. Enter unlocks on success; errors keep the lock screen with a hint; the lock entry is hidden without a password and the locked screen keeps a draggable top strip.
+- **Layout fixes and polish**: topic partition table fills remaining height and scrolls all partitions (fixing ~21-row clip on 50-partition topics); topic config list scrolls above the status bar; message list / detail columns no longer overflow or slide under the status bar; the status bar shows connection name / state, load hints, tab context, topic count, auto-lock state, Lock button and debug marker; the resource monitoring card is hidden until a Prometheus source is configured, leaving a lightweight "Configure metrics source" link.
+- **i18n and tests**: added Chinese / English strings and `kafka/` integration tests (kfake add partitions, delete records, delete group, read-only guards, snapshot deltas), `storage/` app lock hash tests, `state/` permission / lock tests and `ui.NewTester` interaction tests covering badges, read-only disabling, typed production confirmation, cloning, oversized details, lag snapshot dialog / export, group deletion, scrolling, hidden resource card and app lock / unlock / auto-lock.
+
+#### Title bar rework, settings center and multi-connection isolation
+- **New features**: hidden native title bar replaced by a custom-drawn one with no brand text and settings / sidebar toggle icon buttons at the left (flipped when the sidebar is on the right). The sidebar uses compact single-row connection nodes with inline connect / reconnect / disconnect and `⋯` menu, overall collapse, search by name / address / `client.id` and expand-all / collapse-all; version and backup / restore entries move into settings. Settings use vertical category cards and add Display & layout (font size, zoom, opacity, sidebar left / right) plus message time display, hide internal topics, default partitions / replicas, lag highlight threshold, auto-connect, auto-backup, version and online updates. Text in message details, names, config values, hints and main table rows can be selected and copied. Each connection gets its own background context / cancel, metrics HTTP transport and runtime data so switching or disconnecting one does not affect others; new / copied / imported connections get distinct random `client.id` values.
+- **Compatibility and stability**: added Kafka 0.10.0 / 0.10.1 / 0.10.2 cluster versions, compatible `ListOffsets` v0 watermark parsing and lag recalculation, and friendly "broker is too old" messages; unsupported `DescribeLogDirs` shows an info hint rather than raw shard errors; new connections default chroot to `/` and edit-save feedback / persistence is fixed.
+- **Fixes**: decoupled background fetching from UI refresh with coalesced updates; live consumption reuses the row-count limit as its bounded window and follows the latest messages; split total received from kept rows to fix high-throughput freezes and stale lists; fixed Kafka 0.10.x `ListOffsets` v0 zero Log End / lag values; upgraded `mygo` to `v1.0.0-beta.14` for GDI first-frame warnings and built with the GUI subsystem to avoid a console window.
+- **Performance and memory**: added a 48 MiB raw payload budget per preview beside the 100000 row cap (`Latest` keeps newest, other starts keep earliest, always at least one record); live consumption uses an in-place bounded window (count + 48 MiB) reusing capacity and clearing discarded slots; franz-go fetch defaults become 8 MiB per request, 2 concurrent fetches and 64 MiB decompression cap (overridable via `fetch.*` extended properties); `debug.FreeOSMemory` runs after releasing at least 8 MiB when idle for 3 seconds; startup defaults `GOGC=50` and a 512 MiB soft memory limit when unset; export streams chunks (`ExportMessagesTo`), filters reuse scan buffers and progress updates are coalesced per frame.
+
+### 中文
 
 ### 新增与改进
 
@@ -219,6 +305,96 @@ English release notes come first, followed by the Chinese version. Version numbe
 
 ## v0.1.2
 
+### English
+
+#### Connections and authentication
+- **Composable discovery**: Broker bootstrap (`bootstrap.servers`) and ZooKeeper discovery can both be enabled. When bootstrap addresses are configured they seed the client and other brokers come from Kafka Metadata, while ZooKeeper results feed discovery info, offline-broker detection and test hints; with only ZooKeeper enabled, named listeners are matched via `listener_security_protocol_map` (`EXTERNAL` first, then other non-`INTERNAL`, finally `INTERNAL`).
+- **Kafka cluster version picker**: supports `0.11`, `1.0`, `1.1`, `2.0`–`2.8`, `3.0`–`3.7` (default `3.7`), enforced through `kgo.MaxVersions` and shown in connection info and the connectivity test.
+- **Connectivity test**: concurrently probes TCP connectivity of each `bootstrap.servers` or `zk_hosts` endpoint, showing per-address result, latency, failure reason and a reachability summary.
+- **SCRAM and JAAS**: adds `SCRAM-SHA-256` / `SCRAM-SHA-512`, paste or import of `jaas.conf` / `sasl.jaas.config` with automatic detection of `PlainLoginModule` / `ScramLoginModule`, mechanism and credentials (including `user_<name>="<pass>"`); `OAuthBearer` and Kerberos (GSSAPI) show clear unsupported hints; `sasl.jaas.config` is isolated in `credentials.json`.
+- **Extended property presets**: added a "JAAS config (sasl.jaas.config)" preset template.
+
+#### Multiple connections and sidebar
+- **Concurrent connections**: each connection has isolated runtime data (brokers / topics / health snapshots / groups / ksqlDB); every connected profile shows its own data when expanded. Clicking a topic, group or overview of another connection switches to it and opens the tab; disconnecting one connection leaves others online.
+- **Connection context menu**: expand / collapse, connect, reconnect, disconnect, edit, copy and delete.
+- **Sidebar collapse and search**: Topics and consumer group sections collapse / expand independently (`▾` / `▸`) with "Search topic" and "Search consumer group ID" boxes saved per connection and no-match hints.
+- **Compact two-line connection rows**: expand arrow, status dot, name and primary action (connect / `⋯` menu) on the first line; status or access summary on the second; `client.id` and discovery mode live in the tooltip.
+
+#### Cluster overview and health monitoring
+- **Cluster health card**: health state (healthy / warning / critical), 0–100 score, brokers online / expected, topic count, partitions with leaders, under-replicated (ISR < replicas), offline partitions, offline replicas, offline brokers and issue details (no-leader partitions, low ISR, offline brokers, unavailable controller, disk / CPU / memory / IO pressure).
+- **Resource monitoring card**: CPU (average, cores, load1), memory, disk IO, disk capacity and network rates; supports Prometheus text metrics with `{host}` / `{broker}` placeholders per broker, guides configuration when unset and degrades gracefully on partial failures.
+- **Disk and log directories**: `DescribeLogDirs` shows each broker's log directories, size, partition count, volume capacity / free space / usage and cordoned flag.
+- **Broker list**: Node ID, Host, Port, Rack, Controller, source (Bootstrap / ZooKeeper), chroot / Listener and effective config preview.
+
+#### Message browsing, sending and detail search
+- **Live consumption**: receives new messages from each partition's current Log End Offset without rewinding or committing offsets, can be stopped at any time and keeps filters active.
+- **In-detail search**: the detail inspector searches the current detail tab (Key / Headers / Message), highlighting all matches with a distinct current match that scrolls into view; previous / next, Enter for next and `N / M matches` / `No matches` status.
+- **JSON Value sending**: the Value encoding adds a `JSON` mode with live validation and one-click 2-space formatting; the protocol layer rejects invalid JSON before sending while header values stay text.
+- **Filtered export**: JSON / CSV export switches to Filtered JSON / CSV when filters are active and exports only matching records.
+
+#### Consumer groups and offsets
+- **Fuzzy lag filtering**: the partition lag table search matches Topic, partition, Current / Log End Offset, lag, member and error fields case-insensitively with space-separated AND terms; shows a no-match hint and clears on group switch.
+- **On-demand offset editing**: the edit icon (`✎`) sits beside the group name; the editor and last result start collapsed and reset on group switch; a refresh-group icon (`↻`) is added.
+- **Per-partition offsets**: assign different target offsets per partition with "Set all to Log End" / "Set all to Current" shortcuts; the confirmation dialog lists Current / Log End / lag / target per partition and flags targets above Log End.
+- **Lag export**: JSON / CSV including group, state, export time (`exported_at` / `exported_at_ms`), totals and per-partition Current / Log Start / Log End / Lag / member.
+
+#### ksqlDB integration
+- **Connection settings**: configure ksqlDB URL, username, password and skip-TLS-verify in the connection dialog or ksqlDB tab; passwords stay in `credentials.json`.
+- **Object browser**: browse `Streams / Tables / Queries / Topics`; `DESCRIBE` shows fields, queries and stats for streams / tables; queries show state, type, sinks, schema and SQL; topics open the matching Kafka topic tab.
+- **SQL console**: `SELECT / WITH` stream results through `/query` (up to 500 rows with truncation hint, showing `queryId` and received rows, stoppable); `SHOW / DESCRIBE / CREATE / INSERT / DROP / TERMINATE` use `/ksql` with table or command output; a live query log records status and errors.
+- **History and logs**: SQL, status, duration, row count, errors and logs persist to `ksqldb_history.json` (up to 100 entries) and can be reloaded or cleared.
+
+#### Backup, restore and security
+- **Backup / restore**: saves all connections, SASL passwords, `sasl.jaas.config`, ksqlDB credentials, preferences and update token as JSON via "Back up now" into `backups/` or "Save as JSON…".
+- **Post-quantum encrypted backups**: with a key set, uses **ML-KEM-768 + AES-256-GCM** (`SHAKE256` seed → encapsulated shared secret → HKDF-SHA3-256 → AES-256-GCM); the key lives only in `0600` `credentials.json`; without a key backups are plain JSON.
+- **Auto backup**: enabled by default every 24 hours, keeping 7 copies (interval 1–720 h and keep 1–100 configurable, rotating old files).
+- **Restore behavior**: disconnects everything, closes tabs and clears runtime data before replacing config / credentials / preferences; accepts encrypted and legacy plaintext exports and never auto-connects afterwards.
+- **Credential isolation**: SASL passwords, `sasl.jaas.config`, ksqlDB passwords, update token and backup key exist only in `0600` `credentials.json`; `connections.json`, exports and default backups never contain plaintext passwords.
+
+#### Themes
+- **Flat theme lineup**: Settings → Appearance → Theme adds five palettes: dark **One Dark Pro Flat** (`#282c34` canvas, `#2c313a` cards, `#61afef` accent) and **One Dark Pro Night Flat** (`#16191d` canvas, `#1e2227` cards); light **One Light Flat** (`#fafafa` canvas, `#383a42` text, `#4078f2` accent), **GitHub Light** (white canvas, `#f6f8fa` sidebar, `#0969da` accent) and **GitHub Light Flat** (white canvas, `#d0d7de` hairlines).
+- **Native appearance linkage**: choosing a theme switches title bar, window buttons and native menus to the matching light / dark appearance; keys persist in `preferences.json` (`one-dark-pro-flat`, `one-dark-pro-night-flat`, `one-light-flat`, `github-light`, `github-light-flat`) and restore at startup, unknown values falling back to follow-system.
+
+#### Settings, debugging and online updates
+- **Settings dialog**: theme (follow system / light / dark / the five curated themes), language (中文 / English), message browsing defaults (limit, start, filter mode, decode mode, show detail), cluster metrics source, startup behavior, backup & restore, online updates, debug mode and config directory.
+- **Full UI language switch**: lightweight `i18n` catalog keyed by Chinese source strings; switching rebuilds the view and translates sidebar, workspace, dialogs, toasts and status text, persisted across restarts.
+- **Debug mode**: collects connection, refresh, fetch, live consumption, send, topic config, group, offset and connectivity logs (no passwords or tokens) into `debug.log` with a 1000-line memory buffer and preview / copy / export / clear / open-directory actions.
+- **Protocol debugging**: records address resolution, ZooKeeper node registration and resolved addresses, final seed list, raw Metadata brokers, per-dial original address / DNS / rewrite candidates / latency and raw operation errors.
+- **Online updates**: checks GitHub Releases (`ahxwd/kafkaduo`) or a custom JSON feed with semantic version comparison, stable / prerelease channels, per-platform asset detection, isolated access token and MyGo signed in-app self-update when configured.
+
+#### Changes and optimizations
+- Auto update check at startup is off by default (`auto_check_updates`), opt-in in Settings → Online updates; `auto_connect` is also off by default so first launch connects nothing.
+- First launch opens an empty workspace guiding connection creation.
+- Connection dialog ignores backdrop clicks and Esc, keeping the dialog, draft and focus; only Cancel / Save / Save and reconnect close it.
+- Adaptive layout: group detail fills the workspace, the member table sizes to rows and the partition lag table stretches to fill the window on resize / maximize; expanding the offset editor switches to a scrollable layout. Topic send composer fills the workspace with a growing Value editor.
+- Full table columns: wider partition lag columns (Partition / Current Offset / Log End Offset / Lag / member) with tooltips for long topics and members; consistent column widths with the member table.
+- Removed duplicated entries: the group filter and list in the group detail are removed (search lives in the sidebar); the group field in the connection dialog and overview is hidden while old configs remain.
+- Copy unification: "Reset consumer group offset" becomes "Modify consumer group offset" across buttons, dialogs and results; topic message totals use exact thousands separators.
+- UI and icons: unified spacing, radii, borders and semantic color tokens; sidebar icons use 28×28 hit areas with 16px glyphs; refresh brokers no longer re-triggers health collection; filters use zero-allocation `ContainsFold` and reused regex buffers (~8.7× faster keyword filter benchmark on 5000 messages); sidebar topic filtering is memoized.
+- Filtered export: export buttons switch to filtered variants with `filtered-messages` filenames when filters are active.
+
+#### Fixes
+- **Multi-connection isolation**: fixed missing topics / groups on some expanded connected profiles; disconnecting resets only that connection's runtime data.
+- **Reconnect focus**: fixed focus jumping back to the first connection when reconnecting the second; the tree and action buttons stay mounted (buttons disabled) while reconnecting.
+- **Disconnected state**: disconnecting closes that connection's tabs, clears topics / groups / health snapshots and collapses its sidebar tree; opening tabs or refreshing is blocked while disconnected and resumes after reconnect.
+- **Connection operations**: edit / copy / delete are only enabled while disconnected; menu items are disabled and blocked at state level when connected or connecting, including delete confirmation.
+- **Named ZooKeeper listeners**: fixed fallback to internal `host:port` for `EXTERNAL://...:9093` / `INTERNAL://...:9092` listeners (clients rewrote them to `127.0.0.1`, occasionally dialing local 9092 and timing out group / message fetches).
+- **Loopback addresses and timeouts**: fixed Kubernetes port-map / Docker / NAT clusters where broker metadata or hostname resolution returns loopback addresses, causing operations to dial `127.0.0.1:9092`; candidates are tried as same-port remote seed host → direct / remote literal IP → other hostnames while keeping the broker port, then the original address; loopback addresses are removed from the seed list for plaintext and SASL_SSL/TLS.
+- **Nested error hints**: fixed friendly errors wrapping other friendly errors (e.g. nested connection-refused text).
+- **Partition lag filter**: fixed matching only Topic and not lowercasing input (uppercase queries had no effect) by fuzzy matching all fields case-insensitively with multi-term AND.
+- **Detail search and JSON validation**: invalid JSON is now rejected before sending and detail search recomputes matches when the tab or decode mode changes.
+
+#### Tests
+- Added `storage/backup_test.go`: plaintext / post-quantum backup round-trips, ciphertext without plaintext key, wrong-key and tamper detection, no salt / nonce reuse, rotation retention, credential isolation and legacy export compatibility.
+- Added `kafka/ksqldb_test.go`: URL validation, `/info` / `/healthcheck` / Basic Auth, object listing and `DESCRIBE`, `/ksql` tables and commands, SQL errors, `/query` NDJSON streaming and cancellation, schema parsing and identifier quoting.
+- Added `kafka/connectivity_test.go`, `kafka/loopback_test.go`, `kafka/groups_export_test.go`, `kafka/topic_configs_integration_test.go`: connectivity probing, loopback rewriting and candidate order, lag export, topic config updates.
+- Added `state/backup_test.go`, `state/multi_conn_test.go`, `state/filter_bench_test.go`: backup and restore, multi-connection runtime isolation, filter benchmarks.
+- Added `ui/themes_test.go`: theme keys / labels / native light-dark mapping, token completeness for all five palettes, and pixel sampling verifying theme switching in settings, saving and restore on restart.
+- Added UI black-box and end-to-end tests: backup / restore dialogs, language switching, connection dialog staying open, dual discovery and Kafka version persistence, lag fuzzy filter and column widths, adaptive layouts, sidebar collapse, refresh button, detail search highlighting, JSON Value sending and formatting, ksqlDB browsing / console / history, multi-connection sidebar switching and reconnect focus, connectivity test.
+- Full `go test ./...`, `go test -race`, `go vet ./...` and `go tool mygo vet .` pass; Windows amd64 builds and packages and macOS 15.3 app launch verified.
+
+### 中文
+
 ### 新增功能
 
 #### 连接配置与认证
@@ -309,6 +485,41 @@ English release notes come first, followed by the Chinese version. Version numbe
 - 全量 `go test ./...`、`go test -race`、`go vet ./...` 与 `go tool mygo vet .` 通过；Windows amd64 产物可编译并打包，macOS 15.3 完成 `.app` 启动验证。
 
 ## v0.1.0
+
+### English
+
+First usable release, built on Go + MyGo Native UI v1.0.0-beta.13 with native GPU rendering and no WebView, supporting macOS / Windows / Linux.
+
+#### Connections and access
+- Broker bootstrap and ZooKeeper `host:port + chroot` discovery with automatic chroot normalization and listener matching by security protocol.
+- `PLAINTEXT`, `SASL_PLAINTEXT (PLAIN)` and `SASL_SSL (PLAIN)` security modes.
+- Explicit `client.id` and ordered `ExtraProperties`: enable / disable, reorder, presets, bulk JSON editing and effective config preview.
+- Step-by-step connection test, reconnect, disconnect, save and reconnect, and cleanup of config plus isolated passwords when deleting connections.
+
+#### Broker / Topic
+- Left tree per connection: cluster overview, Topics and consumer groups.
+- Topic partition table: leader, replicas, ISR, ISR health, start / end offsets and message counts.
+- Topic configs: fetch, search, inline edit, reset to default, change diff confirmation and incremental updates.
+- Create / delete topics.
+
+#### Messages
+- Read-only fetch without joining a group or committing offsets: Latest / Earliest / specific Offset / specific Timestamp.
+- Live consumption from the current point without rewinding, with live filters.
+- Up to 100000 preview records per fetch; partition selection and keyword / regex filters over Key / Value / Headers with one-click export of filtered results.
+- Show / hide the message detail panel; tabs for Key / Headers / Message, with Text / JSON / Hex / Base64 / XML decoding on Message.
+- Single and batch sending with Text / Hex / Base64 encoding, headers and `{i}` placeholders.
+- JSON / CSV export containing decoded values and raw bytes.
+
+#### Consumer groups
+- Group list with Group ID and State filters.
+- Member client ID, host and assigned partitions, plus per-partition Current Offset / Log End Offset / Lag.
+- Offset modification: Earliest / Latest / specific Offset / specific Timestamp / per-partition offsets; the confirmation dialog lists affected partitions and targets, and partition lag exports to JSON / CSV.
+
+#### Quality and packaging
+- Go unit tests, kfake protocol integration tests, headless MyGo UI tests and end-to-end tests.
+- `scripts/build-all.sh` builds macOS `.app` / `.dmg`, Windows `.exe` and Linux binaries / `.deb` / `.rpm` / `.tar.gz`.
+
+### 中文
 
 首个可用版本，基于 Go + MyGo Native UI v1.0.0-beta.13，原生 GPU 渲染、零 WebView，支持 macOS / Windows / Linux。
 

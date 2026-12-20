@@ -42,13 +42,9 @@ func TestSettingsLanguageSwitch(t *testing.T) {
 	}
 	tt.Frame()
 
-	// Switch the interface to English and save.
-	if err := tt.Click("界面语言"); err != nil {
-		t.Fatalf("open language select: %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("English"); err != nil {
-		t.Fatalf("choose English: %v (texts=%q)", err, tt.Texts())
-	}
+	// Switch the interface to English and save. The appearance card is taller
+	// now that themes are grouped, so scroll the language picker into view.
+	chooseSettingSelect(t, tt, "界面语言", "English")
 	if err := tt.Click("保存设置"); err != nil {
 		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
 	}
@@ -78,12 +74,7 @@ func TestSettingsLanguageSwitch(t *testing.T) {
 		t.Fatalf("open appearance category (en): %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("Interface language"); err != nil {
-		t.Fatalf("open language select (en): %v (texts=%q)", err, tt.Texts())
-	}
-	if err := tt.Click("中文"); err != nil {
-		t.Fatalf("choose Chinese: %v (texts=%q)", err, tt.Texts())
-	}
+	chooseSettingSelect(t, tt, "Interface language", "中文")
 	if err := tt.Click("Save settings"); err != nil {
 		t.Fatalf("save settings (en): %v (texts=%q)", err, tt.Texts())
 	}

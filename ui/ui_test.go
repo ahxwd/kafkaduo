@@ -90,6 +90,9 @@ func scrollSettingsTo(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	panel, ok := tt.Find("设置")
 	if !ok {
+		panel, ok = tt.Find("Settings")
+	}
+	if !ok {
 		t.Fatalf("settings dialog not found; texts=%q", tt.Texts())
 	}
 	pt := ui.Point{X: panel.X + panel.W - 40, Y: panel.Y + panel.H*0.5}
@@ -123,6 +126,9 @@ func chooseSettingSelect(t *testing.T, tt *ui.Tester, label, option string) {
 	t.Helper()
 	scrollSettingsTo(t, tt, label)
 	panel, ok := tt.Find("设置")
+	if !ok {
+		panel, ok = tt.Find("Settings")
+	}
 	if !ok {
 		t.Fatalf("settings dialog not found; texts=%q", tt.Texts())
 	}

@@ -131,7 +131,7 @@ func lockScreen(st *state.AppState) {
 							return s.Transform{Scale: badgeIn.Get()}
 						}),
 					).Children(func() {
-						if icon := appIconBitmap(); icon != nil {
+						if icon := appIconBitmap(st.Prefs.Peek().EffectiveAppIcon(), st.Store.Dir); icon != nil {
 							ui.Image(icon).Fit(ui.Contain).Style(
 								s.Width(88), s.Height(88), s.Radius(22),
 								s.Shadow(s.BoxShadow{Y: 10, Blur: 22, Color: s.RGBA(0, 0, 0, 0.20)}),
