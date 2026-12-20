@@ -127,15 +127,11 @@ func TestBlackBoxMultiConnectionSidebarTopics(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接 " + a.Name); err != nil {
-		t.Fatalf("connect A: %v (texts=%q)", err, tt.Texts())
-	}
+	connectProfile(t, tt, a.Name)
 	waitFor(t, tt, "A connected", func() bool {
 		return st.ConnStateOf(a.ID).Status == state.StatusConnected && len(st.Runtime(a.ID).Topics.Peek()) == 1
 	})
-	if err := tt.Click("连接 " + b.Name); err != nil {
-		t.Fatalf("connect B: %v (texts=%q)", err, tt.Texts())
-	}
+	connectProfile(t, tt, b.Name)
 	waitFor(t, tt, "B connected", func() bool {
 		return st.ConnStateOf(b.ID).Status == state.StatusConnected && len(st.Runtime(b.ID).Topics.Peek()) == 1
 	})
@@ -206,7 +202,7 @@ func TestBlackBoxMultiConnectionSidebarTopics(t *testing.T) {
 
 // TestBlackBoxConnectionDialogConnectivity checks the discovery connectivity
 // test button for both reachable and unreachable endpoints, and that the
-// legacy group field is no longer shown.
+// connection dialog exposes the optional folder field.
 func TestBlackBoxConnectionDialogConnectivity(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -231,8 +227,8 @@ func TestBlackBoxConnectionDialogConnectivity(t *testing.T) {
 		t.Fatalf("new connection: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if tt.HasText("分组（可选）") {
-		t.Errorf("group field should not be shown in connection dialog; texts=%q", tt.Texts())
+	if !tt.HasText("分组（可选）") {
+		t.Errorf("folder field missing in connection dialog; texts=%q", tt.Texts())
 	}
 
 	if err := tt.Click("bootstrap.servers"); err != nil {

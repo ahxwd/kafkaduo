@@ -32,6 +32,48 @@ func newTestState(t *testing.T, profiles ...kafka.ClusterProfile) *state.AppStat
 	return st
 }
 
+// doubleClick double-clicks the middle of the element labeled s: a first
+// click followed by a second press with Clicks=2, as the platform reports a
+// double click.
+func doubleClick(t *testing.T, tt *ui.Tester, s string) {
+	t.Helper()
+	r, ok := tt.Find(s)
+	if !ok {
+		t.Fatalf("double-click target %q not found; texts=%q", s, tt.Texts())
+	}
+	p := r.Center()
+	tt.PressButton(p, 0, 1)
+	tt.ReleaseButton(p, 0)
+	tt.Frame()
+	// The first click may expand or collapse a tree above the target, so
+	// re-read its box before the second click.
+	if r2, ok := tt.Find(s); ok {
+		p = r2.Center()
+	}
+	tt.PressButton(p, 0, 2)
+	tt.ReleaseButton(p, 0)
+	tt.Frame()
+}
+
+// connectProfile double-clicks the sidebar connection row to connect it.
+func connectProfile(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	doubleClick(t, tt, "展开或收起 "+name)
+}
+
+// profileMenu opens the connection row's ⋯ menu and picks item.
+func profileMenu(t *testing.T, tt *ui.Tester, name, item string) {
+	t.Helper()
+	if err := tt.Click("更多操作 " + name); err != nil {
+		t.Fatalf("open connection menu for %q: %v (texts=%q)", name, err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click(item); err != nil {
+		t.Fatalf("choose %q for %q from connection menu: %v (texts=%q)", item, name, err, tt.Texts())
+	}
+	tt.Frame()
+}
+
 // scrollAt scrolls the scroll container under the given anchor element.
 func scrollAt(t *testing.T, tt *ui.Tester, anchor string, dy float32) {
 	t.Helper()
@@ -41,6 +83,64 @@ func scrollAt(t *testing.T, tt *ui.Tester, anchor string, dy float32) {
 	}
 	tt.Scroll(r.Center(), 0, dy)
 	tt.Frame()
+}
+
+// scrollSettingsTo scrolls the settings content pane until the item labeled
+// label sits inside the visible area between the dialog header and footer.
+func scrollSettingsTo(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	panel, ok := tt.Find("设置")
+	if !ok {
+		t.Fatalf("settings dialog not found; texts=%q", tt.Texts())
+	}
+	pt := ui.Point{X: panel.X + panel.W - 40, Y: panel.Y + panel.H*0.5}
+	top, bottom := panel.Y+64, panel.Y+panel.H-64
+	for i := 0; i < 24; i++ {
+		r, found := tt.Find(label)
+		if !found {
+			t.Fatalf("settings item %q not found; texts=%q", label, tt.Texts())
+		}
+		cy := r.Center().Y
+		if cy >= top && cy <= bottom {
+			return
+		}
+		dy := float32(160)
+		if cy < top {
+			dy = -160
+		}
+		tt.Scroll(pt, 0, dy)
+		tt.Frame()
+	}
+	t.Fatalf("could not scroll settings item %q into view", label)
+}
+
+// scrollDialogTo scrolls a modal dialog's body until the element labeled
+// label sits inside the visible area between the dialog header and footer.
+func scrollDialogTo(t *testing.T, tt *ui.Tester, dialog, label string) {
+	t.Helper()
+	panel, ok := tt.Find(dialog)
+	if !ok {
+		t.Fatalf("dialog %q not found; texts=%q", dialog, tt.Texts())
+	}
+	pt := ui.Point{X: panel.X + panel.W - 60, Y: panel.Y + panel.H*0.5}
+	top, bottom := panel.Y+90, panel.Y+panel.H-140
+	for i := 0; i < 32; i++ {
+		r, found := tt.Find(label)
+		if !found {
+			t.Fatalf("dialog item %q not found; texts=%q", label, tt.Texts())
+		}
+		cy := r.Center().Y
+		if cy >= top && cy <= bottom {
+			return
+		}
+		dy := float32(200)
+		if cy < top {
+			dy = -200
+		}
+		tt.Scroll(pt, 0, dy)
+		tt.Frame()
+	}
+	t.Fatalf("could not scroll dialog item %q into view", label)
 }
 
 func markConnected(st *state.AppState, id string) {
@@ -186,6 +286,7 @@ func TestConnectionDialogEditPersistsChanges(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("kafkaduo-edited")
+	scrollDialogTo(t, tt, "连接配置", "chroot 路径")
 	if err := tt.Click("chroot 路径"); err != nil {
 		t.Fatalf("focus chroot: %v", err)
 	}
@@ -247,6 +348,7 @@ func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 	if !tt.HasText("规范化 chroot：/（根路径）→ 读取 /brokers/ids/*") {
 		t.Errorf("chroot root default hint missing; texts=%q", tt.Texts())
 	}
+	scrollDialogTo(t, tt, "连接配置", "chroot 路径")
 	if err := tt.Click("chroot 路径"); err != nil {
 		t.Fatalf("focus chroot: %v", err)
 	}
@@ -259,7 +361,7 @@ func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 
 	// Insert the default preset (低延迟调试) and check its keys show up in the
 	// effective preview. The button is below the fold of the dialog body.
-	scrollAt(t, tt, "基础信息", 560)
+	scrollDialogTo(t, tt, "连接配置", "插入预设")
 	if err := tt.Click("插入预设"); err != nil {
 		t.Fatalf("insert preset: %v", err)
 	}
@@ -269,6 +371,7 @@ func TestConnectionDialogZooKeeperChrootPreviewAndPreset(t *testing.T) {
 	}
 
 	// SASL_SSL shows the extra fields.
+	scrollDialogTo(t, tt, "连接配置", "安全协议")
 	if err := tt.Click("安全协议"); err != nil {
 		t.Fatalf("open security select: %v", err)
 	}
@@ -768,7 +871,7 @@ func TestSettingsDialogSavesDefaults(t *testing.T) {
 		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, want := range []string{"设置", "外观", "消息浏览", "侧边栏与操作", "集群监控", "备份与恢复", "在线更新", "调试与日志", "主题", "界面语言", "保存设置"} {
+	for _, want := range []string{"设置", "通用", "消息浏览", "消费者", "Topics", "可视化", "应用锁", "日志", "备份与恢复", "关于", "外观", "主题", "界面语言", "保存设置"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings dialog missing %q; texts=%q", want, tt.Texts())
 		}
@@ -848,7 +951,7 @@ func TestSettingsOnlineUpdateCheck(t *testing.T) {
 		t.Fatalf("open settings: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("在线更新"); err != nil {
+	if err := tt.Click("关于"); err != nil {
 		t.Fatalf("open updates category: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
@@ -888,7 +991,7 @@ func TestSettingsMetricsURLPersists(t *testing.T) {
 		t.Fatalf("open settings: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("集群监控"); err != nil {
+	if err := tt.Click("可视化"); err != nil {
 		t.Fatalf("open monitoring category: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
@@ -1008,18 +1111,44 @@ func TestBrokersViewMetricsNotConfigured(t *testing.T) {
 	tt := ui.NewTester(func() { BrokersView(st, tab) }, 1380, 900)
 	t.Cleanup(tt.Close)
 
-	for _, want := range []string{"未配置指标源", "尚未配置监控指标源", "配置指标源"} {
-		if !tt.HasText(want) {
-			t.Errorf("missing %q; texts=%q", want, tt.Texts())
+	// Without a configured metrics source the whole resource monitoring card
+	// is hidden so it does not take up vertical space; only the compact
+	// shortcut in the health card header remains.
+	for _, absent := range []string{"资源监控", "未配置指标源", "尚未配置监控指标源", "健康数据加载后显示主机资源指标"} {
+		if tt.HasText(absent) {
+			t.Errorf("unconfigured metrics should hide %q; texts=%q", absent, tt.Texts())
 		}
 	}
-	scrollAt(t, tt, "资源监控", 300)
+	if !tt.HasText("配置指标源") {
+		t.Fatalf("missing compact metrics shortcut; texts=%q", tt.Texts())
+	}
+	// The shortcut lives in the health card header near the top, so it is
+	// reachable without scrolling.
 	if err := tt.Click("配置指标源"); err != nil {
 		t.Fatalf("click configure metrics: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
 	if !st.SettingsOpen.Peek() {
 		t.Errorf("settings dialog should open")
+	}
+	checkClean(t, tt)
+}
+
+// TestBrokersViewHidesResourceCardUntilHealthLoaded verifies that the resource
+// card is not rendered before health data (and metrics configuration) arrive.
+func TestBrokersViewHidesResourceCardUntilHealthLoaded(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	tab := state.WorkspaceTab{ID: "tab-brokers", Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID}
+	tt := ui.NewTester(func() { BrokersView(st, tab) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	if tt.HasText("资源监控") || tt.HasText("配置指标源") {
+		t.Errorf("resource card / shortcut should be hidden before health loads; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("集群健康") {
+		t.Errorf("health card missing; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }
@@ -1047,9 +1176,11 @@ func TestGroupsPerPartitionModifyAndExport(t *testing.T) {
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
 	showReset := ui.NewSignal(false)
+	confirmDelete := ui.NewSignal("")
+	resetTyped := ui.NewSignal("")
 	tt := ui.NewTester(func() {
-		groupDetailPane(st, gd, confirmReset, resetErr, showReset)
-		resetConfirmDialog(st, gd, confirmReset)
+		groupDetailPane(st, gd, confirmReset, resetErr, showReset, confirmDelete)
+		resetConfirmDialog(st, gd, confirmReset, resetTyped)
 	}, 1380, 900)
 	t.Cleanup(tt.Close)
 
@@ -1456,8 +1587,9 @@ func TestGroupsDetailLagFuzzyFilter(t *testing.T) {
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
 	showReset := ui.NewSignal(false)
+	confirmDelete := ui.NewSignal("")
 	tt := ui.NewTester(func() {
-		groupDetailPane(st, gd, confirmReset, resetErr, showReset)
+		groupDetailPane(st, gd, confirmReset, resetErr, showReset, confirmDelete)
 	}, 1380, 900)
 	t.Cleanup(tt.Close)
 
@@ -1476,37 +1608,40 @@ func TestGroupsDetailLagFuzzyFilter(t *testing.T) {
 		tt.Frame()
 	}
 
+	// The visualization card above the table also lists topic-partition
+	// names, so table-row assertions use the member host cells (which only
+	// appear in the lag table) to verify filtering.
 	// Uppercase Topic matching is case-insensitive and filters rows.
 	setQuery("BETA")
-	if !tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+	if !tt.HasText("10.0.0.3") || tt.HasText("10.0.0.1") || tt.HasText("10.0.0.2") {
 		t.Errorf("fuzzy topic filter did not limit rows; texts=%q", tt.Texts())
 	}
 
 	// Multi-term AND across Topic and Lag value narrows to one row.
 	setQuery("ALPHA 80")
-	if !tt.HasText("alpha-topic") || !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("beta-topic") {
+	if !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("10.0.0.3") {
 		t.Errorf("multi-term filter did not limit rows; texts=%q", tt.Texts())
 	}
 
 	// Matches numeric offsets, not just Topic.
 	setQuery("50")
-	if !tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+	if !tt.HasText("10.0.0.3") || tt.HasText("10.0.0.1") || tt.HasText("10.0.0.2") {
 		t.Errorf("offset fuzzy filter did not limit rows; texts=%q", tt.Texts())
 	}
 
 	// Matches consuming member Client ID and host.
 	setQuery("CLIENT-B")
-	if !tt.HasText("alpha-topic") || !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("beta-topic") {
+	if !tt.HasText("10.0.0.2") || tt.HasText("10.0.0.1") || tt.HasText("10.0.0.3") {
 		t.Errorf("member fuzzy filter did not limit rows; texts=%q", tt.Texts())
 	}
 
 	setQuery("missing-topic")
-	if !tt.HasText("没有匹配的分区积压") || tt.HasText("beta-topic") || tt.HasText("alpha-topic") {
+	if !tt.HasText("没有匹配的分区积压") || tt.HasText("10.0.0.1") || tt.HasText("10.0.0.2") || tt.HasText("10.0.0.3") {
 		t.Errorf("missing no-match hint; texts=%q", tt.Texts())
 	}
 
 	setQuery("")
-	if !tt.HasText("alpha-topic") || !tt.HasText("beta-topic") {
+	if !tt.HasText("10.0.0.1") || !tt.HasText("10.0.0.2") || !tt.HasText("10.0.0.3") {
 		t.Errorf("clearing filter did not restore rows; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
@@ -1579,6 +1714,130 @@ func TestTopicSendJSONValue(t *testing.T) {
 	}
 	if d.SendResult.Peek() != "已格式化 Value JSON" {
 		t.Errorf("format result = %q", d.SendResult.Peek())
+	}
+	checkClean(t, tt)
+}
+
+// TestTabsDeduplicateSameClusterAndKind guards the P0 regression: opening the
+// cluster overview (or the consumer groups tab) repeatedly for the same
+// cluster must never create two tabs with the same title / cluster, and stale
+// duplicate tabs injected by older state are collapsed into one.
+func TestTabsDeduplicateSameClusterAndKind(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+
+	st.OpenBrokersTab(nil)
+	st.OpenBrokersTab(nil)
+	st.OpenBrokersTab(nil)
+	brokers := 0
+	for _, tab := range st.Tabs.Peek() {
+		if tab.Kind == state.TabBrokers && tab.ProfileID == p.ID {
+			brokers++
+		}
+	}
+	if brokers != 1 || len(st.Tabs.Peek()) != 1 {
+		t.Fatalf("repeated overview open created duplicates: brokers=%d tabs=%+v", brokers, st.Tabs.Peek())
+	}
+
+	// Stale duplicates (same cluster + kind, different IDs / titles) are
+	// collapsed instead of accumulating more tabs.
+	gd := st.Groups()
+	gd.Loaded.Set(true)
+	st.Tabs.Set([]state.WorkspaceTab{
+		{ID: "b1", Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID},
+		{ID: "b2", Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID},
+		{ID: "g1", Kind: state.TabGroups, Title: "消费组", ProfileID: p.ID},
+		{ID: "g2", Kind: state.TabGroups, Title: "消费组详情", ProfileID: p.ID},
+	})
+	st.OpenBrokersTab(nil)
+	st.OpenGroupsTab(nil)
+	brokers, groups := 0, 0
+	for _, tab := range st.Tabs.Peek() {
+		switch {
+		case tab.Kind == state.TabBrokers && tab.ProfileID == p.ID:
+			brokers++
+		case tab.Kind == state.TabGroups && tab.ProfileID == p.ID:
+			groups++
+		}
+	}
+	if brokers != 1 || groups != 1 || len(st.Tabs.Peek()) != 2 {
+		t.Fatalf("duplicate tabs not collapsed: brokers=%d groups=%d tabs=%+v", brokers, groups, st.Tabs.Peek())
+	}
+
+	// UI level: the tab bar renders exactly one tab (and one close control)
+	// for the cluster overview.
+	st.Tabs.Set([]state.WorkspaceTab{{ID: "brokers:" + p.ID, Kind: state.TabBrokers, Title: "集群概览", ProfileID: p.ID}})
+	st.ActiveTabID.Set("brokers:" + p.ID)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	st.OpenBrokersTab(nil)
+	tt.Frame()
+	closeLabels := 0
+	for _, txt := range tt.Texts() {
+		if txt == "关闭 集群概览" {
+			closeLabels++
+		}
+	}
+	if closeLabels != 1 {
+		t.Errorf("overview tab rendered %d close controls, want 1; texts=%q", closeLabels, tt.Texts())
+	}
+	if len(st.Tabs.Peek()) != 1 {
+		t.Errorf("tabs after re-open = %+v, want 1", st.Tabs.Peek())
+	}
+	checkClean(t, tt)
+}
+
+// TestHeartbeatEmptyStateSingleLine guards the P0/P3 regression: with fewer
+// than two heartbeat samples the Lag / TPS section collapses into one empty
+// state line instead of drawing two blank chart boxes, and an empty member
+// list folds into a single hint row.
+func TestHeartbeatEmptyStateSingleLine(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	tab := state.WorkspaceTab{ID: "groups:" + p.ID, Kind: state.TabGroups, Title: "消费组", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	gd := st.Groups()
+	gd.Loaded.Set(true)
+	gd.GroupsProfile.Set(p.ID)
+	gd.Groups.Set([]kafka.GroupSummary{{Group: "orders-group", State: "Stable", TotalLag: 40}})
+	gd.Detail.Set(&kafka.GroupDetail{
+		Group: "orders-group", State: "Stable",
+		Partitions: []kafka.GroupPartitionLag{{Topic: "orders", Partition: 0, Current: 1600, LogStart: 0, LogEnd: 1640, Lag: 40}},
+		TotalLag:   40, TotalCurrent: 1600, TotalEnd: 1640,
+	})
+	gd.SelectedGroup.Set("orders-group")
+	// Only one sample: not enough to draw a trend yet.
+	gd.Heartbeat.Record("orders-group", time.Now(), 40, 1600, true)
+	gd.HeartbeatTick.Set(1)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	for _, want := range []string{
+		"Lag / TPS 心跳", "采样中：等待更多数据", "已记录 1 个样本",
+		"成员（0）", "当前没有活跃成员（消费组可能处于 Empty 状态）。",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("empty heartbeat / member state missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	// No blank chart boxes: the chart titles and window footer only appear
+	// once two or more samples exist.
+	for _, unwanted := range []string{"积压趋势（Lag）", "消费速率（TPS）", "窗口：最近"} {
+		if tt.HasText(unwanted) {
+			t.Errorf("empty heartbeat state should not render %q; texts=%q", unwanted, tt.Texts())
+		}
+	}
+	// The merged overview & trend card still hosts the group summary.
+	for _, want := range []string{"分区积压", "保存 Lag 快照", "查看快照…"} {
+		if !tt.HasText(want) {
+			t.Errorf("group detail missing %q; texts=%q", want, tt.Texts())
+		}
 	}
 	checkClean(t, tt)
 }

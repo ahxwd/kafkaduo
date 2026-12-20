@@ -81,14 +81,19 @@ func TestSettingsCategorizedNewOptionsPersist(t *testing.T) {
 	}
 	tt.Frame()
 
-	// Sidebar & actions: hide internal topics + create-topic defaults.
-	if err := tt.Click("侧边栏与操作"); err != nil {
-		t.Fatalf("open sidebar category: %v (texts=%q)", err, tt.Texts())
+	// General: hide internal topics. Create-topic defaults moved to Topics.
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("open general category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "侧边栏隐藏内部 Topic（如 __consumer_offsets）")
 	if err := tt.Click("侧边栏隐藏内部 Topic（如 __consumer_offsets）"); err != nil {
 		t.Fatalf("toggle hide internal: %v (texts=%q)", err, tt.Texts())
 	}
+	if err := tt.Click("Topics"); err != nil {
+		t.Fatalf("open topics category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	if err := tt.Click("默认分区数"); err != nil {
 		t.Fatalf("focus default partitions: %v (texts=%q)", err, tt.Texts())
 	}
@@ -112,9 +117,9 @@ func TestSettingsCategorizedNewOptionsPersist(t *testing.T) {
 		t.Fatalf("choose raw time mode: %v (texts=%q)", err, tt.Texts())
 	}
 
-	// Monitoring: lag highlight threshold.
-	if err := tt.Click("集群监控"); err != nil {
-		t.Fatalf("open monitoring category: %v (texts=%q)", err, tt.Texts())
+	// Consumers: lag highlight threshold.
+	if err := tt.Click("消费者"); err != nil {
+		t.Fatalf("open consumer category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
 	if err := tt.Click("Lag 高亮阈值"); err != nil {

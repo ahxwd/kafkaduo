@@ -117,6 +117,9 @@ func ProduceMessages(ctx context.Context, p ClusterProfile, req ProduceRequest) 
 	if req.Topic == "" {
 		return nil, errors.New("请选择目标 Topic")
 	}
+	if err := p.GuardWrite(WriteSendMessage); err != nil {
+		return nil, err
+	}
 	if req.Count <= 0 {
 		req.Count = 1
 	}

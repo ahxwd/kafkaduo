@@ -217,6 +217,9 @@ func AlterTopicConfigs(ctx context.Context, p ClusterProfile, topic string, chan
 	if topic == "" {
 		return errors.New("Topic 名称不能为空")
 	}
+	if err := p.GuardWrite(WriteAlterTopicConfig); err != nil {
+		return err
+	}
 	if err := ValidateConfigChanges(changes); err != nil {
 		return err
 	}

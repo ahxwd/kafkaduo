@@ -15,10 +15,10 @@ import (
 
 // DefaultAppVersion is used when the runtime version is unavailable, such as
 // in development builds and headless tests. It should match mygo.json.
-const DefaultAppVersion = "0.1.3"
+const DefaultAppVersion = "0.1.6"
 
 // DecodeModeNames lists the decode mode keys in UI order.
-var DecodeModeNames = []string{"text", "json", "hex", "base64", "xml"}
+var DecodeModeNames = []string{"text", "json", "hex", "base64", "xml", "auto"}
 
 // DecodeModeIndex maps a decode mode key to its UI index.
 func DecodeModeIndex(name string) int {

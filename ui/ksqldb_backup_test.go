@@ -263,20 +263,34 @@ func TestSettingsStartupAndBackupSection(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("侧边栏与操作"); err != nil {
-		t.Fatalf("open sidebar category: %v (texts=%q)", err, tt.Texts())
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("open general category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, want := range []string{"启动行为", "启动时自动连接上次活跃连接（默认关闭）", "侧边栏隐藏内部 Topic（如 __consumer_offsets）", "创建 Topic 默认值", "默认分区数", "默认副本因子"} {
+	for _, want := range []string{"启动行为", "启动时自动连接上次活跃连接（默认关闭）", "侧边栏隐藏内部 Topic（如 __consumer_offsets）"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings missing %q; texts=%q", want, tt.Texts())
 		}
 	}
+	if err := tt.Click("Topics"); err != nil {
+		t.Fatalf("open topics category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"创建 Topic 默认值", "默认分区数", "默认副本因子"} {
+		if !tt.HasText(want) {
+			t.Errorf("settings missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("reopen general category: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 	// Defaults: auto-connect off, auto-backup on.
 	if st.Prefs.Peek().AutoConnect || !st.Prefs.Peek().BackupAutoEnabled() {
 		t.Fatalf("unexpected defaults: %+v", st.Prefs.Peek())
 	}
 
+	scrollSettingsTo(t, tt, "启动时自动连接上次活跃连接（默认关闭）")
 	if err := tt.Click("启动时自动连接上次活跃连接（默认关闭）"); err != nil {
 		t.Fatalf("toggle auto connect: %v (texts=%q)", err, tt.Texts())
 	}
@@ -367,10 +381,10 @@ func TestKSQLDBViewBrowseConsoleHistory(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if !tt.HasText("ksqlDB") {
+	if !tt.HasText("对象浏览") {
 		t.Fatalf("sidebar missing ksqlDB row; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("ksqlDB"); err != nil {
+	if err := tt.Click("对象浏览"); err != nil {
 		t.Fatalf("open ksqlDB tab: %v (texts=%q)", err, tt.Texts())
 	}
 	krt := st.KSQLDBFor(p.ID)

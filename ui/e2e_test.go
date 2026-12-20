@@ -46,15 +46,18 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	// 1. Connect from the sidebar profile row.
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
-	}
+	// 1. Connect by double-clicking the sidebar profile row.
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connection established", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
-	if !tt.HasText("重连") || !tt.HasText("断开") || !tt.HasText("1 个连接 · 1 个在线") {
-		t.Errorf("sidebar state missing; texts=%q", tt.Texts())
+	// The row itself stays quiet: connect / reconnect / disconnect live in
+	// the context menu and the ⋯ menu instead of inline buttons.
+	if tt.HasText("重连") || tt.HasText("断开") {
+		t.Errorf("inline connect/reconnect/disconnect buttons should be removed; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("1 个连接 · 1 个在线") {
+		t.Errorf("sidebar summary missing; texts=%q", tt.Texts())
 	}
 	// The cluster overview tab opened automatically and health collection
 	// fills in the health / disk cards.
@@ -72,8 +75,9 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 	if h := st.Health.Peek(); h == nil || h.Brokers != 3 || h.Topics != 1 {
 		t.Errorf("health = %+v", h)
 	}
-	// Topics loaded into the sidebar.
-	if !tt.HasText("orders") || !tt.HasText("2 分区") {
+	// Topics loaded into the sidebar. The partition count lives in the row
+	// tooltip (P2 noise reduction), so only the topic name is rendered.
+	if !tt.HasText("orders") {
 		t.Errorf("topic row missing; texts=%q", tt.Texts())
 	}
 
@@ -173,9 +177,7 @@ func TestEndToEndLiveTail(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v", err)
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connection established", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected
 	})
@@ -249,9 +251,7 @@ func TestEndToEndTopicConfigs(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 920)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v", err)
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connection established", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected
 	})
@@ -324,17 +324,13 @@ func TestEndToEndReconnectAndDisconnect(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v", err)
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connection established", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
 
 	// Reconnect keeps the session and reports it in a toast.
-	if err := tt.Click("重连"); err != nil {
-		t.Fatalf("click reconnect: %v", err)
-	}
+	profileMenu(t, tt, p.Name, "重新连接")
 	waitFor(t, tt, "reconnect toast", func() bool {
 		return tt.HasText("已重新连接 " + p.Name)
 	})
@@ -343,9 +339,7 @@ func TestEndToEndReconnectAndDisconnect(t *testing.T) {
 	}
 
 	// Disconnect clears brokers/topics and leaves the profile saved.
-	if err := tt.Click("断开"); err != nil {
-		t.Fatalf("click disconnect: %v", err)
-	}
+	profileMenu(t, tt, p.Name, "断开连接")
 	waitFor(t, tt, "disconnect", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusIdle && len(st.Topics.Peek()) == 0 && st.Health.Peek() == nil
 	})
@@ -356,10 +350,8 @@ func TestEndToEndReconnectAndDisconnect(t *testing.T) {
 		t.Errorf("profile was removed by disconnect: %+v", st.Profiles.Peek())
 	}
 
-	// The same profile can be connected again.
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click reconnect from idle: %v", err)
-	}
+	// The same profile can be connected again by double-clicking its row.
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "reconnect from idle", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
@@ -384,9 +376,7 @@ func TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
@@ -414,9 +404,7 @@ func TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect(t *testing.T) {
 	}
 
 	// Disconnect: all tabs close, the tree collapses and stale data is gone.
-	if err := tt.Click("断开"); err != nil {
-		t.Fatalf("click disconnect: %v", err)
-	}
+	profileMenu(t, tt, p.Name, "断开连接")
 	waitFor(t, tt, "disconnected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusIdle && len(st.Tabs.Peek()) == 0
 	})
@@ -431,9 +419,7 @@ func TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect(t *testing.T) {
 	}
 
 	// Reconnecting must expand the tree automatically and let us browse again.
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("reconnect: %v", err)
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "reconnected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 1
 	})
@@ -466,9 +452,7 @@ func TestBlackBoxProfileMenuRequiresDisconnect(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected
 	})
@@ -492,10 +476,9 @@ func TestBlackBoxProfileMenuRequiresDisconnect(t *testing.T) {
 	if tt.HasText("确认删除") {
 		t.Error("delete confirmation opened while connected")
 	}
-	// Close the menu and disconnect.
-	_ = tt.Click("更多操作 " + p.Name)
-	if err := tt.Click("断开"); err != nil {
-		t.Fatalf("disconnect: %v (texts=%q)", err, tt.Texts())
+	// Disconnect straight from the same ⋯ menu.
+	if err := tt.Click("断开连接"); err != nil {
+		t.Fatalf("disconnect from more menu: %v (texts=%q)", err, tt.Texts())
 	}
 	waitFor(t, tt, "disconnected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusIdle
@@ -562,7 +545,7 @@ func TestBlackBoxDebugModeSettings(t *testing.T) {
 			t.Fatalf("open settings: %v", err)
 		}
 		tt.Frame()
-		if err := tt.Click("调试与日志"); err != nil {
+		if err := tt.Click("日志"); err != nil {
 			t.Fatalf("open debug category: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
@@ -631,9 +614,7 @@ func TestBlackBoxSidebarTopicFilter(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v (texts=%q)", err, tt.Texts())
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Topics.Peek()) == 2
 	})

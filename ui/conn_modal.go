@@ -100,7 +100,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			editing.Set(prev)
 		}
 	})
-	ui.DialogFor(editing, func(orig *kafka.ClusterProfile, panel ui.Element) {
+	appDialogFor(editing, st, func(orig *kafka.ClusterProfile, panel ui.Element) {
 		panel.Label(tr("连接配置"))
 		panel.Style(s.Width(820), s.MaxWidth(900), s.Height(720), s.MaxHeight(760), s.Padding(0), s.Overflow(s.Clip))
 		c := ui.Current()
@@ -111,6 +111,10 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 		// ---- form signals -------------------------------------------------
 		name := ui.NewSignal(orig.Name)
+		folder := ui.NewSignal(strings.TrimSpace(orig.Folder))
+		env := ui.NewSignal(orig.EffectiveEnv())
+		envColor := ui.NewSignal(kafka.NormalizeEnvColor(orig.EnvColor))
+		readOnly := ui.NewSignal(orig.ReadOnly)
 		zkEnabled := ui.NewSignal(orig.UsesZKDiscovery())
 		kafkaVersion := ui.NewSignal(orig.EffectiveKafkaVersion())
 		bootstrap := ui.NewSignal(orig.BootstrapServers)
@@ -184,6 +188,10 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				// GroupName is no longer shown in the form; keep the stored
 				// value of older profiles so it is not lost on save.
 				GroupName:                  orig.GroupName,
+				Folder:                     strings.TrimSpace(folder.Get()),
+				Env:                        env.Get(),
+				EnvColor:                   envColor.Get(),
+				ReadOnly:                   readOnly.Get(),
 				DiscoveryMode:              discoveryMode,
 				ZKDiscoveryEnabled:         zkOn,
 				KafkaVersion:               kafkaVersion.Get(),
@@ -419,6 +427,28 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				c.AddToast(ui.Toast{Title: tr("保存失败"), Description: msg, Type: "error"})
 				return
 			}
+			// Folder selection: reuse an existing folder (case-insensitively)
+			// or create the typed name before saving the profile.
+			if f := strings.TrimSpace(p.Folder); f != "" {
+				existing := ""
+				for _, name := range st.FolderList() {
+					if strings.EqualFold(name, f) {
+						existing = name
+						break
+					}
+				}
+				if existing != "" {
+					p.Folder = existing
+				} else {
+					if err := st.CreateFolder(c, f); err != nil {
+						msg := err.Error()
+						formErr.Set(msg)
+						c.AddToast(ui.Toast{Title: tr("保存失败"), Description: msg, Type: "error"})
+						return
+					}
+					p.Folder = f
+				}
+			}
 			if !st.UpsertProfile(ui.Current(), p) {
 				msg := tr("请先断开连接后再修改连接配置")
 				formErr.Set(msg)
@@ -524,6 +554,50 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								Label(tr("Kafka 集群版本"))
 						})
 					})
+					ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
+						ui.Column().Style(s.Width(170), s.Gap(4)).Children(func() {
+							ui.Text(tr("环境标识")).Style(fieldLabelStyle)
+							ui.SelectNamed(env, kafka.EnvOptions(), envLabel).Label(tr("环境标识"))
+						})
+						ui.Column().Style(s.Width(200), s.Gap(4)).Children(func() {
+							ui.Text(tr("顶部警戒边框")).Style(fieldLabelStyle)
+							ui.SelectNamed(envColor, kafka.EnvColorOptions(), envColorLabel).Label(tr("顶部警戒边框颜色"))
+						})
+						ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(4)).Children(func() {
+							ui.Text(tr("写操作权限")).Style(fieldLabelStyle)
+							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+								ui.Switch(readOnly, tr("只读模式（拦截所有写操作）"))
+								ui.Show(func() bool { return readOnly.Get() }, func() { pill(tr("只读"), "warning") })
+								ui.Show(func() bool { return !readOnly.Get() }, func() { pill(tr("可写"), "") })
+								ui.Show(func() bool { return env.Get() == kafka.EnvProd }, func() {
+									pill(tr("生产环境：高危操作需输入资源名确认"), "danger")
+								})
+							})
+						})
+					})
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Text(tr("分组（可选）")).Style(fieldLabelStyle)
+						ui.TextInput(folder).Placeholder(tr("留空表示不分组，可输入新分组名或选择已有分组")).Label(tr("分组")).Style(s.Width(s.Fill))
+						ui.Dynamic(func() {
+							_ = st.Prefs.Get()
+							_ = st.Profiles.Get()
+							folders := st.FolderList()
+							if len(folders) == 0 {
+								return
+							}
+							ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+								ui.Text(tr("已有分组：")).Style(hintStyle)
+								for _, f := range folders {
+									groupName := f
+									ui.Button(groupName).Label(tr("选择已有分组 ") + groupName).Tooltip(tr("使用已有分组：") + groupName).
+										Style(s.Of(compactActionBtn, s.Padding(2, 8))).
+										OnClick(func() { folder.Set(groupName) })
+								}
+							})
+						})
+						ui.Text(tr("分组仅用于侧边栏归类，不影响连接配置；填写不存在的分组名会在保存时自动创建，留空则显示在顶层。")).Style(hintStyle)
+					})
+					ui.Text(tr("环境标识用于展示与风险提示：prod 连接的高危写操作（删 Topic、改配置、加分区、删记录、修改/删除消费组、修改 ACL）需要输入资源名二次确认；只读模式会在界面与状态层同时拦截所有写操作。顶部警戒边框会以醒目的颜色条显示在工作区顶部（默认 prod 红色、预发橙色、测试绿色），也可为单个连接单独指定颜色。")).Style(hintStyle)
 					ui.Text(tr("client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01），新建连接时自动随机生成且互不相同；Kafka 集群版本限制协议版本上限，支持 0.10.0 至 3.7。")).Style(hintStyle)
 					ui.Switch(allowOverride, tr("允许 ExtraProperties 中的 client.id 覆盖显式 ClientID（默认关闭）"))
 					ui.Text(tr("默认由显式 ClientID 兜底生效；开启后，已启用的扩展属性 client.id 优先。")).Style(hintStyle)
@@ -924,7 +998,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Text(msg).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
 						return
 					}
-					ui.Text(tr("保存后可在左侧一键连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)
+					ui.Text(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)
 				})
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)

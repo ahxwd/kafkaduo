@@ -34,7 +34,7 @@ func backupEncryptionLabel(encrypted bool) string {
 // backupDialog lets the user create a JSON backup immediately (into the
 // backups directory or any chosen path) and inspect recent backups.
 func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
-	ui.Dialog(open, func(panel ui.Element) {
+	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("备份"))
 		panel.Style(s.Width(640), s.Padding(18), s.Gap(10))
 		c := ui.Current()
@@ -166,7 +166,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 // restoreDialog restores connections, credentials and preferences from a
 // backup JSON document (pasted or chosen from a file).
 func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
-	ui.Dialog(open, func(panel ui.Element) {
+	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("恢复备份"))
 		panel.Style(s.Width(660), s.Padding(18), s.Gap(10))
 		c := ui.Current()

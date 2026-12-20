@@ -671,6 +671,10 @@ func clampOffset(off, start, end int64) int64 {
 type DecodeMode string
 
 const (
+	// DecodeAuto detects the payload format automatically (JSON, XML,
+	// Protobuf wire format, MessagePack, Avro container, Gzip/Zlib/Bzip2 and
+	// Base64 wrappers) and formats it without any schema configuration.
+	DecodeAuto   DecodeMode = "auto"
 	DecodeText   DecodeMode = "text"
 	DecodeJSON   DecodeMode = "json"
 	DecodeHex    DecodeMode = "hex"
@@ -682,6 +686,8 @@ const (
 // invalid text: Text and JSON fall back to a hex dump with a notice.
 func DecodeBytes(b []byte, mode DecodeMode) string {
 	switch mode {
+	case DecodeAuto:
+		return SmartDecodeBytes(b).Text
 	case DecodeHex:
 		return HexDump(b, 4096)
 	case DecodeBase64:

@@ -14,6 +14,7 @@ import (
 	"mygo-kafkatool/i18n"
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/state"
+	"mygo-kafkatool/storage"
 	"mygo-kafkatool/update"
 )
 
@@ -22,12 +23,15 @@ var (
 	// defaultStartModes limits the startup default to modes that need no
 	// per-fetch parameter.
 	defaultStartModes = []string{string(kafka.StartLatest), string(kafka.StartEarliest)}
-	decodeModeKeys    = []string{"text", "json", "hex", "base64", "xml"}
+	decodeModeKeys    = []string{"text", "json", "hex", "base64", "xml", "auto"}
 	messageTimeModes  = []string{"local", "utc", "raw"}
+	monitorWindows    = []string{"5", "10", "30"}
+	snapshotKeepOpts  = []string{"1", "3", "5", "10", "20"}
 	fontScaleOptions  = []string{"0.9", "1", "1.1", "1.2", "1.3"}
 	zoomOptions       = []string{"0.8", "0.9", "1", "1.1", "1.25", "1.5"}
 	opacityOptions    = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
 	sidebarPositions  = []string{"left", "right"}
+	autoLockOptions   = []string{"0", "1", "5", "15", "30", "60"}
 )
 
 var languageOptions = []string{i18n.LanguageChinese, i18n.LanguageEnglish}
@@ -63,9 +67,44 @@ func decodeModeKeyLabel(v string) string {
 		return "Base64"
 	case "xml":
 		return "XML"
+	case "auto":
+		return tr("Auto（智能识别）")
 	default:
 		return "Text"
 	}
+}
+
+var timeZoneOptions = func() []string {
+	opts := storage.TimeZoneOptions()
+	out := make([]string, len(opts))
+	for i, o := range opts {
+		out[i] = o.Value
+	}
+	return out
+}()
+
+func timeZoneLabel(v string) string {
+	for _, o := range storage.TimeZoneOptions() {
+		if o.Value == v {
+			return tr(o.Label)
+		}
+	}
+	return v
+}
+
+func monitorWindowLabel(v string) string {
+	switch v {
+	case "10":
+		return tr("最近 10 分钟")
+	case "30":
+		return tr("最近 30 分钟")
+	default:
+		return tr("最近 5 分钟")
+	}
+}
+
+func snapshotKeepLabel(v string) string {
+	return tr("每个消费组保留 ") + v + tr(" 份")
 }
 
 func messageTimeModeLabel(v string) string {
@@ -93,6 +132,13 @@ func sidebarPositionLabel(v string) string {
 		return tr("右侧")
 	}
 	return tr("左侧")
+}
+
+func autoLockLabel(v string) string {
+	if v == "" || v == "0" {
+		return tr("关闭")
+	}
+	return v + tr(" 分钟")
 }
 
 func formatScaleKey(v float64) string {
@@ -139,13 +185,19 @@ func applyThemeMode(mode string) {
 // category navigation column and a scrollable content pane whose items all
 // stack top to bottom, so related options stay together as the page grows.
 func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal[bool]) {
-	ui.Dialog(open, func(panel ui.Element) {
+	// The clear-password confirmation dialog sits on top of the settings
+	// dialog; its open signal and the callback that resets the app lock
+	// fields in the settings form live outside the dialog body so the
+	// nested dialog can trigger them.
+	clearLockOpen := ui.NewSignal(false)
+	var afterClearLock func()
+	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("设置"))
 		panel.Style(s.Width(880), s.MaxWidth(960), s.Height(720), s.MaxHeight(780), s.Padding(0), s.Overflow(s.Clip))
 		c := ui.Current()
 		prefs := st.Prefs.Peek()
 
-		category := ui.NewSignal("appearance")
+		category := ui.NewSignal("general")
 		theme := ui.NewSignal(themeModes[themeIndex(prefs.Theme)])
 		language := ui.NewSignal(prefs.EffectiveLanguage())
 		fontScale := ui.NewSignal(formatScaleKey(prefs.EffectiveFontScale()))
@@ -157,6 +209,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		filterMode := ui.NewSignal(prefs.EffectiveFilterMode())
 		decodeMode := ui.NewSignal(prefs.EffectiveDecodeMode())
 		msgTimeMode := ui.NewSignal(prefs.EffectiveMessageTimeMode())
+		timeZone := ui.NewSignal(prefs.EffectiveTimeZone())
+		monitorWindow := ui.NewSignal(strconv.Itoa(prefs.EffectiveMonitorWindowMinutes()))
+		snapshotKeep := ui.NewSignal(strconv.Itoa(prefs.EffectiveLagSnapshotKeep()))
 		showDetail := ui.NewSignal(!prefs.HideDetailByDefault)
 		hideInternal := ui.NewSignal(prefs.HideInternalTopics)
 		topicPartitions := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicPartitions()))
@@ -174,7 +229,21 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		backupKeep := ui.NewSignal(strconv.Itoa(prefs.EffectiveBackupKeep()))
 		backupKey := ui.NewSignal(st.BackupKey.Peek())
 		backupNotice := ui.NewSignal("")
+		lockCurrent := ui.NewSignal("")
+		lockNew := ui.NewSignal("")
+		lockConfirm := ui.NewSignal("")
+		lockNotice := ui.NewSignal("")
+		autoLock := ui.NewSignal(strconv.Itoa(prefs.EffectiveAutoLockMinutes()))
 		formErr := ui.NewSignal("")
+
+		afterClearLock = func() {
+			lockCurrent.Set("")
+			lockNew.Set("")
+			lockConfirm.Set("")
+			autoLock.Set("0")
+			formErr.Set("")
+			lockNotice.Set(tr("已清除应用锁密码，自动锁定已关闭"))
+		}
 
 		resetDefaults := func() {
 			theme.Set("system")
@@ -188,6 +257,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			filterMode.Set("keyword")
 			decodeMode.Set("text")
 			msgTimeMode.Set("local")
+			timeZone.Set("")
+			monitorWindow.Set("5")
+			snapshotKeep.Set(strconv.Itoa(storage.DefaultLagSnapshotKeep))
 			showDetail.Set(true)
 			hideInternal.Set(false)
 			topicPartitions.Set(strconv.Itoa(storageDefaultTopicPartitions))
@@ -203,6 +275,11 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			backupInterval.Set("24")
 			backupKeep.Set("7")
 			backupNotice.Set("")
+			lockCurrent.Set("")
+			lockNew.Set("")
+			lockConfirm.Set("")
+			lockNotice.Set("")
+			autoLock.Set("0")
 			formErr.Set("")
 		}
 
@@ -239,6 +316,34 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				formErr.Set(tr("备份保留份数需为 1–100 的整数"))
 				return false
 			}
+			autoLockMins, err := strconv.Atoi(strings.TrimSpace(autoLock.Peek()))
+			if err != nil || autoLockMins < 0 || autoLockMins > storage.MaxAutoLockMinutes {
+				formErr.Set(fmt.Sprintf(tr("无操作自动锁定时间无效（0–%d 分钟）"), storage.MaxAutoLockMinutes))
+				return false
+			}
+			snapKeep, err := strconv.Atoi(strings.TrimSpace(snapshotKeep.Peek()))
+			if err != nil || snapKeep < 1 || snapKeep > storage.MaxLagSnapshotKeep {
+				formErr.Set(fmt.Sprintf(tr("Lag 快照保留份数需为 1–%d 的整数"), storage.MaxLagSnapshotKeep))
+				return false
+			}
+			if lockNew.Peek() != "" {
+				if lockNew.Peek() != lockConfirm.Peek() {
+					formErr.Set(tr("两次输入的应用锁密码不一致"))
+					return false
+				}
+				if err := st.SetAppLockPassword(c, lockCurrent.Peek(), lockNew.Peek()); err != nil {
+					formErr.Set(err.Error())
+					return false
+				}
+				lockCurrent.Set("")
+				lockNew.Set("")
+				lockConfirm.Set("")
+				lockNotice.Set(tr("应用锁密码已更新"))
+			}
+			if autoLockMins > 0 && !st.AppLockSet.Peek() {
+				formErr.Set(tr("请先设置应用锁密码，再开启自动锁定"))
+				return false
+			}
 			fScale, ferr := strconv.ParseFloat(fontScale.Peek(), 64)
 			if ferr != nil {
 				fScale = storageDefaultFontScale
@@ -265,6 +370,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.DefaultFilterMode = filterMode.Peek()
 			np.DefaultDecodeMode = decodeMode.Peek()
 			np.MessageTimeMode = msgTimeMode.Peek()
+			np.TimeZone = timeZone.Peek()
+			np.MonitorWindowMinutes = atoiDefault(monitorWindow.Peek(), storage.DefaultMonitorWindowMinutes)
+			np.LagSnapshotKeep = snapKeep
 			np.HideDetailByDefault = !showDetail.Peek()
 			np.HideInternalTopics = hideInternal.Peek()
 			np.DefaultTopicPartitions = parts
@@ -281,15 +389,18 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.BackupAuto = &ab
 			np.BackupIntervalHours = interval
 			np.BackupKeep = keep
+			np.AutoLockMinutes = autoLockMins
 			st.UpdatePrefs(c, np)
+			st.ApplySnapshotKeep(c, np.EffectiveLagSnapshotKeep())
 			st.SetUpdateToken(c, token.Peek())
 			st.SetBackupKey(c, backupKey.Peek())
 			st.SetDebugEnabled(np.DebugMode)
 			setMessageTimeMode(np.EffectiveMessageTimeMode())
-			st.Debugf("settings", tr("保存设置：主题=%s 默认条数=%d 默认起始=%s 调试模式=%v 指标源=%q 自动连接=%v 自动备份=%v/%d小时/%d份 备份加密=%v"),
-				np.Theme, np.EffectiveFetchLimit(), np.EffectiveFetchStart(), np.DebugMode, np.EffectiveMetricsURL(),
+			setMessageTimeLocation(loadTimeZone(np.EffectiveTimeZone()))
+			st.Debugf("settings", tr("保存设置：主题=%s 默认条数=%d 默认起始=%s 解码=%s 时区=%s 监控窗口=%d分钟 快照保留=%d份 调试模式=%v 指标源=%q 自动连接=%v 自动备份=%v/%d小时/%d份 备份加密=%v 应用锁=%v 自动锁定=%d分钟"),
+				np.Theme, np.EffectiveFetchLimit(), np.EffectiveFetchStart(), np.EffectiveDecodeMode(), np.EffectiveTimeZone(), np.EffectiveMonitorWindowMinutes(), np.EffectiveLagSnapshotKeep(), np.DebugMode, np.EffectiveMetricsURL(),
 				np.AutoConnect, np.BackupAutoEnabled(), np.EffectiveBackupIntervalHours(), np.EffectiveBackupKeep(),
-				strings.TrimSpace(st.BackupKey.Peek()) != "")
+				strings.TrimSpace(st.BackupKey.Peek()) != "", st.AppLockSet.Peek(), np.AutoLockMinutes)
 			mygo.Updater.SetPrereleases(np.EffectiveUpdateChannel() == update.ChannelPrerelease)
 			applyThemeMode(np.Theme)
 			applyDisplayPrefs(c, np)
@@ -307,13 +418,15 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		}
 
 		cats := []struct{ key, label string }{
-			{"appearance", tr("外观")},
+			{"general", tr("通用")},
 			{"browse", tr("消息浏览")},
-			{"sidebar", tr("侧边栏与操作")},
-			{"monitor", tr("集群监控")},
+			{"consumer", tr("消费者")},
+			{"topics", tr("Topics")},
+			{"visualization", tr("可视化")},
+			{"security", tr("应用锁")},
+			{"logs", tr("日志")},
 			{"backup", tr("备份与恢复")},
-			{"update", tr("在线更新")},
-			{"debug", tr("调试与日志")},
+			{"about", tr("关于")},
 		}
 
 		ui.Column().Style(fillCol).Children(func() {
@@ -327,7 +440,10 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			})
 
 			// ---- Body: category nav + content ----
-			ui.Row().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			// Align(Stretch) and an explicit Height(Fill) on the scroll view
+			// give the content pane the body's height so it starts at the top
+			// and scrolls instead of being centered and clipped.
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Column().Style(
 					s.Width(176), s.NoShrink(true), s.Height(s.Fill), s.Padding(space2), s.Gap(2),
 					s.Background(s.Palette.Surface),
@@ -349,12 +465,13 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				})
 
 				ui.ScrollView().Style(
-					s.Grow(1), s.MinHeight(0), s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Start),
+					s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Width(s.Fill),
+					s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Start),
 					s.Padding(16, 18), s.Gap(14),
 				).Children(func() {
 					ui.DynamicOn(category.Get, func(key string) {
 						switch key {
-						case "appearance":
+						case "general":
 							// Appearance.
 							settingsCard(tr("外观"), tr("主题决定配色与原生窗口外观；界面语言支持中文与 English。"), func() {
 								settingItem(tr("主题"), "", func() {
@@ -381,6 +498,16 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								})
 							})
 
+							// Sidebar behaviour.
+							settingsCard(tr("侧边栏"), tr("内部 Topic 以 __ 开头；开启后侧边栏只列出业务 Topic，搜索时同样不显示内部 Topic。"), func() {
+								ui.Switch(hideInternal, tr("侧边栏隐藏内部 Topic（如 __consumer_offsets）"))
+							})
+
+							// Startup behaviour.
+							settingsCard(tr("启动行为"), tr("默认情况下首次打开不会自动连接任何 Kafka 集群，需要手动双击连接行或通过 ⋯ / 右键菜单连接。"), func() {
+								ui.Switch(autoConnect, tr("启动时自动连接上次活跃连接（默认关闭）"))
+							})
+
 						case "browse":
 							// Message browsing defaults.
 							settingsCard(tr("消息浏览默认值"), tr("仅影响之后新打开的 Topic 标签页；已打开的标签保持当前设置。"), func() {
@@ -399,17 +526,30 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								settingItem(tr("消息时间显示"), tr("可选本地时间、UTC 或原始毫秒时间戳，影响消息列表与详情中的时间展示。"), func() {
 									ui.SelectNamed(msgTimeMode, messageTimeModes, messageTimeModeLabel).Label(tr("消息时间显示")).Style(s.Width(240))
 								})
+								settingItem(tr("时区"), tr("“本地时间”模式下使用所选国家/地区时区展示消息时间；跟随系统使用本机时区，UTC 模式仍固定显示 UTC。"), func() {
+									ui.SelectNamed(timeZone, timeZoneOptions, timeZoneLabel).Label(tr("时区")).Style(s.Width(300))
+								})
 								settingItem(tr("详情面板"), "", func() {
 									ui.Switch(showDetail, tr("拉取消息后默认显示详情面板"))
 								})
 							})
 
-						case "sidebar":
-							// Sidebar behaviour.
-							settingsCard(tr("侧边栏"), tr("内部 Topic 以 __ 开头；开启后侧边栏只列出业务 Topic，搜索时同样不显示内部 Topic。"), func() {
-								ui.Switch(hideInternal, tr("侧边栏隐藏内部 Topic（如 __consumer_offsets）"))
+						case "consumer":
+							// Consumer groups: lag highlighting, heartbeat window and
+							// persisted snapshot retention.
+							settingsCard(tr("消费者与消费组"), tr("控制消费组积压高亮、本地 Lag / TPS 心跳采样窗口，以及持久化保存的 Lag 快照份数（关闭应用后不会丢失，可用于估算写入 / 消费速率与追平时间）。"), func() {
+								settingItem(tr("Lag 高亮阈值"), tr("消费组列表与分区积压中 Lag 达到该值时以告警色显示（默认 1，即任意积压都会高亮）。"), func() {
+									ui.TextInput(lagThreshold).Placeholder("1–1000000000").Label(tr("Lag 高亮阈值")).Style(s.Width(200))
+								})
+								settingItem(tr("Lag 心跳窗口"), tr("客户端在本地内存缓存最近 5 / 10 / 30 分钟的消费组 Lag 与已提交位点采样，用于绘制消费速率（TPS）与积压趋势迷你折线图，无需 Prometheus / Grafana。"), func() {
+									ui.SelectNamed(monitorWindow, monitorWindows, monitorWindowLabel).Label(tr("Lag 心跳窗口")).Style(s.Width(200))
+								})
+								settingItem(tr("Lag 快照保留份数"), tr("每次保存 Lag 快照会追加一条历史并持久化到 lag_snapshots.json；超过保留份数时自动丢弃最旧的快照。至少保留 2 份即可在“查看快照…”中估算写入 / 消费速率与追平积压所需时间。"), func() {
+									ui.SelectNamed(snapshotKeep, snapshotKeepOpts, snapshotKeepLabel).Label(tr("Lag 快照保留份数")).Style(s.Width(200))
+								})
 							})
 
+						case "topics":
 							// Create-topic dialog defaults.
 							settingsCard(tr("创建 Topic 默认值"), tr("仅作为“创建 Topic”弹窗的初始值，仍可在弹窗中修改。"), func() {
 								settingItem(tr("默认分区数"), "", func() {
@@ -420,19 +560,57 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								})
 							})
 
-							// Startup behaviour.
-							settingsCard(tr("启动行为"), tr("默认情况下首次打开不会自动连接任何 Kafka 集群，需要手动点击“连接”。"), func() {
-								ui.Switch(autoConnect, tr("启动时自动连接上次活跃连接（默认关闭）"))
-							})
-
-						case "monitor":
-							// Cluster monitoring.
-							settingsCard(tr("集群监控"), tr("Kafka 协议可提供 Broker / 分区健康与日志目录容量；CPU、内存、磁盘 IO 与网络来自 Prometheus 文本格式指标源（JMX Exporter、node_exporter 等）。"), func() {
+						case "visualization":
+							// Visualization / resource metrics.
+							settingsCard(tr("集群监控与可视化"), tr("Kafka 协议可提供 Broker / 分区健康与日志目录容量；CPU、内存、磁盘 IO 与网络来自可选的 Prometheus 文本格式指标源（JMX Exporter、node_exporter 等）。未配置时集群概览仅展示 Kafka 协议可获取的健康与磁盘指标。"), func() {
 								settingItem(tr("监控指标源 URL（可选）"), tr("URL 中包含 {host} 或 {broker} 时按 Broker 逐个抓取（如 http://{host}:7071/metrics 对应每个 Broker 的 JMX Exporter）；不含占位符时作为集群级端点只抓取一次。留空则仅显示 Kafka 协议可获取的健康与磁盘指标。"), func() {
 									ui.TextInput(metricsURL).Placeholder(tr("如 http://{host}:7071/metrics 或 http://127.0.0.1:9100/metrics")).Label(tr("监控指标源 URL")).Style(s.Width(s.Fill))
 								})
-								settingItem(tr("Lag 高亮阈值"), tr("消费组列表与分区积压中 Lag 达到该值时以告警色显示（默认 1，即任意积压都会高亮）。"), func() {
-									ui.TextInput(lagThreshold).Placeholder("1–1000000000").Label(tr("Lag 高亮阈值")).Style(s.Width(200))
+							})
+
+						case "security":
+							// App lock: password, idle auto-lock and immediate lock.
+							settingsCard(tr("应用锁"), tr("锁定后会立即断开所有连接并清空工作区标签，只显示锁屏界面；解锁需要输入应用锁密码。应用锁密码仅保存加盐哈希（credentials.json，0600）。"), func() {
+								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+									ui.Text(tr("应用锁状态")).Style(fieldLabelStyle)
+									ui.Show(st.AppLockSet, func() {
+										pill(tr("已设置应用锁密码"), "success")
+									})
+									ui.Show(func() bool { return !st.AppLockSet.Get() }, func() {
+										pill(tr("未设置应用锁密码"), "")
+									})
+								})
+								ui.Show(st.AppLockSet, func() {
+									settingItem(tr("当前密码"), tr("修改应用锁密码时需要填写当前密码；清除密码请在清除对话框中输入。"), func() {
+										ui.TextInput(lockCurrent).Password(true).Placeholder(tr("当前应用锁密码")).Label(tr("当前应用锁密码")).Style(s.Width(260))
+									})
+								})
+								settingItem(tr("新密码（至少 4 个字符）"), tr("留空表示不修改密码；填写后点击“保存设置”生效。"), func() {
+									ui.TextInput(lockNew).Password(true).Placeholder(tr("设置新的应用锁密码")).Label(tr("新应用锁密码")).Style(s.Width(260))
+								})
+								settingItem(tr("确认新密码"), "", func() {
+									ui.TextInput(lockConfirm).Password(true).Placeholder(tr("再次输入新密码")).Label(tr("确认新应用锁密码")).Style(s.Width(260))
+								})
+								settingItem(tr("无操作自动锁定"), tr("超过该时间没有鼠标或键盘操作时自动锁定并断开所有连接；选择“关闭”不自动锁定。需要先设置应用锁密码。"), func() {
+									ui.SelectNamed(autoLock, autoLockOptions, autoLockLabel).Label(tr("无操作自动锁定")).Style(s.Width(220))
+								})
+								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+									ui.Button(tr("立即锁定")).Style(smallBtn).Disabled(func() bool { return !st.AppLockSet.Get() }).
+										Tooltip(tr("立即锁定应用并断开所有连接（需先保存应用锁密码）")).OnClick(func() {
+										if !apply() {
+											return
+										}
+										st.LockApp(c)
+									})
+									ui.Show(st.AppLockSet, func() {
+										ui.Button(tr("清除应用锁密码")).Style(dangerBtn).Tooltip(tr("打开确认对话框，输入当前密码后清除应用锁密码并关闭自动锁定")).OnClick(func() {
+											lockNotice.Set("")
+											clearLockOpen.Set(true)
+										})
+									})
+									ui.Show(func() bool { return lockNotice.Get() != "" }, func() {
+										ui.Text(lockNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+									})
 								})
 							})
 
@@ -490,7 +668,21 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								})
 							})
 
-						case "update":
+						case "about":
+							// About: version, config location and online updates.
+							if st.Store != nil {
+								settingsCard(tr("关于 KafkaDuo"), tr("原生 GPU 渲染的跨平台 Kafka 桌面客户端。connections.json 不保存密码与 JAAS 配置；credentials.json（0600）保存 SASL 密码、sasl.jaas.config、应用锁哈希与更新访问 Token；Lag 快照保存在 lag_snapshots.json。"), func() {
+									kvRow(tr("当前版本"), "v"+st.CurrentVersion())
+									kvRow(tr("配置目录"), st.Store.Dir)
+									ui.Row().Style(s.Gap(space2)).Children(func() {
+										ui.Button(tr("打开配置目录")).Style(smallBtn).OnClick(func() {
+											if err := mygo.Shell.OpenPath(st.Store.Dir); err != nil {
+												c.AddToast(ui.Toast{Title: tr("无法打开配置目录"), Description: err.Error(), Type: "error"})
+											}
+										})
+									})
+								})
+							}
 							// Online updates.
 							ui.Dynamic(func() {
 								updateDesc := tr("通过发布页面 / 安装包更新")
@@ -613,7 +805,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								})
 							})
 
-						case "debug":
+						case "logs":
 							// Debug mode & diagnostic log collection.
 							settingsCard(tr("调试模式"), tr("开启后会采集连接、刷新、拉取、消费组、配置修改与错误等运行日志，写入配置目录下的 debug.log（不包含密码与访问 Token）。遇到问题时开启并复现一次，再复制或导出日志发给 AI / 开发者定位。"), func() {
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
@@ -692,20 +884,6 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									})
 								})
 							})
-
-							// Config location.
-							if st.Store != nil {
-								settingsCard(tr("配置与数据"), tr("connections.json 不保存密码与 JAAS 配置；credentials.json（0600）保存 SASL 密码、sasl.jaas.config 与更新访问 Token。"), func() {
-									kvRow(tr("配置目录"), st.Store.Dir)
-									ui.Row().Style(s.Gap(space2)).Children(func() {
-										ui.Button(tr("打开配置目录")).Style(smallBtn).OnClick(func() {
-											if err := mygo.Shell.OpenPath(st.Store.Dir); err != nil {
-												c.AddToast(ui.Toast{Title: tr("无法打开配置目录"), Description: err.Error(), Type: "error"})
-											}
-										})
-									})
-								})
-							}
 						}
 					})
 				})
@@ -719,6 +897,56 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
 				ui.PrimaryButton(tr("保存设置")).Style(smallBtn).OnClick(save)
 			})
+		})
+	})
+	// Rendered after the settings dialog so its modal layer sits on top of
+	// the settings dialog while both stay open. The callback reads
+	// afterClearLock lazily because the settings dialog body (which assigns
+	// it) only runs once the settings dialog opens.
+	clearAppLockDialog(st, clearLockOpen, func() {
+		if afterClearLock != nil {
+			afterClearLock()
+		}
+	})
+}
+
+// clearAppLockDialog asks for the current app lock password before clearing
+// it, instead of reusing the "current password" field of the change-password
+// form. On success it closes itself and runs onCleared so the settings form
+// drops its stale password drafts and auto-lock selection.
+func clearAppLockDialog(st *state.AppState, open *ui.Signal[bool], onCleared func()) {
+	appDialog(open, st, func(panel ui.Element) {
+		panel.Label(tr("清除应用锁密码"))
+		panel.Style(s.Width(420), s.Padding(18), s.Gap(10))
+		c := ui.Current()
+		pw := ui.NewSignal("")
+		errSig := ui.NewSignal("")
+		confirm := func() {
+			if strings.TrimSpace(pw.Peek()) == "" {
+				errSig.Set(tr("请输入当前应用锁密码"))
+				return
+			}
+			if err := st.ClearAppLockPassword(c, pw.Peek()); err != nil {
+				errSig.Set(err.Error())
+				return
+			}
+			errSig.Set("")
+			pw.Set("")
+			open.Set(false)
+			if onCleared != nil {
+				onCleared()
+			}
+		}
+		ui.Text(tr("清除应用锁密码")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		ui.Text(tr("清除后将关闭应用锁与无操作自动锁定，下次打开应用无需输入密码。请输入当前应用锁密码以确认清除。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("当前应用锁密码")).Style(fieldLabelStyle)
+		ui.TextInput(pw).Password(true).Placeholder(tr("当前应用锁密码")).OnSubmit(confirm).Label(tr("当前应用锁密码")).Style(s.Width(s.Fill))
+		ui.Show(func() bool { return errSig.Get() != "" }, func() {
+			ui.Text(errSig).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+		})
+		ui.Row().Style(s.Align(s.End), s.Gap(8)).Children(func() {
+			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("确认清除")).Style(dangerBtn).OnClick(confirm)
 		})
 	})
 }

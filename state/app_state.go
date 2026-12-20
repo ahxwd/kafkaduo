@@ -52,6 +52,15 @@ const (
 	TabTopic   = "topic"
 	TabGroups  = "groups"
 	TabKSQLDB  = "ksqldb"
+	TabACL     = "acl"
+)
+
+// Topic sub-tabs (kept in sync with the UI segmented control).
+const (
+	SubTabPartitions = iota
+	SubTabConfigs
+	SubTabMessages
+	SubTabSend
 )
 
 // ConnState is the runtime status of one saved profile.
@@ -152,6 +161,28 @@ type TopicData struct {
 	SendResult    *ui.Signal[string]
 	Sending       *ui.Signal[bool]
 	headerSeq     int
+
+	// Streaming low-memory scan (v0.1.5): scans up to MaxStreamScanLimit
+	// records while keeping the heap bounded. ScanSummary describes the last
+	// completed scan; ScanProgress updates while it runs.
+	ScanRunning  *ui.Signal[bool]
+	ScanErr      *ui.Signal[string]
+	ScanSummary  *ui.Signal[*kafka.ScanSummary]
+	ScanProgress *ui.Signal[kafka.ScanProgress]
+	scanCancel   context.CancelFunc
+	scanGen      int
+
+	// Partition skew diagnosis (v0.1.5).
+	SkewLoading *ui.Signal[bool]
+	SkewReport  *ui.Signal[*kafka.PartitionSkewReport]
+	SkewErr     *ui.Signal[string]
+	skewGen     int
+
+	// Topic visualization (v0.1.6): VizPrevTotal is the total message count
+	// of the previous refresh (-1 when no baseline yet) used for the delta
+	// KPI; VizSamples holds the bounded throughput samples of the active tab.
+	VizPrevTotal *ui.Signal[int64]
+	VizSamples   *ui.Signal[[]kafka.SamplePoint]
 }
 
 // NewHeaderRow makes a header row with the given initial key/value.
@@ -187,6 +218,26 @@ type GroupsData struct {
 	// the loaded detail and reset on every detail reload.
 	TargetInputs map[string]*ui.Signal[string]
 
+	// LagSnapshots keeps the most recently saved lag baseline per consumer
+	// group; LagHistory keeps up to Preferences.EffectiveLagSnapshotKeep()
+	// snapshots per group (oldest to newest) so write / consume rates and the
+	// estimated catch-up time can be derived. Both are persisted to
+	// lag_snapshots.json, so closing the app does not lose them.
+	LagSnapshots *ui.Signal[map[string]*kafka.GroupLagSnapshot]
+	LagHistory   *ui.Signal[map[string][]*kafka.GroupLagSnapshot]
+	SnapshotOpen *ui.Signal[bool]
+
+	// Heartbeat keeps an in-memory ring of recent total-lag / committed
+	// samples per group so the UI can draw Lag/TPS sparklines without any
+	// external metrics system. HeartbeatTick bumps on every recorded sample
+	// so reactive views re-render.
+	Heartbeat     *kafka.HeartbeatHistory
+	HeartbeatTick *ui.Signal[int]
+
+	// LagSelected is the table row key (topic-partition) highlighted by the
+	// consumer visualization ranking; the lag table selects and scrolls to it.
+	LagSelected *ui.Signal[string]
+
 	detailSeq int
 }
 
@@ -198,10 +249,14 @@ type AppState struct {
 	ActiveProfileID *ui.Signal[string]
 	Prefs           *ui.Signal[storage.Preferences]
 	SettingsOpen    *ui.Signal[bool]
-	UpdateToken     *ui.Signal[string]
-	Update          *UpdateState
-	autoCheckOnce   sync.Once
-	autoBackupOnce  sync.Once
+	// App lock: Locked replaces the workspace with the lock screen; AppLockSet
+	// reports whether an app lock password is configured.
+	Locked         *ui.Signal[bool]
+	AppLockSet     *ui.Signal[bool]
+	UpdateToken    *ui.Signal[string]
+	Update         *UpdateState
+	autoCheckOnce  sync.Once
+	autoBackupOnce sync.Once
 
 	// BackupKey is the optional user-configured passphrase for post-quantum
 	// encrypted backups (persisted in credentials.json). BackupLast /
@@ -214,6 +269,11 @@ type AppState struct {
 	// persisted to ksqldb_history.json.
 	KSQLHistory   *ui.Signal[[]storage.KSQLHistoryEntry]
 	ksqlHistoryMu sync.Mutex
+
+	// Persisted lag snapshots keyed by profile ID -> group -> snapshots
+	// (oldest to newest). Mirrors lag_snapshots.json.
+	lagSnapshotsMu sync.Mutex
+	lagSnapshots   map[string]map[string][]*kafka.GroupLagSnapshot
 
 	ConnStates *ui.Signal[map[string]ConnState]
 
@@ -242,6 +302,10 @@ type AppState struct {
 
 	topicData  map[string]*TopicData
 	groupsData *GroupsData
+	aclData    *ACLData
+
+	// viz keeps bounded per-connection visualization sample rings.
+	viz *VizStore
 
 	// Debug collects runtime diagnostics when debug mode is enabled.
 	Debug *DebugLog
@@ -258,6 +322,8 @@ func New(store *storage.Store) *AppState {
 		ActiveProfileID: ui.NewSignal(""),
 		Prefs:           ui.NewSignalFunc(storage.Preferences{LastTopic: map[string]string{}}, nil),
 		SettingsOpen:    ui.NewSignal(false),
+		Locked:          ui.NewSignal(false),
+		AppLockSet:      ui.NewSignal(false),
 		UpdateToken:     ui.NewSignal(""),
 		Update:          newUpdateState(),
 		BackupKey:       ui.NewSignal(""),
@@ -279,8 +345,10 @@ func New(store *storage.Store) *AppState {
 		LoadErr:         ui.NewSignal(""),
 		topicData:       map[string]*TopicData{},
 		runtimes:        map[string]*ProfileRuntime{},
+		viz:             NewVizStore(VizRingCapacity),
 	}
 	st.groupsData = newGroupsData()
+	st.aclData = newACLData()
 	debugDir := ""
 	if store != nil {
 		debugDir = store.Dir
@@ -312,8 +380,12 @@ func New(store *storage.Store) *AppState {
 	st.Prefs.Set(prefs)
 	st.UpdateToken.Set(data.UpdateToken)
 	st.BackupKey.Set(data.BackupKey)
+	st.AppLockSet.Set(data.AppLockSalt != "" && data.AppLockHash != "")
 	if hist, herr := store.LoadKSQLHistory(); herr == nil && len(hist) > 0 {
 		st.KSQLHistory.Set(hist)
+	}
+	if snaps, serr := store.LoadLagSnapshots(); serr == nil && snaps != nil {
+		st.lagSnapshots = snaps
 	}
 	if prefs.ActiveProfileID != "" {
 		for _, p := range profiles {
@@ -352,6 +424,12 @@ func newGroupsData() *GroupsData {
 		ResetResult:     ui.NewSignalFunc([]kafka.ResetPartitionResult{}, slices.Equal),
 		Resetting:       ui.NewSignal(false),
 		TargetInputs:    map[string]*ui.Signal[string]{},
+		LagSnapshots:    ui.NewSignalFunc[map[string]*kafka.GroupLagSnapshot](nil, nil),
+		LagHistory:      ui.NewSignalFunc[map[string][]*kafka.GroupLagSnapshot](nil, nil),
+		SnapshotOpen:    ui.NewSignal(false),
+		Heartbeat:       kafka.NewHeartbeatHistory(),
+		HeartbeatTick:   ui.NewSignal(0),
+		LagSelected:     ui.NewSignal(""),
 	}
 }
 
@@ -376,6 +454,7 @@ type ProfileRuntime struct {
 	HealthError   *ui.Signal[string]
 	Groups        *GroupsData
 	KSQL          *KSQLDBRuntime
+	ACL           *ACLData
 
 	// ctx/cancel scope every background task of this connection. Each
 	// profile owns its own context, so disconnecting, reconnecting or
@@ -402,6 +481,7 @@ func newProfileRuntime() *ProfileRuntime {
 		HealthError:   ui.NewSignal(""),
 		Groups:        newGroupsData(),
 		KSQL:          newKSQLDBRuntime(),
+		ACL:           newACLData(),
 		ctx:           ctx,
 		cancel:        cancel,
 	}
@@ -423,6 +503,7 @@ func (s *AppState) Runtime(id string) *ProfileRuntime {
 // dropRuntime discards a profile's runtime data and invalidates in-flight
 // health refreshes of that profile.
 func (s *AppState) dropRuntime(id string) {
+	s.VizStore().ClearCluster(id)
 	if rt, ok := s.runtimes[id]; ok {
 		if rt.KSQL != nil {
 			rt.KSQL.stop()
@@ -452,6 +533,7 @@ func (s *AppState) resetProfileContext(id string) {
 // signal instances so sidebar bindings and view closures stay subscribed
 // across disconnect/reconnect cycles.
 func (s *AppState) resetRuntime(id string) {
+	s.VizStore().ClearCluster(id)
 	rt, ok := s.runtimes[id]
 	if !ok {
 		return
@@ -478,6 +560,9 @@ func (s *AppState) resetRuntime(id string) {
 	resetGroupsData(rt.Groups)
 	if rt.KSQL != nil {
 		resetKSQLRuntime(rt.KSQL)
+	}
+	if rt.ACL != nil {
+		resetACLData(rt.ACL)
 	}
 }
 
@@ -506,6 +591,18 @@ func resetGroupsData(gd *GroupsData) {
 	gd.ResetResult.Set(nil)
 	gd.Resetting.Set(false)
 	gd.TargetInputs = map[string]*ui.Signal[string]{}
+	gd.LagSnapshots.Set(nil)
+	gd.LagHistory.Set(nil)
+	gd.SnapshotOpen.Set(false)
+	if gd.Heartbeat != nil {
+		gd.Heartbeat.Reset()
+	}
+	if gd.HeartbeatTick != nil {
+		gd.HeartbeatTick.Set(0)
+	}
+	if gd.LagSelected != nil {
+		gd.LagSelected.Set("")
+	}
 }
 
 // syncActiveView mirrors the active profile's runtime into the view signals
@@ -555,6 +652,37 @@ func (s *AppState) connectedProfile(id string) (kafka.ClusterProfile, bool) {
 		return kafka.ClusterProfile{}, false
 	}
 	return p, true
+}
+
+// ActiveProfileSnapshot returns the selected profile without registering
+// signal reads. Use it for static view decisions (read-only / environment
+// guards) inside one-shot view bodies.
+func (s *AppState) ActiveProfileSnapshot() (kafka.ClusterProfile, bool) {
+	id := s.ActiveProfileID.Peek()
+	for _, p := range s.Profiles.Peek() {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return kafka.ClusterProfile{}, false
+}
+
+// writeBlocked enforces the read-only guard for a mutating operation. When the
+// profile is read-only it shows an error toast (if c is non-nil) and reports
+// true so the caller can stop before touching the cluster.
+func (s *AppState) writeBlocked(c *ui.Context, p kafka.ClusterProfile, op kafka.WriteOp) bool {
+	if err := p.GuardWrite(op); err != nil {
+		s.Debugf("guard", tr("只读模式阻止写操作：连接=%s 操作=%s"), p.Name, kafka.WriteOpLabel(op))
+		if c != nil {
+			c.AddToast(ui.Toast{
+				Title:       tr("只读模式已开启"),
+				Description: fmt.Sprintf(tr("连接“%s”已开启只读模式，已阻止：%s"), p.Name, tr(kafka.WriteOpLabel(op))),
+				Type:        "error",
+			})
+		}
+		return true
+	}
+	return false
 }
 
 // Groups returns the consumer-group tab state of the active profile, creating
@@ -624,6 +752,15 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		SendHeaders:     ui.NewSignalFunc([]HeaderRow{}, nil),
 		SendResult:      ui.NewSignal(""),
 		Sending:         ui.NewSignal(false),
+		ScanRunning:     ui.NewSignal(false),
+		ScanErr:         ui.NewSignal(""),
+		ScanSummary:     ui.NewSignal[*kafka.ScanSummary](nil),
+		ScanProgress:    ui.NewSignal(kafka.ScanProgress{}),
+		SkewLoading:     ui.NewSignal(false),
+		SkewReport:      ui.NewSignal[*kafka.PartitionSkewReport](nil),
+		SkewErr:         ui.NewSignal(""),
+		VizPrevTotal:    ui.NewSignal(int64(-1)),
+		VizSamples:      ui.NewSignalFunc([]kafka.SamplePoint{}, nil),
 	}
 	s.topicData[tabID] = d
 	return d
@@ -631,8 +768,16 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 
 // DropTopicData removes the cached state of a closed tab.
 func (s *AppState) DropTopicData(tabID string) {
-	if d, ok := s.topicData[tabID]; ok && (d.TailRunning.Peek() || d.tailCancel != nil) {
-		s.StopTail(tabID)
+	if d, ok := s.topicData[tabID]; ok {
+		if d.TailRunning.Peek() || d.tailCancel != nil {
+			s.StopTail(tabID)
+		}
+		if d.ScanRunning.Peek() || d.scanCancel != nil {
+			s.StopScan(tabID)
+		}
+	}
+	if tab, ok := s.TabByID(tabID); ok && tab.Kind == TabTopic {
+		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
 	}
 	delete(s.topicData, tabID)
 	// Closing a tab releases its preview or live-tail payloads; trim later
@@ -786,6 +931,13 @@ func (s *AppState) ActivateProfile(c *ui.Context, id string) {
 // SelectTab focuses a workspace tab and, when it belongs to another connected
 // profile, switches the active profile so the views render that cluster.
 func (s *AppState) SelectTab(c *ui.Context, tabID string) {
+	if prev := s.ActiveTabID.Peek(); prev != "" && prev != tabID {
+		if old, ok := s.TabByID(prev); ok && old.Kind == TabTopic {
+			// Switching away pauses sampling and clears the topic throughput
+			// ring so a background tab does not keep accumulating samples.
+			s.pauseTopicViz(old.ID, old.ProfileID, old.Topic)
+		}
+	}
 	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
 		if s.ActiveProfileID.Peek() != tab.ProfileID {
 			if _, ok := s.connectedProfile(tab.ProfileID); ok {
@@ -899,6 +1051,7 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 	delete(m, id)
 	s.ConnStates.Set(m)
 	s.dropRuntime(id)
+	s.removeProfileSnapshots(c, id)
 
 	if wasActive {
 		s.clearActiveView()
@@ -1146,6 +1299,7 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 				}
 				if ts, ok := findTopic(res.topics, t.Topic); ok {
 					d.Partitions.Set(ts.Partitions)
+					s.recordTopicVizRefresh(t.ID, id, t.Topic, topicPartitionsTotal(ts.Partitions))
 				}
 				d.ConfigLoaded.Set(false)
 				d.Configs.Set(nil)
@@ -1225,6 +1379,7 @@ func (s *AppState) RefreshTopicsFor(c *ui.Context, id string) {
 			if d, ok := s.topicData[t.ID]; ok {
 				if ts, ok := findTopic(topics, t.Topic); ok {
 					d.Partitions.Set(ts.Partitions)
+					s.recordTopicVizRefresh(t.ID, id, t.Topic, topicPartitionsTotal(ts.Partitions))
 				}
 			}
 		}
@@ -1496,6 +1651,10 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 		d.ConfigResult.Set(tr("保存失败：当前连接已断开，请重新连接"))
 		return
 	}
+	if s.writeBlocked(c, p, kafka.WriteAlterTopicConfig) {
+		d.ConfigResult.Set(tr("只读模式已开启，禁止修改 Topic 配置"))
+		return
+	}
 	if err := kafka.ValidateConfigChanges(changes); err != nil {
 		d.ConfigResult.Set(tr("保存失败：") + err.Error())
 		return
@@ -1529,6 +1688,38 @@ func findTopic(topics []kafka.TopicSummary, name string) (kafka.TopicSummary, bo
 	return kafka.TopicSummary{}, false
 }
 
+// ensureSingletonTab opens or focuses the single tab of one kind for one
+// cluster. Deduplication is keyed by (profile/cluster ID, tab kind) rather
+// than the title or a transient ID, so the same cluster overview / groups /
+// ksqlDB / ACL tab can never be opened twice. It returns the focused tab ID
+// and whether a new tab was created.
+func (s *AppState) ensureSingletonTab(kind, profileID, id, title string) (string, bool) {
+	tabs := s.Tabs.Peek()
+	existingID := ""
+	kept := make([]WorkspaceTab, 0, len(tabs)+1)
+	for _, t := range tabs {
+		if t.Kind == kind && t.ProfileID == profileID {
+			if existingID == "" {
+				existingID = t.ID
+				kept = append(kept, t)
+			}
+			continue
+		}
+		kept = append(kept, t)
+	}
+	if existingID != "" {
+		if len(kept) != len(tabs) {
+			s.Tabs.Set(kept)
+		}
+		s.ActiveTabID.Set(existingID)
+		return existingID, false
+	}
+	tab := WorkspaceTab{ID: id, Kind: kind, Title: title, ProfileID: profileID}
+	s.Tabs.Set(append(kept, tab))
+	s.ActiveTabID.Set(id)
+	return id, true
+}
+
 // OpenBrokersTab opens (or focuses) the cluster overview tab.
 func (s *AppState) OpenBrokersTab(c *ui.Context) {
 	p, ok := s.connectedActiveProfile()
@@ -1538,16 +1729,7 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 		}
 		return
 	}
-	id := "brokers:" + p.ID
-	for _, t := range s.Tabs.Peek() {
-		if t.ID == id {
-			s.ActiveTabID.Set(id)
-			return
-		}
-	}
-	tab := WorkspaceTab{ID: id, Kind: TabBrokers, Title: tr("集群概览"), ProfileID: p.ID}
-	s.Tabs.Set(append(append([]WorkspaceTab(nil), s.Tabs.Peek()...), tab))
-	s.ActiveTabID.Set(id)
+	s.ensureSingletonTab(TabBrokers, p.ID, "brokers:"+p.ID, tr("集群概览"))
 }
 
 // OpenTopicTab opens (or focuses) the single Topic detail tab. Opening a
@@ -1585,6 +1767,7 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	}
 	if ts, ok := findTopic(topics, topic); ok {
 		d.Partitions.Set(ts.Partitions)
+		s.recordTopicVizRefresh(id, p.ID, topic, topicPartitionsTotal(ts.Partitions))
 	}
 	prefs := s.Prefs.Peek()
 	prefs.LastTopic[p.ID] = topic
@@ -1611,30 +1794,17 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 	if len(group) > 0 {
 		wanted = strings.TrimSpace(group[0])
 	}
-	for _, t := range s.Tabs.Peek() {
-		if t.ID == id {
-			s.ActiveTabID.Set(id)
-			gd := s.Groups()
-			if wanted != "" {
-				s.LoadGroupDetail(c, wanted)
-			} else if !gd.Loaded.Peek() && !gd.Loading.Peek() {
-				s.LoadGroups(c)
-			} else if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
-				s.LoadGroupDetail(c, sel)
-			}
-			return
+	if _, created := s.ensureSingletonTab(TabGroups, p.ID, id, tr("消费组详情")); !created {
+		gd := s.Groups()
+		if wanted != "" {
+			s.LoadGroupDetail(c, wanted)
+		} else if !gd.Loaded.Peek() && !gd.Loading.Peek() {
+			s.LoadGroups(c)
+		} else if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
+			s.LoadGroupDetail(c, sel)
 		}
+		return
 	}
-	kept := make([]WorkspaceTab, 0, len(s.Tabs.Peek()))
-	for _, t := range s.Tabs.Peek() {
-		if t.Kind == TabGroups {
-			continue
-		}
-		kept = append(kept, t)
-	}
-	tab := WorkspaceTab{ID: id, Kind: TabGroups, Title: tr("消费组详情"), ProfileID: p.ID}
-	s.Tabs.Set(append(kept, tab))
-	s.ActiveTabID.Set(id)
 	gd := s.Groups()
 	if wanted != "" {
 		s.LoadGroupDetail(c, wanted)
@@ -1738,6 +1908,7 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	d.Loading.Set(true)
 	d.Err.Set("")
 	s.Debugf("fetch", tr("拉取消息 %s（分区=%d 起始=%s 条数=%d）"), req.Topic, req.Partition, req.Start, req.Limit)
+	started := time.Now()
 	s.RunProfileAsync(c, p.ID, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
 		return kafka.FetchMessages(ctx, p, req)
 	}, func(msgs []kafka.MessageRecord, err error) {
@@ -1752,6 +1923,20 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 			return
 		}
 		s.Debugf("fetch", tr("拉取消息成功 %s：%d 条"), tab.Topic, len(msgs))
+		// Record one bounded throughput sample for the visualization curve.
+		elapsed := time.Since(started).Seconds()
+		if elapsed <= 0 {
+			elapsed = 0.001
+		}
+		var fetchedBytes int64
+		for _, m := range msgs {
+			fetchedBytes += int64(len(m.Key) + len(m.Value))
+		}
+		s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, kafka.SamplePoint{
+			AtMs:       time.Now().UnixMilli(),
+			MsgPerSec:  float64(len(msgs)) / elapsed,
+			BytePerSec: float64(fetchedBytes) / elapsed,
+		})
 		d.TailReceived.Set(0)
 		d.Messages.Set(msgs)
 		if len(msgs) == 0 {
@@ -1972,6 +2157,10 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 		// records between flushes without copying the whole buffer per poll.
 		pending := newMessageWindow(limit, MaxTailRetainedBytes)
 		received := 0
+		totalBytes := int64(0)
+		lastSampleAt := time.Now().UnixMilli()
+		lastSampleMsgs := 0
+		lastSampleBytes := int64(0)
 		flush := func() {
 			snap := pending.snapshot()
 			if len(snap) == 0 {
@@ -1983,6 +2172,21 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 			batch := append([]kafka.MessageRecord(nil), snap...)
 			pending.reset()
 			total := received
+			nowMs := time.Now().UnixMilli()
+			dt := float64(nowMs-lastSampleAt) / 1000.0
+			deltaMsgs := total - lastSampleMsgs
+			deltaBytes := totalBytes - lastSampleBytes
+			var msgPerSec, bytePerSec float64
+			if dt > 0 {
+				if deltaMsgs > 0 {
+					msgPerSec = float64(deltaMsgs) / dt
+				}
+				if deltaBytes > 0 {
+					bytePerSec = float64(deltaBytes) / dt
+				}
+			}
+			lastSampleAt, lastSampleMsgs, lastSampleBytes = nowMs, total, totalBytes
+			sample := kafka.SamplePoint{AtMs: nowMs, MsgPerSec: msgPerSec, BytePerSec: bytePerSec}
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
@@ -1991,6 +2195,7 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 				msgs := win.snapshot()
 				d.Messages.Set(msgs)
 				d.TailReceived.Set(total)
+				s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, sample)
 				if len(msgs) > 0 {
 					key := d.SelectedKey.Peek()
 					if key == "" || !containsMessageKey(msgs, key) {
@@ -2022,6 +2227,9 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 				}
 				pending.add(ev.batch)
 				received += len(ev.batch)
+				for _, m := range ev.batch {
+					totalBytes += int64(len(m.Key) + len(m.Value))
+				}
 			case <-ticker.C:
 				flush()
 			}
@@ -2042,6 +2250,10 @@ func (s *AppState) StopTail(tabID string) {
 		d.tailCancel = nil
 	}
 	d.TailRunning.Set(false)
+	if tab, ok := s.TabByID(tabID); ok && tab.Kind == TabTopic {
+		// Stopping consumption pauses sampling and clears the topic ring.
+		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
+	}
 	// Stopping the stream releases its kgo buffers and pending batches.
 	ScheduleMemoryTrim()
 }
@@ -2405,6 +2617,10 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 		d.SendResult.Set(tr("发送失败：当前连接已断开，请重新连接"))
 		return
 	}
+	if s.writeBlocked(c, p, kafka.WriteSendMessage) {
+		d.SendResult.Set(tr("只读模式已开启，禁止发送消息"))
+		return
+	}
 	req, err := BuildProduceRequest(tab.Topic, d)
 	if err != nil {
 		d.SendResult.Set(tr("发送失败：") + err.Error())
@@ -2498,6 +2714,9 @@ func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replicati
 		c.AddToast(ui.Toast{Title: tr("Topic 名称不能为空"), Type: "error"})
 		return
 	}
+	if s.writeBlocked(c, p, kafka.WriteCreateTopic) {
+		return
+	}
 	if partitions < 1 || replication < 1 {
 		c.AddToast(ui.Toast{Title: tr("分区数与副本因子必须大于 0"), Type: "error"})
 		return
@@ -2524,6 +2743,9 @@ func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 	if !ok {
 		return
 	}
+	if s.writeBlocked(c, p, kafka.WriteDeleteTopic) {
+		return
+	}
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
 		err := kafka.DeleteTopic(ctx, p, topic)
 		return topic, err
@@ -2540,6 +2762,92 @@ func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 			if t.Kind == TabTopic && t.Topic == topic && t.ProfileID == p.ID {
 				s.CloseTab(t.ID)
 			}
+		}
+		s.RefreshTopicsFor(c, p.ID)
+	})
+}
+
+// AddPartitions increases the partition count of the tab's topic and refreshes
+// the topic list so the new partitions appear in the watermark table.
+func (s *AppState) AddPartitions(c *ui.Context, tabID string, total int) {
+	tab, ok := s.TabByID(tabID)
+	if !ok || tab.Kind != TabTopic {
+		return
+	}
+	p, ok := s.Profile(tab.ProfileID)
+	if !ok {
+		return
+	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		c.AddToast(ui.Toast{Title: tr("当前连接已断开，请重新连接"), Type: "error"})
+		return
+	}
+	if s.writeBlocked(c, p, kafka.WriteAddPartitions) {
+		return
+	}
+	if total <= 0 {
+		c.AddToast(ui.Toast{Title: tr("分区总数必须大于 0"), Type: "error"})
+		return
+	}
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (int, error) {
+		return total, kafka.AddPartitions(ctx, p, tab.Topic, int32(total))
+	}, func(total int, err error) {
+		if err != nil {
+			msg := kafka.FriendlyError(err)
+			s.Debugf("topic", tr("增加分区失败 %s：%s"), tab.Topic, msg)
+			c.AddToast(ui.Toast{Title: tr("增加分区失败"), Description: msg, Type: "error"})
+			return
+		}
+		s.Debugf("topic", tr("增加分区成功 %s：共 %d 个分区"), tab.Topic, total)
+		c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("已增加分区：%s 现有 %d 个分区"), tab.Topic, total)})
+		s.RefreshTopicsFor(c, p.ID)
+	})
+}
+
+// DeleteRecords deletes records before a given offset for one partition
+// (partition >= 0) or every partition (partition < 0), then refreshes the
+// topic list.
+func (s *AppState) DeleteRecords(c *ui.Context, tabID string, partition int32, before int64) {
+	tab, ok := s.TabByID(tabID)
+	if !ok || tab.Kind != TabTopic {
+		return
+	}
+	p, ok := s.Profile(tab.ProfileID)
+	if !ok {
+		return
+	}
+	if s.ConnStateOf(p.ID).Status != StatusConnected {
+		c.AddToast(ui.Toast{Title: tr("当前连接已断开，请重新连接"), Type: "error"})
+		return
+	}
+	if s.writeBlocked(c, p, kafka.WriteDeleteRecords) {
+		return
+	}
+	if before < 0 {
+		c.AddToast(ui.Toast{Title: tr("删除位点不能为负数"), Type: "error"})
+		return
+	}
+	s.Debugf("topic", tr("删除记录 %s：分区=%d 位点<%d"), tab.Topic, partition, before)
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) ([]kafka.DeleteRecordsResult, error) {
+		return kafka.DeleteRecords(ctx, p, kafka.DeleteRecordsRequest{Topic: tab.Topic, Partition: partition, Before: before})
+	}, func(results []kafka.DeleteRecordsResult, err error) {
+		if err != nil {
+			msg := kafka.FriendlyError(err)
+			s.Debugf("topic", tr("删除记录失败 %s：%s"), tab.Topic, msg)
+			c.AddToast(ui.Toast{Title: tr("删除记录失败"), Description: msg, Type: "error"})
+			return
+		}
+		failed := 0
+		for _, r := range results {
+			if r.Error != "" {
+				failed++
+			}
+		}
+		s.Debugf("topic", tr("删除记录完成 %s：%d 个分区，失败 %d"), tab.Topic, len(results), failed)
+		if failed > 0 {
+			c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("删除记录部分失败（%d/%d）"), failed, len(results)), Type: "error"})
+		} else {
+			c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("已删除 %d 个分区的记录"), len(results))})
 		}
 		s.RefreshTopicsFor(c, p.ID)
 	})
@@ -2566,6 +2874,7 @@ func (s *AppState) LoadGroupsFor(c *ui.Context, id string) {
 	if gd.Loading.Peek() {
 		return
 	}
+	s.hydrateLagSnapshots(id, gd)
 	gd.Loading.Set(true)
 	gd.Err.Set("")
 	s.RunProfileAsync(c, id, 35*time.Second, func(ctx context.Context) ([]kafka.GroupSummary, error) {
@@ -2581,6 +2890,11 @@ func (s *AppState) LoadGroupsFor(c *ui.Context, id string) {
 			return
 		}
 		s.Debugf("groups", tr("加载消费组成功：%d 个"), len(groups))
+		now := time.Now()
+		for _, g := range groups {
+			gd.Heartbeat.Record(g.Group, now, g.TotalLag, 0, false)
+		}
+		gd.HeartbeatTick.Set(gd.HeartbeatTick.Peek() + 1)
 		gd.Groups.Set(groups)
 		gd.GroupsProfile.Set(id)
 		sel := gd.SelectedGroup.Peek()
@@ -2625,6 +2939,12 @@ func (s *AppState) LoadGroupDetailFor(c *ui.Context, id, group string) {
 		return
 	}
 	gd := s.Runtime(id).Groups
+	s.hydrateLagSnapshots(id, gd)
+	if old := gd.SelectedGroup.Peek(); old != "" && old != group {
+		// Switching consumer groups clears the previous group's sample ring.
+		s.clearGroupViz(id, old)
+		gd.LagSelected.Set("")
+	}
 	gd.detailSeq++
 	seq := gd.detailSeq
 	gd.SelectedGroup.Set(group)
@@ -2647,6 +2967,20 @@ func (s *AppState) LoadGroupDetailFor(c *ui.Context, id, group string) {
 		}
 		s.Debugf("groups", tr("加载消费组详情成功 %s：成员=%d 分区=%d 总积压=%d"),
 			group, len(detail.Members), len(detail.Partitions), detail.TotalLag)
+		// Record a heartbeat sample for the Lag/TPS sparkline. Committed
+		// offsets are summed only when at least one partition has a
+		// committed offset so TPS stays unknown otherwise.
+		var committed int64
+		hasCommitted := false
+		for _, pl := range detail.Partitions {
+			if pl.Current >= 0 {
+				committed += pl.Current
+				hasCommitted = true
+			}
+		}
+		gd.Heartbeat.Record(group, time.Now(), detail.TotalLag, committed, hasCommitted)
+		gd.HeartbeatTick.Set(gd.HeartbeatTick.Peek() + 1)
+		s.recordGroupVizSample(id, group, detail, committed, hasCommitted)
 		// Seed per-partition target inputs from the current committed offsets.
 		inputs := make(map[string]*ui.Signal[string], len(detail.Partitions))
 		for _, pl := range detail.Partitions {
@@ -2692,6 +3026,9 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	if !ok {
 		return
 	}
+	if s.writeBlocked(c, p, kafka.WriteResetGroupOffsets) {
+		return
+	}
 	gd := s.Groups()
 	if gd.Resetting.Peek() {
 		return
@@ -2726,4 +3063,131 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 		// Reloading the list also reloads the selected group's detail.
 		s.LoadGroups(c)
 	})
+}
+
+// DeleteGroup deletes an empty consumer group of the active profile, drops its
+// lag baseline and refreshes the group list.
+func (s *AppState) DeleteGroup(c *ui.Context, group string) {
+	p, ok := s.connectedActiveProfile()
+	if !ok {
+		return
+	}
+	if s.writeBlocked(c, p, kafka.WriteDeleteGroup) {
+		return
+	}
+	group = strings.TrimSpace(group)
+	if group == "" {
+		return
+	}
+	gd := s.Groups()
+	s.Debugf("groups", tr("删除消费组 %s"), group)
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
+		return group, kafka.DeleteGroup(ctx, p, group)
+	}, func(group string, err error) {
+		if err != nil {
+			msg := kafka.FriendlyError(err)
+			s.Debugf("groups", tr("删除消费组失败 %s：%s"), group, msg)
+			c.AddToast(ui.Toast{Title: tr("删除消费组失败"), Description: msg, Type: "error"})
+			return
+		}
+		s.Debugf("groups", tr("删除消费组成功 %s"), group)
+		c.AddToast(ui.Toast{Title: tr("已删除消费组 ") + group})
+		gd.LagSnapshots.Update(func(m map[string]*kafka.GroupLagSnapshot) map[string]*kafka.GroupLagSnapshot {
+			if _, ok := m[group]; !ok {
+				return m
+			}
+			cp := maps.Clone(m)
+			delete(cp, group)
+			if len(cp) == 0 {
+				return nil
+			}
+			return cp
+		})
+		s.removeGroupSnapshots(c, p.ID, group)
+		if gd.SelectedGroup.Peek() == group {
+			gd.Detail.Set(nil)
+			gd.DetailErr.Set("")
+			gd.SelectedGroup.Set("")
+		}
+		s.LoadGroups(c)
+	})
+}
+
+// SaveGroupLagSnapshot stores the loaded detail of a group as a new lag
+// snapshot. Up to Preferences.EffectiveLagSnapshotKeep() snapshots are kept
+// per consumer group and persisted to lag_snapshots.json, so closing the app
+// does not lose them; several snapshots allow estimating write / consume
+// rates and the time needed to catch up with the backlog.
+func (s *AppState) SaveGroupLagSnapshot(c *ui.Context, group string) {
+	gd := s.Groups()
+	detail := gd.Detail.Peek()
+	if detail == nil || detail.Group != group {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("消费组详情尚未加载"), Type: "error"})
+		}
+		return
+	}
+	profileID := s.ActiveProfileID.Peek()
+	snap := kafka.SnapshotGroupLag(detail, time.Now())
+	keep := s.Prefs.Peek().EffectiveLagSnapshotKeep()
+	s.lagSnapshotsMu.Lock()
+	if s.lagSnapshots == nil {
+		s.lagSnapshots = map[string]map[string][]*kafka.GroupLagSnapshot{}
+	}
+	if s.lagSnapshots[profileID] == nil {
+		s.lagSnapshots[profileID] = map[string][]*kafka.GroupLagSnapshot{}
+	}
+	list := append(append([]*kafka.GroupLagSnapshot(nil), s.lagSnapshots[profileID][group]...), snap)
+	if len(list) > keep {
+		list = list[len(list)-keep:]
+	}
+	s.lagSnapshots[profileID][group] = append([]*kafka.GroupLagSnapshot(nil), list...)
+	s.lagSnapshotsMu.Unlock()
+	s.refreshGroupSnapshotSignals(profileID, gd)
+	s.saveLagSnapshots(c)
+	s.Debugf("groups", tr("保存消费组 Lag 快照 %s：总积压=%d 分区=%d 份数=%d/%d"), group, snap.TotalLag, len(snap.Partitions), len(list), keep)
+	if c != nil {
+		c.AddToast(ui.Toast{
+			Title:       tr("已保存 Lag 快照"),
+			Description: fmt.Sprintf(tr("%s · 总 Lag %d · %d 个分区"), group, snap.TotalLag, len(snap.Partitions)),
+		})
+	}
+}
+
+// ClearGroupLagSnapshot removes every saved lag snapshot of one consumer
+// group of the active profile, both in memory and on disk.
+func (s *AppState) ClearGroupLagSnapshot(group string) {
+	if group == "" {
+		return
+	}
+	profileID := s.ActiveProfileID.Peek()
+	gd := s.Groups()
+	gd.LagSnapshots.Update(func(m map[string]*kafka.GroupLagSnapshot) map[string]*kafka.GroupLagSnapshot {
+		if _, ok := m[group]; !ok {
+			return m
+		}
+		cp := maps.Clone(m)
+		delete(cp, group)
+		if len(cp) == 0 {
+			return nil
+		}
+		return cp
+	})
+	s.setGroupSnapshots(profileID, group, nil)
+	// Keep any snapshot that only exists in the runtime signal (direct signal
+	// writes in tests or legacy paths) so clearing one group never drops the
+	// others.
+	for g, snap := range gd.LagSnapshots.Peek() {
+		if g == group || snap == nil {
+			continue
+		}
+		s.lagSnapshotsMu.Lock()
+		_, exists := s.lagSnapshots[profileID][g]
+		s.lagSnapshotsMu.Unlock()
+		if !exists {
+			s.setGroupSnapshots(profileID, g, []*kafka.GroupLagSnapshot{snap})
+		}
+	}
+	s.refreshGroupSnapshotSignals(profileID, gd)
+	s.saveLagSnapshots(nil)
 }

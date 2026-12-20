@@ -98,8 +98,9 @@ func TestPartitionLagTableTextIsSelectable(t *testing.T) {
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
 	showReset := ui.NewSignal(false)
+	confirmDelete := ui.NewSignal("")
 	tt := ui.NewTester(func() {
-		groupDetailPane(st, gd, confirmReset, resetErr, showReset)
+		groupDetailPane(st, gd, confirmReset, resetErr, showReset, confirmDelete)
 	}, 1380, 900)
 	t.Cleanup(tt.Close)
 	if !tt.HasText(topic) {

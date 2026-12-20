@@ -68,14 +68,20 @@ func TestSidebarCollapseSearchAndBulkExpand(t *testing.T) {
 	if !tt.HasText("全部收起") {
 		t.Errorf("bulk toggle did not switch to collapse; texts=%q", tt.Texts())
 	}
-	if !tt.HasText("连接后加载 Topics 与消费组") {
+	if tt.HasText("连接后加载 Topics 与消费组") {
+		t.Errorf("placeholder text should be removed from the sidebar; texts=%q", tt.Texts())
+	}
+	// A connected profile renders its tree children (overview / ACL / topics / groups).
+	markConnected(st, a.ID)
+	tt.Frame()
+	if !tt.HasText("集群概览") || !tt.HasText("ACL 权限") {
 		t.Errorf("expanded connection children missing; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("全部收起"); err != nil {
 		t.Fatalf("collapse all: %v", err)
 	}
 	tt.Frame()
-	if tt.HasText("连接后加载 Topics 与消费组") {
+	if tt.HasText("集群概览") || tt.HasText("ACL 权限") {
 		t.Errorf("expanded children still visible after collapse all; texts=%q", tt.Texts())
 	}
 

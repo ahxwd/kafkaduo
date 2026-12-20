@@ -329,6 +329,107 @@ func pill(text string, tone string) {
 	ui.Text(text).Style(base)
 }
 
+// envLabel returns the short display label of a connection environment.
+func envLabel(env string) string {
+	switch kafka.NormalizeEnv(env) {
+	case kafka.EnvProd:
+		return tr("生产")
+	case kafka.EnvStaging:
+		return tr("预发")
+	case kafka.EnvTest:
+		return tr("测试")
+	default:
+		return tr("开发")
+	}
+}
+
+// envTone maps an environment to the restrained badge tone.
+func envTone(env string) string {
+	switch kafka.NormalizeEnv(env) {
+	case kafka.EnvProd:
+		return "danger"
+	case kafka.EnvStaging:
+		return "warning"
+	case kafka.EnvTest:
+		return "accent"
+	default:
+		return ""
+	}
+}
+
+// envBadge renders the environment tag pill of a connection.
+func envBadge(p kafka.ClusterProfile) {
+	pill(envLabel(p.Env), envTone(p.Env))
+}
+
+// envColorLabel returns the localized label of a top-border warning color.
+func envColorLabel(v string) string {
+	switch kafka.NormalizeEnvColor(v) {
+	case "red":
+		return tr("红色警戒")
+	case "orange":
+		return tr("橙色警戒")
+	case "yellow":
+		return tr("黄色提醒")
+	case "green":
+		return tr("绿色安全")
+	case "blue":
+		return tr("蓝色标识")
+	case "purple":
+		return tr("紫色标识")
+	case "gray":
+		return tr("灰色标识")
+	default:
+		return tr("跟随环境默认")
+	}
+}
+
+// envColorDot renders a small swatch of the connection's effective top-border
+// color (or nothing when no color applies).
+func envColorDot(p kafka.ClusterProfile) {
+	hex := p.EffectiveEnvColorHex()
+	if hex == "" {
+		return
+	}
+	ui.Box().Style(
+		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4),
+		s.Background(s.Hex(hex)),
+	)
+}
+
+// readOnlyBadge renders the read-only lock pill.
+func readOnlyBadge() {
+	pill(tr("只读"), "warning")
+}
+
+// prodConfirmField renders the typed confirmation field required for
+// high-risk operations on production connections.
+func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
+	ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
+		ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
+			Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+		ui.TextInput(input).Placeholder(want).Label(tr("输入资源名确认")).Style(s.Width(s.Fill))
+	})
+}
+
+// typedConfirmOK reports whether the typed resource name matches the target.
+func typedConfirmOK(input *ui.Signal[string], want string) bool {
+	return strings.TrimSpace(input.Get()) == want
+}
+
+// lagDeltaTone maps a lag delta to a semantic tone: a growing backlog is a
+// warning, a shrinking one is good news.
+func lagDeltaTone(delta int64) string {
+	switch {
+	case delta > 0:
+		return "warning"
+	case delta < 0:
+		return "success"
+	default:
+		return ""
+	}
+}
+
 // discoveryLabel renders the sidebar badge for a profile's discovery mode.
 func discoveryLabel(p kafka.ClusterProfile) string {
 	zk := p.UsesZKDiscovery()
@@ -376,8 +477,13 @@ func formatCount(n int64) string {
 // in an atomic value updated whenever preferences are loaded or saved.
 var messageTimeMode atomic.Value
 
+// timeLocation holds the selected IANA time zone used when the display mode
+// is "local". It is updated whenever preferences are loaded or saved.
+var timeLocation atomic.Value
+
 func init() {
 	messageTimeMode.Store("local")
+	timeLocation.Store(time.Local)
 }
 
 func setMessageTimeMode(mode string) {
@@ -387,6 +493,33 @@ func setMessageTimeMode(mode string) {
 	default:
 		messageTimeMode.Store("local")
 	}
+}
+
+// setMessageTimeLocation installs the display time zone (nil = system local).
+func setMessageTimeLocation(loc *time.Location) {
+	if loc == nil {
+		loc = time.Local
+	}
+	timeLocation.Store(loc)
+}
+
+// loadTimeZone resolves an IANA zone name, falling back to the system local
+// zone when empty or unknown.
+func loadTimeZone(name string) *time.Location {
+	if strings.TrimSpace(name) == "" {
+		return time.Local
+	}
+	if loc, err := time.LoadLocation(name); err == nil {
+		return loc
+	}
+	return time.Local
+}
+
+func currentTimeLocation() *time.Location {
+	if loc, ok := timeLocation.Load().(*time.Location); ok && loc != nil {
+		return loc
+	}
+	return time.Local
 }
 
 func formatTime(ms int64) string {
@@ -400,7 +533,7 @@ func formatTime(ms int64) string {
 	case "utc":
 		return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04:05.000") + " UTC"
 	default:
-		return time.UnixMilli(ms).Format("2006-01-02 15:04:05.000")
+		return time.UnixMilli(ms).In(currentTimeLocation()).Format("2006-01-02 15:04:05.000")
 	}
 }
 

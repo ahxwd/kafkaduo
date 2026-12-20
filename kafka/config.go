@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -15,6 +16,107 @@ import (
 	"strings"
 	"time"
 )
+
+// Connection environment tags.
+const (
+	EnvDev     = "dev"
+	EnvTest    = "test"
+	EnvStaging = "staging"
+	EnvProd    = "prod"
+)
+
+var envOptions = []string{EnvDev, EnvTest, EnvStaging, EnvProd}
+
+// EnvOptions returns a copy of the supported connection environment tags.
+func EnvOptions() []string {
+	return append([]string(nil), envOptions...)
+}
+
+// IsSupportedEnv reports whether v is one of EnvOptions.
+func IsSupportedEnv(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	for _, opt := range envOptions {
+		if opt == v {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeEnv canonicalises an environment tag. Empty or unknown values
+// fall back to dev so legacy profiles without env stay editable.
+func NormalizeEnv(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if IsSupportedEnv(v) {
+		return v
+	}
+	return EnvDev
+}
+
+// WriteOp identifies a mutating operation for the read-only and risk guards.
+type WriteOp string
+
+const (
+	WriteCreateTopic       WriteOp = "create_topic"
+	WriteDeleteTopic       WriteOp = "delete_topic"
+	WriteAlterTopicConfig  WriteOp = "alter_topic_config"
+	WriteAddPartitions     WriteOp = "add_partitions"
+	WriteDeleteRecords     WriteOp = "delete_records"
+	WriteSendMessage       WriteOp = "send_message"
+	WriteResetGroupOffsets WriteOp = "reset_group_offsets"
+	WriteDeleteGroup       WriteOp = "delete_group"
+	WriteModifyACL         WriteOp = "modify_acl"
+)
+
+var writeOpLabels = map[WriteOp]string{
+	WriteCreateTopic:       "创建 Topic",
+	WriteDeleteTopic:       "删除 Topic",
+	WriteAlterTopicConfig:  "修改 Topic 配置",
+	WriteAddPartitions:     "增加分区",
+	WriteDeleteRecords:     "删除记录",
+	WriteSendMessage:       "发送消息",
+	WriteResetGroupOffsets: "修改消费组 Offset",
+	WriteDeleteGroup:       "删除消费组",
+	WriteModifyACL:         "修改 ACL 权限",
+}
+
+// WriteOpLabel returns the short Chinese label of a write operation.
+func WriteOpLabel(op WriteOp) string {
+	if label, ok := writeOpLabels[op]; ok {
+		return label
+	}
+	return string(op)
+}
+
+// ErrReadOnly is returned when a write operation is attempted on a read-only
+// connection profile.
+var ErrReadOnly = errors.New("只读模式已开启，禁止执行写操作")
+
+// GuardWrite returns an error when the profile is locked read-only. It is the
+// last line of defence: the state and UI layers check the same rule first so
+// users get immediate feedback without a network round-trip.
+func (p ClusterProfile) GuardWrite(op WriteOp) error {
+	if !p.ReadOnly {
+		return nil
+	}
+	return fmt.Errorf("%w：%s", ErrReadOnly, WriteOpLabel(op))
+}
+
+// RequiresTypedConfirm reports whether op is a high-risk operation that needs
+// the resource name typed again in the confirmation dialog. Only prod
+// connections escalate to this level.
+func (p ClusterProfile) RequiresTypedConfirm(op WriteOp) bool {
+	if p.EffectiveEnv() != EnvProd {
+		return false
+	}
+	switch op {
+	case WriteDeleteTopic, WriteAlterTopicConfig, WriteAddPartitions,
+		WriteDeleteRecords, WriteResetGroupOffsets, WriteDeleteGroup,
+		WriteModifyACL:
+		return true
+	}
+	return false
+}
 
 // Discovery modes.
 const (
@@ -74,6 +176,19 @@ type ClusterProfile struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	GroupName string `json:"group_name,omitempty"`
+	// Folder is the user-created sidebar folder this connection belongs to.
+	// Empty means the connection is shown at the top level.
+	Folder string `json:"folder,omitempty"`
+
+	// Environment tag (dev / test / staging / prod) and read-only lock. Both
+	// are optional in JSON so older configs and imports stay valid; an empty
+	// env normalises to dev and read_only defaults to false.
+	Env      string `json:"env,omitempty"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+	// EnvColor overrides the workspace top warning border colour
+	// (red/orange/yellow/green/blue/purple/gray, or "" to follow the
+	// environment default: prod red, staging orange, test green, dev none).
+	EnvColor string `json:"env_color,omitempty"`
 
 	// Discovery. Broker direct connect (BootstrapServers) and ZooKeeper
 	// discovery (ZKDiscoveryEnabled + ZKHosts) can be used together; either
@@ -119,6 +234,7 @@ type ClusterProfile struct {
 func NewProfile() ClusterProfile {
 	return ClusterProfile{
 		ID:               NewID(),
+		Env:              EnvDev,
 		DiscoveryMode:    DiscoveryBootstrap,
 		SecurityProtocol: SecurityPlaintext,
 		SASLMechanism:    SASLPlain,
@@ -224,6 +340,9 @@ func (p *ClusterProfile) Normalize() {
 	p.ID = strings.TrimSpace(p.ID)
 	p.Name = strings.TrimSpace(p.Name)
 	p.GroupName = strings.TrimSpace(p.GroupName)
+	p.Folder = strings.TrimSpace(p.Folder)
+	p.Env = NormalizeEnv(p.Env)
+	p.EnvColor = NormalizeEnvColor(p.EnvColor)
 	p.DiscoveryMode = strings.ToLower(strings.TrimSpace(p.DiscoveryMode))
 	if p.DiscoveryMode == DiscoveryZooKeeper && !p.ZKDiscoveryEnabled {
 		// Legacy profiles used discovery_mode=zookeeper for ZooKeeper only;
@@ -270,6 +389,78 @@ func (p *ClusterProfile) Normalize() {
 	for i := range p.ExtraProperties {
 		p.ExtraProperties[i].Key = strings.TrimSpace(p.ExtraProperties[i].Key)
 	}
+}
+
+// EffectiveEnv returns the normalised environment tag (dev when unset).
+func (p ClusterProfile) EffectiveEnv() string {
+	return NormalizeEnv(p.Env)
+}
+
+// Environment border colours. Each connection can override the default
+// warning border colour; the default follows the environment tag so a
+// production window is immediately recognisable.
+var envColorOptions = []string{"", "red", "orange", "yellow", "green", "blue", "purple", "gray"}
+
+var envColorHex = map[string]string{
+	"":       "",
+	"red":    "#dc2626",
+	"orange": "#ea580c",
+	"yellow": "#ca8a04",
+	"green":  "#16a34a",
+	"blue":   "#2563eb",
+	"purple": "#7c3aed",
+	"gray":   "#64748b",
+}
+
+// EnvColorOptions returns the supported border colour presets. The empty
+// value means "follow the environment default".
+func EnvColorOptions() []string {
+	return append([]string(nil), envColorOptions...)
+}
+
+// NormalizeEnvColor canonicalises a border colour preset; unknown values
+// become "" (follow the environment default).
+func NormalizeEnvColor(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if _, ok := envColorHex[v]; ok {
+		return v
+	}
+	return ""
+}
+
+// EnvColorHex maps a colour preset to its hex value.
+func EnvColorHex(name string) string {
+	return envColorHex[NormalizeEnvColor(name)]
+}
+
+// EffectiveEnvColor returns the colour preset of the connection: the explicit
+// override when set, otherwise the environment default (prod red, staging
+// orange, test green, dev none).
+func (p ClusterProfile) EffectiveEnvColor() string {
+	if c := NormalizeEnvColor(p.EnvColor); c != "" {
+		return c
+	}
+	switch p.EffectiveEnv() {
+	case EnvProd:
+		return "red"
+	case EnvStaging:
+		return "orange"
+	case EnvTest:
+		return "green"
+	default:
+		return ""
+	}
+}
+
+// EffectiveEnvColorHex returns the hex colour of the warning border, or ""
+// when the connection has no warning border.
+func (p ClusterProfile) EffectiveEnvColorHex() string {
+	return EnvColorHex(p.EffectiveEnvColor())
+}
+
+// IsProd reports whether the connection targets the production environment.
+func (p ClusterProfile) IsProd() bool {
+	return p.EffectiveEnv() == EnvProd
 }
 
 // UsesZKDiscovery reports whether ZooKeeper discovery is enabled for the
@@ -322,6 +513,9 @@ func (p ClusterProfile) Validate() []string {
 	mode := strings.ToLower(strings.TrimSpace(p.DiscoveryMode))
 	if mode != "" && mode != DiscoveryBootstrap && mode != DiscoveryZooKeeper {
 		problems = append(problems, fmt.Sprintf("未知的发现方式 %q", p.DiscoveryMode))
+	}
+	if p.Env != "" && !IsSupportedEnv(p.Env) {
+		problems = append(problems, fmt.Sprintf("未知的环境标识 %q", p.Env))
 	}
 	bootstrap := strings.TrimSpace(p.BootstrapServers)
 	zkEnabled := p.UsesZKDiscovery()

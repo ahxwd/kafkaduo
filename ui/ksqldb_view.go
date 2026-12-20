@@ -555,7 +555,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 
 // ksqldbConfigDialog edits the ksqlDB endpoint of one profile.
 func ksqldbConfigDialog(st *state.AppState, open *ui.Signal[bool], profileID string) {
-	ui.Dialog(open, func(panel ui.Element) {
+	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("配置 ksqlDB"))
 		panel.Style(s.Width(560), s.Padding(18), s.Gap(10))
 		c := ui.Current()

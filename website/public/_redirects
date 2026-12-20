@@ -1,0 +1,5 @@
+# 便捷短链：302 跳转到 GitHub（Cloudflare Pages 支持外部绝对地址重定向）
+/download  https://github.com/ahxwd/kafkaduo/releases/latest  302
+/releases  https://github.com/ahxwd/kafkaduo/releases         302
+/github    https://github.com/ahxwd/kafkaduo                 302
+/guide     https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md  302

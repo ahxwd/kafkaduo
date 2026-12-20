@@ -34,9 +34,7 @@ func TestEndToEndLiveTailLimitAndFollowEnd(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 
-	if err := tt.Click("连接"); err != nil {
-		t.Fatalf("click connect: %v", err)
-	}
+	connectProfile(t, tt, p.Name)
 	waitFor(t, tt, "connected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected
 	})

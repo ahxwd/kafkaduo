@@ -53,6 +53,7 @@ func FriendlyError(err error) string {
 		"SASL 认证失败：", "已触发客户端配额限制：", "当前账号没有执行该操作的权限：",
 		"Topic 或分区不存在：", "消费组不存在：", "副本因子无效：", "分区数无效：",
 		"Topic 名称不合法", "Broker 未开启 Topic 删除", "消费组正在重平衡或有活跃成员",
+		"消费组仍有活跃成员，无法删除：", "消费组不存在：",
 		"Offset 超出范围：", "Broker 不支持该 SASL 机制：", "Topic 已存在",
 	} {
 		if strings.HasPrefix(raw, prefix) {
@@ -87,6 +88,8 @@ func FriendlyError(err error) string {
 			return "Broker 未开启 Topic 删除（delete.topic.enable=false）"
 		case kerr.GroupIDNotFound:
 			return "消费组不存在：" + raw
+		case kerr.NonEmptyGroup:
+			return "消费组仍有活跃成员，无法删除：" + raw
 		case kerr.UnknownMemberID, kerr.IllegalGeneration:
 			return "消费组正在重平衡或有活跃成员，请稍后重试：" + raw
 		case kerr.OffsetOutOfRange:
@@ -602,6 +605,9 @@ func CreateTopic(ctx context.Context, p ClusterProfile, name string, partitions 
 	if name == "" {
 		return errors.New("Topic 名称不能为空")
 	}
+	if err := p.GuardWrite(WriteCreateTopic); err != nil {
+		return err
+	}
 	if partitions <= 0 {
 		return errors.New("分区数必须大于 0")
 	}
@@ -631,6 +637,9 @@ func DeleteTopic(ctx context.Context, p ClusterProfile, name string) error {
 	if name == "" {
 		return errors.New("Topic 名称不能为空")
 	}
+	if err := p.GuardWrite(WriteDeleteTopic); err != nil {
+		return err
+	}
 	cl, _, err := BuildClient(ctx, p)
 	if err != nil {
 		return err
@@ -646,4 +655,159 @@ func DeleteTopic(ctx context.Context, p ClusterProfile, name string) error {
 		return errors.New(FriendlyError(resp.Err))
 	}
 	return nil
+}
+
+// AddPartitions increases a topic's partition count to total. Shrinking is
+// rejected locally because Kafka cannot remove partitions.
+func AddPartitions(ctx context.Context, p ClusterProfile, topic string, total int32) error {
+	topic = strings.TrimSpace(topic)
+	if topic == "" {
+		return errors.New("Topic 名称不能为空")
+	}
+	if err := p.GuardWrite(WriteAddPartitions); err != nil {
+		return err
+	}
+	if total <= 0 {
+		return errors.New("分区总数必须大于 0")
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	adm := kadm.NewClient(cl)
+	details, err := adm.ListTopics(cctx, topic)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	detail, ok := details[topic]
+	if !ok {
+		return fmt.Errorf("Topic %q 不存在", topic)
+	}
+	if detail.Err != nil {
+		return errors.New(FriendlyError(detail.Err))
+	}
+	current := int32(len(detail.Partitions))
+	if total <= current {
+		return fmt.Errorf("新的分区总数必须大于当前分区数 %d", current)
+	}
+	resp, err := adm.UpdatePartitions(cctx, int(total), topic)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	if r, ok := resp[topic]; ok {
+		if r.Err != nil {
+			return errors.New(FriendlyError(r.Err))
+		}
+		if r.ErrMessage != "" {
+			return errors.New(r.ErrMessage)
+		}
+		return nil
+	}
+	if err := resp.Error(); err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	return nil
+}
+
+// DeleteRecordsRequest asks to delete records before a given offset.
+type DeleteRecordsRequest struct {
+	Topic     string `json:"topic"`
+	Partition int32  `json:"partition"` // -1 = every partition of the topic
+	Before    int64  `json:"before"`    // delete records whose offset is < Before
+}
+
+// DeleteRecordsResult reports the new low watermark of one partition.
+type DeleteRecordsResult struct {
+	Topic        string `json:"topic"`
+	Partition    int32  `json:"partition"`
+	LowWatermark int64  `json:"low_watermark"`
+	Error        string `json:"error,omitempty"`
+}
+
+// DeleteRecords advances the log start offset of one (or every) partition of
+// a topic, discarding records before req.Before. The requested offset is
+// clamped to each partition's log end so "delete everything before N" still
+// succeeds when N is past the end.
+func DeleteRecords(ctx context.Context, p ClusterProfile, req DeleteRecordsRequest) ([]DeleteRecordsResult, error) {
+	req.Topic = strings.TrimSpace(req.Topic)
+	if req.Topic == "" {
+		return nil, errors.New("Topic 名称不能为空")
+	}
+	if err := p.GuardWrite(WriteDeleteRecords); err != nil {
+		return nil, err
+	}
+	if req.Before < 0 {
+		return nil, errors.New("删除位点不能为负数")
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	adm := kadm.NewClient(cl)
+
+	details, err := adm.ListTopics(cctx, req.Topic)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	detail, ok := details[req.Topic]
+	if !ok {
+		return nil, fmt.Errorf("Topic %q 不存在", req.Topic)
+	}
+	if detail.Err != nil {
+		return nil, errors.New(FriendlyError(detail.Err))
+	}
+	var parts []int32
+	if req.Partition >= 0 {
+		if _, ok := detail.Partitions[req.Partition]; !ok {
+			return nil, fmt.Errorf("Topic %q 不存在分区 %d", req.Topic, req.Partition)
+		}
+		parts = []int32{req.Partition}
+	} else {
+		for part := range detail.Partitions {
+			parts = append(parts, part)
+		}
+		sort.Slice(parts, func(i, j int) bool { return parts[i] < parts[j] })
+	}
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("Topic %q 没有可操作的分区", req.Topic)
+	}
+	ends, err := listOffsetsCompat(cctx, cl, -1, req.Topic)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	offsets := make(kadm.Offsets)
+	for _, part := range parts {
+		at := req.Before
+		if lo, ok := ends.Lookup(req.Topic, part); ok && lo.Err == nil && lo.Offset >= 0 && at > lo.Offset {
+			at = lo.Offset
+		}
+		offsets.Add(kadm.Offset{Topic: req.Topic, Partition: part, At: at})
+	}
+	resp, err := adm.DeleteRecords(cctx, offsets)
+	if err != nil {
+		return nil, errors.New(FriendlyError(err))
+	}
+	out := make([]DeleteRecordsResult, 0, len(parts))
+	for _, part := range parts {
+		res := DeleteRecordsResult{Topic: req.Topic, Partition: part, LowWatermark: -1}
+		if rr, ok := resp.Lookup(req.Topic, part); ok {
+			if rr.Err != nil {
+				res.Error = FriendlyError(rr.Err)
+			} else {
+				res.LowWatermark = rr.LowWatermark
+			}
+		} else if err := resp.Error(); err != nil {
+			res.Error = FriendlyError(err)
+		} else {
+			res.Error = "未收到该分区的删除结果"
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

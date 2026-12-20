@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -305,6 +306,9 @@ func ResetGroupOffsets(ctx context.Context, p ClusterProfile, req ResetRequest) 
 	if req.Group == "" || req.Topic == "" {
 		return nil, errors.New("消费组与 Topic 不能为空")
 	}
+	if err := p.GuardWrite(WriteResetGroupOffsets); err != nil {
+		return nil, err
+	}
 	cl, _, err := BuildClient(ctx, p)
 	if err != nil {
 		return nil, err
@@ -457,4 +461,225 @@ func ResetGroupOffsets(ctx context.Context, p ClusterProfile, req ResetRequest) 
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// DeleteGroup deletes an empty consumer group. Active groups (with members or
+// in a non-Empty state) are rejected before the delete request is issued so a
+// live consumer is never disrupted by accident.
+func DeleteGroup(ctx context.Context, p ClusterProfile, group string) error {
+	group = strings.TrimSpace(group)
+	if group == "" {
+		return errors.New("消费组 ID 不能为空")
+	}
+	if err := p.GuardWrite(WriteDeleteGroup); err != nil {
+		return err
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	cctx, cancel := withTimeout(ctx, 30*time.Second)
+	defer cancel()
+	adm := kadm.NewClient(cl)
+	described, err := adm.DescribeGroups(cctx, group)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	dg, ok := described[group]
+	if !ok {
+		return fmt.Errorf("消费组 %q 不存在", group)
+	}
+	if dg.Err != nil {
+		return errors.New(FriendlyError(dg.Err))
+	}
+	state := strings.TrimSpace(dg.State)
+	if len(dg.Members) > 0 || (state != "" && !strings.EqualFold(state, "Empty") && !strings.EqualFold(state, "Dead")) {
+		return fmt.Errorf("消费组 %q 当前状态为 %s 且有 %d 个活跃成员，仅允许删除非活跃的空消费组", group, state, len(dg.Members))
+	}
+	resp, err := adm.DeleteGroups(cctx, group)
+	if err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	if r, ok := resp[group]; ok {
+		if r.Err != nil {
+			return errors.New(FriendlyError(r.Err))
+		}
+		return nil
+	}
+	if err := resp.Error(); err != nil {
+		return errors.New(FriendlyError(err))
+	}
+	return nil
+}
+
+// GroupLagSnapshot is a saved baseline of one group's partition lag used to
+// compare how the backlog evolves over time.
+type GroupLagSnapshot struct {
+	Group        string              `json:"group"`
+	SavedAt      int64               `json:"saved_at"` // unix milliseconds
+	TotalLag     int64               `json:"total_lag"`
+	TotalCurrent int64               `json:"total_current,omitempty"`
+	TotalEnd     int64               `json:"total_end,omitempty"`
+	Partitions   []GroupPartitionLag `json:"partitions"`
+}
+
+// SnapshotGroupLag captures the current lag of a group detail as a baseline.
+func SnapshotGroupLag(d *GroupDetail, now time.Time) *GroupLagSnapshot {
+	if d == nil {
+		return nil
+	}
+	return &GroupLagSnapshot{
+		Group:        d.Group,
+		SavedAt:      now.UnixMilli(),
+		TotalLag:     d.TotalLag,
+		TotalCurrent: d.TotalCurrent,
+		TotalEnd:     d.TotalEnd,
+		Partitions:   append([]GroupPartitionLag(nil), d.Partitions...),
+	}
+}
+
+// CommittedTotal returns the sum of committed offsets stored in the snapshot.
+// Older snapshots without TotalCurrent fall back to summing the partitions.
+func (s *GroupLagSnapshot) CommittedTotal() int64 {
+	if s == nil {
+		return 0
+	}
+	if s.TotalCurrent > 0 {
+		return s.TotalCurrent
+	}
+	var sum int64
+	for _, pl := range s.Partitions {
+		if pl.Current >= 0 {
+			sum += pl.Current
+		}
+	}
+	return sum
+}
+
+// LogEndTotal returns the sum of log end offsets stored in the snapshot.
+// Older snapshots without TotalEnd fall back to summing the partitions.
+func (s *GroupLagSnapshot) LogEndTotal() int64 {
+	if s == nil {
+		return 0
+	}
+	if s.TotalEnd > 0 {
+		return s.TotalEnd
+	}
+	var sum int64
+	for _, pl := range s.Partitions {
+		sum += pl.LogEnd
+	}
+	return sum
+}
+
+// GroupSnapshotRate summarizes write / consume rates and the estimated time
+// to catch up with the backlog, derived from several saved snapshots of one
+// consumer group.
+type GroupSnapshotRate struct {
+	Samples       int     `json:"samples"`
+	FromMs        int64   `json:"from_ms"`
+	ToMs          int64   `json:"to_ms"`
+	DurationSecs  float64 `json:"duration_seconds"`
+	ProduceRate   float64 `json:"produce_rate"` // messages per second written (Log End growth)
+	ConsumeRate   float64 `json:"consume_rate"` // messages per second consumed (committed growth)
+	NetRate       float64 `json:"net_rate"`     // consume - produce; positive means catching up
+	LatestLag     int64   `json:"latest_lag"`
+	CurrentLag    int64   `json:"current_lag"`
+	ETASeconds    int64   `json:"eta_seconds"` // -1 when unknown / not catching up
+	CatchUpKnown  bool    `json:"catch_up_known"`
+	LatestSavedAt int64   `json:"latest_saved_at"`
+}
+
+// AnalyzeGroupSnapshots computes the write (Log End growth) and consume
+// (committed offset growth) rates between the earliest and latest snapshot of
+// a group, and estimates how many seconds remain until the current backlog is
+// drained. currentLag < 0 falls back to the latest snapshot's TotalLag.
+func AnalyzeGroupSnapshots(snaps []*GroupLagSnapshot, currentLag int64) GroupSnapshotRate {
+	out := GroupSnapshotRate{ETASeconds: -1, CurrentLag: currentLag}
+	valid := make([]*GroupLagSnapshot, 0, len(snaps))
+	for _, sn := range snaps {
+		if sn != nil {
+			valid = append(valid, sn)
+		}
+	}
+	if len(valid) == 0 {
+		if currentLag < 0 {
+			out.CurrentLag = 0
+		}
+		return out
+	}
+	sort.SliceStable(valid, func(i, j int) bool {
+		return valid[i].SavedAt < valid[j].SavedAt
+	})
+	first, last := valid[0], valid[len(valid)-1]
+	out.Samples = len(valid)
+	out.FromMs = first.SavedAt
+	out.ToMs = last.SavedAt
+	out.LatestSavedAt = last.SavedAt
+	out.LatestLag = last.TotalLag
+	if currentLag < 0 {
+		out.CurrentLag = last.TotalLag
+	}
+	if len(valid) < 2 {
+		return out
+	}
+	dt := float64(last.SavedAt-first.SavedAt) / 1000.0
+	if dt <= 0 {
+		return out
+	}
+	out.DurationSecs = dt
+	produceDelta := last.LogEndTotal() - first.LogEndTotal()
+	if produceDelta < 0 {
+		produceDelta = 0
+	}
+	consumeDelta := last.CommittedTotal() - first.CommittedTotal()
+	if consumeDelta < 0 {
+		consumeDelta = 0
+	}
+	out.ProduceRate = float64(produceDelta) / dt
+	out.ConsumeRate = float64(consumeDelta) / dt
+	out.NetRate = out.ConsumeRate - out.ProduceRate
+	out.CatchUpKnown = true
+	if out.CurrentLag <= 0 {
+		out.ETASeconds = 0
+	} else if out.NetRate > 0 {
+		eta := float64(out.CurrentLag) / out.NetRate
+		if eta > 0 && eta < float64(math.MaxInt64/2) {
+			out.ETASeconds = int64(math.Ceil(eta))
+		}
+	}
+	return out
+}
+
+// LagOf returns the baseline lag of one partition.
+func (s *GroupLagSnapshot) LagOf(topic string, partition int32) (int64, bool) {
+	if s == nil {
+		return 0, false
+	}
+	for _, pl := range s.Partitions {
+		if pl.Topic == topic && pl.Partition == partition {
+			return pl.Lag, true
+		}
+	}
+	return 0, false
+}
+
+// Delta returns how the current lag of a partition differs from the baseline
+// (positive means the backlog grew). ok is false when the baseline has no
+// entry for that partition.
+func (s *GroupLagSnapshot) Delta(topic string, partition int32, currentLag int64) (delta int64, ok bool) {
+	base, found := s.LagOf(topic, partition)
+	if !found {
+		return 0, false
+	}
+	return currentLag - base, true
+}
+
+// TotalDelta returns the change in total lag since the snapshot was saved.
+func (s *GroupLagSnapshot) TotalDelta(currentTotal int64) int64 {
+	if s == nil {
+		return 0
+	}
+	return currentTotal - s.TotalLag
 }

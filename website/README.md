@@ -1,0 +1,78 @@
+# KafkaDuo 官方网站
+
+KafkaDuo 的静态官网：纯 HTML / CSS / JavaScript，零构建步骤、零外部依赖（无 CDN、无 Web 字体、无统计脚本），可直接部署到 **Cloudflare Pages**。
+
+## 目录结构
+
+```text
+website/
+├── public/                  # 部署目录（Cloudflare Pages 输出目录）
+│   ├── index.html           # 单页官网
+│   ├── 404.html             # 自定义 404 页面
+│   ├── _headers             # Cloudflare Pages 响应头（安全头 + 缓存策略）
+│   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide）
+│   ├── robots.txt
+│   ├── site.webmanifest
+│   └── assets/
+│       ├── css/style.css    # 设计令牌、浅色 / 深色主题与响应式样式
+│       ├── js/theme.js      # 首屏前应用已保存的主题，避免闪烁
+│       ├── js/main.js       # 导航、主题切换、滚动揭示、截图灯箱、代码复制
+│       └── img/             # 图标、品牌标记与 6 张界面截图
+├── wrangler.toml            # Wrangler 配置（pages_build_output_dir = "public"）
+└── README.md
+```
+
+## 本地预览
+
+无需安装依赖，直接起一个静态服务器即可：
+
+```bash
+cd website
+python3 -m http.server 8788 --directory public
+# 打开 http://localhost:8788
+```
+
+> `_headers`、`_redirects` 只在 Cloudflare Pages 上生效，本地预览时访问 `/download` 等短链会得到 404，属正常现象。
+
+## 部署到 Cloudflare Pages
+
+### 方式一：Git 集成（推荐，推送自动部署）
+
+1. 将本目录提交并推送到 GitHub 仓库 `ahxwd/kafkaduo`（本目录位于仓库的 `website/`）。
+2. 登录 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**，选择仓库。
+3. 构建设置：
+   - **Framework preset**：`None`
+   - **Root directory**：`website`
+   - **Build command**：留空
+   - **Build output directory**：`public`
+4. 点击 **Save and Deploy**。之后每次推送到 `main` 都会自动重新部署，PR 会生成预览地址。
+5. 在 **Custom domains** 中绑定自有域名（例如 `kafkaduo.dev`），并按提示配置 DNS。
+
+### 方式二：Wrangler 直接上传（无需 Git 集成）
+
+```bash
+cd website
+npx wrangler login                 # 首次需要授权
+npx wrangler pages deploy          # 读取 wrangler.toml，上传 public/
+```
+
+首次部署时如项目不存在，Wrangler 会提示创建项目（名称 `kafkaduo`，默认域名 `kafkaduo.pages.dev`）。也可以在命令中显式指定：
+
+```bash
+npx wrangler pages deploy public --project-name kafkaduo
+```
+
+## 部署后建议修改
+
+- **站点域名**：`public/index.html` 中的 `<link rel="canonical">`、`og:url`、`og:image`、`twitter:image` 目前使用 `https://kafkaduo.pages.dev/`，绑定自定义域名后请全局替换为正式域名（同时可考虑补充 `sitemap.xml`）。
+- **版本与下载链接**：页面当前标注 `v0.1.4`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 中的版本号、更新日志与下载面板文案即可。
+- **界面截图**：`public/assets/img/screenshots/` 取自 v0.1.2，页面已注明与当前版本的布局差异；v0.1.4 正式发布后建议用新版本截图替换同名文件。
+- **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
+
+## 页面特性
+
+- **内容来源**：全部功能描述、版本号与更新日志整理自仓库的 `README.md`、`docs/guide.md` 与 `CHANGELOG.md`。
+- **主题**：默认跟随系统深浅色，右上角可手动切换并记忆到 `localStorage`。
+- **响应式**：桌面、平板与移动端布局；移动端提供折叠导航。
+- **可访问性**：语义化地标、跳转链接、键盘可操作的灯箱（`Esc` 关闭、`←/→` 切换、焦点循环）与 `prefers-reduced-motion` 支持。
+- **安全头**：`_headers` 内置 CSP（脚本仅允许同源）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 等；页面本身不发起任何第三方请求。

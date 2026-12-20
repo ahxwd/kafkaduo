@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"fmt"
 	"strconv"
 	"time"
 
@@ -35,6 +36,7 @@ func Root(st *state.AppState) {
 	prefs := st.Prefs.Peek()
 	applyWindowTheme(c, prefs.Theme)
 	setMessageTimeMode(prefs.EffectiveMessageTimeMode())
+	setMessageTimeLocation(loadTimeZone(prefs.EffectiveTimeZone()))
 	applyDisplayPrefs(c, prefs)
 
 	// Restore sidebar width and collapsed state.
@@ -86,55 +88,111 @@ func Root(st *state.AppState) {
 	// Automatic backups: the first due check runs shortly after opening.
 	st.StartAutoBackup(c)
 
+	// Idle auto-lock: a one-shot timer is armed for the configured idle delay
+	// and re-armed whenever the lock settings change or the user moves the
+	// pointer or presses a key. The timer callback itself runs on the UI
+	// thread, so locking is safe from it.
+	var idleCancel func()
+	cancelIdle := func() {
+		if idleCancel != nil {
+			idleCancel()
+			idleCancel = nil
+		}
+	}
+	var scheduleIdle func()
+	scheduleIdle = func() {
+		cancelIdle()
+		if st.Locked.Peek() || !st.AppLockSet.Peek() {
+			return
+		}
+		mins := st.Prefs.Peek().EffectiveAutoLockMinutes()
+		if mins <= 0 {
+			return
+		}
+		idleCancel = c.After(time.Duration(mins)*time.Minute, func() {
+			idleCancel = nil
+			if !st.Locked.Peek() && st.AppLockSet.Peek() && st.Prefs.Peek().EffectiveAutoLockMinutes() > 0 {
+				st.LockApp(c)
+			}
+		})
+	}
+	touchActivity := func() { scheduleIdle() }
+	ui.Watch(st.Locked.Get, func(locked, _ bool) {
+		if locked {
+			cancelIdle()
+			return
+		}
+		scheduleIdle()
+	})
+	ui.Watch(st.AppLockSet.Get, func(_, _ bool) { scheduleIdle() })
+	ui.Watch(func() int { return st.Prefs.Get().EffectiveAutoLockMinutes() }, func(mins, prev int) {
+		if mins != prev {
+			scheduleIdle()
+		}
+	})
+	scheduleIdle()
+
 	// Backup and restore dialogs are opened from the settings dialog's
 	// "备份与恢复" section; their signals live at the root so they survive
 	// sidebar collapse and settings rebuilds.
 	showBackup := ui.NewSignal(false)
 	showRestore := ui.NewSignal(false)
 
-	// Rebuild the whole view when the UI language, font size or sidebar side
-	// changes so every static label switches together and the shared styles
-	// pick up the new text scale.
-	ui.DynamicOn(func() string {
-		p := st.Prefs.Get()
-		return p.EffectiveLanguage() + "|" + p.EffectiveSidebarPosition() + "|" + strconv.FormatFloat(p.EffectiveFontScale(), 'f', 2, 64)
-	}, func(string) {
-		p := st.Prefs.Peek()
-		i18n.Set(p.EffectiveLanguage())
-		setFontScale(p.EffectiveFontScale())
-		sidebarOnRight := p.EffectiveSidebarPosition() == "right"
-		ui.Column().Style(fillCol).Children(func() {
-			// Custom window title bar: icon-only settings and sidebar
-			// toggle at the far left of the row that also hosts the native
-			// window controls (drawn by MyGo over the top-right corner).
-			windowTitleBar(st, sidebarCollapsed)
-			ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
-					ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+	// While locked, only the lock screen is rendered: the sidebar, workspace
+	// tabs and dialogs are gone, so no cluster data stays visible.
+	ui.DynamicOn(st.Locked.Get, func(locked bool) {
+		if locked {
+			lockScreen(st)
+			return
+		}
+		// Rebuild the whole view when the UI language, font size or sidebar side
+		// changes so every static label switches together and the shared styles
+		// pick up the new text scale.
+		ui.DynamicOn(func() string {
+			p := st.Prefs.Get()
+			return p.EffectiveLanguage() + "|" + p.EffectiveSidebarPosition() + "|" + strconv.FormatFloat(p.EffectiveFontScale(), 'f', 2, 64)
+		}, func(string) {
+			p := st.Prefs.Peek()
+			i18n.Set(p.EffectiveLanguage())
+			setFontScale(p.EffectiveFontScale())
+			sidebarOnRight := p.EffectiveSidebarPosition() == "right"
+			ui.Column().Style(fillCol).OnPointerMove(func(float32, float32) { touchActivity() }).
+				OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
+				// Custom window title bar: icon-only settings and sidebar
+				// toggle at the far left of the row that also hosts the native
+				// window controls (drawn by MyGo over the top-right corner).
+				windowTitleBar(st, sidebarCollapsed)
+				ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
+						ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+					})
 				})
+				ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+					sidebarPane := func() { Sidebar(st) }
+					workspacePane := func() { Workspace(st) }
+					if sidebarOnRight {
+						ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(290).
+							Second().
+							Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
+							Collapsed(sidebarCollapsed).
+							Style(s.Width(s.Fill), s.Height(s.Fill))
+					} else {
+						ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(290).
+							Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
+							Collapsed(sidebarCollapsed).
+							Style(s.Width(s.Fill), s.Height(s.Fill))
+					}
+				})
+				// Fixed bottom status bar: spans the whole window (sidebar
+				// included) and stays put across every page and tab.
+				statusBarRow(st)
+				// The settings dialog lives at the root rather than inside the
+				// collapsible sidebar tree, so the title-bar settings button keeps
+				// working while the sidebar is collapsed.
+				settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
+				backupDialog(st, showBackup)
+				restoreDialog(st, showRestore)
 			})
-			ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-				sidebarPane := func() { Sidebar(st) }
-				workspacePane := func() { Workspace(st) }
-				if sidebarOnRight {
-					ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(290).
-						Second().
-						Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
-						Collapsed(sidebarCollapsed).
-						Style(s.Width(s.Fill), s.Height(s.Fill))
-				} else {
-					ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(290).
-						Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
-						Collapsed(sidebarCollapsed).
-						Style(s.Width(s.Fill), s.Height(s.Fill))
-				}
-			})
-			// The settings dialog lives at the root rather than inside the
-			// collapsible sidebar tree, so the title-bar settings button keeps
-			// working while the sidebar is collapsed.
-			settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
-			backupDialog(st, showBackup)
-			restoreDialog(st, showRestore)
 		})
 	})
 }
@@ -201,6 +259,23 @@ func windowTitleBar(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 // toggle lives in the window title bar.
 func Workspace(st *state.AppState) {
 	ui.Column().Style(mainBox).Children(func() {
+		// Environment guard border: a thick colored strip at the very top of
+		// the workspace so production (red by default) is unmistakable at a
+		// glance even when several windows are open side by side.
+		ui.Dynamic(func() {
+			p, ok := st.ActiveProfile()
+			if !ok {
+				return
+			}
+			hex := p.EffectiveEnvColorHex()
+			if hex == "" {
+				return
+			}
+			ui.Box().Style(
+				s.Width(s.Fill), s.Height(4), s.MinHeight(4), s.NoShrink(true),
+				s.Background(s.Hex(hex)),
+			)
+		})
 		// Slim context bar: name + state + refresh. Discovery / security /
 		// client.id live in the sidebar so they are not repeated here.
 		ui.Dynamic(func() {
@@ -208,12 +283,16 @@ func Workspace(st *state.AppState) {
 			if !ok {
 				ui.Row().Style(topBar).Children(func() {
 					ui.Text("KafkaDuo").Style(s.FontSize(fs(14)), s.FontWeight(s.Bold))
-					ui.Text(tr("新建或选择一个连接，点击“连接”开始使用")).Style(hintStyle)
+					ui.Text(tr("新建或选择一个连接，双击连接行或通过右侧 ⋯ 菜单连接后开始使用")).Style(hintStyle)
 				})
 				return
 			}
 			ui.Row().Style(topBar).Children(func() {
 				ui.Text(p.Name).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true))
+				envBadge(p)
+				if p.ReadOnly {
+					readOnlyBadge()
+				}
 				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
 				ui.Text(func() string {
 					cs := st.ConnStateOf(p.ID)
@@ -284,39 +363,90 @@ func Workspace(st *state.AppState) {
 					BrokersView(st, tab)
 				case state.TabKSQLDB:
 					KSQLDBView(st, tab)
+				case state.TabACL:
+					ACLView(st, tab)
 				default:
 					emptyWorkspace(st)
 				}
 			})
 		})
 
-		// Status bar.
-		ui.Row().Style(statusBar).Children(func() {
-			ui.Text(func() string {
-				p, ok := st.ActiveProfile()
-				if !ok {
-					return tr("未选择连接")
+	})
+}
+
+// statusBarRow renders the app's bottom status bar: connection state on the
+// left, contextual workspace information and the app-lock shortcut on the
+// right. It is mounted once at the root (full window width) and once inside
+// every modal dialog layer, so the lock action stays fixed at the bottom of
+// the window on every page.
+func statusBarRow(st *state.AppState, extra ...s.Attr) {
+	attrs := append([]s.Attr{statusBar, s.NoShrink(true)}, extra...)
+	ui.Row().Style(attrs...).Children(func() {
+		ui.Text(func() string {
+			p, ok := st.ActiveProfile()
+			if !ok {
+				return tr("未选择连接")
+			}
+			cs := st.ConnStateOf(p.ID)
+			if cs.Message != "" {
+				return p.Name + " · " + cs.Message
+			}
+			return p.Name + tr(" · 未连接")
+		}).Style(hintStyle, s.SingleLine(true), s.MaxWidth(360))
+		ui.Show(st.TopicsLoading, func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Spinner().Style(s.Width(12), s.Height(12))
+				ui.Text(tr("正在刷新 Topics…")).Style(hintStyle)
+			})
+		})
+		ui.Spacer()
+		ui.Text(func() string {
+			tab, ok := st.TabByID(st.ActiveTabID.Get())
+			if !ok {
+				return ""
+			}
+			switch tab.Kind {
+			case state.TabTopic:
+				d := st.TopicDataFor(tab.ID, tab.Topic)
+				return fmt.Sprintf(tr("Topic %s · %d 分区"), tab.Topic, len(d.Partitions.Get()))
+			case state.TabGroups:
+				gd := st.Groups()
+				if g := gd.SelectedGroup.Get(); g != "" {
+					return tr("消费组 ") + g
 				}
-				cs := st.ConnStateOf(p.ID)
-				if cs.Message != "" {
-					return p.Name + " · " + cs.Message
+				return tr("消费组")
+			case state.TabBrokers:
+				return tr("集群概览")
+			case state.TabKSQLDB:
+				return tr("ksqlDB")
+			case state.TabACL:
+				return tr("ACL 权限")
+			}
+			return ""
+		}).Style(hintStyle, s.SingleLine(true), s.MaxWidth(280))
+		ui.Text(func() string {
+			return "Topics " + itoa(len(st.Topics.Get()))
+		}).Style(hintStyle)
+		ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+			pill(tr("调试日志"), "warning")
+		})
+		ui.Show(st.AppLockSet, func() {
+			ui.Dynamic(func() {
+				mins := st.Prefs.Get().EffectiveAutoLockMinutes()
+				if mins <= 0 {
+					ui.Text(tr("自动锁定已关闭")).Style(hintStyle)
+					return
 				}
-				return p.Name + tr(" · 未连接")
-			}).Style(hintStyle, s.SingleLine(true))
-			ui.Show(st.TopicsLoading, func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Spinner().Style(s.Width(12), s.Height(12))
-					ui.Text(tr("正在刷新 Topics…")).Style(hintStyle)
+				ui.Text(fmt.Sprintf(tr("自动锁定 %d 分钟"), mins)).Style(hintStyle)
+			})
+			ui.Button("").Label(tr("锁定")).Tooltip(tr("立即锁定应用并断开所有连接")).Style(s.Of(ghostBtn, s.Padding(2, 8), s.MinHeight(22), s.NoShrink(true))).OnClick(func() {
+				st.LockApp(ui.Current())
+			}).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+					ui.Icon(iconLock).Style(s.Width(12), s.Height(12))
+					ui.Text(tr("锁定")).Style(s.FontSize(fs(11)))
 				})
 			})
-			ui.Spacer()
-			ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
-				pill(tr("调试日志"), "warning")
-			})
-			ui.Text(func() string {
-				return "Topics " + itoa(len(st.Topics.Get()))
-			}).Style(hintStyle)
-			ui.Text(tr("只读预览不会提交消费组 Offset")).Style(hintStyle)
 		})
 	})
 }
@@ -355,7 +485,7 @@ func emptyWorkspace(st *state.AppState) {
 				).Children(func() {
 					ui.Text(tr("① 点击“新建连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）")).Style(small, muted)
 					ui.Text(tr("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性")).Style(small, muted)
-					ui.Text(tr("③ 点击连接后，在侧边栏选择 Topic 浏览消息、解码查看或发送测试消息")).Style(small, muted)
+					ui.Text(tr("③ 双击连接行（或右键 / ⋯ 菜单连接）后，在侧边栏选择 Topic 浏览消息、解码查看或发送测试消息")).Style(small, muted)
 				})
 			}, func() {
 				ui.Show(func() bool {
@@ -368,7 +498,7 @@ func emptyWorkspace(st *state.AppState) {
 						ui.Button(tr("刷新 Topics")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
 					})
 				}, func() {
-					ui.Text(tr("当前连接未连接，点击侧边栏连接行的“连接”重新连接后再浏览 Topic 与消费组。")).Style(small, muted)
+					ui.Text(tr("当前连接未连接，双击侧边栏连接行或通过 ⋯ / 右键菜单连接后再浏览 Topic 与消费组。")).Style(small, muted)
 				})
 			})
 		})

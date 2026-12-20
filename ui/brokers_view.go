@@ -195,6 +195,15 @@ func healthCard(st *state.AppState) {
 			ui.Text(tr("集群健康")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集")).Style(hintStyle)
 			ui.Spacer()
+			ui.Dynamic(func() {
+				h := st.Health.Get()
+				if h == nil || h.Metrics.Configured {
+					return
+				}
+				ui.Button(tr("配置指标源")).Style(ghostBtn).Tooltip(tr("在设置 → 集群监控中填写 Prometheus 指标源以启用资源监控")).OnClick(func() {
+					st.SettingsOpen.Set(true)
+				})
+			})
 			ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
 		})
 		errorBanner(func() string { return st.HealthError.Get() })
@@ -280,8 +289,20 @@ func healthCard(st *state.AppState) {
 
 // resourceCard shows CPU / memory / disk IO / network metrics from the
 // optional Prometheus metrics source, plus per-broker rows when the source URL
-// is a per-broker template.
+// is a per-broker template. The card is hidden entirely when no metrics source
+// is configured so it does not take up vertical space; the health card keeps a
+// compact "配置指标源" shortcut instead.
 func resourceCard(st *state.AppState) {
+	ui.Dynamic(func() {
+		h := st.Health.Get()
+		if h == nil || !h.Metrics.Configured {
+			return
+		}
+		resourceCardBody(st)
+	})
+}
+
+func resourceCardBody(st *state.AppState) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("资源监控")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))

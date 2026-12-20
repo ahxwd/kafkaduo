@@ -1,0 +1,5 @@
+# Cloudflare Pages 项目配置（Wrangler 直接上传时读取）
+# 文档：https://developers.cloudflare.com/pages/functions/wrangler-configuration/
+name = "kafkaduo"
+compatibility_date = "2026-12-20"
+pages_build_output_dir = "public"

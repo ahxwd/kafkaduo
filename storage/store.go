@@ -47,6 +47,18 @@ type Preferences struct {
 	// MessageTimeMode controls how message timestamps are rendered:
 	// "local" (default, local time), "utc" or "raw" (Unix milliseconds).
 	MessageTimeMode string `json:"message_time_mode,omitempty"`
+	// TimeZone selects an IANA time zone used to render message timestamps
+	// when MessageTimeMode is "local". Empty follows the system local zone.
+	TimeZone string `json:"time_zone,omitempty"`
+	// MonitorWindowMinutes controls the look-back window of the in-memory
+	// consumer-group Lag/TPS heartbeat charts: 5 (default), 10 or 30.
+	MonitorWindowMinutes int `json:"monitor_window_minutes,omitempty"`
+	// LagSnapshotKeep is how many saved lag snapshots are retained per
+	// consumer group (default 5, max 50).
+	LagSnapshotKeep int `json:"lag_snapshot_keep,omitempty"`
+	// ConnectionFolders lists user-created sidebar folders. Connections are
+	// assigned to a folder through ClusterProfile.Folder.
+	ConnectionFolders []string `json:"connection_folders,omitempty"`
 
 	// HideInternalTopics hides internal topics (such as __consumer_offsets)
 	// from the sidebar topic list when enabled.
@@ -87,6 +99,11 @@ type Preferences struct {
 	BackupAuto          *bool `json:"backup_auto,omitempty"`
 	BackupIntervalHours int   `json:"backup_interval_hours,omitempty"`
 	BackupKeep          int   `json:"backup_keep,omitempty"`
+
+	// AutoLockMinutes locks the app after this many minutes without pointer
+	// or keyboard activity (0 disables automatic locking). Automatic locking
+	// only applies when an app lock password is configured.
+	AutoLockMinutes int `json:"auto_lock_minutes,omitempty"`
 }
 
 // Backup defaults.
@@ -131,13 +148,110 @@ func (p Preferences) EffectiveFilterMode() string {
 	return "keyword"
 }
 
-// EffectiveDecodeMode returns one of text/json/hex/base64/xml.
+// EffectiveDecodeMode returns one of text/json/hex/base64/xml/auto.
 func (p Preferences) EffectiveDecodeMode() string {
 	switch p.DefaultDecodeMode {
-	case "json", "hex", "base64", "xml":
+	case "json", "hex", "base64", "xml", "auto":
 		return p.DefaultDecodeMode
 	default:
 		return "text"
+	}
+}
+
+// TimeZoneOption describes one selectable time zone.
+type TimeZoneOption struct {
+	// Value is the IANA zone name; empty means follow the system zone.
+	Value string
+	// Label is the human readable region/city label.
+	Label string
+}
+
+// TimeZoneOptions lists the selectable time zones across common countries
+// and regions. The first entry follows the system local zone.
+func TimeZoneOptions() []TimeZoneOption {
+	return []TimeZoneOption{
+		{Value: "", Label: "跟随系统（本地时区）"},
+		{Value: "UTC", Label: "UTC · 协调世界时"},
+		{Value: "Asia/Shanghai", Label: "中国 · 北京 (UTC+8)"},
+		{Value: "Asia/Hong_Kong", Label: "中国香港 (UTC+8)"},
+		{Value: "Asia/Taipei", Label: "中国台湾 · 台北 (UTC+8)"},
+		{Value: "Asia/Tokyo", Label: "日本 · 东京 (UTC+9)"},
+		{Value: "Asia/Seoul", Label: "韩国 · 首尔 (UTC+9)"},
+		{Value: "Asia/Singapore", Label: "新加坡 (UTC+8)"},
+		{Value: "Asia/Bangkok", Label: "泰国 · 曼谷 (UTC+7)"},
+		{Value: "Asia/Jakarta", Label: "印度尼西亚 · 雅加达 (UTC+7)"},
+		{Value: "Asia/Kolkata", Label: "印度 · 加尔各答 (UTC+5:30)"},
+		{Value: "Asia/Dubai", Label: "阿联酋 · 迪拜 (UTC+4)"},
+		{Value: "Asia/Riyadh", Label: "沙特阿拉伯 · 利雅得 (UTC+3)"},
+		{Value: "Europe/Istanbul", Label: "土耳其 · 伊斯坦布尔 (UTC+3)"},
+		{Value: "Europe/Moscow", Label: "俄罗斯 · 莫斯科 (UTC+3)"},
+		{Value: "Europe/Berlin", Label: "德国 · 柏林 (UTC+1/+2)"},
+		{Value: "Europe/Paris", Label: "法国 · 巴黎 (UTC+1/+2)"},
+		{Value: "Europe/Amsterdam", Label: "荷兰 · 阿姆斯特丹 (UTC+1/+2)"},
+		{Value: "Europe/Madrid", Label: "西班牙 · 马德里 (UTC+1/+2)"},
+		{Value: "Europe/Stockholm", Label: "瑞典 · 斯德哥尔摩 (UTC+1/+2)"},
+		{Value: "Europe/London", Label: "英国 · 伦敦 (UTC+0/+1)"},
+		{Value: "Africa/Cairo", Label: "埃及 · 开罗 (UTC+2)"},
+		{Value: "Africa/Johannesburg", Label: "南非 · 约翰内斯堡 (UTC+2)"},
+		{Value: "America/New_York", Label: "美国 · 纽约 (UTC-5/-4)"},
+		{Value: "America/Chicago", Label: "美国 · 芝加哥 (UTC-6/-5)"},
+		{Value: "America/Denver", Label: "美国 · 丹佛 (UTC-7/-6)"},
+		{Value: "America/Los_Angeles", Label: "美国 · 洛杉矶 (UTC-8/-7)"},
+		{Value: "America/Toronto", Label: "加拿大 · 多伦多 (UTC-5/-4)"},
+		{Value: "America/Mexico_City", Label: "墨西哥 · 墨西哥城 (UTC-6/-5)"},
+		{Value: "America/Sao_Paulo", Label: "巴西 · 圣保罗 (UTC-3)"},
+		{Value: "America/Argentina/Buenos_Aires", Label: "阿根廷 · 布宜诺斯艾利斯 (UTC-3)"},
+		{Value: "Australia/Sydney", Label: "澳大利亚 · 悉尼 (UTC+10/+11)"},
+		{Value: "Pacific/Auckland", Label: "新西兰 · 奥克兰 (UTC+12/+13)"},
+	}
+}
+
+// EffectiveTimeZone returns the validated IANA time zone name, or "" to
+// follow the system local zone.
+func (p Preferences) EffectiveTimeZone() string {
+	tz := strings.TrimSpace(p.TimeZone)
+	if tz == "" {
+		return ""
+	}
+	for _, opt := range TimeZoneOptions() {
+		if opt.Value == tz {
+			return tz
+		}
+	}
+	return ""
+}
+
+// MonitorWindowOptions lists the supported heartbeat look-back windows.
+var MonitorWindowOptions = []int{5, 10, 30}
+
+// DefaultMonitorWindowMinutes is the default heartbeat look-back window.
+const DefaultMonitorWindowMinutes = 5
+
+// EffectiveMonitorWindowMinutes returns 5, 10 or 30.
+func (p Preferences) EffectiveMonitorWindowMinutes() int {
+	for _, n := range MonitorWindowOptions {
+		if p.MonitorWindowMinutes == n {
+			return n
+		}
+	}
+	return DefaultMonitorWindowMinutes
+}
+
+// Lag snapshot retention defaults and bounds.
+const (
+	DefaultLagSnapshotKeep = 5
+	MaxLagSnapshotKeep     = 50
+)
+
+// EffectiveLagSnapshotKeep clamps how many lag snapshots are kept per group.
+func (p Preferences) EffectiveLagSnapshotKeep() int {
+	switch {
+	case p.LagSnapshotKeep < 1:
+		return DefaultLagSnapshotKeep
+	case p.LagSnapshotKeep > MaxLagSnapshotKeep:
+		return MaxLagSnapshotKeep
+	default:
+		return p.LagSnapshotKeep
 	}
 }
 
@@ -323,6 +437,18 @@ func (p Preferences) EffectiveBackupKeep() int {
 	}
 }
 
+// MaxAutoLockMinutes is the longest automatic lock interval (24 hours).
+const MaxAutoLockMinutes = 24 * 60
+
+// EffectiveAutoLockMinutes returns the automatic lock delay in minutes, or 0
+// when automatic locking is disabled.
+func (p Preferences) EffectiveAutoLockMinutes() int {
+	if p.AutoLockMinutes < 1 || p.AutoLockMinutes > MaxAutoLockMinutes {
+		return 0
+	}
+	return p.AutoLockMinutes
+}
+
 // Data is everything Load returns.
 type Data struct {
 	Profiles    []kafka.ClusterProfile
@@ -334,6 +460,10 @@ type Data struct {
 	// backups with post-quantum ML-KEM-768 + AES-256-GCM. It lives in
 	// credentials.json (0600), never in preferences.json.
 	BackupKey string
+	// AppLockSalt and AppLockHash are the app lock password salt and derived
+	// hash (hex). Empty when no app lock password is configured.
+	AppLockSalt string
+	AppLockHash string
 }
 
 type connectionsFile struct {
@@ -349,6 +479,8 @@ type credentialsFile struct {
 	KSQLDBPasswords map[string]string `json:"ksqldb_passwords,omitempty"`
 	UpdateToken     string            `json:"update_token,omitempty"`
 	BackupKey       string            `json:"backup_key,omitempty"`
+	AppLockSalt     string            `json:"app_lock_salt,omitempty"`
+	AppLockHash     string            `json:"app_lock_hash,omitempty"`
 }
 
 // Store is rooted at a directory holding the JSON files.
@@ -425,6 +557,8 @@ func (s *Store) Load() (*Data, error) {
 		}
 		data.UpdateToken = creds.UpdateToken
 		data.BackupKey = creds.BackupKey
+		data.AppLockSalt = creds.AppLockSalt
+		data.AppLockHash = creds.AppLockHash
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", credentialsName, err)
 	}

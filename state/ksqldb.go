@@ -382,18 +382,11 @@ func (s *AppState) OpenKSQLDBTab(c *ui.Context) {
 		}
 		return
 	}
-	id := "ksqldb:" + p.ID
-	for _, t := range s.Tabs.Peek() {
-		if t.ID == id {
-			s.ActiveTabID.Set(id)
-			s.maybeLoadKSQLDB(c, p)
-			return
-		}
+	if _, created := s.ensureSingletonTab(TabKSQLDB, p.ID, "ksqldb:"+p.ID, "ksqlDB"); created {
+		s.maybeLoadKSQLDB(c, p)
+	} else {
+		s.maybeLoadKSQLDB(c, p)
 	}
-	tab := WorkspaceTab{ID: id, Kind: TabKSQLDB, Title: "ksqlDB", ProfileID: p.ID}
-	s.Tabs.Set(append(append([]WorkspaceTab(nil), s.Tabs.Peek()...), tab))
-	s.ActiveTabID.Set(id)
-	s.maybeLoadKSQLDB(c, p)
 }
 
 func (s *AppState) maybeLoadKSQLDB(c *ui.Context, p kafka.ClusterProfile) {
