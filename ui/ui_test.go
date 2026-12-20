@@ -114,26 +114,33 @@ func scrollSettingsTo(t *testing.T, tt *ui.Tester, label string) {
 }
 
 // chooseSettingSelect scrolls a settings drop-down into view and picks
-// option. The visible text label sits above its select; when the select
-// itself is covered at the bottom of the pane, clicking the plain label
-// does nothing, so the content is scrolled further and the click retried.
+// option. The visible text label sits directly above its select; clicking
+// the label by words is ambiguous and can land on the static text when the
+// control below is covered by the dialog footer, so the control is clicked
+// at the point just below its label and the pane is scrolled further when
+// no options appear.
 func chooseSettingSelect(t *testing.T, tt *ui.Tester, label, option string) {
 	t.Helper()
 	scrollSettingsTo(t, tt, label)
-	for attempt := 0; attempt < 4; attempt++ {
-		if err := tt.Click(label); err == nil {
-			if err := tt.Click(option); err == nil {
-				tt.Frame()
-				return
-			}
-			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
-		}
+	panel, ok := tt.Find("设置")
+	if !ok {
+		t.Fatalf("settings dialog not found; texts=%q", tt.Texts())
+	}
+	scrollPt := ui.Point{X: panel.X + panel.W - 40, Y: panel.Y + panel.H*0.5}
+	for attempt := 0; attempt < 6; attempt++ {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("settings item %q not found; texts=%q", label, tt.Texts())
 		}
-		tt.Scroll(ui.Point{X: r.X + 120, Y: r.Y + r.H + 20}, 0, 80)
+		tt.ClickAt(ui.Point{X: r.X + 40, Y: r.Y + r.H + 24})
+		tt.Frame()
+		if tt.HasText(option) {
+			if err := tt.Click(option); err == nil {
+				tt.Frame()
+				return
+			}
+		}
+		tt.Scroll(scrollPt, 0, 80)
 		tt.Frame()
 	}
 	t.Fatalf("could not choose %q for %q; texts=%q", option, label, tt.Texts())
@@ -764,6 +771,12 @@ func TestConnectionDialogJAASImportAndParse(t *testing.T) {
 		}
 		if err := tt.Click("SASL_PLAINTEXT (PLAIN)"); err != nil {
 			t.Fatalf("choose SASL_PLAINTEXT: %v", err)
+		}
+		// Bring the form back to its top so the relative scrolls below
+		// start from the same place as on platforms that needed no retry.
+		if r, ok := tt.Find("连接配置"); ok {
+			tt.Scroll(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, -4000)
+			tt.Frame()
 		}
 	}
 	tt.Frame()
