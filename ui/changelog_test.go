@@ -3,6 +3,7 @@ package uiapp
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,15 @@ func TestEmbeddedChangelogMatchesRoot(t *testing.T) {
 	}
 	if changelogMarkdown() == "" {
 		t.Error("embedded changelog is empty")
+	}
+	text := changelogMarkdown()
+	if !strings.Contains(text, "## v0.1.3 (2026-12-21)") {
+		t.Errorf("changelog should contain the current release; got %q", text)
+	}
+	for _, older := range []string{"## v0.1.3 initial", "## v0.1.2", "## v0.1.0"} {
+		if strings.Contains(text, older) {
+			t.Errorf("changelog should only publish the current release, found %q", older)
+		}
 	}
 }
 

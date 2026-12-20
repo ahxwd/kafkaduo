@@ -36,11 +36,14 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 Prebuilt binaries are published on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page:
 
-| Platform | Artifacts | Notes |
+| Platform | Installer | Notes |
 | --- | --- | --- |
-| macOS | `kafkaduo-0.1.3.dmg` (universal), `kafkaduo-0.1.3-arm64.dmg` | Drag `KafkaDuo.app` to Applications |
-| Windows | `KafkaDuo.exe` | Portable single executable |
-| Linux | `.deb`, `.rpm`, `.tar.gz` | Packages for x86_64 |
+| macOS (Apple Silicon) | `kafkaduo-0.1.3-arm64.dmg` | Drag `KafkaDuo.app` to Applications |
+| macOS (Intel) | `kafkaduo-0.1.3-amd64.dmg` | Drag `KafkaDuo.app` to Applications |
+| Windows | `kafkaduo-setup-0.1.3-amd64.exe` | NSIS installer |
+| Linux | `kafkaduo_0.1.3_amd64.deb`, `kafkaduo-0.1.3-1.x86_64.rpm` | Packages for x86_64 |
+
+Older releases and their release notes are available on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page.
 
 ## Quick start
 
@@ -59,9 +62,10 @@ Requires Go 1.27.3 or newer and the MyGo CLI toolchain pinned by `go.mod`.
 go mod download
 go run .                          # run directly
 go test ./...                     # unit, protocol and headless UI tests
-go tool mygo build                # build for the current platform
-go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64
+./scripts/build-all.sh            # package installers for the current platform only
 ```
+
+On macOS, `scripts/build-all.sh` produces separate Apple Silicon and Intel `.dmg` installers; on Windows it produces the NSIS `.exe` installer; on Linux it produces the `.deb` and `.rpm` packages. Only installer files are kept under `build/`.
 
 ## Data and security
 

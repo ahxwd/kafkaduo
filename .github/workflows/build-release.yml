@@ -23,19 +23,20 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            name: macOS
-            target: darwin/universal
-            args: ""
+            name: macOS arm64
+            target: darwin/arm64
+            optional: true
+          - os: macos-latest
+            name: macOS amd64
+            target: darwin/amd64
             optional: true
           - os: windows-latest
             name: Windows
             target: windows/amd64
-            args: "-skip-installer -skip-dmg"
             optional: false
           - os: ubuntu-latest
             name: Linux
             target: linux/amd64
-            args: "-skip-installer -skip-dmg"
             optional: false
 
     steps:
@@ -62,18 +63,25 @@ jobs:
         # update archives/manifests for in-app self-updates.
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: go tool mygo build -platform "${{ matrix.target }}"
+
+      - name: Stage installers
+        shell: bash
         run: |
-          if [ -n "${{ matrix.args }}" ]; then
-            go tool mygo build -platform "${{ matrix.target }}" ${{ matrix.args }}
-          else
-            go tool mygo build -platform "${{ matrix.target }}"
-          fi
+          # Keep only the installer packages for this platform.
+          mkdir -p dist
+          case "${{ matrix.target }}" in
+            darwin/*) find build -maxdepth 2 -type f -name '*.dmg' -exec cp {} dist/ \; ;;
+            windows/*) find build -maxdepth 2 -type f -name '*-setup-*.exe' -exec cp {} dist/ \; ;;
+            linux/*) find build -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' \) -exec cp {} dist/ \; ;;
+          esac
+          find dist -type f | sort
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: KafkaDuo-${{ matrix.name }}
-          path: build/**
+          path: dist/**
           if-no-files-found: error
 
   release:
@@ -111,15 +119,13 @@ jobs:
       - name: Stage unique release assets
         shell: bash
         run: |
-          # Multiple platform jobs can emit files with the same basename
-          # (icon.png, install.sh, kafkaduo vs KafkaDuo, ...). Keep the first
+          # Installer-only jobs should not collide, but keep the first
           # occurrence of each case-insensitive basename so the release
           # upload never races on duplicate asset names.
           mkdir -p release-assets
           declare -A seen=()
           while IFS= read -r file; do
             name="$(basename "$file")"
-            [ "$name" = ".mygo-files" ] && continue
             key="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
             [ -n "${seen[$key]:-}" ] && continue
             seen[$key]=1

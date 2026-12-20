@@ -36,11 +36,14 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面：
 
-| 平台 | 产物 | 说明 |
+| 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| macOS | `kafkaduo-0.1.3.dmg`（通用）、`kafkaduo-0.1.3-arm64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
-| Windows | `KafkaDuo.exe` | 免安装单文件可执行程序 |
-| Linux | `.deb`、`.rpm`、`.tar.gz` | x86_64 安装包与压缩包 |
+| macOS（Apple Silicon） | `kafkaduo-0.1.3-arm64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
+| macOS（Intel） | `kafkaduo-0.1.3-amd64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
+| Windows | `kafkaduo-setup-0.1.3-amd64.exe` | NSIS 安装程序 |
+| Linux | `kafkaduo_0.1.3_amd64.deb`、`kafkaduo-0.1.3-1.x86_64.rpm` | x86_64 安装包 |
+
+历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
 ## 快速开始
 
@@ -59,9 +62,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 go mod download
 go run .                          # 直接运行
 go test ./...                     # 单元、协议与无窗口 UI 测试
-go tool mygo build                # 构建当前平台
-go tool mygo build -platform darwin/universal,windows/amd64,linux/amd64
+./scripts/build-all.sh            # 仅打包当前平台的安装包
 ```
+
+在 macOS 上，`scripts/build-all.sh` 会分别生成 Apple Silicon 与 Intel 的 `.dmg` 安装包；在 Windows 上生成 NSIS `.exe` 安装程序；在 Linux 上生成 `.deb` 与 `.rpm` 安装包。`build/` 下只保留安装包文件。
 
 ## 数据与安全
 
