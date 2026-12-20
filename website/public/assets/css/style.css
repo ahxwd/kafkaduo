@@ -299,6 +299,26 @@ code {
   color: var(--text);
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.lang-switch:hover {
+  background: var(--inset);
+  color: var(--accent);
+}
+
 .section {
   padding: clamp(72px, 9vw, 108px) 0;
 }

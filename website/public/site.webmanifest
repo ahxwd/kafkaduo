@@ -1,21 +1,23 @@
 {
   "name": "KafkaDuo",
   "short_name": "KafkaDuo",
-  "description": "基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端：原生 GPU 渲染、零 WebView、纯 Go 无 cgo。",
-  "lang": "zh-CN",
+  "description": "Native cross-platform Apache Kafka desktop client built with Go and MyGo Native UI: native GPU rendering, zero WebView, pure Go without cgo.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#2563eb",
   "icons": [
     {
-      "src": "assets/img/icon-256.png",
+      "src": "/assets/img/icon-256.png",
       "sizes": "256x256",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/img/icon-512.png",
+      "src": "/assets/img/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

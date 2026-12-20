@@ -4,6 +4,20 @@
 
   var doc = document.documentElement;
   var body = document.body;
+  var isZh = (doc.lang || '').toLowerCase().indexOf('zh') === 0;
+  var L = isZh
+    ? {
+        openNav: '打开导航菜单',
+        closeNav: '关闭导航菜单',
+        toLight: '切换到浅色主题',
+        toDark: '切换到深色主题'
+      }
+    : {
+        openNav: 'Open navigation menu',
+        closeNav: 'Close navigation menu',
+        toLight: 'Switch to light theme',
+        toDark: 'Switch to dark theme'
+      };
 
   /* ---------- 1. 顶部栏滚动阴影 ---------- */
   var header = document.querySelector('.site-header');
@@ -24,7 +38,7 @@
     if (!header || !navToggle) return;
     header.classList.toggle('nav-open', open);
     navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    navToggle.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+    navToggle.setAttribute('aria-label', open ? L.closeNav : L.openNav);
   }
 
   if (navToggle && header && nav) {
@@ -66,7 +80,7 @@
   function syncThemeLabel() {
     if (!themeToggle) return;
     var dark = effectiveTheme() === 'dark';
-    var label = dark ? '切换到浅色主题' : '切换到深色主题';
+    var label = dark ? L.toLight : L.toDark;
     themeToggle.setAttribute('aria-label', label);
     themeToggle.setAttribute('title', label);
   }

@@ -1,40 +1,75 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KafkaDuo — 原生跨平台 Kafka 桌面客户端</title>
-  <meta name="description" content="KafkaDuo 是基于 Go 与 MyGo Native UI 的跨平台 Apache Kafka 桌面客户端：原生 GPU 渲染、零 WebView、纯 Go 无 cgo。把连接与鉴权、集群与分区洞察、消息浏览与智能解码、消费组与 Lag、ksqlDB 与 ACL 管理收进一个窗口。">
-  <meta name="keywords" content="KafkaDuo, Kafka 客户端, Kafka 桌面客户端, Kafka GUI, Kafka 运维, ksqlDB, ZooKeeper, Go, MyGo, 跨平台, 开源">
+  <title>KafkaDuo — Native Cross-Platform Apache Kafka Desktop Client</title>
+  <meta name="description" content="KafkaDuo is a native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux. Browse messages, monitor consumer lag, manage ACLs and ksqlDB in one window — pure Go, no WebView, no telemetry.">
+  <meta name="keywords" content="KafkaDuo, Apache Kafka client, Kafka desktop client, Kafka GUI, Kafka monitor, consumer lag, ksqlDB, Kafka ACL, ZooKeeper, Go, MyGo, cross-platform, open source">
   <meta name="author" content="KafkaDuo">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kafkaduo.pages.dev/">
+  <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/">
+  <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/">
+  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="KafkaDuo">
-  <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="KafkaDuo — 把 Kafka 运维收进一个原生窗口">
-  <meta property="og:description" content="原生 GPU 渲染、零 WebView、纯 Go 无 cgo 的跨平台 Kafka 桌面客户端。连接与鉴权、集群与分区洞察、消息浏览与发送、消费组与 Lag、ksqlDB 与 ACL 都在同一个窗口完成。">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:title" content="KafkaDuo — Put Kafka operations in one native window">
+  <meta property="og:description" content="A native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux — pure Go, no WebView, no cgo. Connections and authentication, cluster insights, message browsing, consumer lag, ksqlDB and ACLs in one window.">
   <meta property="og:url" content="https://kafkaduo.pages.dev/">
-  <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/01-overview.png">
+  <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="KafkaDuo cluster overview with health score, broker details and connection tree">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="KafkaDuo — 原生跨平台 Kafka 桌面客户端">
-  <meta name="twitter:description" content="原生 GPU 渲染、零 WebView、纯 Go 无 cgo 的跨平台 Kafka 桌面客户端。">
-  <meta name="twitter:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/01-overview.png">
+  <meta name="twitter:title" content="KafkaDuo — Native Apache Kafka Desktop Client">
+  <meta name="twitter:description" content="Native GPU rendering, zero WebView, pure Go without cgo. A cross-platform Kafka desktop client for macOS, Windows and Linux.">
+  <meta name="twitter:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
 
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="assets/img/icon-64.png">
-  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
-  <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="assets/css/style.css">
-  <script src="assets/js/theme.js"></script>
-  <script src="assets/js/main.js" defer></script>
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
+  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/main.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "KafkaDuo",
+    "url": "https://kafkaduo.pages.dev/",
+    "description": "A native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux. Browse messages, monitor consumer lag, manage ACLs and ksqlDB in one window — pure Go, no WebView, no telemetry.",
+    "applicationCategory": "DeveloperApplication",
+    "applicationSubCategory": "Apache Kafka desktop client",
+    "operatingSystem": "macOS, Windows, Linux",
+    "softwareVersion": "0.1.3",
+    "datePublished": "2026-12-21",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "isAccessibleForFree": true,
+    "inLanguage": ["en", "zh-CN"],
+    "downloadUrl": "https://github.com/ahxwd/kafkaduo/releases/latest",
+    "codeRepository": "https://github.com/ahxwd/kafkaduo",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+    "screenshot": [
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/02-topic.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/03-messages.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/04-group.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/05-settings.png"
+    ],
+    "author": {"@type": "Organization", "name": "KafkaDuo", "url": "https://github.com/ahxwd/kafkaduo"}
+  }
+  </script>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
 
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
@@ -62,33 +97,34 @@
     <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 4.6l8-1.1v8.1H3V4.6zM12.5 3.2L21 2v9.5h-8.5V3.2zM3 12.5h8v8.1l-8-1.1v-7zM12.5 12.5H21V22l-8.5-1.2v-8.3z"/></symbol>
   </svg>
 
-  <!-- ============ 顶部导航 ============ -->
+  <!-- ============ Header ============ -->
   <header class="site-header" id="top">
     <div class="container header-inner">
-      <a class="brand" href="#top" aria-label="KafkaDuo 首页">
-        <img class="brand-mark" src="assets/img/mark-64.png" width="28" height="28" alt="">
+      <a class="brand" href="/" aria-label="KafkaDuo home">
+        <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
         <span class="brand-name">Kafka<span>Duo</span></span>
       </a>
 
-      <nav class="nav" id="primary-nav" aria-label="主导航">
-        <a href="#features">特性</a>
-        <a href="#gallery">界面</a>
-        <a href="#security">安全</a>
-        <a href="#download">下载</a>
-        <a href="#changelog">更新</a>
+      <nav class="nav" id="primary-nav" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#gallery">Screenshots</a>
+        <a href="#security">Security</a>
+        <a href="#download">Download</a>
+        <a href="#changelog">Changelog</a>
         <a href="#faq">FAQ</a>
       </nav>
 
       <div class="header-actions">
-        <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色 / 深色主题" title="切换浅色 / 深色主题">
+        <a class="lang-switch" href="/zh/" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Switch between light and dark theme" title="Switch between light and dark theme">
           <svg class="icon icon-sun" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sun"/></svg>
           <svg class="icon icon-moon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon"/></svg>
         </button>
-        <a class="icon-btn gh-link" href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看源码" title="GitHub 仓库">
+        <a class="icon-btn gh-link" href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer" aria-label="View source on GitHub" title="GitHub repository">
           <svg class="icon" fill="currentColor" aria-hidden="true"><use href="#i-github"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="#download">下载</a>
-        <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="primary-nav">
+        <a class="btn btn-primary btn-sm" href="#download">Download</a>
+        <button class="icon-btn nav-toggle" id="nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="primary-nav">
           <svg class="icon icon-menu" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-menu"/></svg>
           <svg class="icon icon-close" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-close"/></svg>
         </button>
@@ -103,49 +139,49 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.3 已发布</span>
+            <span class="pill-strong">v0.1.3 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">应用锁生物识别 · 设置中心重构</span>
+            <span class="pill-extra">Biometric app lock · Redesigned settings</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
-          <h1 id="hero-title">把 Kafka 运维，<br>收进一个<span class="grad-text">原生窗口</span></h1>
+          <h1 id="hero-title">Put Kafka operations<br>in one <span class="grad-text">native window</span></h1>
 
-          <p class="hero-lead">KafkaDuo 是基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端——原生 GPU 渲染、零 WebView、纯 Go 无 cgo。连接与鉴权、集群与分区洞察、消息浏览与发送、消费组与 Lag、ksqlDB 与 ACL 管理，都在同一个窗口里完成。</p>
+          <p class="hero-lead">KafkaDuo is a cross-platform Apache Kafka desktop client built with Go and MyGo Native UI — natively GPU-rendered, with zero WebView and pure Go without cgo. Connections and authentication, cluster and partition insights, message browsing and publishing, consumer groups and lag, ksqlDB and ACL management all live in one window.</p>
 
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>
-              下载最新版本
+              Download latest
             </a>
             <a class="btn btn-ghost btn-lg" href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">
               <svg class="icon" fill="currentColor" aria-hidden="true"><use href="#i-github"/></svg>
-              GitHub 源码
+              Source on GitHub
             </a>
           </div>
 
-          <ul class="hero-meta" aria-label="平台与许可">
+          <ul class="hero-meta" aria-label="Platforms and license">
             <li>macOS</li>
             <li>Windows</li>
             <li>Linux</li>
-            <li>Apache-2.0 开源</li>
-            <li>纯 Go · 无 cgo</li>
+            <li>Apache-2.0 open source</li>
+            <li>Pure Go · no cgo</li>
           </ul>
         </div>
 
         <figure class="preview">
-          <img src="assets/img/screenshots/01-overview.png" width="1440" height="900" alt="KafkaDuo 集群概览界面：侧边栏连接树与集群健康、磁盘容量、Broker 信息" fetchpriority="high" decoding="async">
+          <img src="/assets/img/screenshots/en/01-overview.png" width="1440" height="900" alt="KafkaDuo cluster overview: sidebar connection tree, cluster health, disk capacity and broker details" fetchpriority="high" decoding="async">
         </figure>
       </div>
     </section>
 
-    <!-- ============ 核心特性 ============ -->
+    <!-- ============ Features ============ -->
     <section class="section" id="features">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">核心特性</span>
-          <h2>为真实集群排查而生</h2>
-          <p>不只是把命令行包一层界面。从原生渲染、协议兼容到只读守卫，每一处都围绕「每天都要用、并且敢在 prod 上用」来打磨。</p>
+          <span class="eyebrow">Core features</span>
+          <h2>Built for real-world cluster troubleshooting</h2>
+          <p>Not a thin skin over command-line tools. From native rendering and protocol compatibility to read-only guards, every part is tuned to be used every day — and trusted against production.</p>
         </div>
 
         <div class="feature-grid">
@@ -153,165 +189,165 @@
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
-            <h3>原生渲染，轻而快</h3>
-            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用。</p>
+            <h3>Native rendering, lightweight and fast</h3>
+            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
-            <h3>接入与认证</h3>
-            <p>Broker 直连与 ZooKeeper 发现可组合；支持 PLAINTEXT / SASL_PLAINTEXT / SASL_SSL、PLAIN、SCRAM-SHA-256 / 512、JAAS 导入与 Kafka 0.10.0–3.7。</p>
+            <h3>Connections and authentication</h3>
+            <p>Combine broker bootstrap with ZooKeeper discovery; supports PLAINTEXT / SASL_PLAINTEXT / SASL_SSL, PLAIN, SCRAM-SHA-256 / 512, JAAS import and Kafka 0.10.0–3.7.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-message"/></svg>
             </div>
-            <h3>消息浏览与智能解码</h3>
-            <p>只读预览、实时消费、关键字过滤与克隆重发；Auto 解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Gzip 等，低内存流式扫描最高 1,000 万条记录。</p>
+            <h3>Message browsing and smart decoding</h3>
+            <p>Read-only preview, live consumption, keyword filtering and clone-and-republish; Auto decoding supports JSON, XML, Protobuf, MsgPack, Avro OCF, Gzip and more, with low-memory streaming scans up to 10 million records.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-activity"/></svg>
             </div>
-            <h3>集群与分区洞察</h3>
-            <p>健康评分、磁盘与日志目录、分区水位、Broker × Partition 分布与倾斜诊断一屏看清；可选 Prometheus 指标源展示逐 Broker 资源使用。</p>
+            <h3>Cluster and partition insights</h3>
+            <p>Health score, disk and log directories, partition watermarks, Broker × Partition distribution and skew diagnostics at a glance; an optional Prometheus metrics source shows per-broker resource usage.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-users"/></svg>
             </div>
-            <h3>消费组与 Lag 管理</h3>
-            <p>积压与 TPS 趋势、Lag 快照对比与追平预估、逐分区修改 Offset、非活跃空组清理，积压情况一目了然。</p>
+            <h3>Consumer groups and lag management</h3>
+            <p>Lag and TPS trends, lag snapshot comparisons and catch-up estimates, per-partition offset editing and cleanup of idle empty groups make backlog obvious.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg>
             </div>
-            <h3>安全与访问控制</h3>
-            <p>凭据隔离保存在 0600 文件；只读连接在界面、状态层与协议层三重拦截写操作；ACL 权限管理、后量子加密备份与应用锁一应俱全。</p>
+            <h3>Security and access control</h3>
+            <p>Credentials live in a 0600 file; read-only connections block writes at the UI, state and protocol layers; ACL management, post-quantum encrypted backups and app lock are all built in.</p>
           </article>
         </div>
 
-        <ul class="more-strip" aria-label="更多能力">
-          <li>ksqlDB 控制台</li>
-          <li>ACL 权限矩阵</li>
-          <li>连接文件夹与分组</li>
-          <li>Lag 快照对比</li>
-          <li>主题浅 / 深分组</li>
-          <li>自定义应用图标</li>
-          <li>字体与界面缩放</li>
-          <li>中文 / English</li>
-          <li>应用内更新日志</li>
+        <ul class="more-strip" aria-label="More capabilities">
+          <li>ksqlDB console</li>
+          <li>ACL permission matrix</li>
+          <li>Connection folders and groups</li>
+          <li>Lag snapshot comparison</li>
+          <li>Grouped light / dark themes</li>
+          <li>Custom app icons</li>
+          <li>Fonts and UI scale</li>
+          <li>Chinese / English</li>
+          <li>In-app changelog</li>
         </ul>
       </div>
     </section>
 
-    <!-- ============ 界面预览 ============ -->
+    <!-- ============ Screenshots ============ -->
     <section class="section section-soft" id="gallery">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">界面预览</span>
-          <h2>克制、紧凑，信息密度刚刚好</h2>
-          <p>截图取自 v0.1.3 连接本地 Kafka 集群的示例数据（简体中文界面，macOS 浅色主题）。点击任意截图可放大查看。</p>
+          <span class="eyebrow">Interface preview</span>
+          <h2>Restrained, compact, with just the right information density</h2>
+          <p>Screenshots show v0.1.3 connected to a local Kafka cluster with sample data (English UI, macOS light theme). Click any screenshot to enlarge.</p>
         </div>
 
         <div class="gallery">
-          <button class="shot shot-wide" type="button" data-shot="assets/img/screenshots/01-overview.png" data-title="集群概览与健康监控" data-desc="健康评分、磁盘与日志目录、Broker 列表与生效配置一屏掌握。">
+          <button class="shot shot-wide" type="button" data-shot="/assets/img/screenshots/en/01-overview.png" data-title="Cluster overview and health monitoring" data-desc="Health score, disk and log directories, broker list and effective config in one view.">
             <span class="shot-img">
-              <img src="assets/img/screenshots/01-overview.png" width="1440" height="900" loading="lazy" decoding="async" alt="集群概览与健康监控界面截图">
+              <img src="/assets/img/screenshots/en/01-overview.png" width="1440" height="900" loading="lazy" decoding="async" alt="Cluster overview and health monitoring in KafkaDuo">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
-                点击放大
+                Click to enlarge
               </span>
             </span>
             <span class="shot-meta">
-              <strong>集群概览与健康监控</strong>
-              <span>健康评分、磁盘与日志目录、Broker 列表与生效配置一屏掌握。</span>
+              <strong>Cluster overview and health monitoring</strong>
+              <span>Health score, disk and log directories, broker list and effective config in one view.</span>
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="assets/img/screenshots/02-topic.png" data-title="Topic 分区与分布洞察" data-desc="分区水位、Broker × Partition 分布、倾斜诊断与分区消息量对比。">
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/02-topic.png" data-title="Topic partitions and distribution insights" data-desc="Partition watermarks, Broker × Partition distribution, skew diagnostics and per-partition message volume.">
             <span class="shot-img">
-              <img src="assets/img/screenshots/02-topic.png" width="1440" height="900" loading="lazy" decoding="async" alt="Topic 分区水位与分布洞察界面截图">
+              <img src="/assets/img/screenshots/en/02-topic.png" width="1440" height="900" loading="lazy" decoding="async" alt="Topic partition watermarks and distribution insights">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
-                点击放大
+                Click to enlarge
               </span>
             </span>
             <span class="shot-meta">
-              <strong>Topic 分区与分布洞察</strong>
-              <span>分区水位、Broker × Partition 分布、倾斜诊断与分区消息量对比。</span>
+              <strong>Topic partitions and distribution insights</strong>
+              <span>Partition watermarks, Broker × Partition distribution, skew diagnostics and per-partition message volume.</span>
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="assets/img/screenshots/03-messages.png" data-title="消息浏览与智能解码" data-desc="只读预览与实时消费、Auto 解码、详情内搜索与克隆重发。">
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/03-messages.png" data-title="Message browser and smart decoding" data-desc="Read-only preview and live consumption, Auto decoding, in-detail search and clone-and-republish.">
             <span class="shot-img">
-              <img src="assets/img/screenshots/03-messages.png" width="1440" height="900" loading="lazy" decoding="async" alt="消息浏览与智能解码界面截图">
+              <img src="/assets/img/screenshots/en/03-messages.png" width="1440" height="900" loading="lazy" decoding="async" alt="Message browser with decoded JSON detail">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
-                点击放大
+                Click to enlarge
               </span>
             </span>
             <span class="shot-meta">
-              <strong>消息浏览与智能解码</strong>
-              <span>只读预览与实时消费、Auto 解码、详情内搜索与克隆重发。</span>
+              <strong>Message browser and smart decoding</strong>
+              <span>Read-only preview and live consumption, Auto decoding, in-detail search and clone-and-republish.</span>
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="assets/img/screenshots/04-group.png" data-title="消费组积压与趋势" data-desc="积压 / TPS 趋势、分区积压排行、Lag 快照与 Offset 调整。">
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/04-group.png" data-title="Consumer group lag and trends" data-desc="Lag / TPS trends, per-partition backlog ranking, lag snapshots and offset adjustments.">
             <span class="shot-img">
-              <img src="assets/img/screenshots/04-group.png" width="1440" height="900" loading="lazy" decoding="async" alt="消费组积压与趋势界面截图">
+              <img src="/assets/img/screenshots/en/04-group.png" width="1440" height="900" loading="lazy" decoding="async" alt="Consumer group lag, trends and partition table">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
-                点击放大
+                Click to enlarge
               </span>
             </span>
             <span class="shot-meta">
-              <strong>消费组积压与趋势</strong>
-              <span>积压 / TPS 趋势、分区积压排行、Lag 快照与 Offset 调整。</span>
+              <strong>Consumer group lag and trends</strong>
+              <span>Lag / TPS trends, per-partition backlog ranking, lag snapshots and offset adjustments.</span>
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="assets/img/screenshots/05-settings.png" data-title="设置中心" data-desc="按系统 / 浅色 / 深色分组的主题、自定义应用图标、语言与显示选项。">
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/05-settings.png" data-title="Settings center" data-desc="Themes grouped by System / Light / Dark, custom app icons, language and display options.">
             <span class="shot-img">
-              <img src="assets/img/screenshots/05-settings.png" width="1440" height="900" loading="lazy" decoding="async" alt="设置中心界面截图">
+              <img src="/assets/img/screenshots/en/05-settings.png" width="1440" height="900" loading="lazy" decoding="async" alt="Settings center: themes, app icon, language and display options">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
-                点击放大
+                Click to enlarge
               </span>
             </span>
             <span class="shot-meta">
-              <strong>设置中心</strong>
-              <span>按系统 / 浅色 / 深色分组的主题、自定义应用图标、语言与显示选项。</span>
+              <strong>Settings center</strong>
+              <span>Themes grouped by System / Light / Dark, custom app icons, language and display options.</span>
             </span>
           </button>
         </div>
       </div>
     </section>
 
-    <!-- ============ 安全与隐私 ============ -->
+    <!-- ============ Security ============ -->
     <section class="section" id="security">
       <div class="container">
         <div class="split">
           <div class="split-copy">
-            <span class="eyebrow">隐私与安全</span>
-            <h2>集群凭据，只留在你的机器上</h2>
-            <p>KafkaDuo 没有账号体系、没有遥测，也不会上传任何连接配置或消息内容。所有配置、凭据与备份都写入本机配置目录，并按最小权限隔离保存。</p>
+            <span class="eyebrow">Privacy &amp; security</span>
+            <h2>Your cluster credentials stay on your machine</h2>
+            <p>KafkaDuo has no accounts, no telemetry, and never uploads connection settings or message contents. All settings, credentials and backups are written to the local config directory with least-privilege storage.</p>
 
-            <div class="sec-list">
+            <div>
               <div class="sec-item">
                 <div class="sec-icon" aria-hidden="true">
                   <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder"/></svg>
                 </div>
                 <div>
-                  <h3>凭据与配置分离</h3>
-                  <p>密码、JAAS、ksqlDB 凭据与备份密钥只写入 0600 的 credentials.json；导出内容与生效配置预览不会出现明文密码。</p>
+                  <h3>Separated credentials and configuration</h3>
+                  <p>Passwords, JAAS, ksqlDB credentials and backup keys are written only to 0600 credentials.json; exports and effective-config previews never expose plaintext passwords.</p>
                 </div>
               </div>
 
@@ -320,8 +356,8 @@
                   <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg>
                 </div>
                 <div>
-                  <h3>只读三重守卫</h3>
-                  <p>只读连接在界面禁用、状态层与协议层同时拦截写操作；prod 连接的高危操作必须输入 Topic 名或消费组 ID 二次确认。</p>
+                  <h3>Triple read-only guard</h3>
+                  <p>Read-only connections block write operations in the UI, state layer and protocol layer; high-risk operations on prod connections require typing the topic name or consumer group ID again.</p>
                 </div>
               </div>
 
@@ -330,8 +366,8 @@
                   <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock"/></svg>
                 </div>
                 <div>
-                  <h3>后量子加密备份</h3>
-                  <p>备份可选 ML-KEM-768 + AES-256-GCM 加密；密钥只保存在本机、不写入备份文件，备份可自动轮转清理。</p>
+                  <h3>Post-quantum encrypted backups</h3>
+                  <p>Backups can be encrypted with ML-KEM-768 + AES-256-GCM; the key stays on this machine and is never written into backup files, and backups rotate automatically.</p>
                 </div>
               </div>
 
@@ -340,8 +376,8 @@
                   <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-key"/></svg>
                 </div>
                 <div>
-                  <h3>应用锁与生物识别</h3>
-                  <p>密码仅保存加盐的 PBKDF2-HMAC-SHA256 哈希，空闲可自动锁定并断开全部连接；macOS 支持 Touch ID、Windows 支持 Windows Hello，仅在你点击时唤起。</p>
+                  <h3>App lock and biometrics</h3>
+                  <p>Passwords are stored only as salted PBKDF2-HMAC-SHA256 hashes, with idle auto-lock that disconnects everything; Touch ID on macOS and Windows Hello on Windows are only invoked when you click.</p>
                 </div>
               </div>
             </div>
@@ -350,52 +386,52 @@
           <div class="vault">
             <div class="vault-head">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-folder"/></svg>
-              <span>本机配置目录</span>
+              <span>Local config directory</span>
               <span class="vault-path">~/Library/Application Support/KafkaDuo</span>
             </div>
             <div class="file-row">
               <span class="file-name">connections.json</span>
-              <span class="file-desc">连接配置，不含密码</span>
-              <span class="badge">常规</span>
+              <span class="file-desc">Connection settings, no passwords</span>
+              <span class="badge">Normal</span>
             </div>
             <div class="file-row">
               <span class="file-name">credentials.json</span>
-              <span class="file-desc">SASL 密码、JAAS、ksqlDB 凭据、应用锁哈希与备份密钥</span>
+              <span class="file-desc">SASL passwords, JAAS, ksqlDB credentials, app-lock hash and backup key</span>
               <span class="badge badge-perms">0600</span>
             </div>
             <div class="file-row">
               <span class="file-name">preferences.json</span>
-              <span class="file-desc">主题、应用图标、语言与布局偏好</span>
-              <span class="badge">常规</span>
+              <span class="file-desc">Theme, app icon, language and layout preferences</span>
+              <span class="badge">Normal</span>
             </div>
             <div class="file-row">
               <span class="file-name">lag_snapshots.json</span>
-              <span class="file-desc">消费组 Lag 基线快照</span>
+              <span class="file-desc">Consumer group lag baseline snapshots</span>
               <span class="badge badge-perms">0600</span>
             </div>
             <div class="file-row">
               <span class="file-name">backups/*.json</span>
-              <span class="file-desc">备份文件，可选后量子加密，自动轮转</span>
+              <span class="file-desc">Backup files, optionally post-quantum encrypted, auto-rotated</span>
               <span class="badge badge-perms">0600</span>
             </div>
             <div class="file-row">
               <span class="file-name">debug.log</span>
-              <span class="file-desc">仅调试模式写入，不含密码与 Token</span>
+              <span class="file-desc">Debug mode only, never contains passwords or tokens</span>
               <span class="badge badge-perms">0600</span>
             </div>
-            <p class="vault-note">配置目录可用 <code class="inline-code">KAFKADUO_HOME</code> 覆盖。只有手动开启更新检查后，应用才会访问 GitHub Releases。</p>
+            <p class="vault-note">Override the config directory with <code class="inline-code">KAFKADUO_HOME</code>. The app only contacts GitHub Releases when update checks are enabled manually.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ 下载 ============ -->
+    <!-- ============ Download ============ -->
     <section class="section download-section" id="download">
       <div class="container">
         <div class="download-panel">
-          <span class="eyebrow">下载</span>
-          <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.3 已发布：安装包由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <span class="eyebrow">Download</span>
+          <h2>Pick your platform and start troubleshooting</h2>
+          <p class="download-lead">v0.1.3 is out: installers are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -408,9 +444,9 @@
                   <div class="platform-format">arm64 / amd64 · .dmg</div>
                 </div>
               </div>
-              <p class="platform-desc">Apple Silicon 与 Intel 分别提供独立安装包；打开 .dmg 后将 KafkaDuo 拖入「应用程序」即可。</p>
+              <p class="platform-desc">Separate installers for Apple Silicon and Intel; open the .dmg and drag KafkaDuo into Applications.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 .dmg</span>
+                <span>Download .dmg</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -425,9 +461,9 @@
                   <div class="platform-format">amd64 · setup .exe</div>
                 </div>
               </div>
-              <p class="platform-desc">NSIS 安装程序，按向导完成安装。</p>
+              <p class="platform-desc">NSIS installer — follow the wizard to install KafkaDuo.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载安装程序</span>
+                <span>Download installer</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -442,57 +478,57 @@
                   <div class="platform-format">amd64 · .deb / .rpm</div>
                 </div>
               </div>
-              <p class="platform-desc">面向 Debian / Ubuntu 与 Fedora / RHEL 等发行版的包管理器安装包。</p>
+              <p class="platform-desc">Package-manager installers for Debian / Ubuntu and Fedora / RHEL distributions.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 Linux 产物</span>
+                <span>Download Linux packages</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.3</span>
+            <span>Current version v0.1.3</span>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
+            <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">使用指南</a>
+            <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">User guide</a>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">本次更新日志</a>
+            <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Current release notes</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ============ 更新日志 ============ -->
+    <!-- ============ Changelog ============ -->
     <section class="section section-soft" id="changelog">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">更新日志</span>
-          <h2>持续打磨，每个版本都有明确的手感提升</h2>
-          <p>版本号遵循语义化版本。仅展示本次发布的更新内容，历史更新日志可在 GitHub Releases 中查看；英文说明在前、中文在后。</p>
+          <span class="eyebrow">Changelog</span>
+          <h2>Continuously refined, with a tangible improvement in every release</h2>
+          <p>Versioning follows Semantic Versioning. Only the current release is shown here; older release notes are available on GitHub Releases. English notes come first, followed by Chinese.</p>
         </div>
 
         <article class="release">
           <div class="release-head">
             <span class="release-ver">v0.1.3</span>
             <span class="release-date">2026-12-21</span>
-            <span class="release-tag">最新</span>
+            <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>应用锁与生物识别</strong>：重做锁屏与解锁动画，支持 Touch ID / Windows Hello（仅点击时唤起），可设置无操作自动锁定。</li>
-            <li><strong>设置中心重构</strong>：分类搜索、外观实时生效、主题按系统 / 浅色 / 深色分组，新增自定义应用图标与「应用」按钮。</li>
-            <li><strong>平台自适应窗口</strong>：macOS 自绘红黄绿窗口按钮并覆盖所有弹窗，系统菜单栏新增「设置…」（⌘,）。</li>
-            <li><strong>可视化与运维增强</strong>：Topic 分区分布与倾斜诊断、消费组 Lag / TPS 趋势、Lag 快照、ACL 权限管理与连接文件夹。</li>
-            <li><strong>消息与性能</strong>：Auto 智能解码支持 JSON / XML / Protobuf / MsgPack / Avro OCF 等，低内存流式扫描最高支持 1,000 万条记录。</li>
-            <li><strong>本地更新日志与反馈</strong>：应用内查看更新日志，支持导出 / 导入设置、备份恢复与日志打包反馈 Issue。</li>
+            <li><strong>App lock &amp; biometrics</strong>: reworked lock screen and unlock animations; Touch ID / Windows Hello are triggered only on click, with optional idle auto-lock.</li>
+            <li><strong>Settings center redesign</strong>: category search, live appearance previews, themes grouped by System / Light / Dark, custom app icons and an Apply button.</li>
+            <li><strong>Platform-adaptive window</strong>: macOS draws custom red / yellow / green window controls above every dialog, and the system menu bar adds Settings… (⌘,).</li>
+            <li><strong>Visualization &amp; operations</strong>: Topic partition distribution and skew diagnostics, consumer lag / TPS trends, lag snapshots, ACL permission management and connection folders.</li>
+            <li><strong>Messages &amp; performance</strong>: Auto decoding for JSON / XML / Protobuf / MsgPack / Avro OCF and more; low-memory streaming scans up to 10 million records.</li>
+            <li><strong>Local changelog &amp; feedback</strong>: in-app changelog, settings export / import, backup restore and one-click debug-log issue reports.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
-              本次更新日志
+              Current release notes
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-external"/></svg>
             </a>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">
-              历史更新日志
+              Older release notes
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-external"/></svg>
             </a>
           </div>
@@ -504,53 +540,53 @@
     <section class="section" id="faq">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">常见问题</span>
-          <h2>你可能想先了解这些</h2>
+          <span class="eyebrow">Frequently asked questions</span>
+          <h2>Good to know before you start</h2>
         </div>
 
         <div class="faq">
           <details open>
-            <summary>KafkaDuo 会把我的数据上传到云端吗？</summary>
+            <summary>Does KafkaDuo upload my data to the cloud?</summary>
             <div class="faq-a">
-              <p>不会。KafkaDuo 没有账号体系、遥测或云同步，所有连接配置、凭据、备份与查询历史只保存在本机配置目录。只有在你手动开启在线更新后，应用才会访问 GitHub Releases。</p>
+              <p>No. KafkaDuo has no accounts, telemetry or cloud sync. All connection settings, credentials, backups and query history stay in your local config directory. The app only contacts GitHub Releases when you enable online update checks.</p>
             </div>
           </details>
 
           <details>
-            <summary>支持哪些 Kafka 版本与认证方式？</summary>
+            <summary>Which Kafka versions and authentication methods are supported?</summary>
             <div class="faq-a">
-              <p>支持 Kafka 0.10.0–3.7（含 0.11、1.x、2.x、3.x），并对旧版 Broker 的 ListOffsets v0 水位等差异做了兼容与友好提示。</p>
-              <p>安全协议支持 PLAINTEXT、SASL_PLAINTEXT、SASL_SSL；认证机制支持 PLAIN、SCRAM-SHA-256 与 SCRAM-SHA-512，可填写用户名密码或粘贴 JAAS 配置。</p>
+              <p>Kafka 0.10.0–3.7 (including 0.11, 1.x, 2.x and 3.x), with compatibility handling and helpful hints for differences on older brokers such as ListOffsets v0 watermarks.</p>
+              <p>Security protocols: PLAINTEXT, SASL_PLAINTEXT, SASL_SSL; mechanisms: PLAIN, SCRAM-SHA-256 and SCRAM-SHA-512, with username/password fields or a pasted JAAS config.</p>
             </div>
           </details>
 
           <details>
-            <summary>只读模式和生产环境确认是怎么工作的？</summary>
+            <summary>How do read-only mode and production confirmations work?</summary>
             <div class="faq-a">
-              <p>开启只读后，界面会禁用所有写操作，状态层与 Kafka 协议层也会同步兜底拦截，即使绕过界面也无法写入。</p>
-              <p>连接标记为 prod 时，编辑配置、增加分区、删除记录、修改 Offset、编辑 ACL 等高危操作需要输入 Topic 名或消费组 ID 才能执行；删除 Topic 与消费组始终需要手动输入「确认」。</p>
+              <p>When read-only is on, the UI disables every write action, and the state layer and Kafka protocol layer also block writes, so bypassing the UI still cannot write.</p>
+              <p>For connections marked prod, high-risk actions — editing configs, adding partitions, deleting records, modifying offsets and editing ACLs — require typing the topic name or consumer group ID; deleting a topic or consumer group always requires manually typing a confirmation phrase.</p>
             </div>
           </details>
 
           <details>
-            <summary>目前有哪些已知限制？</summary>
+            <summary>What are the known limitations?</summary>
             <div class="faq-a">
-              <p>ZooKeeper 发现与 ksqlDB 客户端已通过单元与集成测试，但尚未在真实集群上联调；集群 CPU / 内存 / 磁盘 IO / 网络指标依赖外部 Prometheus 文本格式指标源。</p>
-              <p>mTLS、SSH 隧道、OAuthBearer 与 Kerberos JAAS 暂未支持；ksqlDB 流式查询最多展示前 500 行并提示截断。</p>
+              <p>ZooKeeper discovery and the ksqlDB client are covered by unit and integration tests but have not yet been validated against real clusters; cluster CPU / memory / disk IO / network metrics rely on an external Prometheus text-format metrics source.</p>
+              <p>mTLS, SSH tunnels, OAuthBearer and Kerberos JAAS are not supported yet; ksqlDB streaming queries display at most the first 500 rows with a truncation hint.</p>
             </div>
           </details>
 
           <details>
-            <summary>各平台的验证程度如何？</summary>
+            <summary>How well is each platform verified?</summary>
             <div class="faq-a">
-              <p>macOS 已完成 .app 启动与界面截图验证；Windows 产物完成编译与打包；Linux 产物由交叉打包脚本产出，尚未在真实桌面实机运行验证。欢迎在 Issue 中反馈运行情况。</p>
+              <p>macOS has been verified end-to-end with .app launch and UI screenshots; Windows builds and packaging complete; Linux packages are produced by the packaging pipeline and have not yet been run on a real desktop. Feedback via Issues is welcome.</p>
             </div>
           </details>
 
           <details>
-            <summary>项目是否开源？如何参与贡献？</summary>
+            <summary>Is the project open source? How can I contribute?</summary>
             <div class="faq-a">
-              <p>KafkaDuo 以 Apache License 2.0 开源，源码托管在 <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>。欢迎提交问题复现、文档修正、翻译补充与代码改进；提交前请运行 <code>gofmt</code>、<code>go vet ./...</code>、<code>go tool mygo vet .</code> 与 <code>go test ./...</code>。</p>
+              <p>KafkaDuo is open source under the Apache License 2.0 at <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>. Bug reproductions, documentation fixes, translations and code contributions are welcome; before submitting, run <code>gofmt</code>, <code>go vet ./...</code>, <code>go tool mygo vet .</code> and <code>go test ./...</code>.</p>
             </div>
           </details>
         </div>
@@ -558,16 +594,16 @@
     </section>
   </main>
 
-  <!-- ============ 页脚 ============ -->
+  <!-- ============ Footer ============ -->
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="#top" aria-label="KafkaDuo 首页">
-            <img class="brand-mark" src="assets/img/mark-64.png" width="28" height="28" alt="">
+          <a class="brand" href="#top" aria-label="KafkaDuo home">
+            <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
             <span class="brand-name">Kafka<span>Duo</span></span>
           </a>
-          <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
+          <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo bring Kafka troubleshooting back into one window.</p>
           <div class="footer-badges">
             <span>v0.1.3</span>
             <span>Go 1.27.3</span>
@@ -577,46 +613,46 @@
         </div>
 
         <div class="footer-col">
-          <h4>产品</h4>
-          <a href="#features">核心特性</a>
-          <a href="#gallery">界面预览</a>
-          <a href="#security">隐私与安全</a>
-          <a href="#download">下载安装</a>
+          <h4>Product</h4>
+          <a href="#features">Core features</a>
+          <a href="#gallery">Screenshots</a>
+          <a href="#security">Privacy &amp; security</a>
+          <a href="#download">Download</a>
         </div>
 
         <div class="footer-col">
-          <h4>资源</h4>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">使用指南</a>
-          <a href="#changelog">更新日志</a>
+          <h4>Resources</h4>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">User guide</a>
+          <a href="#changelog">Changelog</a>
           <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
-          <a href="https://github.com/ahxwd/kafkaduo/issues" target="_blank" rel="noopener noreferrer">问题反馈</a>
+          <a href="https://github.com/ahxwd/kafkaduo/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
         </div>
 
         <div class="footer-col">
-          <h4>项目</h4>
-          <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">源码仓库</a>
+          <h4>Project</h4>
+          <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">Source repository</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 许可证</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">中文说明</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 license</a>
+          <a href="/zh/" hreflang="zh-CN" lang="zh-CN">中文官网</a>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <span>© 2026 KafkaDuo · 基于 Go 与 MyGo Native UI 构建</span>
-        <span>纯静态站点 · 无追踪脚本 · 托管于 Cloudflare Pages</span>
+        <span>© 2026 KafkaDuo · Built with Go and MyGo Native UI</span>
+        <span>Static site · No tracking scripts · Hosted on Cloudflare Pages</span>
       </div>
     </div>
   </footer>
 
-  <!-- ============ 灯箱 ============ -->
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="截图预览" hidden>
-    <button class="lb-btn lb-close" type="button" data-lb="close" aria-label="关闭预览">
+  <!-- ============ Lightbox ============ -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview" hidden>
+    <button class="lb-btn lb-close" type="button" data-lb="close" aria-label="Close preview">
       <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-close"/></svg>
     </button>
-    <button class="lb-btn lb-prev" type="button" data-lb="prev" aria-label="上一张截图">
+    <button class="lb-btn lb-prev" type="button" data-lb="prev" aria-label="Previous screenshot">
       <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-left"/></svg>
     </button>
-    <button class="lb-btn lb-next" type="button" data-lb="next" aria-label="下一张截图">
+    <button class="lb-btn lb-next" type="button" data-lb="next" aria-label="Next screenshot">
       <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-right"/></svg>
     </button>
     <figure class="lb-figure">

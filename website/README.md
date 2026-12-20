@@ -1,23 +1,25 @@
 # KafkaDuo 官方网站
 
-KafkaDuo 的静态官网：纯 HTML / CSS / JavaScript，零构建步骤、零外部依赖（无 CDN、无 Web 字体、无统计脚本），可直接部署到 **Cloudflare Pages**。
+KafkaDuo 的静态官网：纯 HTML / CSS / JavaScript，零构建步骤、零外部依赖（无 CDN、无 Web 字体、无统计脚本），可直接部署到 **Cloudflare Pages**。默认英文（`/`），中文位于 `/zh/`，页面右上角可互相切换；内置完整 SEO 配置（canonical、hreflang、Open Graph、Twitter Card、JSON-LD、sitemap.xml、robots.txt）。
 
 ## 目录结构
 
 ```text
 website/
 ├── public/                  # 部署目录（Cloudflare Pages 输出目录）
-│   ├── index.html           # 单页官网
-│   ├── 404.html             # 自定义 404 页面
-│   ├── _headers             # Cloudflare Pages 响应头（安全头 + 缓存策略）
-│   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide）
-│   ├── robots.txt
-│   ├── site.webmanifest
+│   ├── index.html           # 英文官网（默认，/）
+│   ├── zh/index.html        # 中文官网（/zh/）
+│   ├── 404.html             # 自定义 404 页面（英文，含中文入口）
+│   ├── _headers             # Cloudflare Pages 响应头（安全头 + 缓存策略 + CSP）
+│   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide、/cn）
+│   ├── robots.txt           # 允许抓取并指向 sitemap.xml
+│   ├── sitemap.xml          # 中英文页面及 hreflang 对照
+│   ├── site.webmanifest     # Web App Manifest（英文）
 │   └── assets/
 │       ├── css/style.css    # 设计令牌、浅色 / 深色主题与响应式样式
 │       ├── js/theme.js      # 首屏前应用已保存的主题，避免闪烁
-│       ├── js/main.js       # 导航、主题切换、截图灯箱与滚动状态
-│       └── img/             # 图标、品牌标记与 5 张 v0.1.3 界面截图
+│       ├── js/main.js       # 导航、主题切换、截图灯箱与中英文文案
+│       └── img/             # 图标、品牌标记与 screenshots/{en,zh-CN} 界面截图
 ├── wrangler.toml            # Wrangler 配置（pages_build_output_dir = "public"）
 └── README.md
 ```
@@ -67,15 +69,18 @@ npx wrangler pages deploy public --project-name kafkaduo
 
 ## 维护说明
 
-- **站点域名**：`public/index.html` 中的 `<link rel="canonical">`、`og:url`、`og:image`、`twitter:image` 目前使用 `https://kafkaduo.pages.dev/`，绑定自定义域名后请全局替换为正式域名（同时可考虑补充 `sitemap.xml`）。
-- **版本与下载链接**：页面当前标注 `v0.1.3`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 中的版本号、更新日志与下载面板文案即可。
-- **界面截图**：`public/assets/img/screenshots/` 取自当前版本（v0.1.3），与仓库 `docs/screenshots/zh-CN/` 同名文件一致；界面调整后替换这 5 张 PNG 即可，页面按 1440×900 比例展示。
+- **站点域名**：`index.html` 与 `zh/index.html` 中的 `<link rel="canonical">`、`hreflang`、`og:url`、`og:image`、`twitter:image`，以及 `sitemap.xml`、`robots.txt` 目前使用 `https://kafkaduo.pages.dev/`；绑定自定义域名后请全局替换为正式域名。
+- **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
+- **版本与下载链接**：页面当前标注 `v0.1.3`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志。
+- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前 v0.1.3，1440×900），两页分别引用对应语言版本；界面调整后同步替换这 10 张 PNG 与 `og:image`。
 - **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性
 
-- **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.zh-CN.md`、`docs/guide.md` 与 `CHANGELOG.md`。
+- **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.md`、`README.zh-CN.md`、`docs/guide.md` 与 `CHANGELOG.md`。
+- **双语**：英文为默认语言，右上角（移动端同样可见）提供「中文 / EN」切换；`/cn` 短链重定向到 `/zh/`。
 - **设计**：简洁的单栏与卡片布局，充足留白，克制的蓝 / 青色强调；浅色 / 深色双主题默认跟随系统，右上角可手动切换并记忆到 `localStorage`。
 - **响应式**：桌面、平板与移动端布局；移动端提供折叠导航。
 - **可访问性**：语义化地标、跳转链接、键盘可操作的灯箱（`Esc` 关闭、`←/→` 切换、焦点循环）与 `prefers-reduced-motion` 支持。
-- **安全头**：`_headers` 内置 CSP（脚本仅允许同源）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 等；页面本身不发起任何第三方请求。
+- **安全头**：`_headers` 内置 CSP（脚本仅允许同源与 JSON-LD 哈希）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 等；页面本身不发起任何第三方请求。
+- **SEO**：英文（`/`）与中文（`/zh/`）独立 URL 与 hreflang 互链，完整 title / description / keywords / canonical / Open Graph / Twitter Card / JSON-LD（SoftwareApplication）、语义化结构、图片 alt、`robots.txt` 与 `sitemap.xml`。
