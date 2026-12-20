@@ -280,3 +280,29 @@ func TestParseLegacyExportAsBackup(t *testing.T) {
 		t.Error("empty backup should fail")
 	}
 }
+
+func TestEncryptedBackupRejectsTamperedKDFIterations(t *testing.T) {
+	const pass = "correct horse battery staple"
+	raw, err := CreateBackup(backupTestData(), pass, "0.1.4", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, iterations := range []int{0, -1, maxBackupKDFIterations + 1, 1 << 30} {
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		enc, ok := doc["encryption"].(map[string]any)
+		if !ok {
+			t.Fatalf("encryption block missing: %v", doc)
+		}
+		enc["iterations"] = iterations
+		tampered, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := ParseBackup(tampered, pass); err == nil || !strings.Contains(err.Error(), "iterations") {
+			t.Errorf("iterations=%d: ParseBackup error = %v, want invalid iterations error", iterations, err)
+		}
+	}
+}

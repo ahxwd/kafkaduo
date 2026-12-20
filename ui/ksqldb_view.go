@@ -66,6 +66,9 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 					return
 				}
 				ui.Text(p.KSQLDBURL).Style(hintStyle, s.SingleLine(true)).Tooltip(p.KSQLDBURL)
+				if p.ReadOnly {
+					readOnlyBadge()
+				}
 				if info := krt.Info.Get(); info != nil && info.Version != "" {
 					ui.Text("v"+info.Version).Style(tiny, muted)
 				}
@@ -430,10 +433,17 @@ func ksqlTopicDetail(st *state.AppState, profileID string, t *kafka.KSQLDBTopic)
 }
 
 func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRuntime) {
+	p, _ := st.Profile(profileID)
+	readOnly := p.ReadOnly
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(space2, space4, space3, space4), s.Gap(space2)).Children(func() {
 		ui.TextArea(krt.SQL).Placeholder("SELECT * FROM ORDERS EMIT CHANGES;").Lines(4, 8).Label("ksqlDB SQL").Style(s.Width(s.Fill), s.NoWrap(true))
+		ui.Show(func() bool { return readOnly }, func() {
+			ui.Text(tr("只读模式已开启：仅允许 SELECT / SHOW / DESCRIBE / EXPLAIN 等只读查询，写命令已禁用")).Style(hintStyle)
+		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.PrimaryButton(tr("运行")).Style(smallBtn).Disabled(krt.Running).OnClick(func() {
+			ui.PrimaryButton(tr("运行")).Style(smallBtn).Disabled(func() bool {
+				return krt.Running.Get() || (readOnly && kafka.KSQLIsWrite(krt.SQL.Get()))
+			}).OnClick(func() {
 				st.RunKSQL(ui.Current(), profileID, krt.SQL.Peek())
 			})
 			ui.Button(tr("停止")).Style(smallBtn).Disabled(func() bool { return !krt.Running.Get() }).OnClick(func() {

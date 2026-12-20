@@ -555,3 +555,70 @@ func TestKSQLDBViewBrowseConsoleHistory(t *testing.T) {
 	}
 	checkClean(t, tt)
 }
+
+// TestKSQLDBReadOnlyBlocksWriteInConsole verifies a read-only connection
+// shows the read-only badge in the ksqlDB tab and cannot run mutating SQL
+// from the console, while read-only queries still work.
+func TestKSQLDBReadOnlyBlocksWriteInConsole(t *testing.T) {
+	srv := newKSQLUIServer(t)
+	p := sampleProfile()
+	p.ReadOnly = true
+	p.KSQLDBURL = srv.URL
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("对象浏览"); err != nil {
+		t.Fatalf("open ksqlDB tab: %v (texts=%q)", err, tt.Texts())
+	}
+	krt := st.KSQLDBFor(p.ID)
+	waitFor(t, tt, "ksqlDB objects loaded", func() bool {
+		return krt.Loaded.Peek() && !krt.Loading.Peek()
+	})
+	if !tt.HasText("只读") {
+		t.Errorf("read-only badge missing in ksqlDB header; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("SQL 控制台"); err != nil {
+		t.Fatalf("switch to SQL console: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	const hint = "只读模式已开启：仅允许 SELECT / SHOW / DESCRIBE / EXPLAIN 等只读查询，写命令已禁用"
+	if !tt.HasText(hint) {
+		t.Fatalf("read-only console hint missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Focus("ksqlDB SQL"); err != nil {
+		t.Fatalf("focus SQL editor: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Type("DROP STREAM ORDERS;")
+	tt.Frame()
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("click disabled run: %v", err)
+	}
+	tt.Frame()
+	if krt.Running.Peek() || len(krt.Rows.Peek()) != 0 || len(st.KSQLHistory.Peek()) != 0 {
+		t.Fatalf("read-only write SQL ran: running=%v rows=%d history=%d",
+			krt.Running.Peek(), len(krt.Rows.Peek()), len(st.KSQLHistory.Peek()))
+	}
+
+	// Read-only query is still allowed.
+	if err := tt.Focus("ksqlDB SQL"); err != nil {
+		t.Fatalf("refocus SQL editor: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Type("SHOW STREAMS;")
+	tt.Frame()
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("run SHOW STREAMS: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "SHOW STREAMS result", func() bool {
+		return !krt.Running.Peek() && len(krt.Rows.Peek()) == 2
+	})
+	tt.Frame()
+	if !tt.HasText("执行成功") || !tt.HasText("ORDERS") {
+		t.Errorf("SHOW STREAMS result missing; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}

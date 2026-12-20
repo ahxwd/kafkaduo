@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -459,5 +460,86 @@ func TestKSQLIdentifier(t *testing.T) {
 		if got := ksqlIdentifier(in); got != want {
 			t.Errorf("ksqlIdentifier(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestKSQLIsWriteClassification(t *testing.T) {
+	readOnly := []string{
+		"SELECT * FROM ORDERS EMIT CHANGES;",
+		"WITH x AS (SELECT 1) SELECT * FROM x;",
+		"SHOW STREAMS;",
+		"  show tables",
+		"DESCRIBE ORDERS;",
+		"DESC ORDERS;",
+		"EXPLAIN SELECT * FROM ORDERS;",
+		"LIST STREAMS;",
+		"PRINT 'orders';",
+		"-- leading comment\n  SELECT 1;",
+		"/* block */ SELECT 'a;b' FROM ORDERS;",
+		"",
+	}
+	for _, sql := range readOnly {
+		if KSQLIsWrite(sql) {
+			t.Errorf("KSQLIsWrite(%q) = true, want false", sql)
+		}
+	}
+	writes := []string{
+		"CREATE STREAM FOO (ID BIGINT) WITH (KAFKA_TOPIC='foo', VALUE_FORMAT='JSON');",
+		"CREATE TABLE T AS SELECT * FROM ORDERS EMIT CHANGES;",
+		"DROP STREAM FOO;",
+		"INSERT INTO FOO VALUES (1);",
+		"TERMINATE CTAS_USERS_1;",
+		"ALTER TABLE USERS ADD COLUMN AGE INT;",
+		"RUN SCRIPT 'DROP STREAM FOO;';",
+		"SELECT 1; DROP STREAM FOO;",
+		"-- comment\nCREATE STREAM X (ID INT) WITH (KAFKA_TOPIC='x');",
+		"SET 'auto.offset.reset'='earliest';",
+	}
+	for _, sql := range writes {
+		if !KSQLIsWrite(sql) {
+			t.Errorf("KSQLIsWrite(%q) = false, want true", sql)
+		}
+	}
+}
+
+func TestKSQLDBReadOnlyGuard(t *testing.T) {
+	mock := newKsqlMockServer(t, "", "")
+	ctx := context.Background()
+
+	ro, err := NewKSQLDBClient(KSQLDBConfig{URL: mock.srv.URL, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ro.Execute(ctx, "CREATE STREAM FOO (ID BIGINT) WITH (KAFKA_TOPIC='foo', VALUE_FORMAT='JSON');"); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only Execute CREATE error = %v, want ErrReadOnly", err)
+	}
+	if _, err := ro.Execute(ctx, "DROP STREAM ORDERS;"); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only Execute DROP error = %v, want ErrReadOnly", err)
+	}
+	if _, err := ro.Query(ctx, "INSERT INTO ORDERS VALUES (1);", nil, nil); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only Query INSERT error = %v, want ErrReadOnly", err)
+	}
+	if reqs := mock.recorded(); len(reqs) != 0 {
+		t.Fatalf("blocked ksqlDB writes reached the server: %v", reqs)
+	}
+
+	// Read-only statements still work on a read-only client.
+	if _, err := ro.Execute(ctx, "SHOW STREAMS;"); err != nil {
+		t.Errorf("read-only Execute SHOW STREAMS: %v", err)
+	}
+	if _, err := ro.Query(ctx, "SELECT * FROM ORDERS EMIT CHANGES;", nil, nil); err != nil {
+		t.Errorf("read-only Query SELECT: %v", err)
+	}
+
+	// A writable client is not blocked.
+	rw, err := NewKSQLDBClient(KSQLDBConfig{URL: mock.srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rw.Execute(ctx, "CREATE STREAM FOO (ID BIGINT) WITH (KAFKA_TOPIC='foo', VALUE_FORMAT='JSON');"); err != nil {
+		t.Errorf("writable Execute CREATE: %v", err)
+	}
+	if got := len(mock.recorded()); got != 3 {
+		t.Errorf("recorded requests = %d, want 3: %v", got, mock.recorded())
 	}
 }

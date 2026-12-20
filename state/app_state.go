@@ -1104,6 +1104,62 @@ func (s *AppState) ConnectProfile(c *ui.Context, id string) {
 	s.connectProfile(c, id, p, false)
 }
 
+// resetInFlightFor clears the per-tab and per-module in-flight flags of one
+// profile after its task context has been reset. Callbacks of canceled tasks
+// are discarded by RunProfileAsync, so without this the UI would stay stuck in
+// a loading / saving / scanning state until the tab is closed. It also cancels
+// the topic-tab live tails and streaming scans of the profile.
+func (s *AppState) resetInFlightFor(id string) {
+	if rt, ok := s.runtimes[id]; ok {
+		rt.TopicsLoading.Set(false)
+		rt.HealthLoading.Set(false)
+		if rt.Groups != nil {
+			rt.Groups.Loading.Set(false)
+			rt.Groups.DetailLoading.Set(false)
+			rt.Groups.Resetting.Set(false)
+		}
+		if rt.KSQL != nil {
+			rt.KSQL.Loading.Set(false)
+			rt.KSQL.DetailLoading.Set(false)
+			rt.KSQL.Running.Set(false)
+		}
+		if rt.ACL != nil {
+			rt.ACL.Loading.Set(false)
+			rt.ACL.Submitting.Set(false)
+		}
+	}
+	for _, t := range s.Tabs.Peek() {
+		if t.ProfileID != id || t.Kind != TabTopic {
+			continue
+		}
+		d, ok := s.topicData[t.ID]
+		if !ok || d == nil {
+			continue
+		}
+		if d.tailCancel != nil {
+			d.tailCancel()
+			d.tailCancel = nil
+		}
+		d.tailGen++
+		if d.scanCancel != nil {
+			d.scanCancel()
+			d.scanCancel = nil
+		}
+		d.scanGen++
+		d.Loading.Set(false)
+		d.Sending.Set(false)
+		d.ConfigLoading.Set(false)
+		d.ConfigSaving.Set(false)
+		d.ScanRunning.Set(false)
+		d.SkewLoading.Set(false)
+		d.TailRunning.Set(false)
+	}
+	if s.ActiveProfileID.Peek() == id {
+		s.TopicsLoading.Set(false)
+		s.HealthLoading.Set(false)
+	}
+}
+
 // ReconnectCluster reloads the newest persisted profile first (including the
 // isolated SASL password, explicit client.id and ExtraProperties) and then
 // reconnects. When the profile is already the active connection, open tabs are
@@ -1119,22 +1175,7 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 	// other profiles keep running their own tasks. Canceled tasks discard
 	// their callbacks, so clear their loading flags for the new session.
 	s.resetProfileContext(id)
-	if rt, ok := s.runtimes[id]; ok {
-		rt.TopicsLoading.Set(false)
-		rt.HealthLoading.Set(false)
-		if rt.Groups != nil {
-			rt.Groups.Loading.Set(false)
-			rt.Groups.DetailLoading.Set(false)
-		}
-		if rt.KSQL != nil {
-			rt.KSQL.Loading.Set(false)
-			rt.KSQL.DetailLoading.Set(false)
-		}
-		if s.ActiveProfileID.Peek() == id {
-			s.TopicsLoading.Set(false)
-			s.HealthLoading.Set(false)
-		}
-	}
+	s.resetInFlightFor(id)
 	if s.Store != nil {
 		data, err := s.Store.Load()
 		if err != nil {
@@ -3061,7 +3102,7 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 			c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("已修改 %d 个分区的 Offset"), len(results))})
 		}
 		// Reloading the list also reloads the selected group's detail.
-		s.LoadGroups(c)
+		s.LoadGroupsFor(c, p.ID)
 	})
 }
 
@@ -3109,7 +3150,7 @@ func (s *AppState) DeleteGroup(c *ui.Context, group string) {
 			gd.DetailErr.Set("")
 			gd.SelectedGroup.Set("")
 		}
-		s.LoadGroups(c)
+		s.LoadGroupsFor(c, p.ID)
 	})
 }
 

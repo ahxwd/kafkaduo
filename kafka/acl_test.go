@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/twmb/franz-go/pkg/kfake"
@@ -125,5 +126,26 @@ func TestACLCreateListDeleteWithKfake(t *testing.T) {
 		if b.Principal == "User:alice" && b.ResourceName == "acl-topic" {
 			t.Errorf("binding survived delete: %+v", b)
 		}
+	}
+}
+
+func TestACLReadOnlyGuard(t *testing.T) {
+	ctx := testCtx(t)
+	p := plainProfile([]string{"127.0.0.1:1"})
+	p.ReadOnly = true
+	req := ACLRequest{
+		Principal:    "alice",
+		Host:         "*",
+		ResourceType: ACLResourceTopic,
+		ResourceName: "orders",
+		Pattern:      ACLPatternLiteral,
+		Permission:   ACLPermissionAllow,
+		Operations:   []string{"read"},
+	}
+	if _, err := CreateACLs(ctx, p, req); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only CreateACLs error = %v, want ErrReadOnly", err)
+	}
+	if _, err := DeleteACLs(ctx, p, req); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only DeleteACLs error = %v, want ErrReadOnly", err)
 	}
 }

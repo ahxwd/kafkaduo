@@ -348,3 +348,32 @@ func TestExportedJSONShape(t *testing.T) {
 		t.Errorf("export shape = %v", shape)
 	}
 }
+
+func TestLoadTightensLooseCredentialsPermissions(t *testing.T) {
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credPath := filepath.Join(dir, credentialsName)
+	if err := os.WriteFile(credPath, []byte(`{"version":1,"passwords":{"conn-1":"s3cret"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(credPath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := st.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if data.AppLockSalt != "" || data.UpdateToken != "" {
+		t.Errorf("unexpected credentials: %+v", data)
+	}
+	info, err := os.Stat(credPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("credentials.json mode after Load = %o, want 600", got)
+	}
+}

@@ -388,6 +388,9 @@ func CreateACLs(ctx context.Context, p ClusterProfile, req ACLRequest) (int, err
 		return 0, err
 	}
 	p.Normalize()
+	if err := p.GuardWrite(WriteModifyACL); err != nil {
+		return 0, err
+	}
 	if problems := p.Validate(); len(problems) > 0 {
 		return 0, errors.New(problems[0])
 	}
@@ -459,6 +462,9 @@ func DeleteACLs(ctx context.Context, p ClusterProfile, req ACLRequest) (int, err
 		return 0, err
 	}
 	p.Normalize()
+	if err := p.GuardWrite(WriteModifyACL); err != nil {
+		return 0, err
+	}
 	if problems := p.Validate(); len(problems) > 0 {
 		return 0, errors.New(problems[0])
 	}

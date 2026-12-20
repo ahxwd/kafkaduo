@@ -81,11 +81,21 @@ func (s *AppState) OpenACLTab(c *ui.Context) {
 // state. The full listing is loaded so the matrix can be filtered locally
 // without another round trip.
 func (s *AppState) LoadACLs(c *ui.Context) {
-	p, ok := s.connectedActiveProfile()
+	id := s.ActiveProfileID.Peek()
+	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
+		return
+	}
+	s.loadACLsFor(c, id)
+}
+
+// loadACLsFor loads the ACL bindings of one connected profile into that
+// profile's own ACL state, so async reloads never touch another connection.
+func (s *AppState) loadACLsFor(c *ui.Context, id string) {
+	p, ok := s.connectedProfile(id)
 	if !ok {
 		return
 	}
-	acl := s.Runtime(p.ID).ACL
+	acl := s.Runtime(id).ACL
 	if acl.Loading.Peek() {
 		return
 	}
@@ -149,7 +159,7 @@ func (s *AppState) CreateACLs(c *ui.Context, req kafka.ACLRequest) {
 			c.AddToast(ui.Toast{Title: notice})
 		}
 		s.Debugf("acl", "%s", notice)
-		s.LoadACLs(c)
+		s.loadACLsFor(c, p.ID)
 	})
 }
 
@@ -193,7 +203,7 @@ func (s *AppState) DeleteACLs(c *ui.Context, req kafka.ACLRequest) {
 			c.AddToast(ui.Toast{Title: notice})
 		}
 		s.Debugf("acl", "%s", notice)
-		s.LoadACLs(c)
+		s.loadACLsFor(c, p.ID)
 	})
 }
 

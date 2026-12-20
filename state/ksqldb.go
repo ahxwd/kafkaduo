@@ -260,6 +260,9 @@ func (s *AppState) SelectKSQLObject(c *ui.Context, profileID string, kind int, n
 	krt.DetailTopic.Set(nil)
 	krt.DetailErr.Set("")
 	krt.DetailLoading.Set(false)
+	// Invalidate any in-flight DESCRIBE response so a late result from the
+	// previously selected object cannot overwrite the new selection.
+	krt.detailGen++
 	switch kind {
 	case KSQLKindStreams, KSQLKindTables:
 		s.describeKSQLDB(c, profileID, kind, name)
@@ -438,6 +441,11 @@ func (s *AppState) RunKSQL(c *ui.Context, profileID, sql string) {
 	krt := s.KSQLDBFor(profileID)
 	if krt.Running.Peek() {
 		krt.ResultErr.Set(tr("当前已有查询正在运行，请先停止"))
+		return
+	}
+	if kafka.KSQLIsWrite(sql) && s.writeBlocked(c, p, kafka.WriteKSQL) {
+		krt.ResultErr.Set(tr("只读模式已开启，禁止执行 ksqlDB 写命令"))
+		krt.ResultStatus.Set(tr("执行失败"))
 		return
 	}
 	cfg := p.KSQLDBConfig()

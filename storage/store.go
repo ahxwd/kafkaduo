@@ -535,6 +535,11 @@ func (s *Store) Load() (*Data, error) {
 	}
 
 	if raw, err := os.ReadFile(s.path(credentialsName)); err == nil {
+		// Tighten a credentials file that was created or copied with looser
+		// permissions so stored passwords never stay world/group readable.
+		if info, serr := os.Stat(s.path(credentialsName)); serr == nil && info.Mode().Perm()&0o077 != 0 {
+			_ = os.Chmod(s.path(credentialsName), 0o600)
+		}
 		var creds credentialsFile
 		if err := json.Unmarshal(raw, &creds); err != nil {
 			return nil, fmt.Errorf("解析 %s 失败：%w", credentialsName, err)

@@ -38,7 +38,10 @@ const (
 	BackupKDF = "SHAKE256"
 
 	backupSeedIterations = 10000
-	backupAAD            = "kafkaduo-backup-v1"
+	// maxBackupKDFIterations bounds the iteration count accepted from a backup
+	// file so a tampered file cannot force an unbounded SHAKE256 loop (CPU DoS).
+	maxBackupKDFIterations = 1_000_000
+	backupAAD              = "kafkaduo-backup-v1"
 )
 
 // BackupData is the plaintext payload stored inside a backup file.
@@ -264,6 +267,9 @@ func decryptBackupData(bf *BackupFile, passphrase string) (*BackupData, error) {
 	passphrase = strings.TrimSpace(passphrase)
 	if passphrase == "" {
 		return nil, errors.New("该备份已使用后量子加密，请输入备份密钥（或在设置中配置相同的备份密钥）")
+	}
+	if enc.Iterations < 1 || enc.Iterations > maxBackupKDFIterations {
+		return nil, fmt.Errorf("备份加密参数无效（iterations=%d）", enc.Iterations)
 	}
 	salt, err := base64.StdEncoding.DecodeString(enc.Salt)
 	if err != nil {

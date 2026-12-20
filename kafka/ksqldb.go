@@ -34,6 +34,9 @@ type KSQLDBConfig struct {
 	Username           string
 	Password           string
 	InsecureSkipVerify bool
+	// ReadOnly mirrors ClusterProfile.ReadOnly so the ksqlDB client also
+	// rejects mutating SQL statements as a last line of defence.
+	ReadOnly bool
 }
 
 // KSQLDBConfig returns the ksqlDB endpoint configuration of a profile.
@@ -43,6 +46,7 @@ func (p ClusterProfile) KSQLDBConfig() KSQLDBConfig {
 		Username:           strings.TrimSpace(p.KSQLDBUsername),
 		Password:           p.KSQLDBPassword,
 		InsecureSkipVerify: p.KSQLDBInsecureSkipVerify,
+		ReadOnly:           p.ReadOnly,
 	}
 }
 
@@ -148,6 +152,7 @@ type KSQLDBClient struct {
 	username string
 	password string
 	http     *http.Client
+	readOnly bool
 }
 
 // NewKSQLDBClient validates cfg and builds a client. Streaming queries keep
@@ -175,6 +180,7 @@ func NewKSQLDBClient(cfg KSQLDBConfig) (*KSQLDBClient, error) {
 		username: strings.TrimSpace(cfg.Username),
 		password: cfg.Password,
 		http:     &http.Client{Transport: tr},
+		readOnly: cfg.ReadOnly,
 	}, nil
 }
 
@@ -669,12 +675,143 @@ func (c *KSQLDBClient) Describe(ctx context.Context, kind, name string) (*KSQLDB
 	return nil, fmt.Errorf("ksqlDB 未返回 %s 的描述信息", name)
 }
 
+// ksqlReadOnlyKeywords lists the leading keywords of statements that only read
+// metadata or data from ksqlDB. Everything else (CREATE, DROP, INSERT,
+// TERMINATE, ALTER, RUN SCRIPT, ...) is treated as a write so a read-only
+// profile can never mutate the cluster from the SQL console.
+var ksqlReadOnlyKeywords = map[string]bool{
+	"SELECT": true, "WITH": true, "SHOW": true, "DESCRIBE": true,
+	"DESC": true, "EXPLAIN": true, "LIST": true, "PRINT": true,
+}
+
+// KSQLIsWrite reports whether sql contains at least one ksqlDB statement that
+// is not a read-only query. Comments, quoted strings and backtick-quoted
+// identifiers are skipped when splitting statements and reading the leading
+// keyword, and every semicolon-separated statement is checked so a write
+// cannot hide behind a leading SELECT. Unknown statements default to write.
+func KSQLIsWrite(sql string) bool {
+	for _, stmt := range splitKSQLStatements(sql) {
+		kw := ksqlLeadingKeyword(stmt)
+		if kw == "" {
+			continue
+		}
+		if !ksqlReadOnlyKeywords[kw] {
+			return true
+		}
+	}
+	return false
+}
+
+// splitKSQLStatements splits sql on top-level semicolons, ignoring semicolons
+// inside single/double quoted strings, backtick identifiers and comments.
+func splitKSQLStatements(sql string) []string {
+	var out []string
+	start := 0
+	var quote byte
+	lineComment := false
+	blockComment := false
+	for i := 0; i < len(sql); i++ {
+		c := sql[i]
+		if lineComment {
+			if c == '\n' {
+				lineComment = false
+			}
+			continue
+		}
+		if blockComment {
+			if c == '*' && i+1 < len(sql) && sql[i+1] == '/' {
+				blockComment = false
+				i++
+			}
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				if i+1 < len(sql) && sql[i+1] == quote {
+					i++
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"', '`':
+			quote = c
+		case '-':
+			if i+1 < len(sql) && sql[i+1] == '-' {
+				lineComment = true
+				i++
+			}
+		case '/':
+			if i+1 < len(sql) && sql[i+1] == '*' {
+				blockComment = true
+				i++
+			}
+		case ';':
+			out = append(out, sql[start:i])
+			start = i + 1
+		}
+	}
+	if start < len(sql) {
+		out = append(out, sql[start:])
+	}
+	return out
+}
+
+// ksqlLeadingKeyword returns the upper-cased leading keyword of one statement
+// after skipping whitespace and leading comments, or "" when there is none.
+func ksqlLeadingKeyword(stmt string) string {
+	s := strings.TrimSpace(stmt)
+	for {
+		switch {
+		case strings.HasPrefix(s, "--"):
+			if idx := strings.IndexByte(s, '\n'); idx >= 0 {
+				s = strings.TrimSpace(s[idx+1:])
+				continue
+			}
+			return ""
+		case strings.HasPrefix(s, "/*"):
+			if idx := strings.Index(s, "*/"); idx >= 0 {
+				s = strings.TrimSpace(s[idx+2:])
+				continue
+			}
+			return ""
+		}
+		break
+	}
+	i := 0
+	for i < len(s) {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
+			i++
+			continue
+		}
+		break
+	}
+	if i == 0 {
+		return ""
+	}
+	return strings.ToUpper(s[:i])
+}
+
+// guardWrite blocks mutating statements on read-only profiles.
+func (c *KSQLDBClient) guardWrite(sql string) error {
+	if c.readOnly && KSQLIsWrite(sql) {
+		return fmt.Errorf("%w：%s", ErrReadOnly, WriteOpLabel(WriteKSQL))
+	}
+	return nil
+}
+
 // Execute runs a non-streaming SQL statement through POST /ksql. It is used
 // for SHOW / DESCRIBE / CREATE / DROP / INSERT / TERMINATE statements.
 func (c *KSQLDBClient) Execute(ctx context.Context, sql string) ([]KSQLDBResult, error) {
 	sql = strings.TrimSpace(sql)
 	if sql == "" {
 		return nil, errors.New("SQL 不能为空")
+	}
+	if err := c.guardWrite(sql); err != nil {
+		return nil, err
 	}
 	body, err := c.postKSQL(ctx, sql)
 	if err != nil {
@@ -854,6 +991,9 @@ func (c *KSQLDBClient) Query(ctx context.Context, sql string, onHeader func(quer
 	sql = strings.TrimSpace(sql)
 	if sql == "" {
 		return "", errors.New("SQL 不能为空")
+	}
+	if err := c.guardWrite(sql); err != nil {
+		return "", err
 	}
 	payload, err := json.Marshal(map[string]any{
 		"ksql":              sql,

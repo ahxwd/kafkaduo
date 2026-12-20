@@ -66,6 +66,7 @@ const (
 	WriteResetGroupOffsets WriteOp = "reset_group_offsets"
 	WriteDeleteGroup       WriteOp = "delete_group"
 	WriteModifyACL         WriteOp = "modify_acl"
+	WriteKSQL              WriteOp = "ksql_write"
 )
 
 var writeOpLabels = map[WriteOp]string{
@@ -78,6 +79,7 @@ var writeOpLabels = map[WriteOp]string{
 	WriteResetGroupOffsets: "修改消费组 Offset",
 	WriteDeleteGroup:       "删除消费组",
 	WriteModifyACL:         "修改 ACL 权限",
+	WriteKSQL:              "执行 ksqlDB 写命令",
 }
 
 // WriteOpLabel returns the short Chinese label of a write operation.
