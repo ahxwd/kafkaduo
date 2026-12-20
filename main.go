@@ -14,6 +14,9 @@ import (
 )
 
 func main() {
+	// Tune the Go runtime before any large buffers are allocated (see
+	// state.ApplyMemoryTuning).
+	state.ApplyMemoryTuning()
 	store, err := storage.DefaultStore()
 	if err != nil {
 		log.Fatalf("初始化配置目录失败：%v", err)

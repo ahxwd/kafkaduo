@@ -15,7 +15,7 @@ import (
 
 // DefaultAppVersion is used when the runtime version is unavailable, such as
 // in development builds and headless tests. It should match mygo.json.
-const DefaultAppVersion = "0.1.2"
+const DefaultAppVersion = "0.1.3"
 
 // DecodeModeNames lists the decode mode keys in UI order.
 var DecodeModeNames = []string{"text", "json", "hex", "base64", "xml"}

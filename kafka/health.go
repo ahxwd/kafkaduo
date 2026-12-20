@@ -102,9 +102,9 @@ type ClusterHealth struct {
 	Issues      []HealthIssue `json:"issues,omitempty"`
 	CheckedAt   time.Time     `json:"checked_at"`
 
-	Disk          DiskSummary    `json:"disk"`
-	Dirs          []DiskDir      `json:"dirs,omitempty"`
-	LogDirsErr    string         `json:"log_dirs_error,omitempty"`
+	Disk       DiskSummary `json:"disk"`
+	Dirs       []DiskDir   `json:"dirs,omitempty"`
+	LogDirsErr string      `json:"log_dirs_error,omitempty"`
 	// LogDirsUnsupported is true when DescribeLogDirs failed because the
 	// cluster's Kafka version predates the API (Kafka < 1.0). It is an
 	// expected limitation of old clusters, not a fault of the cluster.

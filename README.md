@@ -1,6 +1,6 @@
 # KafkaDuo
 
-![version](https://img.shields.io/badge/version-0.1.2-blue)
+![version](https://img.shields.io/badge/version-0.1.3-blue)
 ![Go](https://img.shields.io/badge/Go-1.27.3-00ADD8)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![UI](https://img.shields.io/badge/UI-MyGo%20Native-6E56CF)
@@ -23,7 +23,7 @@
 | **消费组积压与 Offset** | **设置与在线更新** |
 | ![消费组积压与 Offset](docs/screenshots/consumer-group.png) | ![设置与在线更新](docs/screenshots/settings.png) |
 
-> 截图取自 v0.1.2 连接本地 Kafka 集群的示例数据（macOS 浅色主题）。每个界面的详细操作说明见 [使用指南](docs/guide.md)。
+> 截图取自 v0.1.2 连接本地 Kafka 集群的示例数据（macOS 浅色主题）；v0.1.3 重构了标题栏、侧边栏与设置中心，部分布局与截图略有差异。每个界面的详细操作说明见 [使用指南](docs/guide.md)。
 
 ---
 
@@ -37,10 +37,10 @@
 
 ## 为什么选择 KafkaDuo
 
-- **原生渲染，零 WebView**：Go + MyGo Native UI（`github.com/egoist/mygo` v1.0.0-beta.13），无 Electron、无浏览器内核，纯 Go 无 cgo。
+- **原生渲染，零 WebView**：Go + MyGo Native UI（`github.com/egoist/mygo` v1.0.0-beta.14），无 Electron、无浏览器内核，纯 Go 无 cgo。
 - **连接配置足够安全**：SASL 密码、`sasl.jaas.config`、ksqlDB 密码、更新 Token 与备份密钥只写入 `0600` 的 `credentials.json`，不会以明文出现在 `connections.json`、导出或备份中；备份可选后量子加密（ML-KEM-768 + AES-256-GCM）。
-- **面向真实集群的发现与拨号**：Broker 直连与 ZooKeeper 发现可共存，支持 chroot 规范化、命名监听器匹配、Kafka 0.11–3.7 协议版本上限，以及 Kubernetes / NAT 场景下的回环地址改写。
-- **多连接同时在线**：每个连接拥有独立的 Brokers / Topics / 健康快照 / 消费组 / ksqlDB 运行时数据，切换与断开互不影响。
+- **面向真实集群的发现与拨号**：Broker 直连与 ZooKeeper 发现可共存，支持 chroot 规范化、命名监听器匹配、Kafka 0.10.0–3.7 协议版本上限，以及 Kubernetes / NAT 场景下的回环地址改写。
+- **多连接同时在线**：每个连接拥有独立的 Brokers / Topics / 健康快照 / 消费组 / ksqlDB 运行时数据与后台上下文，切换与断开互不影响；新建 / 复制 / 导入连接自动生成互不相同的随机 `client.id`。
 - **完整运维闭环**：集群健康与磁盘目录、Topic 配置编辑、消息过滤与实时消费、消费组积压导出与逐分区 Offset 修改、ksqlDB SQL 控制台都在同一个应用内完成。
 - **可诊断、可国际化**：内置调试模式输出详细协议与拨号日志；界面支持中文 / English 全量切换，启动时恢复上次语言与主题；内置 One Dark Pro Flat、One Dark Pro Night Flat、One Light Flat、GitHub Light、GitHub Light Flat 等多套扁平风格主题。
 
@@ -63,7 +63,7 @@
 
 - **两种发现方式可同时启用**：ZooKeeper 发现为可勾选开关。配置了 `bootstrap.servers` 时客户端建连种子只使用配置地址，其余 Broker 由 Kafka Metadata 返回；ZooKeeper 结果用于发现信息、离线 Broker 检测、测试连接提示与连通性测试。仅启用 ZooKeeper 时，按 `listener_security_protocol_map` 识别命名监听器（优先 `EXTERNAL`，其次其他非 `INTERNAL`，最后 `INTERNAL`）。
 - **回环地址改写**：当 Broker 元数据或 ZooKeeper 注册信息返回 `127.0.0.1` / `localhost` / `::1` / `0.0.0.0`，或主机名在当前机器解析为回环 / 解析失败时，按「同端口远程种子主机 → 直连 / 远程字面 IP → 其余主机名」顺序尝试候选地址（保留 Broker 原端口，兼容纯文本与 SASL_SSL/TLS），全部失败后回退原始地址。
-- **Kafka 集群版本**：支持 `0.11`、`1.0`、`1.1`、`2.0`–`2.8`、`3.0`–`3.7`（默认 `3.7`），通过 `kgo.MaxVersions` 约束客户端协议版本上限。
+- **Kafka 集群版本**：支持 `0.10.0`–`0.10.2`、`0.11`、`1.0`、`1.1`、`2.0`–`2.8`、`3.0`–`3.7`（默认 `3.7`），通过 `kgo.MaxVersions` 约束客户端协议版本上限；对旧版 Broker 的 `ListOffsets` v0 水位、`DescribeLogDirs` 不支持与「broker is too old」等响应做兼容处理与友好提示。
 - **安全协议与认证**：
 
 | 安全协议 | 认证机制 | 额外配置 |
@@ -100,12 +100,13 @@
 ### 消息浏览、实时消费与检索
 
 - **只读预览**：直接分区分配，不加入消费组、不提交 Offset。
-- **灵活拉取**：选择全部分区或指定分区，起始位置支持 `Latest`、`Earliest`、指定 `Offset`、指定 `Timestamp`（毫秒时间戳或 `2026-01-02 15:04:05` / RFC3339），单次最多 100000 条。
-- **实时消费**：从各分区当前 Log End Offset 开始持续接收新消息，不回退历史、不提交 Offset；启动时清空旧快照，仅保留左侧「条数」指定数量的最新消息（默认 100，可随时停止）；后台拉取按固定节奏合并刷新到界面，列表自动跟随最新消息，向上滚动可暂停跟随、滚回底部恢复跟随；状态栏分别展示累计接收数与当前保留条数，过滤条件持续生效。
+- **灵活拉取**：选择全部分区或指定分区，起始位置支持 `Latest`、`Earliest`、指定 `Offset`、指定 `Timestamp`（毫秒时间戳或 `2026-01-02 15:04:05` / RFC3339），单次最多 100000 条；同时受 48 MiB 原始载荷字节预算限制，超出时 `Latest` 保留最新记录、其他起始位置保留最早记录并停止继续拉取，避免超大消息占满内存。
+- **实时消费**：从各分区当前 Log End Offset 开始持续接收新消息，不回退历史、不提交 Offset；启动时清空旧快照，按左侧「条数」（默认 100，可随时停止）与 48 MiB 字节预算保留最新消息；后台拉取按固定节奏合并刷新到界面，窗口就地追加/裁剪并释放已丢弃载荷，列表自动跟随最新消息，向上滚动可暂停跟随、滚回底部恢复跟随；状态栏分别展示累计接收数与当前保留条数，过滤条件持续生效。
+- **内存与空闲回收**：抓取客户端限制为单 Broker 每次最多 8 MiB、最多 2 个并发抓取、单批解压上限 64 MiB（扩展属性中的 `fetch.*` 仍可覆盖）；关闭标签、停止实时消费、断开连接或完成大导出后，空闲 3 秒自动触发 GC 并将空闲堆归还系统；启动时默认 `GOGC=50`、软内存上限 512 MiB（设置 `GOGC` / `GOMEMLIMIT` 环境变量时以环境变量为准）。
 - **过滤模式**：`关键字`（大小写不敏感子串）与 `正则`（Go 正则）两种，按 Key / Value / Headers 实时过滤并显示匹配数 / 总数；正则语法错误给出友好提示。
 - **消息详情检查器**：可整体显示 / 隐藏；内部按 `Key / Headers / Message` 分栏切换，仅 Message 栏提供 `Text / JSON / Hex / Base64 / XML` 解码；非 UTF-8 二进制自动回退十六进制预览；支持复制当前栏内容。
 - **详情内搜索定位**：按当前详情标签可见内容实时高亮全部匹配字符，当前匹配使用醒目高亮并自动滚动定位；支持「上一个 / 下一个」、Enter 跳到下一处及 `N / M 个匹配` / `无匹配` 提示。
-- **导出**：JSON（含 Base64 原始值与解码值）或 CSV；存在过滤条件时仅导出当前匹配结果（文件名带 `filtered-messages`）。
+- **导出**：JSON（含 Base64 原始值与解码值）或 CSV；存在过滤条件时仅导出当前匹配结果（文件名带 `filtered-messages`）。选择保存路径后才在后台线程编码并写出，不再在保存对话框打开期间占用整份导出缓冲。
 
 ### 消息发送
 
@@ -240,6 +241,7 @@ mygo-kafkatool/
 │   ├── consumer.go             # 消息预览、实时消费与解码 / 十六进制预览
 │   ├── producer.go             # 单条 / 批量发送、Text / JSON / Hex / Base64 编码与 {i} 占位符
 │   ├── groups.go               # 消费组列表、成员与 Lag、逐分区 Offset 修改
+│   ├── offsets.go              # 旧版 Kafka ListOffsets 兼容解析与消费组 Lag 重算
 │   ├── health.go               # 集群健康采集（Metadata + DescribeLogDirs）、评分与问题诊断
 │   ├── metrics.go              # Prometheus 文本格式指标解析与逐 Broker 抓取
 │   ├── topic_configs.go        # Topic 配置查询、增量修改与恢复默认
@@ -255,6 +257,8 @@ mygo-kafkatool/
 │   ├── backup.go               # 备份快照、自动备份与恢复
 │   ├── ksqldb.go               # ksqlDB 每连接运行时与查询执行
 │   ├── debuglog.go             # 调试模式日志（环形缓冲 + debug.log）
+│   ├── memory.go               # 运行时内存调优（GOGC / GOMEMLIMIT）与空闲内存归还
+│   ├── tail_window.go          # 实时消费有界消息窗口（计数 + 字节预算，就地追加 / 裁剪）
 │   ├── update.go               # 更新状态、检查 / 安装与 Token 保存
 │   └── *_test.go               # 配置、断开清理、多连接隔离、备份恢复、过滤基准测试
 ├── ui/                         # 原生 UI 视图（package uiapp）

@@ -138,8 +138,8 @@ func TestBrokerTooOldErr(t *testing.T) {
 	h := &ClusterHealth{
 		Controller: 1, ControllerOnline: true, Brokers: 7, ExpectedBrokers: 7,
 		Topics: 2, Partitions: 8, LeaderPartitions: 8,
-		Disk: DiskSummary{Usage: -1},
-		LogDirsErr: "当前 Kafka 集群版本过旧，不支持 DescribeLogDirs（需要 Kafka 1.0+），已跳过日志目录与卷容量采集",
+		Disk:               DiskSummary{Usage: -1},
+		LogDirsErr:         "当前 Kafka 集群版本过旧，不支持 DescribeLogDirs（需要 Kafka 1.0+），已跳过日志目录与卷容量采集",
 		LogDirsUnsupported: true,
 	}
 	evaluateClusterHealth(h)

@@ -635,6 +635,9 @@ func (s *AppState) DropTopicData(tabID string) {
 		s.StopTail(tabID)
 	}
 	delete(s.topicData, tabID)
+	// Closing a tab releases its preview or live-tail payloads; trim later
+	// once the user has been idle for a moment.
+	ScheduleMemoryTrim()
 }
 
 // RunAsync runs fn on a goroutine with a timeout and posts its result to
@@ -1052,6 +1055,7 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 	}
 	s.ensureActiveTab()
 	s.Debugf("conn", tr("断开连接 %s，关闭 %d 个标签"), p.Name, closedTabs)
+	ScheduleMemoryTrim()
 	if c != nil {
 		c.AddToast(ui.Toast{Title: tr("已断开 ") + p.Name, Description: tr("连接配置仍保留，可随时重新连接")})
 	}
@@ -1737,6 +1741,7 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	s.RunProfileAsync(c, p.ID, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
 		return kafka.FetchMessages(ctx, p, req)
 	}, func(msgs []kafka.MessageRecord, err error) {
+		defer ScheduleMemoryTrim()
 		d.Loading.Set(false)
 		d.Fetched.Set(true)
 		if err != nil {
@@ -1774,6 +1779,11 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 // left "条数" (FetchLimit) window instead of growing without bound.
 const tailFlushInterval = 80 * time.Millisecond
 
+// MaxTailRetainedBytes caps the raw payload bytes retained by one live tail
+// window regardless of the "条数" count limit, mirroring the preview byte
+// budget so large message bodies cannot grow the live view to hundreds of MiB.
+const MaxTailRetainedBytes = 48 << 20
+
 // tailEvent carries one poll result from the fetch goroutine to the tail loop.
 type tailEvent struct {
 	batch []kafka.MessageRecord
@@ -1799,11 +1809,38 @@ func tailLimitFrom(d *TopicData) (int, error) {
 // trimTailWindow keeps only the newest limit records in a fresh slice so the
 // previous backing array (and the dropped payloads) can be collected.
 func trimTailWindow(msgs []kafka.MessageRecord, limit int) []kafka.MessageRecord {
-	if limit <= 0 || len(msgs) <= limit {
+	return trimTailWindowBytes(msgs, limit, 0)
+}
+
+// trimTailWindowBytes keeps the newest records that fit both the count limit
+// and the retained-byte budget in a fresh slice. At least the newest record is
+// kept even when it alone exceeds maxBytes.
+func trimTailWindowBytes(msgs []kafka.MessageRecord, limit, maxBytes int) []kafka.MessageRecord {
+	n := len(msgs)
+	if n == 0 || limit <= 0 {
 		return msgs
 	}
-	out := make([]kafka.MessageRecord, limit)
-	copy(out, msgs[len(msgs)-limit:])
+	start := n
+	bytes := 0
+	for i := n - 1; i >= 0; i-- {
+		if n-i > limit {
+			break
+		}
+		size := kafka.MessageRetainedBytes(msgs[i])
+		if maxBytes > 0 && bytes+size > maxBytes && start < n {
+			break
+		}
+		bytes += size
+		start = i
+	}
+	if start == 0 {
+		return msgs
+	}
+	if start >= n {
+		return nil
+	}
+	out := make([]kafka.MessageRecord, n-start)
+	copy(out, msgs[start:])
 	return out
 }
 
@@ -1877,6 +1914,11 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	d.SelectedKey.Set("")
 	s.Debugf("tail", tr("开始实时消费 %s（分区=%d，保留最近 %d 条）"), tab.Topic, req.Partition, limit)
 
+	// The window is mutated only inside posted UI callbacks below; it keeps
+	// the newest records that fit both the count limit and the byte budget
+	// without copying the whole slice on every flush.
+	win := newMessageWindow(limit, MaxTailRetainedBytes)
+
 	go func() {
 		defer cancel()
 		stream, err := kafka.StartTailStream(ctx, p, req)
@@ -1924,20 +1966,29 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 
 		ticker := time.NewTicker(tailFlushInterval)
 		defer ticker.Stop()
-		pending := make([]kafka.MessageRecord, 0, limit)
+		// Preallocating the full "条数" window (up to 100000 records) would
+		// reserve tens of MiB even for a quiet topic; grow from a small slice
+		// instead and bound both count and bytes. The pending window coalesces
+		// records between flushes without copying the whole buffer per poll.
+		pending := newMessageWindow(limit, MaxTailRetainedBytes)
 		received := 0
 		flush := func() {
-			if len(pending) == 0 {
+			snap := pending.snapshot()
+			if len(snap) == 0 {
 				return
 			}
-			batch := slices.Clone(pending)
+			// Hand a copy of the pending batch to the UI thread; resetting the
+			// pending window releases its references so payloads are not kept
+			// alive twice while the UI callback is queued.
+			batch := append([]kafka.MessageRecord(nil), snap...)
+			pending.reset()
 			total := received
-			pending = pending[:0]
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
 				}
-				msgs := trimTailWindow(append(d.Messages.Peek(), batch...), limit)
+				win.add(batch)
+				msgs := win.snapshot()
 				d.Messages.Set(msgs)
 				d.TailReceived.Set(total)
 				if len(msgs) > 0 {
@@ -1969,11 +2020,8 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 					})
 					return
 				}
-				pending = append(pending, ev.batch...)
+				pending.add(ev.batch)
 				received += len(ev.batch)
-				if len(pending) > limit {
-					pending = slices.Clone(pending[len(pending)-limit:])
-				}
 			case <-ticker.C:
 				flush()
 			}
@@ -1994,6 +2042,8 @@ func (s *AppState) StopTail(tabID string) {
 		d.tailCancel = nil
 	}
 	d.TailRunning.Set(false)
+	// Stopping the stream releases its kgo buffers and pending batches.
+	ScheduleMemoryTrim()
 }
 
 // stopAllTails ends every active live tail. Called before disconnect,
@@ -2197,7 +2247,9 @@ func FilterMessages(msgs []kafka.MessageRecord, keyword string) []kafka.MessageR
 }
 
 func filterMessagesLower(msgs []kafka.MessageRecord, q string) []kafka.MessageRecord {
-	out := make([]kafka.MessageRecord, 0, len(msgs))
+	// Start small so a filter that matches few records does not allocate a
+	// full-length slice mirroring every previewed message.
+	out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
 	for _, m := range msgs {
 		if messageMatchesLower(m, q) {
 			out = append(out, m)
@@ -2241,7 +2293,7 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 	if err != nil {
 		return msgs, nil, fmt.Errorf(tr("正则表达式无效：%w"), err)
 	}
-	out := make([]kafka.MessageRecord, 0, len(msgs))
+	out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
 	// Reuse one buffer for every haystack so regex filtering does not allocate
 	// a string per message.
 	buf := make([]byte, 0, 256)

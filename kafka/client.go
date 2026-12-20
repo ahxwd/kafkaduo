@@ -641,6 +641,17 @@ func clientOpts(p ClusterProfile, target *ResolvedTarget) ([]kgo.Opt, error) {
 	}
 	// Baseline timeouts mirroring the effective preview defaults.
 	opts = append(opts, kgo.RequestTimeoutOverhead(30*time.Second), kgo.MetadataMaxAge(5*time.Minute))
+	// Keep consumer-side memory bounded for previews and live tail. franz-go
+	// defaults to 50 MiB per broker fetch and unlimited concurrent fetches
+	// (one per broker), so a single preview can buffer hundreds of MiB, and a
+	// compressed batch may decompress up to 1 GiB. ExtraProperties are applied
+	// afterwards, so an explicit fetch.* override still wins.
+	opts = append(opts,
+		kgo.FetchMaxBytes(8<<20),
+		kgo.FetchMaxWait(500*time.Millisecond),
+		kgo.MaxConcurrentFetches(2),
+		kgo.MaxDecompressBatchBytes(64<<20),
+	)
 	if vers, verr := kafkaVersionsFor(p.EffectiveKafkaVersion()); verr != nil {
 		return nil, verr
 	} else {

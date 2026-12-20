@@ -942,11 +942,9 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 		return
 	}
 	mode := decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)]
-	data, err := kafka.ExportMessages(msgs, format, mode)
-	if err != nil {
-		c.AddToast(ui.Toast{Title: tr("导出失败"), Description: err.Error(), Type: "error"})
-		return
-	}
+	// Copy the record headers before leaving the UI thread: a running live
+	// tail mutates and trims its window buffer in place.
+	exportMsgs := append([]kafka.MessageRecord(nil), msgs...)
 	suffix := "messages"
 	if filtered {
 		suffix = "filtered-messages"
@@ -959,17 +957,28 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 		if derr != nil || path == "" {
 			return
 		}
+		// Encode only after the destination is chosen: the full JSON/CSV
+		// buffer is not held while the save dialog is open, and large exports
+		// do not block the UI thread.
+		data, eerr := kafka.ExportMessages(exportMsgs, format, mode)
+		if eerr != nil {
+			c.Post(func() {
+				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: eerr.Error(), Type: "error"})
+			})
+			return
+		}
 		werr := os.WriteFile(path, data, 0o644)
 		c.Post(func() {
+			state.ScheduleMemoryTrim()
 			if werr != nil {
 				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: werr.Error(), Type: "error"})
 				return
 			}
 			if filtered {
-				c.Toast(fmt.Sprintf(tr("已导出 %d 条过滤结果到 %s"), len(msgs), path))
+				c.Toast(fmt.Sprintf(tr("已导出 %d 条过滤结果到 %s"), len(exportMsgs), path))
 				return
 			}
-			c.Toast(fmt.Sprintf(tr("已导出 %d 条消息到 %s"), len(msgs), path))
+			c.Toast(fmt.Sprintf(tr("已导出 %d 条消息到 %s"), len(exportMsgs), path))
 		})
 	}()
 }

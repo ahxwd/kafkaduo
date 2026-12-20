@@ -71,6 +71,26 @@ type MessageRecord struct {
 	PartitionEnd   int64 `json:"partition_end"`
 }
 
+// MaxPreviewBytes bounds the raw payload bytes a single read-only preview
+// keeps in memory. The 100000-record Limit is only a count cap; this byte
+// budget additionally protects against large messages (for example 100000
+// records with 1 MiB values). "Latest" keeps the newest records within the
+// budget; the other start modes keep the oldest and stop fetching once the
+// budget is reached.
+const MaxPreviewBytes = 48 << 20
+
+// MessageRetainedBytes estimates the heap bytes retained by one converted
+// record, including raw payload copies, preview strings and per-record
+// overhead. It is used to bound in-memory preview and live-tail windows.
+func MessageRetainedBytes(m MessageRecord) int {
+	const fixedOverhead = 200 // struct fields, slice headers and allocation padding
+	n := fixedOverhead + len(m.Key) + len(m.Value) + len(m.KeyPreview) + len(m.ValPreview)
+	for i := range m.Headers {
+		n += len(m.Headers[i].Key) + len(m.Headers[i].Value) + 48
+	}
+	return n
+}
+
 // FetchMessages performs a read-only preview. It uses direct partition
 // assignment with no consumer group, so no group offset is ever committed or
 // modified. It returns the records sorted by partition then offset.
@@ -116,6 +136,12 @@ func FetchMessages(ctx context.Context, p ClusterProfile, req FetchRequest) ([]M
 }
 
 func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchRequest, pollTimeout time.Duration) ([]MessageRecord, error) {
+	return fetchMessagesWithBudget(ctx, cl, req, pollTimeout, MaxPreviewBytes)
+}
+
+// fetchMessagesWithBudget is fetchMessagesWithClient with an explicit retained
+// byte budget, so tests can exercise small budgets.
+func fetchMessagesWithBudget(ctx context.Context, cl *kgo.Client, req FetchRequest, pollTimeout time.Duration, budget int) ([]MessageRecord, error) {
 	adm := kadm.NewClient(cl)
 
 	// Discover partitions.
@@ -258,11 +284,46 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 		return true
 	}
 
+	// Latest keeps the newest records under the byte budget across all
+	// partitions: candidates are held per partition (in offset order) and the
+	// globally oldest front is evicted whenever the budget is exceeded.
+	// Non-Latest modes keep the oldest records and simply stop collecting
+	// once the next record would exceed the budget.
+	keepNewest := req.Start == StartLatest
 	var records []MessageRecord
+	var latestByPart map[int32][]MessageRecord
+	latestBytes, latestCount := 0, 0
+	usedBytes := 0
+	capped := false
+	budgetTrimmed := false
+	evictOldest := func() {
+		oldestPart := int32(-1)
+		var oldest MessageRecord
+		for part, list := range latestByPart {
+			if len(list) == 0 {
+				continue
+			}
+			m := list[0]
+			if oldestPart < 0 || m.Timestamp < oldest.Timestamp ||
+				(m.Timestamp == oldest.Timestamp && (m.Partition < oldest.Partition ||
+					(m.Partition == oldest.Partition && m.Offset < oldest.Offset))) {
+				oldestPart, oldest = part, m
+			}
+		}
+		if oldestPart < 0 {
+			return
+		}
+		list := latestByPart[oldestPart]
+		latestBytes -= MessageRetainedBytes(list[0])
+		latestCount--
+		list[0] = MessageRecord{} // release payload before dropping the slot
+		latestByPart[oldestPart] = list[1:]
+	}
+
 	var firstErr error
 	pollStart := time.Now()
 	timedOut := false
-	for !done() && collected < maxTotal {
+	for !capped && !done() && collected < maxTotal {
 		fetches := cl.PollFetches(pollCtx)
 		if pollCtx.Err() != nil {
 			// Our own poll window elapsed; that is not an error unless we
@@ -282,13 +343,36 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 		}
 		got := 0
 		fetches.EachRecord(func(r *kgo.Record) {
-			if perPart[r.Partition] >= req.Limit {
+			if capped || perPart[r.Partition] >= req.Limit {
 				return
 			}
 			perPart[r.Partition]++
 			collected++
 			got++
-			records = append(records, recordToMessage(r, partStart[r.Partition], partEnd[r.Partition]))
+			m := recordToMessage(r, partStart[r.Partition], partEnd[r.Partition])
+			size := MessageRetainedBytes(m)
+			if keepNewest {
+				if latestByPart == nil {
+					latestByPart = map[int32][]MessageRecord{}
+				}
+				latestByPart[r.Partition] = append(latestByPart[r.Partition], m)
+				latestBytes += size
+				latestCount++
+				// Keep at least one record so a single oversized record is
+				// still visible instead of an empty preview.
+				for budget > 0 && latestBytes > budget && latestCount > 1 {
+					budgetTrimmed = true
+					evictOldest()
+				}
+				return
+			}
+			if budget > 0 && usedBytes > 0 && usedBytes+size > budget {
+				capped = true
+				budgetTrimmed = true
+				return
+			}
+			usedBytes += size
+			records = append(records, m)
 		})
 		if got == 0 && firstErr != nil {
 			break
@@ -298,6 +382,16 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 			break
 		}
 	}
+	if keepNewest && latestByPart != nil {
+		total := 0
+		for _, list := range latestByPart {
+			total += len(list)
+		}
+		records = make([]MessageRecord, 0, total)
+		for _, part := range partitions {
+			records = append(records, latestByPart[part]...)
+		}
+	}
 	if len(records) == 0 && firstErr != nil {
 		return nil, errors.New(FriendlyError(firstErr))
 	}
@@ -305,6 +399,11 @@ func fetchMessagesWithClient(ctx context.Context, cl *kgo.Client, req FetchReque
 		debugf("fetch", "FetchMessages topic=%q poll timeout after %s (partitions=%d, collected=0)", req.Topic, time.Since(pollStart).Round(time.Millisecond), len(partitions))
 		return nil, fmt.Errorf("等待 %s 未收到 Topic %q 的任何消息：分区存在可读区间，但 Broker 未返回数据（可能网络/Leader 异常、请求超时过短或数据已被清理）",
 			pollTimeout, req.Topic)
+	}
+	if budgetTrimmed {
+		// Budget trimming is normal for large ranges; keep a diagnostic trace
+		// so debug logs explain why the preview is shorter than the count cap.
+		debugf("fetch", "FetchMessages topic=%q limited by preview byte budget %d (returned=%d)", req.Topic, budget, len(records))
 	}
 	// Apply the global limit: for Latest keep the newest records, for the
 	// other start modes keep the oldest ones (ordered by timestamp, then
