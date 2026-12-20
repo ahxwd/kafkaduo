@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -186,6 +187,58 @@ func TestPreferencesDefaultsAndHelpers(t *testing.T) {
 	p.DefaultDecodeMode = "bogus"
 	if p.EffectiveDecodeMode() != "text" {
 		t.Errorf("decode fallback = %q", p.EffectiveDecodeMode())
+	}
+}
+
+func TestLoadClampsLegacyFetchLimit(t *testing.T) {
+	if MaxFetchLimit != 100000 || kafka.MaxFetchLimit != 100000 {
+		t.Fatalf("MaxFetchLimit = %d (kafka %d), want 100000", MaxFetchLimit, kafka.MaxFetchLimit)
+	}
+	dir := t.TempDir()
+	st, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Older versions persisted the former 10,000,000 cap; Load must silently
+	// clamp it to the current 100,000 cap without failing.
+	raw := `{"version":1,"theme":"dark","default_fetch_limit":10000000,"last_topic":{"conn-1":"orders"}}`
+	if err := os.WriteFile(filepath.Join(dir, prefsName), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := st.Load()
+	if err != nil {
+		t.Fatalf("Load legacy preferences: %v", err)
+	}
+	if data.Preferences.DefaultFetchLimit != MaxFetchLimit {
+		t.Errorf("DefaultFetchLimit = %d, want %d", data.Preferences.DefaultFetchLimit, MaxFetchLimit)
+	}
+	if got := data.Preferences.EffectiveFetchLimit(); got != MaxFetchLimit {
+		t.Errorf("EffectiveFetchLimit = %d, want %d", got, MaxFetchLimit)
+	}
+	if data.Preferences.Theme != "dark" || data.Preferences.LastTopic["conn-1"] != "orders" {
+		t.Errorf("legacy preferences lost fields: %+v", data.Preferences)
+	}
+
+	// Values at or below the cap are preserved unchanged.
+	for _, tc := range []struct {
+		stored int
+		want   int
+	}{
+		{stored: 100000, want: 100000},
+		{stored: 100001, want: 100000},
+		{stored: 20000, want: 20000},
+	} {
+		raw := `{"default_fetch_limit":` + strconv.Itoa(tc.stored) + `,"last_topic":{}}`
+		if err := os.WriteFile(filepath.Join(dir, prefsName), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		data, err := st.Load()
+		if err != nil {
+			t.Fatalf("Load limit=%d: %v", tc.stored, err)
+		}
+		if data.Preferences.DefaultFetchLimit != tc.want {
+			t.Errorf("stored %d loaded as %d, want %d", tc.stored, data.Preferences.DefaultFetchLimit, tc.want)
+		}
 	}
 }
 

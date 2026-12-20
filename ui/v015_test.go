@@ -230,13 +230,13 @@ func TestTopicViewScanSummaryAndSkewReport(t *testing.T) {
 	// Browse sub-tab shows the streaming scan summary and running progress.
 	d.SubTab.Set(state.SubTabMessages)
 	tt.Frame()
-	if !tt.HasText("流式扫描") || !tt.HasText("已达扫描上限") || !tt.HasText("已扫描 1000000 条") {
+	if !tt.HasText("扫描结果") || !tt.HasText("已达扫描上限") || !tt.HasText("已扫描 1000000 条") {
 		t.Errorf("scan summary UI missing; texts=%q", tt.Texts())
 	}
 	d.ScanRunning.Set(true)
 	d.ScanProgress.Set(kafka.ScanProgress{Scanned: 5000, Matched: 12, Kept: 12, ScannedBytes: 1 << 20})
 	tt.Frame()
-	if !tt.HasText("停止扫描") || !tt.HasText("流式扫描中") {
+	if !tt.HasText("停止扫描") || !tt.HasText("扫描中：已扫描 5000 条") {
 		t.Errorf("scan running UI missing; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)

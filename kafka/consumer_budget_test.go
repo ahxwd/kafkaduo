@@ -47,7 +47,7 @@ func TestFetchMessagesRespectsPreviewByteBudget(t *testing.T) {
 			t.Fatalf("BuildClient: %v", err)
 		}
 		defer cl.Close()
-		msgs, err := fetchMessagesWithBudget(ctx, cl, FetchRequest{
+		msgs, _, err := fetchMessagesWithBudget(ctx, cl, FetchRequest{
 			Topic: "budget", Partition: -1, Start: start, Limit: 100,
 		}, 10*time.Second, budget)
 		if err != nil {

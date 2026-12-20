@@ -511,8 +511,11 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 						case "browse":
 							// Message browsing defaults.
 							settingsCard(tr("消息浏览默认值"), tr("仅影响之后新打开的 Topic 标签页；已打开的标签保持当前设置。"), func() {
-								settingItem(tr("默认拉取条数"), "", func() {
-									ui.TextInput(fetchLimit).Placeholder("1–100000").Label(tr("默认拉取条数")).Style(s.Width(200))
+								settingItem(tr("默认拉取条数"), tr("单次拉取上限 100000 条；预设 100 / 500 / 1000 / 5000 / 20000 / 100000。"), func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+										ui.TextInput(fetchLimit).Placeholder("1–100000").Label(tr("默认拉取条数")).Style(s.Width(160))
+										ui.SelectNamed(fetchLimit, fetchLimitPresets, func(v string) string { return v }).Label(tr("条数预设")).Style(s.Width(120))
+									})
 								})
 								settingItem(tr("默认起始位置"), "", func() {
 									ui.SelectNamed(fetchStart, defaultStartModes, defaultStartLabel).Label(tr("默认起始位置")).Style(s.Width(240))

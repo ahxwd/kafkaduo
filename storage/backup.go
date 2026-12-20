@@ -131,6 +131,9 @@ func CreateBackup(data BackupData, passphrase, appVersion string, now time.Time)
 	if data.Preferences.LastTopic == nil {
 		data.Preferences.LastTopic = map[string]string{}
 	}
+	if data.Preferences.DefaultFetchLimit > MaxFetchLimit {
+		data.Preferences.DefaultFetchLimit = MaxFetchLimit
+	}
 	profiles := make([]kafka.ClusterProfile, len(data.Profiles))
 	for i, p := range data.Profiles {
 		profiles[i] = p.Clone()
@@ -252,6 +255,11 @@ func ParseBackup(raw []byte, passphrase string) (*BackupFile, *BackupData, error
 	}
 	if data.Preferences.LastTopic == nil {
 		data.Preferences.LastTopic = map[string]string{}
+	}
+	// Backups created by older versions may carry a fetch limit above the
+	// current cap; clamp it silently on restore.
+	if data.Preferences.DefaultFetchLimit > MaxFetchLimit {
+		data.Preferences.DefaultFetchLimit = MaxFetchLimit
 	}
 	return bf, data, nil
 }

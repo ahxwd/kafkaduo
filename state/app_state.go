@@ -162,11 +162,13 @@ type TopicData struct {
 	Sending       *ui.Signal[bool]
 	headerSeq     int
 
-	// Streaming low-memory scan (v0.1.5): scans up to MaxStreamScanLimit
-	// records while keeping the heap bounded. ScanSummary describes the last
-	// completed scan; ScanProgress updates while it runs.
+	// Unified fetch / scan progress: one bounded scan path serves every
+	// preview, examining at most MaxFetchLimit (100000) records while keeping
+	// retained payloads within the 48 MiB budget. ScanRunning is true while a
+	// fetch runs, ScanProgress updates during the scan and ScanSummary
+	// describes the last completed fetch (scanned / matched / kept counts and
+	// truncation hints).
 	ScanRunning  *ui.Signal[bool]
-	ScanErr      *ui.Signal[string]
 	ScanSummary  *ui.Signal[*kafka.ScanSummary]
 	ScanProgress *ui.Signal[kafka.ScanProgress]
 	scanCancel   context.CancelFunc
@@ -753,7 +755,6 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		SendResult:      ui.NewSignal(""),
 		Sending:         ui.NewSignal(false),
 		ScanRunning:     ui.NewSignal(false),
-		ScanErr:         ui.NewSignal(""),
 		ScanSummary:     ui.NewSignal[*kafka.ScanSummary](nil),
 		ScanProgress:    ui.NewSignal(kafka.ScanProgress{}),
 		SkewLoading:     ui.NewSignal(false),
@@ -766,23 +767,49 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 	return d
 }
 
-// DropTopicData removes the cached state of a closed tab.
+// DropTopicData removes the cached state of a closed tab and releases its
+// payload references so a closed tab never keeps fetched messages, configs or
+// visualization samples alive.
 func (s *AppState) DropTopicData(tabID string) {
+	released := int64(0)
 	if d, ok := s.topicData[tabID]; ok {
 		if d.TailRunning.Peek() || d.tailCancel != nil {
 			s.StopTail(tabID)
 		}
 		if d.ScanRunning.Peek() || d.scanCancel != nil {
 			s.StopScan(tabID)
+			d.scanCancel = nil
+			// Invalidate the pending completion post so a closed tab's scan
+			// result is discarded as soon as it finishes.
+			d.scanGen++
+			// The completion handler will not run for this generation, so
+			// clear the in-flight flags here instead of leaving them true on
+			// the dropped tab state.
+			d.Loading.Set(false)
+			d.ScanRunning.Set(false)
 		}
+		d.skewGen++
+		released += messagesRetainedBytes(d.Messages.Peek())
+		d.Messages.Set(nil)
+		d.ScanSummary.Set(nil)
+		d.Configs.Set(nil)
+		d.ConfigInputs = map[string]*ui.Signal[string]{}
+		d.VizSamples.Set(nil)
 	}
 	if tab, ok := s.TabByID(tabID); ok && tab.Kind == TabTopic {
 		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
 	}
 	delete(s.topicData, tabID)
-	// Closing a tab releases its preview or live-tail payloads; trim later
-	// once the user has been idle for a moment.
-	ScheduleMemoryTrim()
+	MaybeScheduleMemoryTrim(released)
+}
+
+// messagesRetainedBytes estimates the payload bytes held by a message slice.
+func messagesRetainedBytes(msgs []kafka.MessageRecord) int64 {
+	var total int64
+	for i := range msgs {
+		total += int64(kafka.MessageRetainedBytes(msgs[i]))
+	}
+	return total
 }
 
 // RunAsync runs fn on a goroutine with a timeout and posts its result to
@@ -811,9 +838,13 @@ func (s *AppState) RunProfileAsync[T any](c *ui.Context, profileID string, timeo
 		ctx, cancel := context.WithTimeout(parent, timeout)
 		defer cancel()
 		v, err := fn(ctx)
+		// The profile session ended while the task was in flight (for example
+		// the user disconnected): drop the result without queueing a closure
+		// that would keep it alive on the UI thread.
+		if parent.Err() != nil {
+			return
+		}
 		c.Post(func() {
-			// The profile session ended while the task was in flight (for
-			// example the user disconnected): drop the stale result silently.
 			if parent.Err() != nil {
 				return
 			}
@@ -1249,7 +1280,6 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 	}
 	s.ensureActiveTab()
 	s.Debugf("conn", tr("断开连接 %s，关闭 %d 个标签"), p.Name, closedTabs)
-	ScheduleMemoryTrim()
 	if c != nil {
 		c.AddToast(ui.Toast{Title: tr("已断开 ") + p.Name, Description: tr("连接配置仍保留，可随时重新连接")})
 	}
@@ -1922,15 +1952,19 @@ func (s *AppState) TabByID(id string) (WorkspaceTab, bool) {
 	return WorkspaceTab{}, false
 }
 
-// FetchMessages launches a read-only message fetch for a topic tab using the
-// tab's form signals.
+// FetchMessages launches a read-only message fetch / scan for a topic tab
+// using the tab's form signals. The single bounded scan path examines at most
+// MaxFetchLimit (100000) records, matches the current filter while scanning
+// and retains matched records within the 48 MiB payload budget. Progress,
+// cancellation and the summary are exposed through ScanRunning / ScanProgress
+// / ScanSummary.
 func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 	tab, ok := s.TabByID(tabID)
 	if !ok {
 		return
 	}
 	d := s.TopicDataFor(tabID, tab.Topic)
-	if d.Loading.Peek() {
+	if d.Loading.Peek() || d.ScanRunning.Peek() {
 		return
 	}
 	p, ok := s.Profile(tab.ProfileID)
@@ -1946,57 +1980,128 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 		d.Err.Set(err.Error())
 		return
 	}
+	parent := s.Runtime(p.ID).ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	d.scanGen++
+	gen := d.scanGen
+	scanCtx, cancel := context.WithCancel(parent)
+	d.scanCancel = cancel
 	d.Loading.Set(true)
+	d.ScanRunning.Set(true)
 	d.Err.Set("")
-	s.Debugf("fetch", tr("拉取消息 %s（分区=%d 起始=%s 条数=%d）"), req.Topic, req.Partition, req.Start, req.Limit)
-	started := time.Now()
-	s.RunProfileAsync(c, p.ID, 120*time.Second, func(ctx context.Context) ([]kafka.MessageRecord, error) {
-		return kafka.FetchMessages(ctx, p, req)
-	}, func(msgs []kafka.MessageRecord, err error) {
-		defer ScheduleMemoryTrim()
-		d.Loading.Set(false)
-		d.Fetched.Set(true)
-		if err != nil {
-			msg := kafka.FriendlyError(err)
-			d.Err.Set(msg)
-			s.Debugf("fetch", tr("拉取消息失败 %s：%s"), tab.Topic, msg)
-			s.Debugf("fetch", "raw fetch error topic=%s: %v", tab.Topic, err)
+	d.ScanProgress.Set(kafka.ScanProgress{})
+	d.ScanSummary.Set(nil)
+	s.Debugf("fetch", tr("拉取消息 %s（分区=%d 起始=%s 条数=%d 过滤=%q）"),
+		req.Topic, req.Partition, req.Start, req.Limit, strings.TrimSpace(d.MessageFilter.Peek()))
+
+	// Coalesce progress posts: at most one progress callback is queued on the
+	// UI thread at a time and it always carries the newest snapshot, so a
+	// fast scan cannot flood the event loop with per-poll signal updates.
+	var progressMu sync.Mutex
+	progressPending := false
+	var latestProgress kafka.ScanProgress
+	req.OnProgress = func(pr kafka.ScanProgress) {
+		progressMu.Lock()
+		latestProgress = pr
+		if progressPending {
+			progressMu.Unlock()
 			return
 		}
-		s.Debugf("fetch", tr("拉取消息成功 %s：%d 条"), tab.Topic, len(msgs))
-		// Record one bounded throughput sample for the visualization curve.
-		elapsed := time.Since(started).Seconds()
-		if elapsed <= 0 {
-			elapsed = 0.001
-		}
-		var fetchedBytes int64
-		for _, m := range msgs {
-			fetchedBytes += int64(len(m.Key) + len(m.Value))
-		}
-		s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, kafka.SamplePoint{
-			AtMs:       time.Now().UnixMilli(),
-			MsgPerSec:  float64(len(msgs)) / elapsed,
-			BytePerSec: float64(fetchedBytes) / elapsed,
-		})
-		d.TailReceived.Set(0)
-		d.Messages.Set(msgs)
-		if len(msgs) == 0 {
-			d.SelectedKey.Set("")
-			return
-		}
-		// Keep the selection if it still exists, otherwise choose the first.
-		cur := d.SelectedKey.Peek()
-		found := false
-		for _, m := range msgs {
-			if MessageKey(m) == cur {
-				found = true
-				break
+		progressPending = true
+		progressMu.Unlock()
+		c.Post(func() {
+			progressMu.Lock()
+			pr := latestProgress
+			progressPending = false
+			progressMu.Unlock()
+			if gen != d.scanGen || parent.Err() != nil {
+				return
 			}
+			d.ScanProgress.Set(pr)
+		})
+	}
+
+	started := time.Now()
+	endWork := BeginHeavyWork()
+	go func() {
+		defer endWork()
+		runCtx, runCancel := context.WithTimeout(scanCtx, 120*time.Second)
+		defer runCancel()
+		msgs, sum, err := kafka.FetchMessagesDetailed(runCtx, p, req)
+		// Drop the result immediately when the session ended or a newer fetch
+		// superseded this one, instead of queueing a closure that keeps the
+		// payload alive on the UI thread.
+		if parent.Err() != nil || gen != d.scanGen {
+			return
 		}
-		if !found {
-			d.SelectedKey.Set(MessageKey(msgs[0]))
-		}
-	})
+		c.Post(func() {
+			if parent.Err() != nil {
+				return
+			}
+			if gen != d.scanGen {
+				return
+			}
+			cancel()
+			d.scanCancel = nil
+			d.Loading.Set(false)
+			d.ScanRunning.Set(false)
+			d.ScanProgress.Set(kafka.ScanProgress{
+				Scanned: sum.Scanned, Matched: sum.Matched, ScannedBytes: sum.ScannedBytes,
+				Kept: sum.Kept, KeptBytes: sum.KeptBytes, Partitions: sum.Partitions,
+				ElapsedMs: sum.ElapsedMs, Done: true,
+			})
+			if err != nil && !sum.Canceled {
+				msg := kafka.FriendlyError(err)
+				d.Err.Set(msg)
+				s.Debugf("fetch", tr("拉取消息失败 %s：%s"), tab.Topic, msg)
+				s.Debugf("fetch", "raw fetch error topic=%s: %v", tab.Topic, err)
+				return
+			}
+			summary := sum
+			d.ScanSummary.Set(&summary)
+			d.Err.Set("")
+			d.Fetched.Set(true)
+			// Record one bounded throughput sample for the visualization curve.
+			elapsed := time.Since(started).Seconds()
+			if elapsed <= 0 {
+				elapsed = 0.001
+			}
+			s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, kafka.SamplePoint{
+				AtMs:       time.Now().UnixMilli(),
+				MsgPerSec:  float64(sum.Scanned) / elapsed,
+				BytePerSec: float64(sum.ScannedBytes) / elapsed,
+			})
+			d.TailReceived.Set(0)
+			d.Messages.Set(msgs)
+			if sum.Canceled {
+				s.Debugf("fetch", tr("拉取已取消 %s：已扫描 %d 条，保留 %d 条"), tab.Topic, sum.Scanned, sum.Kept)
+			} else {
+				s.Debugf("fetch", tr("拉取消息成功 %s：扫描 %d 条，匹配 %d 条，保留 %d 条，耗时 %dms"),
+					tab.Topic, sum.Scanned, sum.Matched, sum.Kept, sum.ElapsedMs)
+			}
+			// Only large fetches release enough temporary buffers to justify a
+			// delayed FreeOSMemory pass; small fetches skip it.
+			MaybeScheduleMemoryTrim(sum.ScannedBytes)
+			if len(msgs) == 0 {
+				d.SelectedKey.Set("")
+				return
+			}
+			// Keep the selection if it still exists, otherwise choose the first.
+			cur := d.SelectedKey.Peek()
+			found := false
+			for _, m := range msgs {
+				if MessageKey(m) == cur {
+					found = true
+					break
+				}
+			}
+			if !found {
+				d.SelectedKey.Set(MessageKey(msgs[0]))
+			}
+		})
+	}()
 }
 
 // tailFlushInterval bounds how often coalesced live records are flushed to the
@@ -2295,8 +2400,9 @@ func (s *AppState) StopTail(tabID string) {
 		// Stopping consumption pauses sampling and clears the topic ring.
 		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
 	}
-	// Stopping the stream releases its kgo buffers and pending batches.
-	ScheduleMemoryTrim()
+	// Stopping the stream releases its kgo buffers and pending batches. Only
+	// a window holding a meaningful payload triggers the delayed trim.
+	MaybeScheduleMemoryTrim(messagesRetainedBytes(d.Messages.Peek()))
 }
 
 // stopAllTails ends every active live tail. Called before disconnect,
@@ -2605,6 +2711,13 @@ func BuildFetchRequest(topic string, d *TopicData) (kafka.FetchRequest, error) {
 			return req, fmt.Errorf(tr("拉取条数需在 1–%d 之间"), MaxFetchLimit)
 		}
 		req.Limit = int(n)
+	}
+	if d.MessageFilter != nil && d.FilterMode != nil {
+		matcher, err := compileFetchMatcher(d.MessageFilter.Peek(), d.FilterMode.Peek())
+		if err != nil {
+			return req, err
+		}
+		req.Match = matcher
 	}
 	return req, nil
 }

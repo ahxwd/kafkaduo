@@ -294,6 +294,41 @@ func TestRestoreBackupReplacesStateAndCredentials(t *testing.T) {
 	}
 }
 
+// TestRestoreBackupClampsLegacyFetchLimit verifies a backup written by an
+// older version with the former 10,000,000 fetch limit is silently clamped to
+// 100,000 when restored, both in memory and in the persisted preferences.
+func TestRestoreBackupClampsLegacyFetchLimit(t *testing.T) {
+	st := newStateWithStore(t)
+	raw, err := json.Marshal(storage.BackupFile{
+		Format:    storage.BackupFormat,
+		Version:   storage.BackupVersion,
+		CreatedAt: time.Now().Format(time.RFC3339),
+		Data: &storage.BackupData{
+			Profiles: []kafka.ClusterProfile{backupProfile()},
+			Preferences: storage.Preferences{
+				DefaultFetchLimit: 10000000,
+				LastTopic:         map[string]string{},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RestoreBackup(nil, raw, ""); err != nil {
+		t.Fatalf("RestoreBackup: %v", err)
+	}
+	if got := st.Prefs.Peek().DefaultFetchLimit; got != storage.MaxFetchLimit {
+		t.Errorf("restored DefaultFetchLimit = %d, want %d", got, storage.MaxFetchLimit)
+	}
+	data, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Preferences.DefaultFetchLimit != storage.MaxFetchLimit {
+		t.Errorf("persisted DefaultFetchLimit = %d, want %d", data.Preferences.DefaultFetchLimit, storage.MaxFetchLimit)
+	}
+}
+
 func TestRestoreLegacyPlaintextBackup(t *testing.T) {
 	st := newStateWithStore(t)
 	legacy := `{"connections":[{"id":"legacy-1","name":"旧版连接","bootstrap_servers":"127.0.0.1:9092","client_id":"legacy","sasl_password":"legacy-secret"}]}`

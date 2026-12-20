@@ -117,8 +117,9 @@ const (
 // DefaultFetchLimit is used when no preference (or an invalid one) is stored.
 const DefaultFetchLimit = 100
 
-// MaxFetchLimit mirrors the preview cap enforced by the state layer.
-const MaxFetchLimit = 100000
+// MaxFetchLimit mirrors the preview / scan cap enforced by the protocol and
+// state layers.
+const MaxFetchLimit = kafka.MaxFetchLimit
 
 // EffectiveFetchLimit clamps the configured default fetch limit.
 func (p Preferences) EffectiveFetchLimit() int {
@@ -571,6 +572,11 @@ func (s *Store) Load() (*Data, error) {
 	if raw, err := os.ReadFile(s.path(prefsName)); err == nil {
 		if err := json.Unmarshal(raw, &data.Preferences); err != nil {
 			return nil, fmt.Errorf("解析 %s 失败：%w", prefsName, err)
+		}
+		// Older versions allowed larger fetch limits; silently clamp them to
+		// the current hard cap instead of failing to load.
+		if data.Preferences.DefaultFetchLimit > MaxFetchLimit {
+			data.Preferences.DefaultFetchLimit = MaxFetchLimit
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", prefsName, err)

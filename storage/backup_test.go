@@ -260,6 +260,74 @@ func TestBackupKeyAndKSQLPasswordIsolation(t *testing.T) {
 	}
 }
 
+func TestBackupClampsLegacyFetchLimit(t *testing.T) {
+	if MaxFetchLimit != 100000 {
+		t.Fatalf("MaxFetchLimit = %d, want 100000", MaxFetchLimit)
+	}
+	// CreateBackup clamps an oversized legacy preference instead of writing
+	// it back out.
+	data := backupTestData()
+	data.Preferences.DefaultFetchLimit = 10000000
+	raw, err := CreateBackup(data, "", "0.1.3", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, parsed, err := ParseBackup(raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Preferences.DefaultFetchLimit != MaxFetchLimit {
+		t.Errorf("CreateBackup limit = %d, want %d", parsed.Preferences.DefaultFetchLimit, MaxFetchLimit)
+	}
+
+	// A legacy plaintext backup file that still carries 10,000,000 is clamped
+	// by ParseBackup without error.
+	legacy := BackupFile{
+		Format:    BackupFormat,
+		Version:   BackupVersion,
+		CreatedAt: time.Now().Format(time.RFC3339),
+		Data: &BackupData{
+			Profiles: []kafka.ClusterProfile{testProfile()},
+			Preferences: Preferences{
+				DefaultFetchLimit: 10000000,
+				LastTopic:         map[string]string{},
+			},
+		},
+	}
+	legacyRaw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(legacyRaw), "10000000") {
+		t.Fatalf("fixture should contain the legacy limit: %s", legacyRaw)
+	}
+	_, restored, err := ParseBackup(legacyRaw, "")
+	if err != nil {
+		t.Fatalf("ParseBackup legacy limit: %v", err)
+	}
+	if restored.Preferences.DefaultFetchLimit != MaxFetchLimit {
+		t.Errorf("ParseBackup limit = %d, want %d", restored.Preferences.DefaultFetchLimit, MaxFetchLimit)
+	}
+	if got := restored.Preferences.EffectiveFetchLimit(); got != MaxFetchLimit {
+		t.Errorf("EffectiveFetchLimit = %d, want %d", got, MaxFetchLimit)
+	}
+	// An encrypted legacy backup is clamped after decryption as well.
+	encRaw, err := CreateBackup(BackupData{
+		Profiles:    []kafka.ClusterProfile{testProfile()},
+		Preferences: Preferences{DefaultFetchLimit: 10000000, LastTopic: map[string]string{}},
+	}, "legacy-pass", "0.1.2", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, encRestored, err := ParseBackup(encRaw, "legacy-pass")
+	if err != nil {
+		t.Fatalf("ParseBackup encrypted legacy limit: %v", err)
+	}
+	if encRestored.Preferences.DefaultFetchLimit != MaxFetchLimit {
+		t.Errorf("encrypted ParseBackup limit = %d, want %d", encRestored.Preferences.DefaultFetchLimit, MaxFetchLimit)
+	}
+}
+
 func TestParseLegacyExportAsBackup(t *testing.T) {
 	p := testProfile()
 	legacy, err := Export([]kafka.ClusterProfile{p}, false)

@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"bufio"
 	"fmt"
 	"maps"
 	"os"
@@ -24,7 +25,12 @@ var (
 	encodeModes    = []string{string(kafka.EncodingText), string(kafka.EncodingJSON), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
 	keyEncodeModes = []string{string(kafka.EncodingText), string(kafka.EncodingHex), string(kafka.EncodingBase64)}
 	decodeModes    = []kafka.DecodeMode{kafka.DecodeText, kafka.DecodeJSON, kafka.DecodeHex, kafka.DecodeBase64, kafka.DecodeXML, kafka.DecodeAuto}
+	// fetchLimitPresets are the daily troubleshooting presets for the fetch /
+	// scan count; the hard cap is 100000.
+	fetchLimitPresets = []string{"100", "500", "1000", "5000", "20000", "100000"}
 )
+
+func fetchLimitPresetLabel(v string) string { return v }
 
 func startModeLabel(v string) string {
 	switch kafka.StartMode(v) {
@@ -857,28 +863,19 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					ui.TextInput(d.FetchTimestamp).Placeholder(tr("毫秒时间戳 或 2026-01-02 15:04:05")).Label(tr("指定 Timestamp")).Style(s.Width(250))
 				})
 				ui.Text(tr("条数")).Style(fieldLabelStyle)
-				ui.TextInput(d.FetchLimit).Placeholder("1–10000000").Label(tr("拉取条数")).Tooltip(tr("1–100000 条走内存预览；超过 100000 条自动切换流式低内存扫描（最多 10000000 条，堆内存预算 200 MiB，最多保留 2000 条匹配结果）；实时消费时同时作为保留的最新消息条数")).Style(s.Width(96))
+				ui.TextInput(d.FetchLimit).Placeholder("1–100000").Label(tr("拉取条数")).Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).Style(s.Width(96))
+				ui.SelectNamed(d.FetchLimit, fetchLimitPresets, fetchLimitPresetLabel).Label(tr("条数预设")).Style(s.Width(104))
 				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
-					if state.ScanLimitExceedsPreview(d) {
-						st.ScanMessages(ui.Current(), tab.ID)
-					} else {
-						st.FetchMessages(ui.Current(), tab.ID)
-					}
+					st.FetchMessages(ui.Current(), tab.ID)
 				})
 				ui.Show(d.ScanRunning, func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(func() string {
 							pr := d.ScanProgress.Get()
-							return fmt.Sprintf(tr("流式扫描中：已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条 · 读取 %s"), pr.Scanned, pr.Matched, pr.Kept, formatBytes(pr.ScannedBytes))
+							return fmt.Sprintf(tr("扫描中：已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条 · 读取 %s"), pr.Scanned, pr.Matched, pr.Kept, formatBytes(pr.ScannedBytes))
 						}).Style(hintStyle)
 						ui.Button(tr("停止扫描")).Style(dangerBtn).OnClick(func() { st.StopScan(tab.ID) })
-					})
-				})
-				ui.Show(d.Loading, func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						ui.Spinner().Style(s.Width(14), s.Height(14))
-						ui.Text(tr("拉取中…")).Style(hintStyle)
 					})
 				})
 				// Live tail follows new records from the current end offset.
@@ -897,7 +894,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 			})
 			errorBanner(func() string { return d.Err.Get() })
 			errorBanner(func() string { return d.TailErr.Get() })
-			errorBanner(func() string { return d.ScanErr.Get() })
+			ui.Text(tr("提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。")).Style(hintStyle)
 			ui.Show(func() bool { return d.ScanSummary.Get() != nil }, func() {
 				ui.Dynamic(func() {
 					sum := d.ScanSummary.Get()
@@ -905,17 +902,14 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						return
 					}
 					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-						pill(tr("流式扫描"), "accent")
+						pill(tr("扫描结果"), "accent")
 						ui.Text(fmt.Sprintf(tr("已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条（%s） · 读取 %s · 耗时 %dms"),
 							sum.Scanned, sum.Matched, sum.Kept, formatBytes(int64(sum.KeptBytes)), formatBytes(sum.ScannedBytes), sum.ElapsedMs)).Style(hintStyle)
 						if sum.LimitReached {
 							pill(tr("已达扫描上限"), "warning")
 						}
 						if sum.KeepTruncated {
-							pill(fmt.Sprintf(tr("仅保留前 %d 条匹配"), sum.Kept), "warning")
-						}
-						if sum.MemoryLimited {
-							pill(tr("达到 200 MiB 内存预算，已提前停止"), "danger")
+							pill(fmt.Sprintf(tr("已达 48 MiB 载荷预算，仅保留 %d 条"), sum.Kept), "warning")
 						}
 						if sum.Canceled {
 							pill(tr("已手动停止"), "warning")
@@ -1070,6 +1064,27 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		}
 		return nil
 	}, nil)
+	// Full decoding (JSON / XML / Auto multi-layer decoding) is generated
+	// lazily for the selected record only and memoized per selection / decode
+	// mode, so it is never stored in the message list model and is not redone
+	// for every render pass of the detail inspector.
+	msgMode := ui.NewMemoFunc(func() kafka.DecodeMode {
+		return decodeModes[clampInt(d.DecodeMode.Get(), 0, len(decodeModes)-1)]
+	}, nil)
+	keyText := ui.NewMemoFunc(func() string {
+		m := selMsg.Get()
+		if m == nil {
+			return ""
+		}
+		return kafka.DecodeBytes(m.Key, kafka.DecodeText)
+	}, nil)
+	msgText := ui.NewMemoFunc(func() string {
+		m := selMsg.Get()
+		if m == nil {
+			return ""
+		}
+		return kafka.DecodeBytes(m.Value, msgMode.Get())
+	}, nil)
 
 	c := ui.Current()
 	// Find-in-detail state: every visible body text (Key / Headers / Message)
@@ -1154,7 +1169,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 				var text string
 				switch d.DetailTab.Peek() {
 				case state.DetailTabKey:
-					text = kafka.DecodeBytes(m.Key, kafka.DecodeText)
+					text = keyText.Peek()
 				case state.DetailTabHeaders:
 					var b strings.Builder
 					for _, h := range m.Headers {
@@ -1162,8 +1177,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 					}
 					text = b.String()
 				default:
-					mode := decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)]
-					text = kafka.DecodeBytes(m.Value, mode)
+					text = msgText.Peek()
 				}
 				c.WriteClipboard(text)
 				c.Toast(tr("已复制当前内容"))
@@ -1226,7 +1240,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 				body := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(space3, space4), s.Gap(space2)).Selectable().Children(func() {
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabKey }, func() {
 						detailText("Key", "accent", func() string { return fmt.Sprintf("%d B · Text", m.KeySize) }, func() string {
-							return kafka.DecodeBytes(m.Key, kafka.DecodeText)
+							return keyText.Get()
 						}, tr("（空 Key）"), expanded, c, fmt.Sprintf("%s-p%d-o%d-key.txt", sanitizeFilename(d.Topic), m.Partition, m.Offset))
 					})
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabHeaders }, func() {
@@ -1234,12 +1248,10 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 					})
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabMessage }, func() {
 						detailText("Message", "success", func() string {
-							mode := decodeModes[clampInt(d.DecodeMode.Get(), 0, len(decodeModes)-1)]
-							return fmt.Sprintf("%d B · %s", m.ValueSize, decodeModeLabel(mode))
+							return fmt.Sprintf("%d B · %s", m.ValueSize, decodeModeLabel(msgMode.Get()))
 						}, func() string {
-							mode := decodeModes[clampInt(d.DecodeMode.Get(), 0, len(decodeModes)-1)]
-							return kafka.DecodeBytes(m.Value, mode)
-						}, tr("（空 / tombstone）"), expanded, c, fmt.Sprintf("%s-p%d-o%d-value%s", sanitizeFilename(d.Topic), m.Partition, m.Offset, detailSaveExt(decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)])))
+							return msgText.Get()
+						}, tr("（空 / tombstone）"), expanded, c, fmt.Sprintf("%s-p%d-o%d-value%s", sanitizeFilename(d.Topic), m.Partition, m.Offset, detailSaveExt(msgMode.Peek())))
 					})
 				})
 				body.HighlightText(highlight)
@@ -1337,7 +1349,7 @@ func saveDetailText(c *ui.Context, defaultName, content string) {
 		}
 		werr := os.WriteFile(path, []byte(content), 0o644)
 		c.Post(func() {
-			state.ScheduleMemoryTrim()
+			state.MaybeScheduleMemoryTrim(int64(len(content)))
 			if werr != nil {
 				c.AddToast(ui.Toast{Title: tr("保存失败"), Description: werr.Error(), Type: "error"})
 				return
@@ -1387,9 +1399,13 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 		return
 	}
 	mode := decodeModes[clampInt(d.DecodeMode.Peek(), 0, len(decodeModes)-1)]
-	// Copy the record headers before leaving the UI thread: a running live
-	// tail mutates and trims its window buffer in place.
-	exportMsgs := append([]kafka.MessageRecord(nil), msgs...)
+	// A running live tail mutates and trims its window buffer in place, so
+	// only then copy the record headers before leaving the UI thread. A
+	// settled preview slice is stable and is exported without duplicating it.
+	exportMsgs := msgs
+	if d.TailRunning.Peek() {
+		exportMsgs = append([]kafka.MessageRecord(nil), msgs...)
+	}
 	suffix := "messages"
 	if filtered {
 		suffix = "filtered-messages"
@@ -1402,21 +1418,18 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 		if derr != nil || path == "" {
 			return
 		}
-		// Encode only after the destination is chosen: the full JSON/CSV
-		// buffer is not held while the save dialog is open, and large exports
-		// do not block the UI thread.
-		data, eerr := kafka.ExportMessages(exportMsgs, format, mode)
-		if eerr != nil {
-			c.Post(func() {
-				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: eerr.Error(), Type: "error"})
-			})
-			return
+		// Encode only after the destination is chosen and stream the JSON/CSV
+		// chunks straight to the file: neither the whole document nor a second
+		// copy of the record slice is held in memory.
+		eerr := writeMessagesFile(path, exportMsgs, format, mode)
+		var released int64
+		for i := range exportMsgs {
+			released += int64(len(exportMsgs[i].Key) + len(exportMsgs[i].Value))
 		}
-		werr := os.WriteFile(path, data, 0o644)
 		c.Post(func() {
-			state.ScheduleMemoryTrim()
-			if werr != nil {
-				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: werr.Error(), Type: "error"})
+			state.MaybeScheduleMemoryTrim(released)
+			if eerr != nil {
+				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: eerr.Error(), Type: "error"})
 				return
 			}
 			if filtered {
@@ -1426,6 +1439,31 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 			c.Toast(fmt.Sprintf(tr("已导出 %d 条消息到 %s"), len(exportMsgs), path))
 		})
 	}()
+}
+
+// writeMessagesFile streams the export to path through a buffered writer and
+// removes the partial file when encoding or flushing fails.
+func writeMessagesFile(path string, msgs []kafka.MessageRecord, format string, mode kafka.DecodeMode) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	bw := bufio.NewWriterSize(f, 256*1024)
+	if err := kafka.ExportMessagesTo(bw, msgs, format, mode); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if err := bw.Flush(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
 }
 
 func sanitizeFilename(s string) string {

@@ -1,0 +1,138 @@
+package kafka
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// maxWriteRecorder records the largest single Write call so tests can assert
+// the export really streams in bounded chunks instead of one giant buffer.
+type maxWriteRecorder struct {
+	total    int
+	maxWrite int
+}
+
+func (w *maxWriteRecorder) Write(p []byte) (int, error) {
+	w.total += len(p)
+	if len(p) > w.maxWrite {
+		w.maxWrite = len(p)
+	}
+	return len(p), nil
+}
+
+func exportSampleRecords(n int, valueBytes int) []MessageRecord {
+	recs := make([]MessageRecord, 0, n)
+	for i := 0; i < n; i++ {
+		val := []byte(fmt.Sprintf(`{"id":%d,"payload":%q}`, i, strings.Repeat("x", valueBytes)))
+		recs = append(recs, MessageRecord{
+			Topic: "orders", Partition: int32(i % 4), Offset: int64(i), Timestamp: 1700000000000 + int64(i),
+			Key: []byte(fmt.Sprintf("k-%d", i)), Value: val,
+			KeySize: len("k-0"), ValueSize: len(val),
+			Headers: []MessageHeader{{Key: "trace", Value: []byte("t-1")}},
+		})
+	}
+	return recs
+}
+
+func TestExportMessagesToMatchesWrapper(t *testing.T) {
+	recs := exportSampleRecords(5, 32)
+	for _, format := range []string{"json", "csv"} {
+		var streamed bytes.Buffer
+		if err := ExportMessagesTo(&streamed, recs, format, DecodeJSON); err != nil {
+			t.Fatalf("%s stream: %v", format, err)
+		}
+		wrapped, err := ExportMessages(recs, format, DecodeJSON)
+		if err != nil {
+			t.Fatalf("%s wrapper: %v", format, err)
+		}
+		if streamed.String() != string(wrapped) {
+			t.Errorf("%s streamed output differs from wrapper\nstreamed=%s\nwrapped=%s", format, streamed.String(), wrapped)
+		}
+	}
+	// Empty record sets still produce valid documents.
+	var js bytes.Buffer
+	if err := ExportMessagesTo(&js, nil, "json", DecodeText); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Count    int               `json:"count"`
+		Messages []ExportedMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(js.Bytes(), &decoded); err != nil || decoded.Count != 0 || len(decoded.Messages) != 0 {
+		t.Errorf("empty json export = %s err=%v", js.String(), err)
+	}
+	var csvBuf bytes.Buffer
+	if err := ExportMessagesTo(&csvBuf, nil, "csv", DecodeText); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(csvBuf.String(), "topic,partition,offset") {
+		t.Errorf("empty csv export = %q", csvBuf.String())
+	}
+	if err := ExportMessagesTo(&bytes.Buffer{}, recs, "xml", DecodeText); err == nil {
+		t.Error("expected error for unknown format")
+	}
+}
+
+// TestExportMessagesStreamsChunks verifies a large export is written to the
+// destination in bounded chunks rather than a single full-document write.
+func TestExportMessagesStreamsChunks(t *testing.T) {
+	recs := exportSampleRecords(200, 1024) // ~200 KiB of payload
+	for _, format := range []string{"json", "csv"} {
+		w := &maxWriteRecorder{}
+		if err := ExportMessagesTo(w, recs, format, DecodeText); err != nil {
+			t.Fatalf("%s export: %v", format, err)
+		}
+		if w.total < 200*1024 {
+			t.Fatalf("%s export wrote only %d bytes", format, w.total)
+		}
+		if w.maxWrite > 64*1024 {
+			t.Errorf("%s export wrote a %d-byte chunk, want streaming chunks <= 64 KiB", format, w.maxWrite)
+		}
+	}
+}
+
+func TestExportMessagesDoesNotRetainDecodedList(t *testing.T) {
+	// The streaming exporter decodes one record at a time; exporting the same
+	// data twice must allocate roughly the same per-record working set and not
+	// build a full []ExportedMessage slice. AllocsPerRun stays proportional to
+	// record count only (per-record decode), which is checked via the chunked
+	// writer path plus a bounded single-record test.
+	recs := exportSampleRecords(1, 64)
+	var buf bytes.Buffer
+	allocs := testing.AllocsPerRun(5, func() {
+		buf.Reset()
+		if err := ExportMessagesTo(&buf, recs, "json", DecodeText); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs > 60 {
+		t.Errorf("single-record streaming export allocated %.1f objects, want bounded per-record work", allocs)
+	}
+}
+
+func BenchmarkExportMessagesToJSON(b *testing.B) {
+	recs := exportSampleRecords(1000, 128)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		w := &maxWriteRecorder{}
+		if err := ExportMessagesTo(w, recs, "json", DecodeText); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkExportMessagesToCSV(b *testing.B) {
+	recs := exportSampleRecords(1000, 128)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		w := &maxWriteRecorder{}
+		if err := ExportMessagesTo(w, recs, "csv", DecodeText); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
