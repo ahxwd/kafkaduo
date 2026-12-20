@@ -11,6 +11,7 @@ import (
 
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/state"
+	"mygo-kafkatool/storage"
 )
 
 // Sidebar renders the left navigation: a compact connection list that expands
@@ -1019,6 +1020,7 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 		name := ui.NewSignal("")
 		parts := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicPartitions()))
 		repl := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicReplicas()))
+		retention := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicRetentionHours()))
 		errSig := ui.NewSignal("")
 
 		submit := func() {
@@ -1037,7 +1039,12 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 				errSig.Set(tr("副本因子需为 1–64 的整数"))
 				return
 			}
-			st.CreateTopic(c, n, pv, rv)
+			rt, err := strconv.Atoi(strings.TrimSpace(retention.Peek()))
+			if err != nil || rt < 1 || rt > storage.MaxTopicRetentionHours {
+				errSig.Set(fmt.Sprintf(tr("保存周期需为 1–%d 小时的整数"), storage.MaxTopicRetentionHours))
+				return
+			}
+			st.CreateTopicWithRetention(c, n, pv, rv, rt)
 			open.Set(false)
 		}
 
@@ -1054,6 +1061,10 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 				ui.Text(tr("副本因子 *")).Style(fieldLabelStyle)
 				ui.TextInput(repl).Label(tr("副本因子")).Style(s.Width(s.Fill))
+			})
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text(tr("保存周期（小时） *")).Style(fieldLabelStyle)
+				ui.TextInput(retention).Label(tr("保存周期（小时）")).Style(s.Width(s.Fill))
 			})
 		})
 		errorBanner(func() string { return errSig.Get() })

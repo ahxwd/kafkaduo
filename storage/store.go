@@ -30,6 +30,12 @@ type Preferences struct {
 	SidebarPosition string `json:"sidebar_position,omitempty"`
 	// FontScale multiplies interface text sizes (1 = design size).
 	FontScale float64 `json:"font_scale,omitempty"`
+	// FontFamily selects the UI font: "system" (default), "sans", "serif"
+	// or "mono".
+	FontFamily string `json:"font_family,omitempty"`
+	// AppIcon selects the application icon variant: "default", "dark",
+	// "light" or "mono".
+	AppIcon string `json:"app_icon,omitempty"`
 	// Zoom scales the whole interface (1 = 100%).
 	Zoom float64 `json:"zoom,omitempty"`
 	// WindowOpacity is the window opacity between 0.5 and 1 (1 = opaque).
@@ -64,13 +70,18 @@ type Preferences struct {
 	// from the sidebar topic list when enabled.
 	HideInternalTopics bool `json:"hide_internal_topics,omitempty"`
 	// Topic creation dialog defaults.
-	DefaultTopicPartitions int `json:"default_topic_partitions,omitempty"`
-	DefaultTopicReplicas   int `json:"default_topic_replicas,omitempty"`
+	DefaultTopicPartitions    int `json:"default_topic_partitions,omitempty"`
+	DefaultTopicReplicas      int `json:"default_topic_replicas,omitempty"`
+	DefaultTopicRetentionHour int `json:"default_topic_retention_hours,omitempty"`
 	// LagWarnThreshold highlights consumer-group lag at or above this value
 	// (default 1, meaning any positive lag is highlighted).
 	LagWarnThreshold int64 `json:"lag_warn_threshold,omitempty"`
+	// LagMonitorThreshold is the total-lag monitoring threshold shown on the
+	// consumer group detail page. Zero follows LagWarnThreshold.
+	LagMonitorThreshold int64 `json:"lag_monitor_threshold,omitempty"`
 
-	// Language selects the UI language: "zh-CN" (default) or "en-US".
+	// Language selects the UI language: "system" (follow OS), "zh-CN"
+	// (default) or "en-US".
 	Language string `json:"language,omitempty"`
 
 	// Online updates. AutoCheckUpdates defaults to false when unset: the
@@ -104,6 +115,9 @@ type Preferences struct {
 	// or keyboard activity (0 disables automatic locking). Automatic locking
 	// only applies when an app lock password is configured.
 	AutoLockMinutes int `json:"auto_lock_minutes,omitempty"`
+	// BiometricUnlock allows Touch ID (macOS) or Windows Hello (Windows) to
+	// unlock the app lock screen. It defaults to true when unset.
+	BiometricUnlock *bool `json:"biometric_unlock,omitempty"`
 }
 
 // Backup defaults.
@@ -260,6 +274,8 @@ func (p Preferences) EffectiveLagSnapshotKeep() int {
 const (
 	LanguageChinese = "zh-CN"
 	LanguageEnglish = "en-US"
+	// LanguageSystem follows the operating system's preferred language.
+	LanguageSystem = "system"
 )
 
 // Display preference defaults and bounds.
@@ -327,9 +343,12 @@ func (p Preferences) EffectiveWindowOpacity() float64 {
 
 // Defaults for topic creation and lag highlighting.
 const (
-	DefaultTopicPartitions  = 3
-	DefaultTopicReplicas    = 1
-	DefaultLagWarnThreshold = 1
+	DefaultTopicPartitions     = 3
+	DefaultTopicReplicas       = 1
+	DefaultTopicRetentionHours = 168 // 7 days
+	MaxTopicRetentionHours     = 24 * 365 * 10
+	DefaultLagWarnThreshold    = 1
+	DefaultLagMonitorThreshold = 1
 )
 
 // EffectiveMessageTimeMode returns "local", "utc" or "raw".
@@ -377,10 +396,70 @@ func (p Preferences) EffectiveLagWarnThreshold() int64 {
 	return p.LagWarnThreshold
 }
 
-// EffectiveLanguage returns "zh-CN" or "en-US"; unknown values default to
-// Chinese.
+// EffectiveLagMonitorThreshold returns the total-lag monitoring threshold used
+// by the consumer group detail page; zero follows the highlight threshold.
+func (p Preferences) EffectiveLagMonitorThreshold() int64 {
+	if p.LagMonitorThreshold >= 1 {
+		return p.LagMonitorThreshold
+	}
+	return p.EffectiveLagWarnThreshold()
+}
+
+// EffectiveDefaultTopicRetentionHours clamps the default topic retention
+// period in hours (default 168 = 7 days).
+func (p Preferences) EffectiveDefaultTopicRetentionHours() int {
+	switch {
+	case p.DefaultTopicRetentionHour < 1:
+		return DefaultTopicRetentionHours
+	case p.DefaultTopicRetentionHour > MaxTopicRetentionHours:
+		return MaxTopicRetentionHours
+	default:
+		return p.DefaultTopicRetentionHour
+	}
+}
+
+// EffectiveFontFamily returns the selected font family key: "system",
+// "sans", "serif" or "mono".
+func (p Preferences) EffectiveFontFamily() string {
+	switch strings.ToLower(strings.TrimSpace(p.FontFamily)) {
+	case "sans", "serif", "mono":
+		return strings.ToLower(strings.TrimSpace(p.FontFamily))
+	default:
+		return "system"
+	}
+}
+
+// EffectiveAppIcon returns the selected app icon variant.
+func (p Preferences) EffectiveAppIcon() string {
+	switch strings.ToLower(strings.TrimSpace(p.AppIcon)) {
+	case "dark", "light", "mono":
+		return strings.ToLower(strings.TrimSpace(p.AppIcon))
+	default:
+		return "default"
+	}
+}
+
+// systemLanguage guesses the OS UI language from the environment locale.
+func systemLanguage() string {
+	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"} {
+		v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+		if v == "" {
+			continue
+		}
+		if strings.HasPrefix(v, "en") {
+			return LanguageEnglish
+		}
+		return LanguageChinese
+	}
+	return LanguageChinese
+}
+
+// EffectiveLanguage returns "zh-CN" or "en-US"; "system" follows the OS
+// locale and unknown values default to Chinese.
 func (p Preferences) EffectiveLanguage() string {
 	switch strings.ToLower(strings.TrimSpace(p.Language)) {
+	case LanguageSystem:
+		return systemLanguage()
 	case "en", "en-us", "en_us", "english":
 		return LanguageEnglish
 	default:
@@ -448,6 +527,12 @@ func (p Preferences) EffectiveAutoLockMinutes() int {
 		return 0
 	}
 	return p.AutoLockMinutes
+}
+
+// EffectiveBiometricUnlock reports whether biometric unlock is enabled. It
+// defaults to true when unset; devices without biometrics ignore it.
+func (p Preferences) EffectiveBiometricUnlock() bool {
+	return p.BiometricUnlock == nil || *p.BiometricUnlock
 }
 
 // Data is everything Load returns.

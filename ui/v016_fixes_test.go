@@ -80,7 +80,7 @@ func TestStatusBarLockFixedAcrossPagesAndDialogs(t *testing.T) {
 	if !st.Locked.Peek() {
 		t.Fatal("clicking the status bar lock button while settings is open should lock the app")
 	}
-	if !tt.HasText("应用已锁定") {
+	if !tt.HasText("KafkaDuo已锁定") {
 		t.Errorf("lock screen missing after locking from settings dialog; texts=%q", tt.Texts())
 	}
 	for _, gone := range []string{"保存设置", "搜索连接", "打开设置"} {
@@ -123,7 +123,7 @@ func TestStatusBarLockAboveDialogFor(t *testing.T) {
 		t.Fatalf("click lock button with folder dialog open: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !st.Locked.Peek() || !tt.HasText("应用已锁定") {
+	if !st.Locked.Peek() || !tt.HasText("KafkaDuo已锁定") {
 		t.Fatalf("app should be locked from folder dialog; locked=%v texts=%q", st.Locked.Peek(), tt.Texts())
 	}
 	if tt.HasText("文件夹用于按环境、团队或项目对连接分组") {

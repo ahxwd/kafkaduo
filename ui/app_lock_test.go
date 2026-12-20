@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-kafkatool/biometric"
 	"mygo-kafkatool/state"
 	"mygo-kafkatool/storage"
 )
@@ -26,6 +27,9 @@ func lockTestState(t *testing.T, password string, autoLockMinutes int) (*state.A
 	prefs.AutoLockMinutes = autoLockMinutes
 	prefs.LastTopic = map[string]string{}
 	st.UpdatePrefs(nil, prefs)
+	// Keep the lock screen deterministic: the biometric prompt depends on
+	// the machine running the tests.
+	st.BiometricAvailable.Set(false)
 	st.ActiveProfileID.Set(p.ID)
 	markConnected(st, p.ID)
 	tab := state.WorkspaceTab{
@@ -74,14 +78,14 @@ func TestStatusBarLockButtonLocksAndUnlocks(t *testing.T) {
 			t.Errorf("workspace text %q still visible while locked; texts=%q", gone, tt.Texts())
 		}
 	}
-	for _, want := range []string{"应用已锁定", "所有连接已断开。输入应用锁密码以继续使用。", "应用锁密码", "解锁"} {
+	for _, want := range []string{"KafkaDuo已锁定", "所有连接已断开。输入密码解锁以继续使用。", "输入密码解锁", "解锁"} {
 		if !tt.HasText(want) {
 			t.Errorf("lock screen missing %q; texts=%q", want, tt.Texts())
 		}
 	}
 
 	// Wrong password keeps the app locked and shows the inline error.
-	if err := tt.Click("应用锁密码"); err != nil {
+	if err := tt.Click("输入密码解锁"); err != nil {
 		t.Fatalf("focus password input: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Type("wrong")
@@ -95,12 +99,12 @@ func TestStatusBarLockButtonLocksAndUnlocks(t *testing.T) {
 	if !tt.HasText("密码错误，请重试") {
 		t.Errorf("missing wrong-password error; texts=%q", tt.Texts())
 	}
-	if !tt.HasText("应用已锁定") {
+	if !tt.HasText("KafkaDuo已锁定") {
 		t.Errorf("lock screen disappeared after wrong password; texts=%q", tt.Texts())
 	}
 
 	// Correct password (submitted with Enter) unlocks and restores the workspace.
-	if err := tt.Click("应用锁密码"); err != nil {
+	if err := tt.Click("输入密码解锁"); err != nil {
 		t.Fatalf("focus password input again: %v", err)
 	}
 	tt.Type("abcd")
@@ -115,7 +119,7 @@ func TestStatusBarLockButtonLocksAndUnlocks(t *testing.T) {
 	if _, ok := tt.Find("解锁"); ok {
 		t.Errorf("lock screen still visible after unlock; texts=%q", tt.Texts())
 	}
-	if tt.HasText("所有连接已断开。输入应用锁密码以继续使用。") {
+	if tt.HasText("所有连接已断开。输入密码解锁以继续使用。") {
 		t.Errorf("lock screen hint still visible after unlock; texts=%q", tt.Texts())
 	}
 	// The locked tab was discarded; the workspace shows the empty state.
@@ -136,7 +140,7 @@ func TestStatusBarLockButtonAndAutoLockLabel(t *testing.T) {
 		t.Fatalf("click status bar lock button: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !st.Locked.Peek() || !tt.HasText("应用已锁定") {
+	if !st.Locked.Peek() || !tt.HasText("KafkaDuo已锁定") {
 		t.Fatalf("status bar lock button should lock the app; locked=%v texts=%q", st.Locked.Peek(), tt.Texts())
 	}
 }
@@ -181,7 +185,7 @@ func TestAutoLockAfterIdleAndActivityResetsTimer(t *testing.T) {
 	if !st.Locked.Peek() {
 		t.Fatalf("app should lock after 1 minute of inactivity; texts=%q", tt.Texts())
 	}
-	if !tt.HasText("应用已锁定") {
+	if !tt.HasText("KafkaDuo已锁定") {
 		t.Errorf("lock screen not shown after idle auto-lock; texts=%q", tt.Texts())
 	}
 	if cs := st.ConnStateOf(sampleProfile().ID); cs.Status != state.StatusIdle {
@@ -200,10 +204,11 @@ func TestSettingsAppLockCategory(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("应用锁"); err != nil {
-		t.Fatalf("open app lock category: %v (texts=%q)", err, tt.Texts())
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("open general category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "新应用锁密码")
 	if !tt.HasText("未设置应用锁密码") {
 		t.Fatalf("missing unset app lock pill; texts=%q", tt.Texts())
 	}
@@ -258,10 +263,11 @@ func TestSettingsAppLockCategory(t *testing.T) {
 		t.Fatalf("reopen settings: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("应用锁"); err != nil {
-		t.Fatalf("reopen app lock category: %v (texts=%q)", err, tt.Texts())
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("reopen general category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "清除应用锁密码")
 	if !tt.HasText("已设置应用锁密码") {
 		t.Errorf("settings should reflect the configured app lock; texts=%q", tt.Texts())
 	}
@@ -372,5 +378,180 @@ func TestPreferencesAutoLockEffective(t *testing.T) {
 	p.AutoLockMinutes = 30
 	if got := p.EffectiveAutoLockMinutes(); got != 30 {
 		t.Errorf("30 = %d, want 30", got)
+	}
+}
+
+// TestLockScreenBiometricButtonAndUnlock verifies that the lock screen shows
+// the biometric action when the device supports it and the preference is on,
+// hides it when disabled, and unlocks after a passing check.
+func TestLockScreenBiometricButtonAndUnlock(t *testing.T) {
+	old := state.BiometricAuthenticator
+	t.Cleanup(func() { state.BiometricAuthenticator = old })
+	calls := make(chan string, 4)
+	var result error
+	state.BiometricAuthenticator = func(reason string) error {
+		calls <- reason
+		return result
+	}
+	label := biometricUnlockLabel()
+
+	st, _ := lockTestState(t, "abcd", 0)
+	st.BiometricAvailable.Set(true)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if err := tt.Click("锁定"); err != nil {
+		t.Fatalf("lock via status bar: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText(label) {
+		t.Fatalf("lock screen missing biometric action %q; texts=%q", label, tt.Texts())
+	}
+
+	// The lock screen must not open the system prompt on its own; only an
+	// explicit click on the biometric action may call the authenticator.
+	tt.Advance(600 * time.Millisecond)
+	select {
+	case <-calls:
+		t.Fatal("biometric authenticator must not be invoked automatically")
+	default:
+	}
+	if r, ok := tt.Find("KafkaDuo"); !ok {
+		t.Errorf("lock screen missing the app icon; texts=%q", tt.Texts())
+	} else {
+		// The bundled app icon is painted, not just labelled: its blue and
+		// green logo strokes must show inside the image bounds.
+		img := tt.Image()
+		colored := 0
+		for y := int(r.Y); y < int(r.Y+r.H); y += 2 {
+			for x := int(r.X); x < int(r.X+r.W); x += 2 {
+				if x < 0 || y < 0 || x >= img.Bounds().Dx() || y >= img.Bounds().Dy() {
+					continue
+				}
+				c := img.RGBAAt(x, y)
+				hi, lo := c.R, c.R
+				if c.G > hi {
+					hi = c.G
+				}
+				if c.B > hi {
+					hi = c.B
+				}
+				if c.G < lo {
+					lo = c.G
+				}
+				if c.B < lo {
+					lo = c.B
+				}
+				if int(hi)-int(lo) > 40 {
+					colored++
+				}
+			}
+		}
+		if colored < 20 {
+			t.Errorf("lock screen app icon not rendered (colored pixels=%d, rect=%+v)", colored, r)
+		}
+	}
+	if tt.HasText("KafkaDuo v") {
+		t.Errorf("lock screen should not show the version footer; texts=%q", tt.Texts())
+	}
+
+	// A failed check keeps the lock screen and reports inline.
+	result = biometric.ErrFailed
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click biometric action: %v (texts=%q)", err, tt.Texts())
+	}
+	waitUnlock := func() {
+		deadline := time.Now().Add(2 * time.Second)
+		for st.Locked.Peek() && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+			tt.Frame()
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for st.BiometricBusy.Peek() && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+		tt.Frame()
+	}
+	if !st.Locked.Peek() {
+		t.Fatal("failed biometric check must keep the app locked")
+	}
+	if !tt.HasText("生物识别验证未通过，请重试或输入密码解锁") {
+		t.Errorf("missing biometric failure message; texts=%q", tt.Texts())
+	}
+	select {
+	case reason := <-calls:
+		if reason == "" {
+			t.Error("biometric prompt was called without a reason")
+		}
+	default:
+		t.Error("biometric authenticator was not called")
+	}
+
+	// A passing check unlocks and restores the workspace.
+	result = nil
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click biometric action again: %v (texts=%q)", err, tt.Texts())
+	}
+	waitUnlock()
+	if st.Locked.Peek() {
+		t.Fatalf("passing biometric check should unlock; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("搜索连接") {
+		t.Errorf("workspace not restored after biometric unlock; texts=%q", tt.Texts())
+	}
+
+	// Turning the preference off hides the biometric action on the lock screen.
+	off := false
+	prefs := st.Prefs.Peek()
+	prefs.BiometricUnlock = &off
+	st.UpdatePrefs(nil, prefs)
+	if err := tt.Click("锁定"); err != nil {
+		t.Fatalf("lock again: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText(label) {
+		t.Errorf("disabled biometric action should not show; texts=%q", tt.Texts())
+	}
+}
+
+// TestLockScreenAnimationStyles verifies the lock screen drives motion through
+// the view: it has an Enter/Exit transition and animated badge/pulse values.
+func TestLockScreenAnimationStyles(t *testing.T) {
+	st, _ := lockTestState(t, "abcd", 0)
+	st.BiometricAvailable.Set(false)
+	st.LockApp(nil)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	// The lock screen is visible and remaining frames animate without panic.
+	tt.Advance(500 * time.Millisecond)
+	if !tt.HasText("KafkaDuo已锁定") {
+		t.Fatalf("lock screen missing after advancing animation; texts=%q", tt.Texts())
+	}
+	if tt.HasText(biometricUnlockLabel()) {
+		t.Errorf("unsupported device must hide the biometric action; texts=%q", tt.Texts())
+	}
+	if tt.HasText("KafkaDuo v") {
+		t.Errorf("lock screen should not show the version footer; texts=%q", tt.Texts())
+	}
+	if _, ok := tt.Find("KafkaDuo"); !ok {
+		t.Errorf("lock screen missing the app icon; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("输入密码解锁"); err != nil {
+		t.Fatalf("focus password: %v", err)
+	}
+	tt.Type("abcd")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	if st.Locked.Peek() {
+		t.Fatal("correct password should unlock")
+	}
+	if !tt.HasText("搜索连接") {
+		t.Fatalf("workspace not restored after animated unlock; texts=%q", tt.Texts())
+	}
+	if tt.HasText("KafkaDuo已锁定") {
+		t.Fatalf("lock screen lingering after unlock animation; texts=%q", tt.Texts())
 	}
 }

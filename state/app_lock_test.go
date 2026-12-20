@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"mygo-kafkatool/biometric"
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/storage"
 )
@@ -246,5 +247,74 @@ func TestUnlockAppVerifiesPassword(t *testing.T) {
 	}
 	if !st2.Locked.Peek() {
 		t.Fatal("failed unlock must keep the app locked")
+	}
+}
+
+func TestUnlockAppWithBiometrics(t *testing.T) {
+	st := newStateWithStore(t)
+	if err := st.SetAppLockPassword(nil, "", "abcd"); err != nil {
+		t.Fatal(err)
+	}
+	old := BiometricAuthenticator
+	t.Cleanup(func() { BiometricAuthenticator = old })
+	var calls []string
+	var result error
+	BiometricAuthenticator = func(reason string) error {
+		calls = append(calls, reason)
+		return result
+	}
+
+	// Without biometric support the helper reports unsupported and stays locked.
+	st.BiometricAvailable.Set(false)
+	st.LockApp(nil)
+	if st.BiometricUnlockEnabled() {
+		t.Fatal("biometric unlock should be off without device support")
+	}
+	var gotOK bool
+	var gotErr error
+	st.UnlockAppWithBiometrics(nil, func(ok bool, err error) { gotOK, gotErr = ok, err })
+	if gotOK || !st.Locked.Peek() || len(calls) != 0 {
+		t.Fatalf("unsupported device: ok=%v locked=%v calls=%v err=%v", gotOK, st.Locked.Peek(), calls, gotErr)
+	}
+
+	// Supported device: a failed check keeps the app locked.
+	st.BiometricAvailable.Set(true)
+	result = biometric.ErrFailed
+	st.UnlockAppWithBiometrics(nil, func(ok bool, err error) { gotOK, gotErr = ok, err })
+	if gotOK || !st.Locked.Peek() || len(calls) != 1 || calls[0] == "" {
+		t.Fatalf("failed biometric check: ok=%v locked=%v calls=%v err=%v", gotOK, st.Locked.Peek(), calls, gotErr)
+	}
+	if gotErr != biometric.ErrFailed {
+		t.Fatalf("failed biometric error = %v, want ErrFailed", gotErr)
+	}
+	if st.BiometricBusy.Peek() {
+		t.Error("BiometricBusy should clear after the check finishes")
+	}
+
+	// Disabling the preference skips the OS prompt entirely.
+	off := false
+	prefs := st.Prefs.Peek()
+	prefs.BiometricUnlock = &off
+	st.UpdatePrefs(nil, prefs)
+	st.UnlockAppWithBiometrics(nil, func(ok bool, err error) { gotOK, gotErr = ok, err })
+	if gotOK || !st.Locked.Peek() || len(calls) != 1 || gotErr != biometric.ErrUnsupported {
+		t.Fatalf("disabled biometric: ok=%v locked=%v calls=%d err=%v", gotOK, st.Locked.Peek(), len(calls), gotErr)
+	}
+	prefs = st.Prefs.Peek()
+	prefs.BiometricUnlock = nil
+	st.UpdatePrefs(nil, prefs)
+
+	// A canceled prompt keeps the app locked and reports ErrCanceled.
+	result = biometric.ErrCanceled
+	st.UnlockAppWithBiometrics(nil, func(ok bool, err error) { gotOK, gotErr = ok, err })
+	if gotOK || !st.Locked.Peek() || gotErr != biometric.ErrCanceled {
+		t.Fatalf("canceled biometric: ok=%v locked=%v err=%v", gotOK, st.Locked.Peek(), gotErr)
+	}
+
+	// A passing check unlocks the app.
+	result = nil
+	st.UnlockAppWithBiometrics(nil, func(ok bool, err error) { gotOK, gotErr = ok, err })
+	if !gotOK || gotErr != nil || st.Locked.Peek() {
+		t.Fatalf("passing biometric: ok=%v locked=%v err=%v", gotOK, st.Locked.Peek(), gotErr)
 	}
 }

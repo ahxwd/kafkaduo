@@ -1,8 +1,7 @@
 package uiapp
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -922,29 +921,8 @@ func TestSettingsDialogSavesDefaults(t *testing.T) {
 	checkClean(t, tt)
 }
 
-func TestSettingsOnlineUpdateCheck(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{
-			"version": "9.9.9",
-			"notes": "修复若干问题\n新增设置功能",
-			"page_url": "https://example.com/releases/v9.9.9",
-			"published_at": "2026-12-17T00:00:00Z",
-			"assets": [
-				{"name":"KafkaDuo-9.9.9-arm64.dmg","url":"https://example.com/app-arm64.dmg"},
-				{"name":"KafkaDuo-9.9.9.dmg","url":"https://example.com/app.dmg"},
-				{"name":"KafkaDuo-Setup-9.9.9.exe","url":"https://example.com/setup.exe"},
-				{"name":"kafkaduo_9.9.9_amd64.deb","url":"https://example.com/app.deb"}
-			]
-		}`))
-	}))
-	defer srv.Close()
-
+func TestSettingsAboutRemovesCustomUpdateSource(t *testing.T) {
 	st := newTestState(t)
-	prefs := st.Prefs.Peek()
-	prefs.UpdateFeedURL = srv.URL
-	st.Prefs.Set(prefs)
-
 	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
 	t.Cleanup(tt.Close)
 	if err := tt.Click("打开设置"); err != nil {
@@ -952,32 +930,20 @@ func TestSettingsOnlineUpdateCheck(t *testing.T) {
 	}
 	tt.Frame()
 	if err := tt.Click("关于"); err != nil {
-		t.Fatalf("open updates category: %v (texts %q)", err, tt.Texts())
+		t.Fatalf("open about category: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("检查更新"); err != nil {
-		t.Fatalf("click check updates: %v (texts %q)", err, tt.Texts())
-	}
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		tt.Frame()
-		if tt.HasText("发现新版本 v9.9.9") {
-			break
+	// Update checks always read GitHub Releases now: the custom feed and
+	// access token controls must not be offered anymore.
+	for _, gone := range []string{"自定义更新源", "自定义更新源（可选）", "访问 Token（可选）", "更新访问 Token"} {
+		if tt.HasText(gone) {
+			t.Errorf("about page still offers %q; texts=%q", gone, tt.Texts())
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
-	for _, want := range []string{"发现新版本 v9.9.9", "修复若干问题", "打开发布页面", "下载安装包"} {
+	for _, want := range []string{"自动检查更新", "更新通道", "检查更新"} {
 		if !tt.HasText(want) {
-			t.Errorf("update result missing %q; texts=%q", want, tt.Texts())
+			t.Errorf("about page missing %q; texts=%q", want, tt.Texts())
 		}
-	}
-	// Saving the settings persists the custom feed URL.
-	if err := tt.Click("保存设置"); err != nil {
-		t.Fatalf("save settings: %v", err)
-	}
-	tt.Frame()
-	if got := st.Prefs.Peek().UpdateFeedURL; got != srv.URL {
-		t.Errorf("feed URL not saved: %q", got)
 	}
 	checkClean(t, tt)
 }
@@ -1353,46 +1319,58 @@ func TestSidebarIconHitTargets(t *testing.T) {
 	checkClean(t, tt)
 }
 
-// TestGroupsDetailAdaptiveFill checks the detail table stretches to fill the
-// workspace at different window heights (restore vs maximize) and that the
-// sidebar can collapse/expand its Topics and consumer-group sections
-// independently.
-func TestGroupsDetailAdaptiveFill(t *testing.T) {
-	var prevBottom float32
-	for i, h := range []float32{760, 1080} {
-		p := sampleProfile()
-		st := newTestState(t, p)
-		st.ActiveProfileID.Set(p.ID)
-		// Leave the profile idle so mounting the groups tab does not start a
-		// real detail fetch that would replace the seeded snapshot.
-		tab := state.WorkspaceTab{ID: "groups:" + p.ID, Kind: state.TabGroups, Title: "消费组", ProfileID: p.ID}
-		st.Tabs.Set([]state.WorkspaceTab{tab})
-		st.ActiveTabID.Set(tab.ID)
-		gd := st.Groups()
-		gd.Loaded.Set(true)
-		gd.GroupsProfile.Set(p.ID)
-		gd.Groups.Set([]kafka.GroupSummary{{Group: "orders-group", State: "Stable", TotalLag: 90}})
-		gd.Detail.Set(&kafka.GroupDetail{Group: "orders-group", State: "Stable",
-			Members:    []kafka.GroupMember{{MemberID: "m1", ClientID: "c1", ClientHost: "10.0.0.1"}},
-			Partitions: []kafka.GroupPartitionLag{{Topic: "orders", Partition: 0, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90}},
-			TotalLag:   90, TotalCurrent: 10, TotalEnd: 100,
+// TestGroupsDetailFlatShowsAllPartitions checks the consumer group detail
+// page renders as a flat page: every partition lag row is laid out at its
+// natural height (no inner scroll and no expand/collapse control), and the
+// same full table is reachable at any window height via the page scroll.
+func TestGroupsDetailFlatShowsAllPartitions(t *testing.T) {
+	const partCount = 15
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	// Leave the profile idle so mounting the groups tab does not start a
+	// real detail fetch that would replace the seeded snapshot.
+	tab := state.WorkspaceTab{ID: "groups:" + p.ID, Kind: state.TabGroups, Title: "消费组", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	gd := st.Groups()
+	gd.Loaded.Set(true)
+	gd.GroupsProfile.Set(p.ID)
+	gd.Groups.Set([]kafka.GroupSummary{{Group: "orders-group", State: "Stable", TotalLag: 900}})
+	parts := make([]kafka.GroupPartitionLag, 0, partCount)
+	for i := int32(0); i < partCount; i++ {
+		parts = append(parts, kafka.GroupPartitionLag{
+			Topic: "orders", Partition: i, Current: 10, LogStart: 0, LogEnd: 100, Lag: 90,
+			ClientID: fmt.Sprintf("client-%d", i), ClientHost: fmt.Sprintf("10.0.0.%d", i+1),
 		})
-		gd.SelectedGroup.Set("orders-group")
+	}
+	gd.Detail.Set(&kafka.GroupDetail{Group: "orders-group", State: "Stable",
+		Members:    []kafka.GroupMember{{MemberID: "m1", ClientID: "client-0", ClientHost: "10.0.0.1"}},
+		Partitions: parts,
+		TotalLag:   900, TotalCurrent: 150, TotalEnd: 1500,
+	})
+	gd.SelectedGroup.Set("orders-group")
 
+	for _, h := range []float32{760, 1080} {
 		tt := ui.NewTester(func() { Root(st) }, 1380, h)
 		tt.Frame()
 		r, ok := tt.Find("分区积压")
 		if !ok {
+			tt.Close()
 			t.Fatalf("partitions table not found at height %.0f; texts=%q", h, tt.Texts())
 		}
-		bottom := r.Y + r.H
-		if bottom < h-80 {
-			t.Errorf("partitions table does not fill window at height %.0f: rect=%+v bottom=%.0f", h, r, bottom)
+		wantMin := float32(49 + partCount*30 - 2)
+		if r.H < wantMin {
+			t.Errorf("table does not show all %d partitions at height %.0f: rect=%+v want H>=%v", partCount, h, r, wantMin)
 		}
-		if i > 0 && bottom < prevBottom+200 {
-			t.Errorf("partitions table did not grow with window height: prev=%.0f now=%.0f", prevBottom, bottom)
+		// The first and last partition rows exist in the flat layout.
+		if !tt.HasText("10.0.0.1") || !tt.HasText(fmt.Sprintf("10.0.0.%d", partCount)) {
+			t.Errorf("first/last partition rows missing at height %.0f; texts=%q", h, tt.Texts())
 		}
-		prevBottom = bottom
+		// No collapse/expand controls for the fixed sections.
+		if tt.HasText("▸ 分区") || tt.HasText("▾ 分区") {
+			t.Errorf("partition section should have no expand toggle; texts=%q", tt.Texts())
+		}
 		tt.Close()
 	}
 }

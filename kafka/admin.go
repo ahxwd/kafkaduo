@@ -601,6 +601,12 @@ func listTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, 
 // CreateTopic creates a topic with the given partition count and replication
 // factor.
 func CreateTopic(ctx context.Context, p ClusterProfile, name string, partitions int32, replication int16) error {
+	return CreateTopicWithConfig(ctx, p, name, partitions, replication, nil)
+}
+
+// CreateTopicWithConfig creates a topic with optional topic-level configs
+// (for example retention.ms). A nil or empty map uses the cluster defaults.
+func CreateTopicWithConfig(ctx context.Context, p ClusterProfile, name string, partitions int32, replication int16, configs map[string]string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return errors.New("Topic 名称不能为空")
@@ -621,7 +627,18 @@ func CreateTopic(ctx context.Context, p ClusterProfile, name string, partitions 
 	defer cl.Close()
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
-	resp, err := kadm.NewClient(cl).CreateTopic(cctx, partitions, replication, nil, name)
+	var cfg map[string]*string
+	if len(configs) > 0 {
+		cfg = make(map[string]*string, len(configs))
+		for k, v := range configs {
+			k, v := strings.TrimSpace(k), v
+			if k == "" {
+				continue
+			}
+			cfg[k] = &v
+		}
+	}
+	resp, err := kadm.NewClient(cl).CreateTopic(cctx, partitions, replication, cfg, name)
 	if err != nil {
 		return errors.New(FriendlyError(err))
 	}

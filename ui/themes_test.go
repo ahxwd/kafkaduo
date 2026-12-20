@@ -162,15 +162,12 @@ func TestSettingsSelectCustomTheme(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("主题"); err != nil {
-		t.Fatalf("open theme select: %v (texts=%q)", err, tt.Texts())
-	}
 	for _, label := range []string{"One Dark Pro Flat", "One Dark Pro Night Flat", "One Light Flat", "GitHub Light", "GitHub Light Flat"} {
 		if !tt.HasText(label) {
 			t.Fatalf("theme option %q missing; texts=%q", label, tt.Texts())
 		}
 	}
-	if err := tt.Click("One Dark Pro Flat"); err != nil {
+	if err := tt.Click("主题：One Dark Pro Flat"); err != nil {
 		t.Fatalf("choose One Dark Pro Flat: %v (texts=%q)", err, tt.Texts())
 	}
 	if err := tt.Click("保存设置"); err != nil {
@@ -204,10 +201,7 @@ func TestSettingsSelectCustomTheme(t *testing.T) {
 			t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
-		if err := tt.Click("主题"); err != nil {
-			t.Fatalf("open theme select: %v (texts=%q)", err, tt.Texts())
-		}
-		if err := tt.Click(step.label); err != nil {
+		if err := tt.Click("主题：" + step.label); err != nil {
 			t.Fatalf("choose %s: %v (texts=%q)", step.label, err, tt.Texts())
 		}
 		if err := tt.Click("保存设置"); err != nil {

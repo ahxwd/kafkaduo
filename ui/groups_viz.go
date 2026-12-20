@@ -85,7 +85,7 @@ func groupVizCard(st *state.AppState, gd *state.GroupsData, detail *kafka.GroupD
 		openNow := open.Get()
 		expandNow := expand.Get()
 		snaps := gd.LagSnapshots.Get()
-		threshold := st.Prefs.Get().EffectiveLagWarnThreshold()
+		threshold := st.Prefs.Get().EffectiveLagMonitorThreshold()
 		var baseline *kafka.GroupLagSnapshot
 		if snaps != nil {
 			baseline = snaps[detail.Group]
@@ -151,7 +151,11 @@ func groupVizCard(st *state.AppState, gd *state.GroupsData, detail *kafka.GroupD
 				if snap.TotalPartitions > 0 && snap.CoveredPartitions < snap.TotalPartitions {
 					coverageTone = "warning"
 				}
-				vizKPI(tr("成员覆盖率"), snap.MemberCoverage, "", coverageTone)
+				coverageText := fmt.Sprintf(tr("%d / %d 分区已覆盖"), snap.CoveredPartitions, snap.TotalPartitions)
+				if snap.TotalPartitions == 0 {
+					coverageText = fmt.Sprintf(tr("%d / %d 分区已覆盖"), 0, 0)
+				}
+				vizKPI(tr("成员覆盖率"), coverageText, "", coverageTone)
 
 				deltaText := "—"
 				deltaTone := ""

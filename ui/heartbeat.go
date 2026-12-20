@@ -173,7 +173,7 @@ func heartbeatInline(st *state.AppState, gd *state.GroupsData, group string) {
 		}
 		tpsText := "—"
 		if hb.TPS >= 0 {
-			tpsText = fmt.Sprintf("%.1f 条/秒", hb.TPS)
+			tpsText = fmt.Sprintf(tr("%.1f 条/秒"), hb.TPS)
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
 			// Two-column header: title / trend / window hint on the left,

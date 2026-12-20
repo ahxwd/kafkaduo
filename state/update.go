@@ -91,20 +91,18 @@ func (s *AppState) AutoCheckUpdates(c *ui.Context) {
 	s.autoCheckOnce.Do(func() { s.CheckUpdates(c) })
 }
 
-// CheckUpdates queries the configured update source in the background. When
-// the build supports signed self-updates it uses the native updater first;
-// otherwise it reads GitHub Releases or the custom JSON feed.
+// CheckUpdates queries GitHub Releases in the background. When the build
+// supports signed self-updates it uses the native updater first; otherwise it
+// reads the public GitHub Releases feed.
 func (s *AppState) CheckUpdates(c *ui.Context) {
 	us := s.Update
 	if us.Checking.Peek() {
 		return
 	}
 	prefs := s.Prefs.Peek()
-	token := strings.TrimSpace(s.UpdateToken.Peek())
 	channel := prefs.EffectiveUpdateChannel()
 	native := mygo.Updater.Enabled()
 	current := s.CurrentVersion()
-	feed := strings.TrimSpace(prefs.UpdateFeedURL)
 
 	us.Checking.Set(true)
 	us.Checked.Set(false)
@@ -135,8 +133,6 @@ func (s *AppState) CheckUpdates(c *ui.Context) {
 		return update.Check(ctx, update.Options{
 			CurrentVersion: current,
 			Channel:        channel,
-			FeedURL:        feed,
-			Token:          token,
 		})
 	}, func(rel *update.Release, err error) {
 		us.Checking.Set(false)

@@ -17,17 +17,18 @@ func TestSettingsCategoriesAndSnapshotKeep(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, cat := range []string{"通用", "消息浏览", "消费者", "Topics", "可视化", "应用锁", "日志", "备份与恢复", "关于"} {
+	for _, cat := range []string{"通用", "消息浏览", "消费者与 Topics", "可视化", "日志", "关于"} {
 		if !tt.HasText(cat) {
 			t.Errorf("settings category %q missing; texts=%q", cat, tt.Texts())
 		}
 	}
 	// Consumer settings host the lag threshold, heartbeat window and the
 	// persisted snapshot retention.
-	if err := tt.Click("消费者"); err != nil {
+	if err := tt.Click("消费者与 Topics"); err != nil {
 		t.Fatalf("open consumer category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "Lag 快照保留份数")
 	for _, want := range []string{"消费者与消费组", "Lag 高亮阈值", "Lag 心跳窗口", "Lag 快照保留份数", "每个消费组保留 5 份"} {
 		if !tt.HasText(want) {
 			t.Errorf("consumer settings missing %q; texts=%q", want, tt.Texts())

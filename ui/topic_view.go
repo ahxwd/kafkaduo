@@ -464,7 +464,12 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 	if readOnly {
 		delRecTip = tr("只读模式已开启，禁止删除记录")
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, space4, space3, space4), s.Gap(space3)).Children(func() {
+	// Flat page layout: the visualization, skew report and full partition
+	// table stack at their natural heights and the page scrolls, so the
+	// partition table is never squeezed or clipped when the skew report
+	// appears.
+	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
+		s.Padding(0, space4, space3, space4), s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("分区（Partitions）")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(func() string {
@@ -493,18 +498,22 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 				st.DiagnoseTopicSkew(ui.Current(), tab.ID)
 			})
 			ui.Show(d.SkewLoading, func() { ui.Spinner().Style(s.Width(13), s.Height(13)) })
-			ui.Button(func() string {
-				if d.ShowParts.Get() {
-					return tr("▾ 分区水位")
-				}
-				return tr("▸ 分区水位")
-			}).Style(smallBtn).OnClick(func() { d.ShowParts.Set(!d.ShowParts.Peek()) })
 		})
 		topicVizCard(st, tab, d)
 		errorBanner(func() string { return d.SkewErr.Get() })
 		skewReportCard(d)
-		ui.Show(d.ShowParts, func() {
-			ui.Box().Style(tableBox, s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Dynamic(func() {
+			parts := d.Partitions.Get()
+			if len(parts) == 0 {
+				return
+			}
+			// 16px table box padding + 33px header/divider + 30px rows keeps
+			// every partition visible without an inner scrollbar.
+			height := float32(49 + len(parts)*30)
+			if height < 82 {
+				height = 82
+			}
+			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 				cols := []ui.TableColumn{
 					{Title: "Partition", Width: 86, MinWidth: 86, Align: s.End},
 					{Title: "Leader", Width: 70, Align: s.End},
@@ -527,7 +536,7 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 						ui.Text(joinInts(p.ISR)).Style(small, s.NoWrap(true))
 					case 4:
 						h := kafka.EvaluatePartitionHealth(p)
-						pill(h.Status, healthTone(h))
+						pill(tr(h.Status), healthTone(h))
 						ui.Text(h.Detail).Style(tiny, muted)
 					case 5:
 						ui.Text(formatCount(p.Start)).Style(small, s.NoWrap(true))
@@ -591,12 +600,8 @@ func skewReportCard(d *state.TopicData) {
 			}
 			rows := rep.Partitions
 			// 16px table box padding + 33px header/divider + 26px rows keeps
-			// the bottom row fully visible up to 7 rows, then the table body
-			// scrolls.
+			// every partition row visible; the surrounding page scrolls.
 			height := float32(50 + len(rows)*26)
-			if height > 232 {
-				height = 232
-			}
 			if height < 82 {
 				height = 82
 			}

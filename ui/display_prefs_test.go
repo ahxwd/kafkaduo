@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -35,7 +36,22 @@ func TestTitleBarIconOnlyButtonsAtFarLeft(t *testing.T) {
 	if settings.Y > 10 || toggle.Y > 10 {
 		t.Errorf("title bar buttons not at the top: settings=%+v toggle=%+v", settings, toggle)
 	}
-	if settings.X > 20 {
+	// On macOS the three traffic-light dots take the leading corner, so
+	// the icon buttons start just after them; on other systems they sit at
+	// the far left edge.
+	limit := float32(20)
+	if runtime.GOOS == "darwin" {
+		limit = 90
+		for _, dot := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
+			r, ok := tt.Find(dot)
+			if !ok {
+				t.Errorf("macOS %s button missing; texts=%q", dot, tt.Texts())
+			} else if r.X >= settings.X {
+				t.Errorf("macOS %s button should sit left of settings: %+v settings=%+v", dot, r, settings)
+			}
+		}
+	}
+	if settings.X > limit {
 		t.Errorf("settings button is not at the far left: %+v", settings)
 	}
 	if toggle.X <= settings.X+settings.W-1 {
@@ -85,6 +101,7 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 	}
 
 	// 字体大小 120%
+	scrollSettingsTo(t, tt, "字体大小")
 	if err := tt.Click("字体大小"); err != nil {
 		t.Fatalf("open font size select: %v (texts=%q)", err, tt.Texts())
 	}
@@ -92,6 +109,7 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 		t.Fatalf("choose font size: %v (texts=%q)", err, tt.Texts())
 	}
 	// 界面缩放 125%
+	scrollSettingsTo(t, tt, "界面缩放")
 	if err := tt.Click("界面缩放"); err != nil {
 		t.Fatalf("open zoom select: %v (texts=%q)", err, tt.Texts())
 	}
@@ -99,6 +117,7 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 		t.Fatalf("choose zoom: %v (texts=%q)", err, tt.Texts())
 	}
 	// 窗口透明度 90%
+	scrollSettingsTo(t, tt, "窗口透明度")
 	if err := tt.Click("窗口透明度"); err != nil {
 		t.Fatalf("open opacity select: %v (texts=%q)", err, tt.Texts())
 	}
@@ -106,6 +125,7 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 		t.Fatalf("choose opacity: %v (texts=%q)", err, tt.Texts())
 	}
 	// 侧边栏位置 右侧
+	scrollSettingsTo(t, tt, "侧边栏位置")
 	if err := tt.Click("侧边栏位置"); err != nil {
 		t.Fatalf("open sidebar position select: %v (texts=%q)", err, tt.Texts())
 	}
@@ -143,15 +163,20 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 		r, ok := tt.Find("搜索连接")
 		return ok && r.X > 690
 	})
-	if settings, ok := tt.Find("打开设置"); !ok || settings.X > 20 {
+	limit := float32(20)
+	if runtime.GOOS == "darwin" {
+		limit = 110
+	}
+	if settings, ok := tt.Find("打开设置"); !ok || settings.X > limit {
 		t.Errorf("settings icon moved away from far left after sidebar flip: %+v (ok=%v)", settings, ok)
 	}
 	checkClean(t, tt)
 }
 
 // TestSidebarFooterMovedIntoSettings verifies the sidebar no longer shows the
-// app version or the backup / restore buttons; they now live in the settings
-// dialog (version in the header, backup & restore under 备份与恢复).
+// app version or the backup / restore buttons, and the settings dialog keeps
+// the version out of its header and sidebar footer; backup & restore live
+// under 备份与恢复 in 通用 and the version remains on the About page.
 func TestSidebarFooterMovedIntoSettings(t *testing.T) {
 	p := sampleProfile()
 	st := newTestState(t, p)
@@ -174,13 +199,10 @@ func TestSidebarFooterMovedIntoSettings(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText(version) {
-		t.Errorf("settings missing the version %q; texts=%q", version, tt.Texts())
+	if tt.HasText(version) {
+		t.Errorf("settings header / sidebar footer should not show the version %q; texts=%q", version, tt.Texts())
 	}
-	if err := tt.Click("备份与恢复"); err != nil {
-		t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
-	}
-	tt.Frame()
+	scrollSettingsTo(t, tt, "立即备份")
 	for _, want := range []string{"立即备份", "备份", "恢复", "打开备份目录"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings backup section missing %q; texts=%q", want, tt.Texts())

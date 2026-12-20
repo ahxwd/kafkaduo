@@ -231,6 +231,25 @@ func TestGroupVizOverviewRankingAndLanes(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
+	// The visualization and member list start collapsed; the group header
+	// (name + Lag / TPS heartbeat) and the partition lag table are always
+	// visible.
+	for _, want := range []string{"orders-group", "Lag / TPS 心跳", "分区积压（5）"} {
+		if !tt.HasText(want) {
+			t.Errorf("always-visible group detail missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	for _, hidden := range []string{"分区 Lag 排行", "成员分配泳道", "Client ID", "client-c"} {
+		if tt.HasText(hidden) {
+			t.Errorf("collapsed group module should be hidden by default: %q; texts=%q", hidden, tt.Texts())
+		}
+	}
+	// Expand the visualization.
+	if err := tt.Click("收起或展开消费组可视化"); err != nil {
+		t.Fatalf("expand group viz: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+
 	for _, want := range []string{
 		"消费组可视化", "总积压 Lag", "已提交 / Log End", "成员覆盖率",
 		"3 / 5 分区已覆盖", "Lag Δ", "分区 Lag 排行", "成员分配泳道",
@@ -271,6 +290,24 @@ func TestGroupVizOverviewRankingAndLanes(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("定位积压 orders 分区 3") {
 		t.Errorf("ranking should collapse back to top 3; texts=%q", tt.Texts())
+	}
+
+	// The member list starts collapsed and expands on demand.
+	if err := tt.Click("展开或收起成员"); err != nil {
+		t.Fatalf("expand members: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, want := range []string{"Client ID", "client-a", "client-b", "client-c", "orders[0,1]"} {
+		if !tt.HasText(want) {
+			t.Errorf("expanded member list missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("展开或收起成员"); err != nil {
+		t.Fatalf("collapse members: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if tt.HasText("Client ID") {
+		t.Errorf("collapsed member list should hide the table; texts=%q", tt.Texts())
 	}
 
 	// Clicking a ranking row selects the matching partition for the lag table.
@@ -335,6 +372,10 @@ func TestVizRendersAcrossThemes(t *testing.T) {
 			prefs2.Theme = theme
 			st2.Prefs.Set(prefs2)
 			tt2 := ui.NewTester(func() { Root(st2) }, 1380, 900)
+			tt2.Frame()
+			if err := tt2.Click("收起或展开消费组可视化"); err != nil {
+				t.Errorf("theme %s: expand group viz: %v", theme, err)
+			}
 			tt2.Frame()
 			if !tt2.HasText("消费组可视化") || !tt2.HasText("成员分配泳道") {
 				t.Errorf("theme %s: group viz missing; texts=%q", theme, tt2.Texts())
@@ -494,6 +535,11 @@ func TestGroupVizGridAndHeartbeatSplit(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	// The visualization starts collapsed; expand it to inspect the grid.
+	if err := tt.Click("收起或展开消费组可视化"); err != nil {
+		t.Fatalf("expand group viz: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
 
 	rank, ok := tt.Find("分区 Lag 排行面板")
 	if !ok {
@@ -650,6 +696,61 @@ func TestSidebarSparklineGapFromLag(t *testing.T) {
 	}
 	if gap := spark.X - (name.X + name.W); gap < 4 {
 		t.Errorf("sidebar sparkline too close to group name: gap=%v name=%+v spark=%+v", gap, name, spark)
+	}
+	checkClean(t, tt)
+}
+
+// TestTopicSkewReportKeepsPartitionTableIntact guards the squeeze defect:
+// once the skew diagnosis report is shown above the partition table, the
+// table still lays out every partition at full row height on the flat page
+// instead of being compressed into a tiny clipped area.
+func TestTopicSkewReportKeepsPartitionTableIntact(t *testing.T) {
+	st, _, d := newTopicVizState(t)
+	const partCount = 12
+	parts := make([]kafka.PartitionWatermark, 0, partCount)
+	for i := int32(0); i < partCount; i++ {
+		parts = append(parts, kafka.PartitionWatermark{
+			Partition: i, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1, 2},
+			Start: 0, End: int64(100 + i), Count: int64(1000 + i),
+		})
+	}
+	d.Partitions.Set(parts)
+	d.SkewReport.Set(&kafka.PartitionSkewReport{
+		Topic: "orders", TotalCount: 2000, TotalBytes: 20000, BytesKnown: true,
+		Skewed: []int32{0}, Severity: kafka.SkewWarning, Hint: kafka.SkewHintKey,
+		Threshold: kafka.SkewRatioThreshold, DiagnosisBasis: "count+bytes",
+		CheckedAt: time.Now(),
+		Partitions: []kafka.PartitionSkewItem{
+			{Partition: 0, Count: 1000, Bytes: 10000, HasBytes: true, CountShare: 50, BytesShare: 50, Skewed: true, SkewCount: true},
+			{Partition: 1, Count: 100, Bytes: 1000, HasBytes: true, CountShare: 5, BytesShare: 5},
+		},
+	})
+
+	tt := ui.NewTester(func() { Root(st) }, 1280, 800)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if !tt.HasText("分区倾斜诊断") {
+		t.Fatalf("skew report missing; texts=%q", tt.Texts())
+	}
+	tbl, ok := tt.Find("分区水位")
+	if !ok {
+		t.Fatalf("partition table missing after skew report; texts=%q", tt.Texts())
+	}
+	wantMin := float32(49 + partCount*30 - 2)
+	if tbl.H < wantMin {
+		t.Errorf("partition table squeezed by skew report: rect=%+v want H>=%v", tbl, wantMin)
+	}
+	if !tt.HasText("111") {
+		t.Errorf("last partition row missing after skew report; texts=%q", tt.Texts())
+	}
+	// The partition rows stay below the skew report without overlapping it.
+	skew, ok := tt.Find("分区倾斜诊断")
+	if !ok {
+		t.Fatalf("skew report title disappeared")
+	}
+	if tbl.Y < skew.Y+skew.H-1 {
+		t.Errorf("partition table overlaps skew report: table=%+v skew=%+v", tbl, skew)
 	}
 	checkClean(t, tt)
 }

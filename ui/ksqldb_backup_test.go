@@ -86,10 +86,11 @@ func TestBackupDialogPlaintextAndEncrypted(t *testing.T) {
 			t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
-		if err := tt.Click("备份与恢复"); err != nil {
-			t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
+		if err := tt.Click("通用"); err != nil {
+			t.Fatalf("open general category: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
+		scrollSettingsTo(t, tt, "立即备份")
 		if err := tt.Click("备份"); err != nil {
 			t.Fatalf("open backup dialog from settings: %v (texts=%q)", err, tt.Texts())
 		}
@@ -199,10 +200,11 @@ func TestRestoreDialogReplacesConnections(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("备份与恢复"); err != nil {
-		t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
+	if err := tt.Click("通用"); err != nil {
+		t.Fatalf("open general category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "立即备份")
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatalf("open restore dialog from settings: %v (texts=%q)", err, tt.Texts())
 	}
@@ -272,10 +274,11 @@ func TestSettingsStartupAndBackupSection(t *testing.T) {
 			t.Errorf("settings missing %q; texts=%q", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("Topics"); err != nil {
+	if err := tt.Click("消费者与 Topics"); err != nil {
 		t.Fatalf("open topics category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "默认分区数")
 	for _, want := range []string{"创建 Topic 默认值", "默认分区数", "默认副本因子"} {
 		if !tt.HasText(want) {
 			t.Errorf("settings missing %q; texts=%q", want, tt.Texts())
@@ -295,30 +298,31 @@ func TestSettingsStartupAndBackupSection(t *testing.T) {
 		t.Fatalf("toggle auto connect: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("备份与恢复"); err != nil {
-		t.Fatalf("open backup category: %v (texts=%q)", err, tt.Texts())
-	}
-	tt.Frame()
+	scrollSettingsTo(t, tt, "自动备份间隔")
 	for _, want := range []string{"自动备份间隔（小时）", "备份保留份数", "启用自动备份（默认开启）", "备份加密密钥"} {
 		if !tt.HasText(want) {
 			t.Errorf("backup settings missing %q; texts=%q", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("自动备份间隔（小时）"); err != nil {
+	if err := tt.Click("自动备份间隔"); err != nil {
 		t.Fatalf("focus backup interval: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("12")
+	tt.Frame()
+	scrollSettingsTo(t, tt, "备份保留份数")
 	if err := tt.Click("备份保留份数"); err != nil {
 		t.Fatalf("focus backup keep: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("5")
+	scrollSettingsTo(t, tt, "备份加密密钥")
 	if err := tt.Click("备份加密密钥"); err != nil {
 		t.Fatalf("focus backup key: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Type("settings-ui-key")
 	tt.Frame()
+	scrollSettingsTo(t, tt, "立即备份")
 	if err := tt.Click("立即备份"); err != nil {
 		t.Fatalf("click 立即备份 in settings: %v (texts=%q)", err, tt.Texts())
 	}

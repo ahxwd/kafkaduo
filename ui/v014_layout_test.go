@@ -10,11 +10,11 @@ import (
 	"mygo-kafkatool/state"
 )
 
-// TestTopicPartitionsTableScrollsToLastPartition renders a topic with 50
-// partitions (like __consumer_offsets) and verifies that the partition table
-// takes the remaining height and can be scrolled to the last partition instead
-// of being clipped after the first visible rows.
-func TestTopicPartitionsTableScrollsToLastPartition(t *testing.T) {
+// TestTopicPartitionsTableShowsAllPartitionsFlat renders a topic with 50
+// partitions (like __consumer_offsets) and verifies the flat partition module:
+// every partition row is laid out at its natural height (no inner table
+// scroll, no expand toggle) and the page scroll reaches the last row.
+func TestTopicPartitionsTableShowsAllPartitionsFlat(t *testing.T) {
 	p := sampleProfile()
 	st := newTestState(t, p)
 	st.ActiveProfileID.Set(p.ID)
@@ -39,18 +39,28 @@ func TestTopicPartitionsTableScrollsToLastPartition(t *testing.T) {
 	if !tt.HasText("共 50 个分区") {
 		t.Fatalf("partition summary missing; texts=%q", tt.Texts())
 	}
-	if r, ok := tt.Find("49"); ok && r.Y+r.H <= 720 {
-		t.Fatalf("partition 49 should not be visible before scrolling; rect=%+v", r)
-	}
-	// Scroll the partition table body down; the table sits right below its
-	// header row.
-	head, ok := tt.Find("Partition")
+	// The partition table lays out all 50 rows at once (no collapse/expand
+	// control and no capped inner scroll viewport).
+	tbl, ok := tt.Find("分区水位")
 	if !ok {
-		t.Fatalf("table header missing; texts=%q", tt.Texts())
+		t.Fatalf("partition table missing; texts=%q", tt.Texts())
 	}
-	bodyPoint := ui.Point{X: head.Center().X, Y: head.Y + head.H + 80}
-	for i := 0; i < 6; i++ {
-		tt.Scroll(bodyPoint, 0, 400)
+	wantMin := float32(49 + 50*30 - 2)
+	if tbl.H < wantMin {
+		t.Fatalf("partition table does not show all rows: rect=%+v want H>=%v", tbl, wantMin)
+	}
+	if tt.HasText("▸ 分区水位") || tt.HasText("▾ 分区水位") {
+		t.Errorf("partition table should have no expand toggle; texts=%q", tt.Texts())
+	}
+	if r, ok := tt.Find("49"); ok && r.Y+r.H <= 720 {
+		t.Fatalf("partition 49 should be below the fold before scrolling the page; rect=%+v", r)
+	}
+	// Scroll the page down until the last partition row is visible.
+	for i := 0; i < 20; i++ {
+		tt.Scroll(ui.Point{X: 640, Y: 360}, 0, 600)
+		if r, ok := tt.Find("49"); ok && r.Y >= 0 && r.Y+r.H <= 720 {
+			break
+		}
 	}
 	r, ok := tt.Find("49")
 	if !ok {

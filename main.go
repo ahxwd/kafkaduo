@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -32,21 +33,66 @@ func main() {
 	mygo.Updater.SetPrereleases(prefs.EffectiveUpdateChannel() == update.ChannelPrerelease)
 
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
-			Title:          "KafkaDuo",
-			Width:          1380,
-			Height:         880,
-			MinWidth:       1040,
-			MinHeight:      680,
-			TitleBarStyle:  mygo.TitleBarHidden,
-			TitleBarHeight: 38,
-			Opacity:        prefs.EffectiveWindowOpacity(),
-			// Remember where the user left the window.
-			StateKey: "main",
-			Content:  ui.View(func() { uiapp.Root(st) }),
-		})
+		if runtime.GOOS == "darwin" {
+			// Inject settings into the macOS system menu bar (KafkaDuo ▸ 设置…).
+			mygo.App.SetMenu(appMenu(st))
+		}
+		mygo.NewWindow(windowOptions(prefs, st))
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// windowOptions adapts the window chrome to the host OS: macOS uses the app's
+// own traffic-light buttons at the top left, while Windows and Linux keep the
+// native caption buttons at the top right and the title bar reserves room for
+// them through ui.Context.TitleBar.
+func windowOptions(prefs storage.Preferences, st *state.AppState) mygo.WindowOptions {
+	opts := mygo.WindowOptions{
+		Title:          "KafkaDuo",
+		Width:          1380,
+		Height:         880,
+		MinWidth:       1040,
+		MinHeight:      680,
+		TitleBarStyle:  mygo.TitleBarHidden,
+		TitleBarHeight: 38,
+		Opacity:        prefs.EffectiveWindowOpacity(),
+		// Remember where the user left the window.
+		StateKey: "main",
+		Content:  ui.View(func() { uiapp.Root(st) }),
+	}
+	if runtime.GOOS == "darwin" {
+		// The title bar draws the close / minimize / maximize dots itself.
+		opts.HideWindowButtons = true
+	}
+	return opts
+}
+
+// appMenu builds the macOS menu bar: the standard app, edit, view and window
+// menus with a Settings item wired to the in-app settings dialog.
+func appMenu(st *state.AppState) *mygo.Menu {
+	openSettings := func(*mygo.MenuItem, *mygo.Window) {
+		if !st.Locked.Peek() {
+			st.SettingsOpen.Set(true)
+		}
+	}
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout},
+			mygo.Separator(),
+			{ID: "settings", Label: i18n.T("设置…"), Accelerator: "CmdOrCtrl+,", Click: openSettings},
+			mygo.Separator(),
+			{Role: mygo.RoleServices},
+			mygo.Separator(),
+			{Role: mygo.RoleHide},
+			{Role: mygo.RoleHideOthers},
+			{Role: mygo.RoleUnhide},
+			mygo.Separator(),
+			{Role: mygo.RoleQuit},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleViewMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
 }

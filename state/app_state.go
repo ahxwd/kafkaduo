@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-kafkatool/biometric"
 	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/storage"
 )
@@ -126,8 +127,7 @@ type TopicData struct {
 	tailCancel   context.CancelFunc
 	tailGen      int
 	// SubTab: 0 partitions, 1 configs, 2 browse messages, 3 send.
-	SubTab    *ui.Signal[int]
-	ShowParts *ui.Signal[bool]
+	SubTab *ui.Signal[int]
 
 	// Topic configuration state. Loaded lazily when the Configs sub-tab opens.
 	Configs       *ui.Signal[[]kafka.TopicConfig]
@@ -255,6 +255,11 @@ type AppState struct {
 	// reports whether an app lock password is configured.
 	Locked         *ui.Signal[bool]
 	AppLockSet     *ui.Signal[bool]
+	// BiometricAvailable reports whether this device offers a biometric check
+	// (Touch ID on macOS, Windows Hello on Windows) for the lock screen.
+	BiometricAvailable *ui.Signal[bool]
+	// BiometricBusy is true while the OS biometric prompt is showing.
+	BiometricBusy  *ui.Signal[bool]
 	UpdateToken    *ui.Signal[string]
 	Update         *UpdateState
 	autoCheckOnce  sync.Once
@@ -326,6 +331,8 @@ func New(store *storage.Store) *AppState {
 		SettingsOpen:    ui.NewSignal(false),
 		Locked:          ui.NewSignal(false),
 		AppLockSet:      ui.NewSignal(false),
+		BiometricAvailable: ui.NewSignal(biometric.Available() != biometric.KindNone),
+		BiometricBusy:   ui.NewSignal(false),
 		UpdateToken:     ui.NewSignal(""),
 		Update:          newUpdateState(),
 		BackupKey:       ui.NewSignal(""),
@@ -729,7 +736,6 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		TailErr:         ui.NewSignal(""),
 		TailReceived:    ui.NewSignal(0),
 		SubTab:          ui.NewSignal(0),
-		ShowParts:       ui.NewSignal(true),
 		Configs:         ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
 		ConfigFilter:    ui.NewSignal(""),
 		ConfigInputs:    map[string]*ui.Signal[string]{},
@@ -2888,6 +2894,56 @@ func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replicati
 		s.Debugf("topic", tr("创建 Topic 成功 %s"), name)
 		c.AddToast(ui.Toast{Title: tr("已创建 Topic ") + name})
 		s.RefreshTopicsFor(c, p.ID)
+	})
+}
+
+// CreateTopicWithRetention creates a topic and applies retention.ms from the
+// given retention period in hours (0 or less keeps the cluster default).
+func (s *AppState) CreateTopicWithRetention(c *ui.Context, name string, partitions, replication, retentionHours int) {
+	p, ok := s.connectedActiveProfile()
+	if !ok {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Type: "error"})
+		}
+		return
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("Topic 名称不能为空"), Type: "error"})
+		}
+		return
+	}
+	if s.writeBlocked(c, p, kafka.WriteCreateTopic) {
+		return
+	}
+	if partitions < 1 || replication < 1 {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("分区数与副本因子必须大于 0"), Type: "error"})
+		}
+		return
+	}
+	var configs map[string]string
+	if retentionHours > 0 {
+		configs = map[string]string{"retention.ms": strconv.FormatInt(int64(retentionHours)*int64(time.Hour/time.Millisecond), 10)}
+	}
+	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
+		err := kafka.CreateTopicWithConfig(ctx, p, name, int32(partitions), int16(replication), configs)
+		return name, err
+	}, func(name string, err error) {
+		if err != nil {
+			msg := kafka.FriendlyError(err)
+			s.Debugf("topic", tr("创建 Topic 失败 %s：%s"), name, msg)
+			if c != nil {
+				c.AddToast(ui.Toast{Title: tr("创建 Topic 失败"), Description: msg, Type: "error"})
+			}
+			return
+		}
+		s.Debugf("topic", tr("创建 Topic 成功 %s"), name)
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("已创建 Topic ") + name})
+			s.RefreshTopicsFor(c, p.ID)
+		}
 	})
 }
 

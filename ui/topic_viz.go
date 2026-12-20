@@ -16,7 +16,6 @@ const (
 	// matrix so a topic with hundreds of partitions stays a compact map
 	// that fits in its half of the two-column grid.
 	vizMatrixMaxPartitions = 24
-	vizBarRowsHeight       = 108
 )
 
 // skewLevelLabel returns the localized label of a topic skew level.
@@ -319,14 +318,7 @@ func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 			ui.Text(tr("分区消息量")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
 			ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 平均占比 %.1f%% · 显著高于平均线的分区会高亮"), snap.PartitionCount, avgPct)).Style(hintStyle)
 		})
-		rowsH := float32(len(snap.PartitionBars))*21 + 2
-		if rowsH > vizBarRowsHeight {
-			rowsH = vizBarRowsHeight
-		}
-		if rowsH < 44 {
-			rowsH = 44
-		}
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(rowsH), s.Gap(1)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(1)).Children(func() {
 			for _, bar := range snap.PartitionBars {
 				part := bar.PartitionID
 				label := fmt.Sprintf(tr("查看分区 %d 消息"), part)

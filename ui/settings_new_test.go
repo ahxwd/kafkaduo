@@ -90,10 +90,11 @@ func TestSettingsCategorizedNewOptionsPersist(t *testing.T) {
 	if err := tt.Click("侧边栏隐藏内部 Topic（如 __consumer_offsets）"); err != nil {
 		t.Fatalf("toggle hide internal: %v (texts=%q)", err, tt.Texts())
 	}
-	if err := tt.Click("Topics"); err != nil {
+	if err := tt.Click("消费者与 Topics"); err != nil {
 		t.Fatalf("open topics category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "默认分区数")
 	if err := tt.Click("默认分区数"); err != nil {
 		t.Fatalf("focus default partitions: %v (texts=%q)", err, tt.Texts())
 	}
@@ -118,10 +119,11 @@ func TestSettingsCategorizedNewOptionsPersist(t *testing.T) {
 	}
 
 	// Consumers: lag highlight threshold.
-	if err := tt.Click("消费者"); err != nil {
+	if err := tt.Click("消费者与 Topics"); err != nil {
 		t.Fatalf("open consumer category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "Lag 高亮阈值")
 	if err := tt.Click("Lag 高亮阈值"); err != nil {
 		t.Fatalf("focus lag threshold: %v (texts=%q)", err, tt.Texts())
 	}

@@ -1,6 +1,8 @@
 package uiapp
 
 import (
+	"runtime"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -45,6 +47,7 @@ func appDialog(open *ui.Signal[bool], st *state.AppState, fn func(panel ui.Eleme
 		// the window edges so it stays fixed, visible and clickable above
 		// every dialog regardless of the panel's own clipping.
 		backdrop.Children(func() {
+			dialogWindowControls()
 			statusBarRow(st,
 				s.Position(s.Absolute),
 				s.Left(0),
@@ -52,6 +55,21 @@ func appDialog(open *ui.Signal[bool], st *state.AppState, fn func(panel ui.Eleme
 				s.Bottom(0),
 			)
 		})
+	})
+}
+
+// dialogWindowControls pins the custom macOS traffic-light buttons above a
+// modal dialog's backdrop, so settings and every other dialog keep the window
+// controls visible and clickable instead of dimming them under the backdrop.
+// It is a no-op on systems that keep their native caption buttons.
+func dialogWindowControls() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	ui.Box().Style(
+		s.Position(s.Absolute), s.Left(10), s.Top(13),
+	).Children(func() {
+		macWindowControls()
 	})
 }
 
@@ -72,6 +90,7 @@ func appDialogFor[T comparable](item *ui.Signal[T], st *state.AppState, fn func(
 // overlay lets presses outside the status bar fall through to the dialog.
 func dialogStatusBarOverlay(st *state.AppState) {
 	ui.Overlay(func() {
+		dialogWindowControls()
 		ui.Box().Style(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
 			s.Height(statusBarHeight),

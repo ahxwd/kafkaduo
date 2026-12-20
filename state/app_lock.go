@@ -7,10 +7,16 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/biometric"
 )
 
 // MinAppLockPasswordLength is the minimum length of an app lock password.
 const MinAppLockPasswordLength = 4
+
+// BiometricAuthenticator performs the OS biometric check. Tests may replace
+// it to simulate a successful, canceled or failed check.
+var BiometricAuthenticator = biometric.Authenticate
 
 // LockApp locks the app immediately: every connection is disconnected, all
 // workspace tabs and cached cluster data are discarded, open dialogs are
@@ -23,11 +29,11 @@ func (s *AppState) LockApp(c *ui.Context) {
 	s.SettingsOpen.Set(false)
 	closed := s.disconnectAllForLock()
 	s.Locked.Set(true)
-	s.Debugf("lock", tr("应用已锁定：已断开全部连接，关闭 %d 个标签"), closed)
+	s.Debugf("lock", tr("KafkaDuo已锁定：已断开全部连接，关闭 %d 个标签"), closed)
 	if c != nil {
 		c.AddToast(ui.Toast{
-			Title:       tr("应用已锁定"),
-			Description: tr("已断开全部连接，输入应用锁密码解锁"),
+			Title:       tr("KafkaDuo已锁定"),
+			Description: tr("已断开全部连接，输入密码解锁"),
 		})
 	}
 }
@@ -78,6 +84,62 @@ func (s *AppState) UnlockApp(c *ui.Context, password string) bool {
 	s.Locked.Set(false)
 	s.Debugf("lock", "%s", tr("应用已解锁"))
 	return true
+}
+
+// BiometricUnlockEnabled reports whether the lock screen should offer
+// biometric unlock: the device supports it and the preference is on.
+func (s *AppState) BiometricUnlockEnabled() bool {
+	return s.BiometricAvailable.Peek() && s.Prefs.Peek().EffectiveBiometricUnlock()
+}
+
+// UnlockAppWithBiometrics shows the OS biometric prompt off the UI goroutine
+// and unlocks the app once the user passes it. onResult reports the outcome;
+// a canceled prompt reports ok=false with biometric.ErrCanceled. With a nil
+// context (tests, headless use) the check runs synchronously.
+func (s *AppState) UnlockAppWithBiometrics(c *ui.Context, onResult func(ok bool, err error)) {
+	report := func(ok bool, err error) {
+		if onResult != nil {
+			onResult(ok, err)
+		}
+	}
+	if !s.Locked.Peek() {
+		report(true, nil)
+		return
+	}
+	if !s.AppLockSet.Peek() {
+		s.Locked.Set(false)
+		report(true, nil)
+		return
+	}
+	if !s.BiometricUnlockEnabled() {
+		report(false, biometric.ErrUnsupported)
+		return
+	}
+	if s.BiometricBusy.Peek() {
+		return
+	}
+	finish := func(err error) {
+		s.BiometricBusy.Set(false)
+		if err != nil {
+			s.Debugf("lock", tr("生物识别解锁失败：%s"), err.Error())
+			report(false, err)
+			return
+		}
+		if s.Locked.Peek() {
+			s.Locked.Set(false)
+			s.Debugf("lock", "%s", tr("已通过生物识别解锁"))
+		}
+		report(true, nil)
+	}
+	s.BiometricBusy.Set(true)
+	if c == nil {
+		finish(BiometricAuthenticator(tr("解锁 KafkaDuo")))
+		return
+	}
+	go func() {
+		err := BiometricAuthenticator(tr("解锁 KafkaDuo"))
+		c.Post(func() { finish(err) })
+	}()
 }
 
 // SetAppLockPassword configures or changes the app lock password. When a

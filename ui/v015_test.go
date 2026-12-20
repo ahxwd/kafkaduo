@@ -115,10 +115,11 @@ func TestSettingsTimezoneMonitorWindowAndAutoDecode(t *testing.T) {
 	}
 	tt.Frame()
 
-	if err := tt.Click("消费者"); err != nil {
+	if err := tt.Click("消费者与 Topics"); err != nil {
 		t.Fatalf("open monitor category: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	scrollSettingsTo(t, tt, "Lag 心跳窗口")
 	if err := tt.Click("Lag 心跳窗口"); err != nil {
 		t.Fatalf("open heartbeat window select: %v (texts=%q)", err, tt.Texts())
 	}

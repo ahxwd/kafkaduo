@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"fmt"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -22,6 +23,11 @@ func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences) {
 	if w := mygo.CurrentWindow(); w != nil {
 		w.SetOpacity(prefs.EffectiveWindowOpacity())
 	}
+	if mygo.App.IsReady() {
+		mygo.Theme.SetSource(ThemeSourceFor(prefs.Theme))
+	}
+	applyWindowTheme(c, prefs.Theme, prefs.EffectiveFontFamily())
+	applyAppIcon(prefs.EffectiveAppIcon())
 }
 
 // Root builds the whole window: a resizable split between the sidebar and the
@@ -34,7 +40,6 @@ func Root(st *state.AppState) {
 	// follow the system appearance, the editor-inspired ones pin their own
 	// theme on the window.
 	prefs := st.Prefs.Peek()
-	applyWindowTheme(c, prefs.Theme)
 	setMessageTimeMode(prefs.EffectiveMessageTimeMode())
 	setMessageTimeLocation(loadTimeZone(prefs.EffectiveTimeZone()))
 	applyDisplayPrefs(c, prefs)
@@ -139,12 +144,12 @@ func Root(st *state.AppState) {
 	showRestore := ui.NewSignal(false)
 
 	// While locked, only the lock screen is rendered: the sidebar, workspace
-	// tabs and dialogs are gone, so no cluster data stays visible.
-	ui.DynamicOn(st.Locked.Get, func(locked bool) {
-		if locked {
-			lockScreen(st)
-			return
-		}
+	// tabs and dialogs are gone, so no cluster data stays visible. Show
+	// switches between the two branches so the lock screen's Enter/Exit
+	// transition plays on lock and unlock.
+	ui.Show(st.Locked, func() {
+		lockScreen(st)
+	}, func() {
 		// Rebuild the whole view when the UI language, font size or sidebar side
 		// changes so every static label switches together and the shared styles
 		// pick up the new text scale.
@@ -156,7 +161,8 @@ func Root(st *state.AppState) {
 			i18n.Set(p.EffectiveLanguage())
 			setFontScale(p.EffectiveFontScale())
 			sidebarOnRight := p.EffectiveSidebarPosition() == "right"
-			ui.Column().Style(fillCol).OnPointerMove(func(float32, float32) { touchActivity() }).
+			ui.Column().Style(fillCol, ui.Animate(lockScreenMotion), s.Enter(s.Opacity(0))).
+				OnPointerMove(func(float32, float32) { touchActivity() }).
 				OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
 				// Custom window title bar: icon-only settings and sidebar
 				// toggle at the far left of the row that also hosts the native
@@ -202,10 +208,11 @@ func Root(st *state.AppState) {
 const windowTitleBarHeight float32 = 38
 
 // windowTitleBar draws the app's own title bar on a window with a hidden
-// native title bar. Settings and the sidebar collapse/expand toggle are
-// icon-only buttons at the far left, sitting in the same row as the system's
-// minimize / maximize / close buttons; padding on the right keeps clear of
-// them.
+// native title bar. The controls follow the host system: macOS draws the
+// close / minimize / maximize dots at the far left and Windows / Linux keep
+// their native caption buttons at the right (reserved through TitleBar()).
+// Settings and the sidebar collapse/expand toggle are icon-only buttons at
+// the left of the remaining row.
 func windowTitleBar(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 	c := ui.Current()
 	bar := c.TitleBar()
@@ -215,14 +222,21 @@ func windowTitleBar(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 		if h < windowTitleBarHeight {
 			h = windowTitleBarHeight
 		}
+		left := b.Left + space2
+		if runtime.GOOS == "darwin" && b.Left == 0 {
+			left = 10
+		}
 		return s.Of(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 			s.Width(s.Fill), s.Height(h), s.MinHeight(h), s.NoShrink(true),
-			s.Padding(0, b.Right+space2, 0, b.Left+space2),
+			s.Padding(0, b.Right+space2, 0, left),
 			s.Background(s.Palette.Surface),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 		)
 	})).Children(func() {
+		if runtime.GOOS == "darwin" {
+			macWindowControls()
+		}
 		ui.Button("").Label(tr("打开设置")).Tooltip(tr("设置与在线更新")).Style(titleBarIconBtn).OnClick(func() {
 			st.SettingsOpen.Set(true)
 		}).Children(func() {
@@ -251,6 +265,45 @@ func windowTitleBar(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 			})
 		})
 		ui.Spacer()
+	})
+}
+
+// macWindowControls draws the three macOS traffic-light buttons at the top
+// left of the custom title bar. The native window buttons are hidden on
+// macOS (WindowOptions.HideWindowButtons) so these always show above the
+// app's own title bar and follow the same red / yellow / green layout.
+func macWindowControls() {
+	ui.Row().Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, space2, 0, 0),
+	).Children(func() {
+		windowDot(tr("关闭窗口"), "×", s.Hex("#ff5f57"), func(w *mygo.Window) { w.Close() })
+		windowDot(tr("最小化窗口"), "−", s.Hex("#febc2e"), func(w *mygo.Window) { w.Minimize() })
+		windowDot(tr("最大化窗口"), "+", s.Hex("#28c840"), func(w *mygo.Window) { w.ToggleMaximize() })
+	})
+}
+
+// windowDot renders one 12 DIP macOS-style circular window button. Like the
+// system's traffic lights, the glyph appears on hover so the dots read as
+// close / minimize / maximize controls.
+func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
+	hover := ui.NewSignal(false)
+	ui.Button("").Label(label).Tooltip(label).Style(
+		s.Width(12), s.Height(12), s.MinWidth(12), s.MinHeight(12), s.Padding(0),
+		s.Radius(6), s.BorderWidth(0), s.Background(color), s.NoShrink(true),
+		s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer),
+		s.Hover(s.Shadow(s.BoxShadow{Blur: 6, Spread: 1, Color: color.Alpha(0.55)})),
+	).OnHover(func(in bool) { hover.Set(in) }).OnClick(func() {
+		if w := mygo.CurrentWindow(); w != nil {
+			action(w)
+		}
+	}).Children(func() {
+		ui.Show(hover, func() {
+			ui.Text(glyph).Style(
+				s.FontSize(fs(10)), s.FontWeight(s.Bold), s.LineHeight(1),
+				s.TextColor(s.RGBA(0, 0, 0, 0.62)),
+			)
+		})
 	})
 }
 
