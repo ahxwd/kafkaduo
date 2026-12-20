@@ -242,23 +242,20 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		})
 	})
 
-	// Delete confirmation.
-	needDeleteTyped := p.RequiresTypedConfirm(kafka.WriteDeleteTopic)
+	// Delete confirmation: every environment must type the confirmation word.
 	appDialog(confirmDelete, st, func(panel ui.Element) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
 		ui.Text(tr("删除 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"), tab.Topic)).
 			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
-		if needDeleteTyped {
-			prodConfirmField(deleteTyped, "Topic", tab.Topic)
-		}
+		deleteConfirmField(deleteTyped)
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
-				return needDeleteTyped && !typedConfirmOK(deleteTyped, tab.Topic)
+				return !deleteConfirmOK(deleteTyped)
 			}).OnClick(func() {
-				if needDeleteTyped && !typedConfirmOK(deleteTyped, tab.Topic) {
+				if !deleteConfirmOK(deleteTyped) {
 					return
 				}
 				confirmDelete.Set(false)
@@ -461,8 +458,8 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 	if readOnly {
 		delRecTip = tr("只读模式已开启，禁止删除记录")
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, space4, space3, space4), s.Gap(space2)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, space4, space3, space4), s.Gap(space3)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("分区（Partitions）")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				if len(d.Partitions.Get()) == 0 {
@@ -503,7 +500,7 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 		ui.Show(d.ShowParts, func() {
 			ui.Box().Style(tableBox, s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				cols := []ui.TableColumn{
-					{Title: "Partition", Width: 86, Align: s.End},
+					{Title: "Partition", Width: 86, MinWidth: 86, Align: s.End},
 					{Title: "Leader", Width: 70, Align: s.End},
 					{Title: "Replicas", Width: 110},
 					{Title: "ISR", Width: 110},
@@ -559,8 +556,8 @@ func skewReportCard(d *state.TopicData) {
 			tone = "danger"
 			label = tr("严重分区倾斜")
 		}
-		ui.Column().Style(cardCol, s.Gap(space1)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("分区倾斜诊断")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
 				pill(label, tone)
 				ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 总消息 %s · 总大小 %s · 阈值 %.1f× 平均占比"),
@@ -581,27 +578,30 @@ func skewReportCard(d *state.TopicData) {
 				hint = tr("消息条数与字节量都明显倾斜：可能是 Key 分布问题叠加超大消息，建议同时检查 Key 分布与单条消息大小。")
 			}
 			if hint != "" {
-				ui.Text(hint).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning), s.LineHeight(1.45))
+				ui.Text(hint).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(s.Palette.Warning), s.LineHeight(1.45))
 			}
 			if rep.BytesError != "" {
 				ui.Text(tr("未能获取分区磁盘大小，以下仅按消息条数诊断：") + rep.BytesError).Style(hintStyle)
 			}
 			rows := rep.Partitions
-			height := float32(32+len(rows)*26) + 4
-			if height > 156 {
-				height = 156
+			// 16px table box padding + 33px header/divider + 26px rows keeps
+			// the bottom row fully visible up to 7 rows, then the table body
+			// scrolls.
+			height := float32(50 + len(rows)*26)
+			if height > 232 {
+				height = 232
 			}
-			if height < 60 {
-				height = 60
+			if height < 82 {
+				height = 82
 			}
 			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 				cols := []ui.TableColumn{
-					{Title: "Partition", Width: 70, Align: s.End},
-					{Title: tr("消息条数"), Width: 0, Align: s.End},
-					{Title: tr("条数占比"), Width: 86, Align: s.End},
-					{Title: tr("磁盘大小"), Width: 96, Align: s.End},
-					{Title: tr("大小占比"), Width: 86, Align: s.End},
-					{Title: tr("状态"), Width: 150},
+					{Title: "Partition", Width: 92, MinWidth: 92, Align: s.End},
+					{Title: tr("消息条数"), Width: 0, MinWidth: 96, Align: s.End},
+					{Title: tr("条数占比"), Width: 86, MinWidth: 86, Align: s.End},
+					{Title: tr("磁盘大小"), Width: 96, MinWidth: 96, Align: s.End},
+					{Title: tr("大小占比"), Width: 86, MinWidth: 86, Align: s.End},
+					{Title: tr("状态"), Width: 150, MinWidth: 120},
 				}
 				rowColor := func(it kafka.PartitionSkewItem) s.Color {
 					if !it.Skewed {

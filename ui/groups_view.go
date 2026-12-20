@@ -265,30 +265,25 @@ func GroupsView(st *state.AppState) {
 }
 
 // deleteGroupDialog asks for a second confirmation before deleting an empty
-// consumer group. Production connections additionally require typing the
-// group name.
+// consumer group. Every environment requires typing the confirmation word.
 func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, typed *ui.Signal[string]) {
 	appDialogFor(confirmDelete, st, func(group string, panel ui.Element) {
 		panel.Label(tr("删除消费组"))
 		panel.Style(s.Width(460), s.Padding(18), s.Gap(12))
 		c := ui.Current()
-		p, _ := st.ActiveProfileSnapshot()
-		needTyped := p.RequiresTypedConfirm(kafka.WriteDeleteGroup)
 		ui.Text(tr("删除消费组")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(fmt.Sprintf(tr("确定要删除消费组 “%s” 吗？仅非活跃的空消费组可以删除，删除后其已提交的 Offset 记录将被清除且不可恢复。"), group)).
 			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
 		if detail := gd.Detail.Peek(); detail != nil && detail.Group == group {
 			kvRow(tr("当前状态"), fmt.Sprintf(tr("%s · %d 个成员"), detail.State, len(detail.Members)))
 		}
-		if needTyped {
-			prodConfirmField(typed, tr("消费组"), group)
-		}
+		deleteConfirmField(typed)
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
-				return needTyped && !typedConfirmOK(typed, group)
+				return !deleteConfirmOK(typed)
 			}).OnClick(func() {
-				if needTyped && !typedConfirmOK(typed, group) {
+				if !deleteConfirmOK(typed) {
 					return
 				}
 				confirmDelete.Set("")
@@ -440,8 +435,8 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 	} else if !deletable {
 		deleteTip = tr("消费组存在活跃成员，无法删除")
 	}
-	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+	ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(d.Group).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
 			ui.Button("↻").Label(tr("刷新当前消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 				Disabled(func() bool { return gd.DetailLoading.Get() }).
@@ -459,7 +454,7 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 			ui.Spacer()
 			ui.Text(fmt.Sprintf("Coordinator: #%d %s", d.CoordinatorID, d.CoordinatorHost)).Style(hintStyle, s.NoWrap(true))
 		})
-		ui.Row().Style(s.Gap(space4), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(space4), s.Wrap(true)).Children(func() {
 			statBlock(tr("成员"), fmt.Sprintf("%d", len(d.Members)))
 			statBlock(tr("分区"), fmt.Sprintf("%d", len(d.Partitions)))
 			statBlock(tr("总积压 Lag"), formatCount(d.TotalLag))
@@ -472,7 +467,7 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 }
 
 func statBlock(label, value string) {
-	ui.Column().Style(s.Gap(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(hintStyle, s.NoWrap(true))
 		ui.Text(value).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.NoWrap(true))
 	})
@@ -518,9 +513,11 @@ func detailMembers(d *kafka.GroupDetail) {
 		if rows > 6 {
 			rows = 6
 		}
-		height := float32(38 + rows*30)
-		if height < 76 {
-			height = 76
+		// 16px table box padding + 33px header/divider + rows of 30px keeps
+		// the last row fully visible instead of clipping it.
+		height := float32(49 + rows*30)
+		if height < 82 {
+			height = 82
 		}
 		ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 			cols := []ui.TableColumn{
@@ -565,7 +562,7 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 	}, nil)
 	ui.Column().Style(cardStyle).Children(func() {
 		barBtn := s.Of(smallBtn, s.Height(28), s.MinHeight(28), s.Padding(0, 10))
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间")).Style(hintStyle)
 			ui.Spacer()

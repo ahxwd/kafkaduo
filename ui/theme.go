@@ -48,6 +48,8 @@ var (
 	cardCol           s.Attr
 	tableBox          s.Attr
 	insetBox          s.Attr
+	vizPanel          s.Attr
+	vizPanelFull      s.Attr
 	muted             s.Attr
 	small             s.Attr
 	tiny              s.Attr
@@ -138,6 +140,20 @@ func rebuildStyles() {
 	)
 	insetBox = s.Of(
 		s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	)
+	// vizPanel is the inset panel used by the Topic / Consumer
+	// visualization sub-blocks. Paired panels grow to share their row and
+	// stretch to equal height, and full-width panels use vizPanelFull.
+	vizPanel = s.Of(
+		s.Direction(s.Vertical), s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Grow(1), s.MinWidth(280),
+	)
+	vizPanelFull = s.Of(
+		s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd),
 		s.Background(s.Palette.Background),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	)
@@ -415,6 +431,27 @@ func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 // typedConfirmOK reports whether the typed resource name matches the target.
 func typedConfirmOK(input *ui.Signal[string], want string) bool {
 	return strings.TrimSpace(input.Get()) == want
+}
+
+// deleteConfirmWord returns the word the user must type to confirm a delete
+// action. Unlike the production resource-name gate, this applies to every
+// connection environment (dev / test / staging / prod).
+func deleteConfirmWord() string { return tr("确认") }
+
+// deleteConfirmField renders the mandatory manual confirmation input for
+// destructive delete actions (Topic / consumer group) in every environment.
+func deleteConfirmField(input *ui.Signal[string]) {
+	want := deleteConfirmWord()
+	ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
+		ui.Text(fmt.Sprintf(tr("删除操作不可恢复：请输入“%s”以继续。"), want)).
+			Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+		ui.TextInput(input).Placeholder(want).Label(tr("输入确认以删除")).Style(s.Width(s.Fill))
+	})
+}
+
+// deleteConfirmOK reports whether the delete confirmation word was typed.
+func deleteConfirmOK(input *ui.Signal[string]) bool {
+	return strings.TrimSpace(input.Get()) == deleteConfirmWord()
 }
 
 // lagDeltaTone maps a lag delta to a semantic tone: a growing backlog is a

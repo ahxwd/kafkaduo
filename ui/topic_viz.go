@@ -13,11 +13,10 @@ import (
 
 const (
 	// vizMatrixMaxPartitions caps the columns of the Broker × Partition
-	// matrix so a topic with hundreds of partitions stays a compact map.
-	vizMatrixMaxPartitions = 48
-	vizBarTrackWidth       = 170
+	// matrix so a topic with hundreds of partitions stays a compact map
+	// that fits in its half of the two-column grid.
+	vizMatrixMaxPartitions = 24
 	vizBarRowsHeight       = 108
-	vizSparklineWidth      = 220
 )
 
 // skewLevelLabel returns the localized label of a topic skew level.
@@ -87,10 +86,11 @@ func vizRoleColor(role string) s.Color {
 }
 
 // vizKPI renders one compact KPI block: a muted no-wrap label above a bold
-// no-wrap value with an optional suffix. Fixed minimum width and NoShrink
-// keep neighbouring KPI numbers and labels from wrapping into each other.
+// no-wrap value with an optional suffix. Growing and a fixed minimum width
+// spread the KPIs across the full card width while keeping neighbouring
+// labels and numbers from wrapping into each other.
 func vizKPI(label, value, sub, tone string) {
-	ui.Column().Style(s.Gap(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(110), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(hintStyle, s.NoWrap(true))
 		ui.Row().Style(s.Gap(space1), s.Align(s.End)).Children(func() {
 			ui.Text(value).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.NoWrap(true), s.TextColor(vizTextColor(tone)))
@@ -98,6 +98,14 @@ func vizKPI(label, value, sub, tone string) {
 				ui.Text(sub).Style(s.FontSize(fs(11)), s.FontWeight(s.Medium), s.NoWrap(true), s.TextColor(vizTextColor(tone)))
 			}
 		})
+	})
+}
+
+// vizFact renders one compact label/value fact inside the skew summary panel.
+func vizFact(label, value string) {
+	ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
+		ui.Text(label).Style(hintStyle, s.NoWrap(true))
+		ui.Text(value).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.NoWrap(true))
 	})
 }
 
@@ -128,10 +136,10 @@ func topicVizDiagnosis(snap kafka.TopicVizSnapshot) (string, string) {
 }
 
 // topicVizCard renders the read-only Topic visualization at the top of the
-// Partitions page: a 4-KPI summary strip with a one-sentence diagnosis, the
-// Broker × Partition matrix, per-partition message volume bars and a compact
-// throughput curve. Clicking a matrix cell or a bar jumps to the message
-// preview with that partition preselected.
+// Partitions page: a full-width 4-KPI strip, a two-column grid (Broker ×
+// Partition matrix beside the skew summary with the throughput curve) and a
+// full-width per-partition message volume bar chart. Clicking a matrix cell
+// or a bar jumps to the message preview with that partition preselected.
 func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 	ui.Dynamic(func() {
 		parts := d.Partitions.Get()
@@ -146,17 +154,17 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 			d.SubTab.Set(subTabMessages)
 		}
 
-		ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("分区分布可视化")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
 				pill(skewLevelLabel(snap.SkewLevel), skewLevelTone(snap.SkewLevel))
 				ui.Text(tr("基于分区水位估算，点击色块或条形可跳转到该分区的消息预览")).Style(hintStyle, s.Grow(1), s.MinWidth(160))
 			})
 
-			// KPI strip: estimated total (+delta), balance score, ISR health
-			// and watermark span.
-			ui.Row().Style(s.Gap(space4), s.Wrap(true), s.Align(s.End)).Children(func() {
-				ui.Column().Style(s.Gap(1), s.MinWidth(120), s.NoShrink(true)).Children(func() {
+			// KPI top bar: estimated total (+delta), balance score, ISR
+			// health and watermark span, spread across the full width.
+			ui.Row().Style(s.Width(s.Fill), s.Gap(space4), s.Wrap(true), s.Align(s.End)).Children(func() {
+				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(120), s.NoShrink(true)).Children(func() {
 					ui.Text(tr("估算总量")).Style(hintStyle, s.NoWrap(true))
 					ui.Row().Style(s.Gap(space1), s.Align(s.End)).Children(func() {
 						ui.Text(formatExact(snap.TotalMessages)).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.NoWrap(true))
@@ -183,12 +191,11 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 				vizKPI(tr("水位跨度"), formatCount(snap.WatermarkSpan), "", "")
 			})
 
-			diagText, diagTone := topicVizDiagnosis(snap)
-			ui.Text(diagText).Style(s.FontSize(fs(12)), s.TextColor(vizTextColor(diagTone)), s.LineHeight(1.4))
-
-			ui.Row().Style(s.Gap(space4), s.Wrap(true), s.Align(s.Start)).Children(func() {
+			// Two-column grid: Broker × Partition matrix on the left and
+			// the skew summary (diagnosis + throughput) on the right.
+			ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true), s.Align(s.Stretch)).Children(func() {
 				topicBrokerMatrix(snap, jump)
-				topicThroughputCurve(samples)
+				topicSkewSummary(snap, samples)
 			})
 
 			topicPartitionBars(snap, jump)
@@ -201,10 +208,10 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 // lagging replica / missing). Hovering shows details and clicking jumps to
 // the partition's message preview.
 func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
-	ui.Column().Style(s.Gap(space1), s.MinWidth(220)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+	ui.Column().Style(vizPanel).Label(tr("Broker 矩阵面板")).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("Broker × Partition 分布")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
-			ui.Text(tr("Leader / ISR 副本 / 落后副本 / 缺失")).Style(hintStyle, s.NoWrap(true))
+			ui.Text(tr("Leader / ISR 副本 / 落后副本 / 缺失")).Style(hintStyle)
 		})
 		if len(snap.BrokerIDs) == 0 || len(snap.PartitionBars) == 0 {
 			ui.Text(tr("暂无 Broker 副本信息")).Style(hintStyle)
@@ -221,7 +228,7 @@ func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
 			cols = cols[:vizMatrixMaxPartitions]
 		}
 		for _, broker := range snap.BrokerIDs {
-			ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(2)).Children(func() {
 				ui.Text(fmt.Sprintf("B%d", broker)).Style(tiny, muted, s.Width(30), s.NoShrink(true), s.NoWrap(true))
 				for _, bar := range cols {
 					part := bar.PartitionID
@@ -251,20 +258,75 @@ func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
 	})
 }
 
-// topicPartitionBars renders one horizontal bar per partition with its share
-// of the topic's messages. Partitions clearly above the average line are
-// highlighted; clicking a row jumps to that partition's message preview.
+// topicSkewSummary renders the right column of the Topic visualization grid:
+// the one-sentence skew diagnosis, the hottest partition / average share /
+// skewed partitions facts, and the throughput mini curve.
+func topicSkewSummary(snap kafka.TopicVizSnapshot, samples []kafka.SamplePoint) {
+	diagText, diagTone := topicVizDiagnosis(snap)
+	avgPct := 0.0
+	if snap.PartitionCount > 0 {
+		avgPct = 100.0 / float64(snap.PartitionCount)
+	}
+	hotPart := int32(-1)
+	hotShare := 0.0
+	hotCount := int64(-1)
+	var skewed []int32
+	for _, bar := range snap.PartitionBars {
+		if bar.Count > hotCount {
+			hotCount = bar.Count
+			hotPart = bar.PartitionID
+			hotShare = bar.SharePct
+		}
+		if bar.Skewed {
+			skewed = append(skewed, bar.PartitionID)
+		}
+	}
+	hotText := "—"
+	if hotPart >= 0 {
+		hotText = fmt.Sprintf("P%d · %.1f%%", hotPart, hotShare)
+	}
+	skewText := tr("无")
+	if len(skewed) > 0 {
+		skewText = joinInts(skewed)
+	}
+	ui.Column().Style(vizPanel).Label(tr("倾斜摘要面板")).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Text(tr("倾斜摘要")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
+			pill(skewLevelLabel(snap.SkewLevel), skewLevelTone(snap.SkewLevel))
+		})
+		ui.Text(diagText).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(vizTextColor(diagTone)), s.LineHeight(1.4))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(space4), s.Wrap(true), s.Align(s.Start)).Children(func() {
+			vizFact(tr("最高分区"), hotText)
+			vizFact(tr("平均占比"), fmt.Sprintf("%.1f%%", avgPct))
+			vizFact(tr("倾斜分区"), skewText)
+		})
+		hDivider()
+		topicThroughputCurve(samples)
+	})
+}
+
+// topicPartitionBars renders one full-width horizontal bar per partition
+// with its share of the topic's messages. Partitions clearly above the
+// average line are highlighted; clicking a row jumps to that partition's
+// message preview.
 func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 	avgPct := 0.0
 	if snap.PartitionCount > 0 {
 		avgPct = 100.0 / float64(snap.PartitionCount)
 	}
-	ui.Column().Style(s.Gap(space1)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+	ui.Column().Style(vizPanelFull).Label(tr("分区消息量面板")).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("分区消息量")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
-			ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 平均占比 %.1f%% · 显著高于平均线的分区会高亮"), snap.PartitionCount, avgPct)).Style(hintStyle, s.NoWrap(true))
+			ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 平均占比 %.1f%% · 显著高于平均线的分区会高亮"), snap.PartitionCount, avgPct)).Style(hintStyle)
 		})
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(vizBarRowsHeight), s.Gap(1)).Children(func() {
+		rowsH := float32(len(snap.PartitionBars))*21 + 2
+		if rowsH > vizBarRowsHeight {
+			rowsH = vizBarRowsHeight
+		}
+		if rowsH < 44 {
+			rowsH = 44
+		}
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(rowsH), s.Gap(1)).Children(func() {
 			for _, bar := range snap.PartitionBars {
 				part := bar.PartitionID
 				label := fmt.Sprintf(tr("查看分区 %d 消息"), part)
@@ -277,21 +339,24 @@ func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 					tip += tr("（明显高于平均线）")
 				}
 				ui.Row().Style(
-					s.Align(s.Center), s.Gap(space2), s.Padding(1, 2), s.Radius(radiusSm),
+					s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Padding(1, 2), s.Radius(radiusSm),
 					s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 				).Label(label).Tooltip(tip).OnClick(func() { jump(part) }).Children(func() {
 					ui.Text(fmt.Sprintf("P%d", part)).Style(tiny, monoStyle, s.Width(44), s.NoShrink(true), s.NoWrap(true))
 					ui.Box().Style(
-						s.Width(vizBarTrackWidth), s.Height(8), s.Radius(4), s.NoShrink(true),
+						s.Grow(1), s.MinWidth(120), s.Height(8), s.Radius(4),
 						s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip),
 					).Children(func() {
-						w := float32(bar.SharePct / 100 * float64(vizBarTrackWidth))
-						if bar.Count > 0 && w < 2 {
-							w = 2
+						if bar.SharePct <= 0 {
+							return
 						}
-						if w > 0 {
-							ui.Box().Style(s.Width(w), s.Height(8), s.Radius(4), s.Background(color))
+						fill := s.Of(
+							s.Width(s.Percent(float32(bar.SharePct))), s.Height(8), s.Radius(4), s.Background(color),
+						)
+						if bar.Count > 0 {
+							fill = s.Of(fill, s.MinWidth(2))
 						}
+						ui.Box().Style(fill)
 					})
 					ui.Text(fmt.Sprintf("%.1f%%", bar.SharePct)).Style(tiny, s.Width(48), s.NoShrink(true), s.NoWrap(true))
 					ui.Text(formatCount(bar.Count)).Style(tiny, muted, s.Width(56), s.NoShrink(true), s.NoWrap(true))
@@ -311,11 +376,11 @@ func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 // sample ring. Fewer than two samples render a single-line empty state and
 // never a blank chart frame.
 func topicThroughputCurve(samples []kafka.SamplePoint) {
-	ui.Column().Style(s.Gap(space1), s.MinWidth(200)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
 		if len(samples) < 2 {
-			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("吞吐（实时消费）")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
-				ui.Text(tr("采样中：实时消费或刷新后积累 2 个以上采样点自动绘制吞吐曲线")).Style(hintStyle, s.Grow(1), s.MinWidth(160))
+				ui.Text(tr("采样中：实时消费或刷新后积累 2 个以上采样点自动绘制吞吐曲线")).Style(hintStyle, s.Grow(1), s.MinWidth(160), s.LineHeight(1.4))
 			})
 			return
 		}
@@ -324,14 +389,14 @@ func topicThroughputCurve(samples []kafka.SamplePoint) {
 			vals = append(vals, p.MsgPerSec)
 		}
 		latest := samples[len(samples)-1]
-		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("吞吐（实时消费）")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
 			ui.Text(fmt.Sprintf(tr("最新 %.1f 条/秒"), latest.MsgPerSec)).Style(small, s.NoWrap(true))
 			ui.Text(fmt.Sprintf(tr("样本 %d 个"), len(samples))).Style(hintStyle, s.NoWrap(true))
 		})
 		ui.Box().Style(
-			s.Width(vizSparklineWidth), s.Height(46), s.Radius(radiusSm),
-			s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Width(s.Fill), s.Height(46), s.Radius(radiusSm),
+			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		).Draw(func(p *ui.Painter, r ui.Rect) {
 			inner := ui.Rect{X: r.X + 6, Y: r.Y + 5, W: r.W - 12, H: r.H - 10}
 			drawSparkline(p, inner, vals, s.Palette.Accent)

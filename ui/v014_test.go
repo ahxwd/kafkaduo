@@ -239,8 +239,8 @@ func TestProdTypedConfirmDialogs(t *testing.T) {
 			t.Fatalf("click delete topic: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
-		if !tt.HasText("生产环境高危操作：请输入 Topic “orders” 以确认。") {
-			t.Fatalf("prod confirm hint missing; texts=%q", tt.Texts())
+		if !tt.HasText("删除操作不可恢复：请输入“确认”以继续。") {
+			t.Fatalf("delete confirm hint missing; texts=%q", tt.Texts())
 		}
 		if err := tt.Click("确认删除"); err != nil {
 			t.Fatalf("click disabled confirm: %v", err)
@@ -447,8 +447,8 @@ func TestProdTypedConfirmGroupDialogs(t *testing.T) {
 		if !tt.HasText("确定要删除消费组 “empty-group” 吗？仅非活跃的空消费组可以删除") {
 			t.Fatalf("delete group dialog missing; texts=%q", tt.Texts())
 		}
-		if !tt.HasText("生产环境高危操作：请输入 消费组 “empty-group” 以确认。") {
-			t.Fatalf("prod confirm hint missing; texts=%q", tt.Texts())
+		if !tt.HasText("删除操作不可恢复：请输入“确认”以继续。") {
+			t.Fatalf("delete confirm hint missing; texts=%q", tt.Texts())
 		}
 		if err := tt.Click("确认删除"); err != nil {
 			t.Fatalf("click disabled confirm: %v", err)
@@ -457,10 +457,10 @@ func TestProdTypedConfirmGroupDialogs(t *testing.T) {
 		if confirmDelete.Peek() != "empty-group" {
 			t.Errorf("dialog closed while confirm disabled: %q", confirmDelete.Peek())
 		}
-		if err := tt.Click("输入资源名确认"); err != nil {
+		if err := tt.Click("输入确认以删除"); err != nil {
 			t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
 		}
-		tt.Type("empty-group")
+		tt.Type("确认")
 		tt.Frame()
 		// Disconnect so the confirmed delete stops at the connection check.
 		st.ConnStates.Set(map[string]state.ConnState{})
@@ -560,8 +560,8 @@ func TestProdTypedConfirmDeleteTopicE2E(t *testing.T) {
 		t.Fatalf("click delete topic: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("生产环境高危操作：请输入 Topic “orders” 以确认。") {
-		t.Fatalf("prod confirm hint missing; texts=%q", tt.Texts())
+	if !tt.HasText("删除操作不可恢复：请输入“确认”以继续。") {
+		t.Fatalf("delete confirm hint missing; texts=%q", tt.Texts())
 	}
 	// Confirm is disabled before typing.
 	if err := tt.Click("确认删除"); err != nil {
@@ -575,10 +575,10 @@ func TestProdTypedConfirmDeleteTopicE2E(t *testing.T) {
 		t.Fatalf("topic deleted before confirmation was typed")
 	}
 
-	if err := tt.Click("输入资源名确认"); err != nil {
+	if err := tt.Click("输入确认以删除"); err != nil {
 		t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
 	}
-	tt.Type("orders")
+	tt.Type("确认")
 	tt.Frame()
 	if err := tt.Click("确认删除"); err != nil {
 		t.Fatalf("click enabled confirm: %v (texts=%q)", err, tt.Texts())
@@ -874,8 +874,15 @@ func TestDeleteGroupDialogAndDisabledState(t *testing.T) {
 	if !tt.HasText("Empty · 0 个成员") {
 		t.Errorf("dialog missing current state row; texts=%q", tt.Texts())
 	}
-	if tt.HasText("生产环境高危操作") {
-		t.Errorf("non-prod dialog should not require typed confirmation; texts=%q", tt.Texts())
+	if !tt.HasText("删除操作不可恢复：请输入“确认”以继续。") {
+		t.Errorf("non-prod delete dialog should also require typing 确认; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatalf("click disabled confirm: %v", err)
+	}
+	tt.Frame()
+	if confirmDelete.Peek() != "empty-group" {
+		t.Errorf("dialog closed before 确认 was typed: %q", confirmDelete.Peek())
 	}
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("cancel delete: %v", err)
