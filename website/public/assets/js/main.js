@@ -1,10 +1,9 @@
-/* KafkaDuo 官网交互：导航、主题切换、滚动揭示、截图灯箱、代码复制。零依赖。 */
+/* KafkaDuo 官网交互：导航、主题切换、灯箱与滚动状态。零依赖。 */
 (function () {
   'use strict';
 
   var doc = document.documentElement;
   var body = document.body;
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- 1. 顶部栏滚动阴影 ---------- */
   var header = document.querySelector('.site-header');
@@ -98,33 +97,7 @@
     }
   }
 
-  /* ---------- 4. 滚动揭示 ---------- */
-  var revealItems = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
-
-  if (revealItems.length) {
-    if (reduceMotion || !('IntersectionObserver' in window)) {
-      revealItems.forEach(function (el) {
-        el.classList.add('in');
-      });
-    } else {
-      var revealObserver = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('in');
-              revealObserver.unobserve(entry.target);
-            }
-          });
-        },
-        { rootMargin: '0px 0px -8% 0px', threshold: 0.06 }
-      );
-      revealItems.forEach(function (el) {
-        revealObserver.observe(el);
-      });
-    }
-  }
-
-  /* ---------- 5. 导航高亮当前分区 ---------- */
+  /* ---------- 4. 导航高亮当前分区 ---------- */
   var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav a[href^="#"]'));
   var sections = navLinks
     .map(function (link) {
@@ -169,7 +142,7 @@
     updateActiveNav();
   }
 
-  /* ---------- 6. 截图灯箱 ---------- */
+  /* ---------- 5. 截图灯箱 ---------- */
   var lightbox = document.getElementById('lightbox');
   var shots = Array.prototype.slice.call(document.querySelectorAll('[data-shot]'));
 
@@ -183,11 +156,12 @@
     var lastFocused = null;
 
     var slides = shots.map(function (btn) {
+      var img = btn.querySelector('img');
       return {
         src: btn.getAttribute('data-shot'),
         title: btn.getAttribute('data-title') || '',
         desc: btn.getAttribute('data-desc') || '',
-        alt: (btn.querySelector('img') && btn.querySelector('img').getAttribute('alt')) || ''
+        alt: (img && img.getAttribute('alt')) || ''
       };
     });
 
@@ -257,59 +231,4 @@
       }
     });
   }
-
-  /* ---------- 7. 复制代码 ---------- */
-  function fallbackCopy(text) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    body.appendChild(ta);
-    ta.select();
-    var ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch (e) {
-      ok = false;
-    }
-    body.removeChild(ta);
-    return ok;
-  }
-
-  Array.prototype.slice.call(document.querySelectorAll('[data-copy]')).forEach(function (btn) {
-    var label = btn.querySelector('span');
-    var timer = null;
-
-    btn.addEventListener('click', function () {
-      var card = btn.closest('.code-card');
-      var code = card ? card.querySelector('pre code') : null;
-      if (!code) return;
-      var text = code.innerText.replace(/\n$/, '');
-
-      var done = function (ok) {
-        if (!label) return;
-        label.textContent = ok ? '已复制' : '复制失败';
-        btn.classList.toggle('copied', ok);
-        if (timer) window.clearTimeout(timer);
-        timer = window.setTimeout(function () {
-          label.textContent = '复制';
-          btn.classList.remove('copied');
-        }, 1800);
-      };
-
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(
-          function () {
-            done(true);
-          },
-          function () {
-            done(fallbackCopy(text));
-          }
-        );
-      } else {
-        done(fallbackCopy(text));
-      }
-    });
-  });
 })();

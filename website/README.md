@@ -16,8 +16,8 @@ website/
 │   └── assets/
 │       ├── css/style.css    # 设计令牌、浅色 / 深色主题与响应式样式
 │       ├── js/theme.js      # 首屏前应用已保存的主题，避免闪烁
-│       ├── js/main.js       # 导航、主题切换、滚动揭示、截图灯箱、代码复制
-│       └── img/             # 图标、品牌标记与 6 张界面截图
+│       ├── js/main.js       # 导航、主题切换、截图灯箱与滚动状态
+│       └── img/             # 图标、品牌标记与 5 张 v0.1.3 界面截图
 ├── wrangler.toml            # Wrangler 配置（pages_build_output_dir = "public"）
 └── README.md
 ```
@@ -43,10 +43,13 @@ python3 -m http.server 8788 --directory public
 3. 构建设置：
    - **Framework preset**：`None`
    - **Root directory**：`website`
-   - **Build command**：留空
+   - **Build command**：留空（纯静态站点，无需构建）
+   - **Deploy command**（新版面板的 Advanced 项）：**清空**；若面板强制要求填写，则填 `npx wrangler pages deploy public --project-name kafkaduo`
    - **Build output directory**：`public`
 4. 点击 **Save and Deploy**。之后每次推送到 `main` 都会自动重新部署，PR 会生成预览地址。
 5. 在 **Custom domains** 中绑定自有域名（例如 `kafkaduo.dev`），并按提示配置 DNS。
+
+> 注意：**Deploy command 不要填 `npx wrangler deploy`**。那是 Cloudflare Workers 的部署命令，会在仓库根目录寻找 Worker 入口或 `[assets]` 目录，而本项目是 Pages 项目、`wrangler.toml` 位于 `website/` 且使用 `pages_build_output_dir = "public"`，因此会报 `Missing entry-point to Worker script or to assets directory`。若 Root directory 保持为空（仓库根），请把命令写成 `npx wrangler pages deploy website/public --project-name kafkaduo`，或直接清空 Deploy command 并设置 Build output directory 为 `website/public`。
 
 ### 方式二：Wrangler 直接上传（无需 Git 集成）
 
@@ -62,17 +65,17 @@ npx wrangler pages deploy          # 读取 wrangler.toml，上传 public/
 npx wrangler pages deploy public --project-name kafkaduo
 ```
 
-## 部署后建议修改
+## 维护说明
 
 - **站点域名**：`public/index.html` 中的 `<link rel="canonical">`、`og:url`、`og:image`、`twitter:image` 目前使用 `https://kafkaduo.pages.dev/`，绑定自定义域名后请全局替换为正式域名（同时可考虑补充 `sitemap.xml`）。
-- **版本与下载链接**：页面当前标注 `v0.1.4`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 中的版本号、更新日志与下载面板文案即可。
-- **界面截图**：`public/assets/img/screenshots/` 取自 v0.1.2，页面已注明与当前版本的布局差异；v0.1.4 正式发布后建议用新版本截图替换同名文件。
+- **版本与下载链接**：页面当前标注 `v0.1.3`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 中的版本号、更新日志与下载面板文案即可。
+- **界面截图**：`public/assets/img/screenshots/` 取自当前版本（v0.1.3），与仓库 `docs/screenshots/zh-CN/` 同名文件一致；界面调整后替换这 5 张 PNG 即可，页面按 1440×900 比例展示。
 - **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性
 
-- **内容来源**：全部功能描述、版本号与更新日志整理自仓库的 `README.md`、`docs/guide.md` 与 `CHANGELOG.md`。
-- **主题**：默认跟随系统深浅色，右上角可手动切换并记忆到 `localStorage`。
+- **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.zh-CN.md`、`docs/guide.md` 与 `CHANGELOG.md`。
+- **设计**：简洁的单栏与卡片布局，充足留白，克制的蓝 / 青色强调；浅色 / 深色双主题默认跟随系统，右上角可手动切换并记忆到 `localStorage`。
 - **响应式**：桌面、平板与移动端布局；移动端提供折叠导航。
 - **可访问性**：语义化地标、跳转链接、键盘可操作的灯箱（`Esc` 关闭、`←/→` 切换、焦点循环）与 `prefers-reduced-motion` 支持。
 - **安全头**：`_headers` 内置 CSP（脚本仅允许同源）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 等；页面本身不发起任何第三方请求。
