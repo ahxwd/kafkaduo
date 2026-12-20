@@ -7,22 +7,22 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-c+4qsBt/8sKP6P/YHTIeH3VohkeCk+dnHW4SOo1mrA4=' 'sha256-7jd4ndLPj5z15vqzyH2/obXeDwVLlHFadKEy2/VqBZw='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 
 /
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /index.html
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /zh/
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /zh/index.html
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /sitemap.xml
   Cache-Control: public, max-age=3600
 
 /404.html
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /assets/css/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
