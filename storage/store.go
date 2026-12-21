@@ -89,6 +89,10 @@ type Preferences struct {
 	AutoCheckUpdates *bool  `json:"auto_check_updates,omitempty"`
 	UpdateChannel    string `json:"update_channel,omitempty"` // "stable" | "prerelease"
 	UpdateFeedURL    string `json:"update_feed_url,omitempty"`
+	// UpdateMirror is an optional download mirror for release assets (for
+	// example "https://gh-proxy.com/" or "https://mirror.example.com/{url}")
+	// used by the in-app updater. Empty downloads directly from GitHub.
+	UpdateMirror string `json:"update_mirror,omitempty"`
 
 	// MetricsURL is an optional Prometheus-format metrics endpoint used by the
 	// cluster overview for CPU / memory / disk IO. It may contain {host} or

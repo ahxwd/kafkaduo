@@ -446,6 +446,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		lagMonitor := ui.NewSignal(strconv.FormatInt(prefs.EffectiveLagMonitorThreshold(), 10))
 		autoCheck := ui.NewSignal(prefs.AutoCheckEnabled())
 		channel := ui.NewSignal(prefs.EffectiveUpdateChannel())
+		updateMirror := ui.NewSignal(prefs.UpdateMirror)
 		metricsURL := ui.NewSignal(prefs.MetricsURL)
 		debugMode := ui.NewSignal(prefs.DebugMode)
 		autoConnect := ui.NewSignal(prefs.AutoConnect)
@@ -491,6 +492,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			lagMonitor.Set(strconv.FormatInt(p.EffectiveLagMonitorThreshold(), 10))
 			autoCheck.Set(p.AutoCheckEnabled())
 			channel.Set(p.EffectiveUpdateChannel())
+			updateMirror.Set(p.UpdateMirror)
 			metricsURL.Set(p.MetricsURL)
 			debugMode.Set(p.DebugMode)
 			autoConnect.Set(p.AutoConnect)
@@ -636,6 +638,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			ac := autoCheck.Peek()
 			np.AutoCheckUpdates = &ac
 			np.UpdateChannel = channel.Peek()
+			np.UpdateMirror = strings.TrimSpace(updateMirror.Peek())
 			np.MetricsURL = strings.TrimSpace(metricsURL.Peek())
 			np.DebugMode = debugMode.Peek()
 			np.AutoConnect = autoConnect.Peek()
@@ -1296,7 +1299,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 							})
 							// Online updates.
 							ui.Dynamic(func() {
-								updateDesc := tr("通过发布页面 / 安装包更新")
+								updateDesc := tr("应用内下载并覆盖安装")
 								if st.Update.NativeAvailable.Get() {
 									updateDesc = tr("支持应用内签名自更新")
 								}
@@ -1363,20 +1366,32 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 												ui.Text(notes).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
 											})
+											ui.Show(func() bool { return !(rel.Native && nativeAvailable) }, func() {
+												ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+													ui.Text(tr("下载镜像（可选）")).Style(tiny, muted)
+													ui.TextInput(updateMirror).Placeholder(tr("留空直连 GitHub；支持前缀式镜像（如 https://gh-proxy.com/）或 {url} 模板")).Label(tr("下载镜像")).Style(s.Width(s.Fill))
+													ui.Text(tr("下载安装包时优先走镜像，失败会自动回退 GitHub 直连。")).Style(tiny, muted)
+												})
+											})
 											ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 												if rel.Native && nativeAvailable {
 													ui.PrimaryButton(tr("下载并安装更新")).Style(smallBtn).Disabled(st.Update.Installing).OnClick(func() {
 														st.InstallUpdate(ui.Current())
 													})
 												} else {
-													if asset := update.PickAsset(rel.Assets, runtime.GOOS, runtime.GOARCH); asset != nil {
+													if asset := update.PickUpdateAsset(rel.Assets, runtime.GOOS, runtime.GOARCH); asset != nil {
 														a := asset
-														ui.PrimaryButton(tr("下载安装包")).Style(smallBtn).OnClick(func() {
-															if err := mygo.Shell.OpenExternal(a.URL); err != nil {
-																c.AddToast(ui.Toast{Title: tr("无法打开下载链接"), Description: err.Error(), Type: "error"})
-															}
+														size := ""
+														if a.Size > 0 {
+															size = " · " + formatBytes(a.Size)
+														}
+														ui.PrimaryButton(tr("立即更新")).Style(smallBtn).Disabled(st.Update.Installing).OnClick(func() {
+															st.SetUpdateMirror(c, updateMirror.Peek())
+															st.InstallUpdate(ui.Current())
 														})
-														ui.Text(a.Name).Style(tiny, muted)
+														ui.Text(a.Name+size).Style(tiny, muted)
+													} else {
+														ui.Text(tr("当前平台暂无可用的自动更新安装包，请前往发布页面手动下载。")).Style(tiny, muted)
 													}
 													if rel.PageURL != "" {
 														page := rel.PageURL
@@ -1389,19 +1404,38 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												}
 											})
 											ui.Show(st.Update.Installing, func() {
-												ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-													ui.ProgressBar(func() float64 { return float64(st.Update.Progress.Get()) }).
-														Style(s.Grow(1), s.MinWidth(120))
+												ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+													ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+														ui.ProgressBar(func() float64 { return float64(st.Update.Progress.Get()) }).
+															Style(s.Grow(1), s.MinWidth(120))
+														ui.Text(func() string {
+															return fmt.Sprintf("%d%%", int(st.Update.Progress.Get()*100))
+														}).Style(tiny, muted)
+													})
 													ui.Text(func() string {
-														return fmt.Sprintf("%d%%", int(st.Update.Progress.Get()*100))
+														phase := st.Update.Phase.Get()
+														label := tr("正在下载更新…")
+														if phase == "installing" {
+															label = tr("正在安装更新…")
+														}
+														if phase != "installing" {
+															downloaded, total := st.Update.Downloaded.Get(), st.Update.Total.Get()
+															if total > 0 {
+																return label + " " + formatBytes(downloaded) + " / " + formatBytes(total)
+															}
+															if downloaded > 0 {
+																return label + " " + formatBytes(downloaded)
+															}
+														}
+														return label
 													}).Style(tiny, muted)
 												})
 											})
 											errorBanner(func() string { return st.Update.InstallErr.Get() })
 											ui.Show(st.Update.Installed, func() {
 												ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-													ui.Text(tr("更新已下载并安装，重启后生效。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
-													ui.PrimaryButton(tr("立即重启")).Style(smallBtn).OnClick(func() { mygo.App.Relaunch() })
+													ui.Text(fmt.Sprintf(tr("已覆盖安装 v%s，立即重启后生效。"), rel.Version)).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+													ui.PrimaryButton(tr("立即重启")).Style(smallBtn).OnClick(func() { st.RelaunchUpdate() })
 												})
 											})
 										})

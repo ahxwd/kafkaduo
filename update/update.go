@@ -30,8 +30,13 @@ const (
 // Asset is one downloadable file attached to a release.
 type Asset struct {
 	Name string `json:"name"`
-	URL  string `json:"url"`
-	Size int64  `json:"size,omitempty"`
+	// URL is the public browser download link (browser_download_url), which
+	// needs no token and can be rewritten through a download mirror.
+	URL string `json:"url"`
+	// APIURL is GitHub's asset API endpoint, only usable with a token; it is
+	// kept as a fallback for private repositories.
+	APIURL string `json:"-"`
+	Size   int64  `json:"size,omitempty"`
 }
 
 // Release is the newest available version found by Check.
@@ -281,14 +286,23 @@ func (w wireRelease) release() Release {
 		Prerelease:  pre,
 	}
 	for _, a := range w.Assets {
-		u := a.URL
+		// Prefer the public browser download URL: it works without a token,
+		// is what mirrors expect, and avoids pointing users at the JSON API
+		// asset endpoint.
+		u := strings.TrimSpace(a.BrowserDownloadURL)
+		api := strings.TrimSpace(a.URL)
 		if u == "" {
-			u = a.BrowserDownloadURL
+			u = api
+		} else if api == u {
+			api = ""
 		}
-		if strings.TrimSpace(a.Name) == "" || strings.TrimSpace(u) == "" {
+		if strings.TrimSpace(a.Name) == "" || u == "" {
 			continue
 		}
-		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, Size: a.Size})
+		if api == u {
+			api = ""
+		}
+		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, APIURL: api, Size: a.Size})
 	}
 	return rel
 }
@@ -499,6 +513,97 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 			}
 			return 0
 		})
+	default:
+		return nil
+	}
+}
+
+// PickUpdateAsset selects the artifact that the in-app self-updater should
+// download and install. It prefers packages that can replace the running
+// installation without user interaction: the portable zip on macOS, the
+// setup installer on Windows and the portable tarball on Linux.
+func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
+	if len(assets) == 0 {
+		return nil
+	}
+	pick := func(match func(i int, name string) int) *Asset {
+		best, bestScore := -1, 0
+		for i, a := range assets {
+			name := strings.ToLower(a.Name)
+			if score := match(i, name); score > bestScore {
+				best, bestScore = i, score
+			}
+		}
+		if best < 0 {
+			return nil
+		}
+		a := assets[best]
+		return &a
+	}
+	archMatch := func(name string) int {
+		switch goarch {
+		case "arm64":
+			if strings.Contains(name, "arm64") {
+				return 2
+			}
+		case "amd64":
+			if strings.Contains(name, "amd64") || strings.Contains(name, "x64") {
+				return 2
+			}
+		}
+		return 0
+	}
+	switch goos {
+	case "darwin":
+		if a := pick(func(_ int, name string) int {
+			if !strings.HasSuffix(name, "-portable.zip") && !strings.HasSuffix(name, ".zip") {
+				return 0
+			}
+			if strings.HasSuffix(name, ".zip") {
+				if s := archMatch(name); s > 0 {
+					return 3 + s
+				}
+				if !strings.Contains(name, "arm64") && !strings.Contains(name, "amd64") && !strings.Contains(name, "x64") {
+					return 2
+				}
+			}
+			return 0
+		}); a != nil {
+			return a
+		}
+		return PickAsset(assets, goos, goarch)
+	case "windows":
+		if a := pick(func(_ int, name string) int {
+			switch {
+			case strings.HasSuffix(name, ".exe") && (strings.Contains(name, "setup") || strings.Contains(name, "installer")):
+				return 4
+			case strings.HasSuffix(name, "-portable.zip"):
+				return 3
+			case strings.HasSuffix(name, ".zip"):
+				return 2
+			case strings.HasSuffix(name, ".exe"):
+				return 1
+			}
+			return 0
+		}); a != nil {
+			return a
+		}
+		return nil
+	case "linux":
+		if a := pick(func(_ int, name string) int {
+			switch {
+			case strings.HasSuffix(name, ".tar.gz"):
+				return 4
+			case strings.HasSuffix(name, ".deb"):
+				return 3
+			case strings.HasSuffix(name, ".rpm"):
+				return 2
+			}
+			return 0
+		}); a != nil {
+			return a
+		}
+		return nil
 	default:
 		return nil
 	}
