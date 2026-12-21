@@ -8,6 +8,7 @@ package state
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strconv"
 	"sync"
@@ -271,6 +272,62 @@ func (s *AppState) runFolderConnect(c *ui.Context, job *folderConnectJob, target
 			c.AddToast(ui.Toast{Title: title, Description: desc})
 		})
 	}
+}
+
+// cancelFolderJobsForProfile cancels every running folder batch-connect job
+// that still targets the profile (queued or in-flight), so disconnecting the
+// profile cannot be undone by a pending batch attempt.
+func (s *AppState) cancelFolderJobsForProfile(id string) {
+	s.folderConnect.mu.Lock()
+	var folders []string
+	for folder, job := range s.folderConnect.jobs {
+		job.mu.Lock()
+		running := job.running
+		targeted := false
+		for _, tid := range job.targets {
+			if tid == id {
+				targeted = true
+				break
+			}
+		}
+		job.mu.Unlock()
+		if running && targeted {
+			folders = append(folders, folder)
+		}
+	}
+	s.folderConnect.mu.Unlock()
+	for _, folder := range folders {
+		s.CancelFolderConnect(folder)
+	}
+}
+
+// DisconnectFolder disconnects every online or connecting connection under
+// folder (including nested subfolders) in one action. Running batch-connect
+// jobs of the folder are cancelled first; all runtime session data is
+// discarded without persisting it, while saved connection profiles and
+// credentials remain. It returns how many connections were disconnected.
+func (s *AppState) DisconnectFolder(c *ui.Context, folder string) int {
+	folder = normalizeFolderPathLenient(folder)
+	if folder == "" {
+		return 0
+	}
+	s.CancelFolderConnect(folder)
+	count := 0
+	for _, p := range s.FolderProfiles(folder) {
+		if s.disconnectProfile(c, p.ID, false) {
+			count++
+		}
+	}
+	if count > 0 {
+		s.Debugf("folder", tr("一键断开文件夹 %s：%d 个连接"), folder, count)
+		if c != nil {
+			c.AddToast(ui.Toast{
+				Title:       tr("已断开文件夹 ") + folder,
+				Description: fmt.Sprintf(tr("已断开 %d 个连接，连接配置仍保留，内存与缓存数据已丢弃"), count),
+			})
+		}
+	}
+	return count
 }
 
 // CancelFolderConnect cancels a running folder batch-connect job. Queued

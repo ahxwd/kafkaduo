@@ -82,10 +82,10 @@ func chromeLayoutSlotsFor(platform string, bar ui.TitleBar) chromeLayoutSlots {
 	return slots
 }
 
-// envGuardBorder renders the environment warning border at the very top of
-// the window (x = 0, full window width, 4 DIP). Production / staging / test
-// connections use their effective warning color; dev keeps a transparent
-// hairline so the row height stays stable.
+// envGuardBorder renders the environment guard line at the top of the
+// right-hand workspace (below the merged chrome row), spanning only the
+// workspace pane. Keeping it out of the window-control row avoids clashing
+// with the traffic-light / caption button colors on every platform.
 func envGuardBorder(st *state.AppState) {
 	ui.Dynamic(func() {
 		hex := ""
@@ -106,7 +106,7 @@ func envGuardBorder(st *state.AppState) {
 }
 
 // topChromeRow is the single merged window-control / sidebar-action / tab row
-// that touches the top guard border. It spans the full window width and leaves
+// at the top of the window (y = 0). It spans the full window width and leaves
 // the window-control slots clear on every platform.
 func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 	c := ui.Current()
@@ -150,33 +150,32 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 }
 
 // sidebarChromeActions are the compact sidebar actions hosted in the merged
-// top row: search focus, new connection, new folder and the sidebar toggle.
+// top row: new connection and the sidebar collapse / expand toggle. Folder
+// creation lives at the bottom of the sidebar itself so it disappears with
+// the sidebar and never needs a modal dialog. Search is the inline field at
+// the top of the sidebar (no duplicated magnifier button here).
 func sidebarChromeActions(st *state.AppState, sidebarCollapsed *ui.Signal[bool], shell *shellState) {
 	ui.Row().Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2),
 		s.Padding(0, 6, 0, 4), s.NoShrink(true),
 	).Children(func() {
-		ui.Button("").Label(tr("侧栏搜索")).Tooltip(tr("聚焦侧边栏搜索")).Style(sidebarIconBtn).OnClick(func() {
-			shell.focusSidebarSearch(sidebarCollapsed)
-		}).Children(func() {
-			ui.Icon(iconSearch).Style(s.Width(14), s.Height(14))
-		})
-		ui.Button("＋").Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(sidebarIconBtn).OnClick(func() {
+		ui.Button("").Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(sidebarIconBtn).OnClick(func() {
 			p := kafka.NewProfile()
 			shell.editing.Set(&p)
-		})
-		ui.Button("").Label(tr("新建文件夹")).Tooltip(tr("创建侧边栏文件夹并按文件夹分组管理连接")).Style(sidebarIconBtn).OnClick(func() {
-			shell.folderEditor.Set(&folderEdit{})
 		}).Children(func() {
-			ui.Icon(iconFolder).Style(s.Width(14), s.Height(14))
+			ui.Icon(iconPlus).Style(s.Width(14), s.Height(14))
 		})
 		ui.Show(func() bool { return !sidebarCollapsed.Get() }, func() {
-			ui.Button("≡").Label(tr("收起侧边栏")).Tooltip(tr("收起侧边栏，让工作区使用全部宽度")).Style(sidebarIconBtn).
-				OnClick(func() { sidebarCollapsed.Set(true) })
+			ui.Button("").Label(tr("收起侧边栏")).Tooltip(tr("收起侧边栏，让工作区使用全部宽度")).Style(sidebarIconBtn).
+				OnClick(func() { sidebarCollapsed.Set(true) }).Children(func() {
+				ui.Icon(iconSidebar).Style(s.Width(14), s.Height(14))
+			})
 		})
 		ui.Show(sidebarCollapsed, func() {
-			ui.Button("≡").Label(tr("展开侧边栏")).Tooltip(tr("展开侧边栏")).Style(sidebarIconBtn).
-				OnClick(func() { sidebarCollapsed.Set(false) })
+			ui.Button("").Label(tr("展开侧边栏")).Tooltip(tr("展开侧边栏")).Style(sidebarIconBtn).
+				OnClick(func() { sidebarCollapsed.Set(false) }).Children(func() {
+				ui.Icon(iconSidebar).Style(s.Width(14), s.Height(14))
+			})
 		})
 	})
 }

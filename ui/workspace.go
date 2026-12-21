@@ -71,6 +71,11 @@ func Root(st *state.AppState) {
 		if v == prev {
 			return
 		}
+		// Collapsing the sidebar also cancels an unfinished inline folder
+		// creation so the hidden sidebar never keeps an editor open.
+		if v {
+			shell.folderEditor.Set(nil)
+		}
 		prefs := st.Prefs.Peek()
 		prefs.SidebarCollapsed = v
 		st.Prefs.Set(prefs)
@@ -186,11 +191,11 @@ func Root(st *state.AppState) {
 			ui.Column().Style(fillCol, ui.Animate(lockScreenMotion), s.Enter(s.Opacity(0))).
 				OnPointerMove(func(float32, float32) { touchActivity() }).
 				OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
-				// Topmost environment guard border: 4 DIP across the full window
-				// width, starting at x = 0, above both sidebar and workspace.
-				envGuardBorder(st)
-				// Single merged chrome row: window controls + sidebar actions +
-				// workspace tab strip all live in the same row right below it.
+				// Merged chrome row at the very top of the window: window
+				// controls + sidebar actions + workspace tab strip share one
+				// row. The environment guard line lives at the top of the
+				// right-hand workspace (see Workspace) so it never clashes
+				// with the window-control colors.
 				topChromeRow(st, sidebarCollapsed)
 				ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
@@ -270,11 +275,12 @@ func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
 	})
 }
 
-// Workspace is the right-hand side: a slim profile context bar, the tab strip,
-// the active tab's content, or the independent settings page while
-// SettingsOpen is true. The sidebar stays rendered and operable beside it.
+// Workspace is the right-hand side: the environment guard line, the active
+// tab's content, or the independent settings page while SettingsOpen is true.
+// The sidebar stays rendered and operable beside it.
 func Workspace(st *state.AppState, showBackup, showRestore *ui.Signal[bool]) {
 	ui.Column().Style(mainBox).Children(func() {
+		envGuardBorder(st)
 		ui.Show(st.SettingsOpen, func() {
 			settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
 		}, func() {

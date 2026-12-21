@@ -55,7 +55,7 @@ func TestNestedFolderTreeAndSubfolderMenu(t *testing.T) {
 		t.Fatalf("collapse top folder: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if tt.HasText("展开或收起文件夹 生产/支付") || tt.HasText("展开或收起 " + p.Name) {
+	if tt.HasText("展开或收起文件夹 生产/支付") || tt.HasText("展开或收起 "+p.Name) {
 		t.Fatalf("descendants visible after collapsing parent; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("展开或收起文件夹 生产"); err != nil {
@@ -73,7 +73,7 @@ func TestNestedFolderTreeAndSubfolderMenu(t *testing.T) {
 	}
 	tt.Frame()
 	menu := tt.Menu()
-	for _, want := range []string{"新建子文件夹", "一键连接当前文件夹下所有连接", "重命名文件夹", "删除文件夹"} {
+	for _, want := range []string{"新建子文件夹", "一键连接当前文件夹下所有连接", "一键断开当前文件夹下所有连接", "重命名文件夹", "删除文件夹"} {
 		if !hasMenuItem(menu, want) {
 			t.Fatalf("folder context menu = %q, missing %q", menu, want)
 		}
@@ -430,4 +430,49 @@ func TestSettingsImportExportFolderLimits(t *testing.T) {
 	if len(got.ConnectionFolders) != 3 || got.ConnectionFolders[2] != "x/y/z" {
 		t.Fatalf("exported folders = %v, want x, x/y, x/y/z", got.ConnectionFolders)
 	}
+}
+
+// TestFolderMenuOneClickDisconnect verifies the folder context menu's
+// one-click disconnect tears the connection down and discards cached data.
+func TestFolderMenuOneClickDisconnect(t *testing.T) {
+	p := sampleProfile()
+	p.Folder = "待断文件夹"
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	tab := state.WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: state.TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	d := st.TopicDataFor(tab.ID, "orders")
+	d.Messages.Set([]kafka.MessageRecord{{Topic: "orders", Value: []byte("cached")}})
+	d.Configs.Set([]kafka.TopicConfig{{Name: "retention.ms", Value: "1000"}})
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if err := tt.RightClick("展开或收起文件夹 待断文件夹"); err != nil {
+		t.Fatalf("right-click folder: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("一键断开当前文件夹下所有连接"); err != nil {
+		t.Fatalf("choose one-click disconnect: %v", err)
+	}
+	tt.Frame()
+	if cs := st.ConnStateOf(p.ID); cs.Status != state.StatusIdle {
+		t.Errorf("status after one-click disconnect = %s, want idle", cs.Status)
+	}
+	if len(st.Tabs.Peek()) != 0 {
+		t.Errorf("tabs after folder disconnect = %v, want none", st.Tabs.Peek())
+	}
+	if len(d.Messages.Peek()) != 0 || len(d.Configs.Peek()) != 0 {
+		t.Errorf("cached data not discarded on disconnect: messages=%d configs=%v", len(d.Messages.Peek()), d.Configs.Peek())
+	}
+	if !st.FolderExists("待断文件夹") {
+		t.Errorf("folder should remain after one-click disconnect")
+	}
+	if _, ok := st.Profile(p.ID); !ok {
+		t.Errorf("saved connection profile should remain after one-click disconnect")
+	}
+	checkClean(t, tt)
 }

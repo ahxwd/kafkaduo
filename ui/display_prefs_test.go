@@ -45,7 +45,7 @@ func TestTitleBarIconOnlyButtonsAtFarLeft(t *testing.T) {
 	if toggle.Y > 42 {
 		t.Errorf("sidebar toggle should live in the top merged row: %+v", toggle)
 	}
-	for _, label := range []string{"侧栏搜索", "新建连接", "新建文件夹"} {
+	for _, label := range []string{"新建连接"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("top row sidebar action %q missing; texts=%q", label, tt.Texts())

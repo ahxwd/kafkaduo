@@ -45,46 +45,71 @@ func layoutChromeState(t *testing.T) (*state.AppState, string) {
 	return st, b2.ID
 }
 
-// TestGuardBorderSpansFullWindow verifies the 4 DIP environment guard border is
-// the topmost element at x = 0 across the whole window width on every page.
-func TestGuardBorderSpansFullWindow(t *testing.T) {
+// TestGuardBorderAtWorkspaceTop verifies the 4 DIP environment guard line is
+// rendered at the top of the right-hand workspace (below the merged chrome
+// row) instead of across the full window, so it never clashes with the
+// window-control buttons on any platform.
+func TestGuardBorderAtWorkspaceTop(t *testing.T) {
 	const winW, winH float32 = 1280, 820
 	st, _ := layoutChromeState(t)
 	tt := ui.NewTester(func() { Root(st) }, winW, winH)
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
-	check := func(where string) {
+	check := func(where string, collapsed bool) {
 		t.Helper()
 		r, ok := tt.Find("环境警戒边框")
 		if !ok {
 			t.Fatalf("%s: guard border missing; texts=%q", where, tt.Texts())
 		}
-		if math.Abs(float64(r.X)) > 0.5 || math.Abs(float64(r.Y)) > 0.5 {
-			t.Errorf("%s: guard border origin = (%.1f, %.1f), want (0, 0)", where, r.X, r.Y)
-		}
-		if r.W < winW-1 {
-			t.Errorf("%s: guard border width = %.1f, want full window width %.0f", where, r.W, winW)
+		if math.Abs(float64(r.Y-chromeRowHeight)) > 1 {
+			t.Errorf("%s: guard border Y = %.1f, want %.1f (below merged chrome row)", where, r.Y, chromeRowHeight)
 		}
 		if math.Abs(float64(r.H-guardBorderHeight)) > 0.6 {
 			t.Errorf("%s: guard border height = %.1f, want %.1f", where, r.H, guardBorderHeight)
 		}
+		if r.X < -0.5 || r.X+r.W > winW+1 {
+			t.Errorf("%s: guard border outside window: %+v", where, r)
+		}
+		if math.Abs(float64(r.X+r.W-winW)) > 1 {
+			t.Errorf("%s: guard border should end at the right window edge: %+v", where, r)
+		}
+		if collapsed {
+			if r.X > 1 {
+				t.Errorf("%s: collapsed sidebar guard should start at x=0: %+v", where, r)
+			}
+			if r.W < winW-1 {
+				t.Errorf("%s: collapsed sidebar guard should span the full workspace: %+v", where, r)
+			}
+		} else {
+			if r.X < 220 || r.W >= winW {
+				t.Errorf("%s: expanded sidebar guard should cover only the right workspace: %+v", where, r)
+			}
+		}
+		// The merged top row starts at y=0 and is not replaced by the guard.
+		action, ok := tt.Find("新建连接")
+		if !ok {
+			t.Fatalf("%s: top-row action missing; texts=%q", where, tt.Texts())
+		}
+		if action.Y+action.H > r.Y+0.5 {
+			t.Errorf("%s: top-row action overlaps guard border: action=%+v guard=%+v", where, action, r)
+		}
 	}
-	check("topic tab")
+	check("topic tab", false)
 
-	// Collapse the sidebar: the border still spans the full window width.
+	// Collapse the sidebar: the guard starts at the left edge of the window.
 	if err := tt.Click("收起侧边栏"); err != nil {
 		t.Fatalf("collapse sidebar: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	check("sidebar collapsed")
+	check("sidebar collapsed", true)
 
-	// Settings page keeps the same top border.
+	// Settings page keeps the same workspace-top guard.
 	if err := tt.Click("打开设置"); err != nil {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	check("settings page")
+	check("settings page", true)
 	checkClean(t, tt)
 }
 
@@ -115,56 +140,90 @@ func TestChromeLayoutSlotsFallback(t *testing.T) {
 	}
 }
 
-// TestMergedChromeRowMacLayout verifies the macOS merged row: traffic lights
-// at the top-left in a 64-72px safe zone, sidebar actions right of them, the
-// tab strip on the same row touching the guard border, and drag isolation.
+// TestMergedChromeRowMacLayout verifies the macOS merged row at y=0:
+// traffic lights in a 64-72px safe zone, aligned sidebar actions right of
+// them, the tab strip on the same row, the workspace guard line below the row,
+// and drag isolation.
 func TestMergedChromeRowMacLayout(t *testing.T) {
 	withChromeGOOS(t, "darwin")
 	const winW, winH float32 = 1280, 820
+	bar := ui.TitleBar{Height: 32, Left: 72, Bottom: 32, ControlsLeft: 12}
+	slots := chromeLayoutSlotsFor("darwin", bar)
 	st, _ := layoutChromeState(t)
 	tt := ui.NewTester(func() { Root(st) }, winW, winH)
 	t.Cleanup(tt.Close)
-	tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 72, Bottom: 32, ControlsLeft: 12})
+	tt.SetTitleBar(bar)
 	tt.Frame()
 
 	guard, ok := tt.Find("环境警戒边框")
 	if !ok {
 		t.Fatalf("guard border missing")
 	}
-	rowTop := guard.Y + guard.H
-	// Tabs are in the merged top row touching the guard border.
+	if math.Abs(float64(guard.Y-slots.Height)) > 1 {
+		t.Errorf("guard border should sit directly below the merged row: guard=%+v rowHeight=%.1f", guard, slots.Height)
+	}
+	if guard.X < 1 || math.Abs(float64(guard.X+guard.W-winW)) > 1 {
+		t.Errorf("guard border should cover only the right workspace width: %+v", guard)
+	}
+	const rowTop float32 = 0
 	tabTitle, ok := tt.Find("订单主题")
 	if !ok {
 		t.Fatalf("tab title missing; texts=%q", tt.Texts())
 	}
-	if tabTitle.Y < rowTop-0.5 || tabTitle.Y+tabTitle.H > rowTop+chromeRowHeight+1 {
-		t.Errorf("tab title not in the merged top row: guard=%+v tab=%+v rowTop=%.1f", guard, tabTitle, rowTop)
+	if tabTitle.Y < rowTop-0.5 || tabTitle.Y+tabTitle.H > rowTop+slots.Height+1 {
+		t.Errorf("tab title not in the merged top row: guard=%+v tab=%+v rowHeight=%.1f", guard, tabTitle, slots.Height)
 	}
-	// Sidebar actions sit after the traffic-light safe zone.
-	searchBtn, ok := tt.Find("侧栏搜索")
+	// Sidebar actions sit right of the traffic-light safe zone and are
+	// vertically aligned with the traffic lights (same 28x28 buttons, centered
+	// 14px icons).
+	action, ok := tt.Find("新建连接")
 	if !ok {
-		t.Fatalf("top-row search action missing; texts=%q", tt.Texts())
+		t.Fatalf("top-row new connection action missing; texts=%q", tt.Texts())
 	}
-	if searchBtn.X < 64 || searchBtn.X > 90 {
-		t.Errorf("sidebar actions should respect the 64-72px traffic-light reserve: %+v", searchBtn)
+	if action.X < 64 || action.X > 90 {
+		t.Errorf("sidebar actions should respect the 64-72px traffic-light reserve: %+v", action)
+	}
+	if action.W != 28 || action.H != 28 {
+		t.Errorf("top-row icon button should be 28x28: %+v", action)
+	}
+	toggle, ok := tt.Find("收起侧边栏")
+	if !ok {
+		t.Fatalf("top-row collapse action missing; texts=%q", tt.Texts())
+	}
+	if math.Abs(float64(toggle.Center().Y-action.Center().Y)) > 0.75 {
+		t.Errorf("new connection and collapse icons are not aligned: action=%+v toggle=%+v", action, toggle)
 	}
 	for _, label := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("macOS control %q missing; texts=%q", label, tt.Texts())
 		}
-		if r.Y < rowTop-0.5 || r.Y+r.H > rowTop+chromeRowHeight+1 {
+		if r.Y < rowTop-0.5 || r.Y+r.H > rowTop+slots.Height+1 {
 			t.Errorf("macOS control %q outside merged row: %+v", label, r)
 		}
-		if r.X+r.W > searchBtn.X {
-			t.Errorf("macOS control %q overlaps sidebar actions: %+v search=%+v", label, r, searchBtn)
+		if r.X+r.W > action.X {
+			t.Errorf("macOS control %q overlaps sidebar actions: %+v action=%+v", label, r, action)
+		}
+		if math.Abs(float64(r.Center().Y-action.Center().Y)) > 0.75 {
+			t.Errorf("macOS control %q not vertically aligned with top-row icon buttons: control=%+v action=%+v", label, r, action)
 		}
 	}
-	// Tab strip follows the sidebar actions.
-	if tabTitle.X <= searchBtn.X+searchBtn.W {
-		t.Errorf("tab strip should follow sidebar actions: search=%+v tab=%+v", searchBtn, tabTitle)
+	// No search icon button duplicates the sidebar search field.
+	if _, ok := tt.Find("侧栏搜索"); ok {
+		t.Errorf("top row should not duplicate the sidebar search icon; texts=%q", tt.Texts())
 	}
-	// Tabs fit inside the window.
+	// The search field is in the sidebar header below the merged row.
+	search, ok := tt.Find("搜索连接")
+	if !ok {
+		t.Fatalf("sidebar search field missing; texts=%q", tt.Texts())
+	}
+	if search.Y < slots.Height-0.5 || search.X > 40 {
+		t.Errorf("sidebar search field should sit at the top of the sidebar: %+v", search)
+	}
+	// Tab strip follows the sidebar actions.
+	if tabTitle.X <= toggle.X+toggle.W {
+		t.Errorf("tab strip should follow sidebar actions: toggle=%+v tab=%+v", toggle, tabTitle)
+	}
 	if closeBtn, ok := tt.Find("关闭 订单主题"); !ok || closeBtn.X+closeBtn.W > winW {
 		t.Errorf("tab close button overflows window: %+v ok=%v", closeBtn, ok)
 	}
@@ -174,8 +233,8 @@ func TestMergedChromeRowMacLayout(t *testing.T) {
 	if !tt.DragRegionAt(blank) {
 		t.Errorf("blank top-row segment should be a drag region at %+v", blank)
 	}
-	if tt.DragRegionAt(ui.Point{X: searchBtn.Center().X, Y: searchBtn.Center().Y}) {
-		t.Errorf("sidebar search button must not be a drag region")
+	if tt.DragRegionAt(ui.Point{X: action.Center().X, Y: action.Center().Y}) {
+		t.Errorf("new connection button must not be a drag region")
 	}
 	if tt.DragRegionAt(ui.Point{X: tabTitle.Center().X, Y: tabTitle.Center().Y}) {
 		t.Errorf("tab item must not be a drag region")
@@ -197,24 +256,41 @@ func TestMergedChromeRowWindowsLinuxLayout(t *testing.T) {
 			tt.SetTitleBar(ui.TitleBar{Height: 32, Right: 138, Bottom: 32})
 			tt.Frame()
 
-			guard, _ := tt.Find("环境警戒边框")
-			rowTop := guard.Y + guard.H
-			firstAction, ok := tt.Find("侧栏搜索")
+			guard, ok := tt.Find("环境警戒边框")
 			if !ok {
-				t.Fatalf("sidebar search action missing; texts=%q", tt.Texts())
+				t.Fatalf("%s guard border missing; texts=%q", platform, tt.Texts())
+			}
+			slots := chromeLayoutSlotsFor(platform, ui.TitleBar{Height: 32, Right: 138, Bottom: 32})
+			if math.Abs(float64(guard.Y-slots.Height)) > 1 || math.Abs(float64(guard.X+guard.W-winW)) > 1 || guard.X < 1 {
+				t.Errorf("%s guard border should sit at the workspace top below the row: %+v", platform, guard)
+			}
+			const rowTop float32 = 0
+			firstAction, ok := tt.Find("新建连接")
+			if !ok {
+				t.Fatalf("%s sidebar action missing; texts=%q", platform, tt.Texts())
 			}
 			if firstAction.X > 8 {
 				t.Errorf("%s sidebar actions should start at the left edge: %+v", platform, firstAction)
 			}
+			toggle, ok := tt.Find("收起侧边栏")
+			if !ok {
+				t.Fatalf("%s sidebar toggle missing; texts=%q", platform, tt.Texts())
+			}
+			if math.Abs(float64(toggle.Center().Y-firstAction.Center().Y)) > 0.75 {
+				t.Errorf("%s top-row icon buttons are not vertically aligned: action=%+v toggle=%+v", platform, firstAction, toggle)
+			}
+			if _, ok := tt.Find("侧栏搜索"); ok {
+				t.Errorf("%s top row should not duplicate the sidebar search icon", platform)
+			}
 			tabTitle, ok := tt.Find("订单主题")
 			if !ok {
-				t.Fatalf("tab missing; texts=%q", tt.Texts())
+				t.Fatalf("%s tab missing; texts=%q", platform, tt.Texts())
 			}
-			if tabTitle.Y < rowTop-0.5 || tabTitle.Y+tabTitle.H > rowTop+chromeRowHeight+1 {
+			if tabTitle.Y < rowTop-0.5 || tabTitle.Y+tabTitle.H > rowTop+slots.Height+1 {
 				t.Errorf("%s tab not in merged top row: guard=%+v tab=%+v", platform, guard, tabTitle)
 			}
 			// Everything in the top row stops before the caption reserve.
-			for _, label := range []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏", "关闭 订单主题"} {
+			for _, label := range []string{"新建连接", "收起侧边栏", "关闭 订单主题"} {
 				r, ok := tt.Find(label)
 				if !ok {
 					t.Errorf("%s top-row element %q missing; texts=%q", platform, label, tt.Texts())
@@ -301,14 +377,14 @@ func TestStatusBarAnchorOrderAndReachability(t *testing.T) {
 		base[l], _ = tt.Find(l)
 	}
 
-	// Open a modal dialog (folder editor) and verify the same anchors remain
-	// visible, fixed and clickable.
-	if err := tt.Click("新建文件夹"); err != nil {
-		t.Fatalf("open folder dialog: %v (texts=%q)", err, tt.Texts())
+	// Open a modal dialog (connection editor) and verify the same anchors
+	// remain visible, fixed and clickable.
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatalf("open connection dialog: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-		t.Fatalf("folder dialog did not open; texts=%q", tt.Texts())
+	if !tt.HasText("保存连接") {
+		t.Fatalf("connection dialog did not open; texts=%q", tt.Texts())
 	}
 	assertAnchorOrder(t, tt, winW, winH)
 	for _, l := range []string{"全部标签", "通知中心", "打开设置", "锁定"} {
@@ -528,7 +604,7 @@ func TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow(t *testing.T) {
 	if nb.Y < nd.Y+nd.H-1 {
 		t.Errorf("narrow overview should stack disk and brokers: disk=%+v brokers=%+v", nd, nb)
 	}
-	for _, label := range []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏", "关闭 数据主题", "关闭 集群概览", "全部标签", "通知中心", "打开设置"} {
+	for _, label := range []string{"新建连接", "收起侧边栏", "侧栏底部新建文件夹", "关闭 数据主题", "关闭 集群概览", "全部标签", "通知中心", "打开设置"} {
 		r, ok := ttNarrow.Find(label)
 		if !ok {
 			// Tab close labels may be clipped; only the visible tab controls are required.

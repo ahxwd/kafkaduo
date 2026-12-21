@@ -190,7 +190,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
             <h3>原生渲染，轻而快</h3>
-            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏、4px 环境警戒边框、实时 RSS / CPU 状态栏与一键内存释放。</p>
+            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏与对齐的图标动作、右侧工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放。</p>
           </article>
 
           <article class="feature-card">
@@ -518,13 +518,13 @@
             <span class="release-tag">最新</span>
           </div>
           <ul>
-            <li><strong>合并顶栏与警戒边框</strong>：移除独立第二行标题栏——顶层 4px 环境警戒边框贯穿全宽，侧栏动作、Tab 与原生窗口按钮合并到同一行并分别适配 macOS / Windows / Linux 安全区；仅顶栏空白段可拖动窗口。</li>
-            <li><strong>侧栏瘦身与状态栏重排</strong>：移除底部资源摘要；状态栏左侧展示活跃连接状态，中右侧显示实时 RSS / CPU 与一键「释放」，最右侧固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点组，在所有 Tab 与弹窗之上始终可点击。</li>
-            <li><strong>三层文件夹与批量连接</strong>：连接与文件夹最多三层嵌套（上限提升至 2000 连接 / 200 文件夹）；连接文件夹时以受控并发遍历嵌套连接，支持进度与取消。</li>
+            <li><strong>合并顶栏与工作区警戒线</strong>：移除独立第二行标题栏——侧栏动作（新建连接、折叠）、Tab 与原生窗口按钮在 y=0 同行对齐并分别适配 macOS / Windows / Linux 安全区，移除重复的顶栏搜索图标；4px 环境警戒线改为展示在右侧工作区顶部，不再与窗口按钮颜色冲突。</li>
+            <li><strong>侧栏瘦身、底部内联文件夹与状态栏重排</strong>：移除底部资源摘要；新建文件夹改为侧边栏最底部的内联表单（不再弹出模态框，侧栏收起时隐藏并取消未完成输入）；状态栏左侧展示活跃连接状态，中右侧显示实时 RSS / CPU 与一键「释放」，最右侧固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点组，在所有 Tab 与弹窗之上始终可点击。</li>
+            <li><strong>三层文件夹、批量连接与一键断连</strong>：连接与文件夹最多三层嵌套（上限提升至 2000 连接 / 200 文件夹）；连接文件夹时以受控并发遍历嵌套连接，支持进度与取消；断连文件夹会丢弃全部运行时 / 缓存会话数据（不保存），并保留已保存的连接配置。</li>
             <li><strong>新建 Topic 与 Tab 管理</strong>：可从侧栏或概览页直接新建 Topic，预填分区 / 副本 / 常用配置；Tab 带环境消歧信息，支持右键关闭左侧 / 右侧与可过滤的「全部标签」切换器。</li>
             <li><strong>两列概览网格与通知中心</strong>：「磁盘与日志目录」与「Brokers」按 <code>1.35fr : 1fr</code> 响应式网格排布；铃铛面板聚合内存释放、更新结果、加载错误与连接失败，并显示未读计数。</li>
             <li><strong>WSClock 内存调度与客户端内更新</strong>：空闲连接状态按需换出并重水合，指标历史使用隔离的 90 点环形缓冲；更新弹窗支持客户端内下载并覆盖安装、镜像加速与直连自动回退。</li>
-            <li><strong>AGPL-3.0 与质量门禁</strong>：采用 AGPL-3.0-or-later 并附带第三方声明；新增布局几何回归测试，覆盖多种分辨率与高 DPI 缩放下的窗口控制按钮、警戒边框、状态栏锚点与新建文件夹弹窗。</li>
+            <li><strong>AGPL-3.0 与质量门禁</strong>：采用 AGPL-3.0-or-later 并附带第三方声明；新增布局几何回归测试，覆盖多种分辨率与高 DPI 缩放下的窗口控制按钮、图标对齐、工作区顶部警戒线、状态栏锚点与侧栏底部内联新建文件夹。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">

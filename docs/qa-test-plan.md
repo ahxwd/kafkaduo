@@ -36,8 +36,10 @@
 **新增**
 
 - `ui/app_shell.go`：UI-only 外壳状态（顶栏动作、全部标签浮层、通知中心聚合），不修改 state/storage/kafka。
-- `ui/chrome_layout.go`：`chromeLayoutSlots` 槽位回退、全宽 4px 警戒边框、合并顶栏、Tab 栏、全部标签浮层。
-- `ui/v018_layout_test.go`：7 组布局 / 通知 / 状态栏测试（见矩阵）。
+- `ui/chrome_layout.go`：`chromeLayoutSlots` 槽位回退、右侧工作区顶部 4px 环境警戒线、合并顶栏、Tab 栏、全部标签浮层。
+- `ui/v018_layout_test.go`：布局 / 通知 / 状态栏测试（见矩阵）。
+- `ui/v018_geometry_test.go`：窗口控制与 Tab 同行、图标对齐、工作区顶部警戒线、侧栏底部内联建文件夹与折叠隐藏、高 DPI 缩放及故障注入自检。
+- `state/folder_connect_test.go`：3 层文件夹批量连接并发/取消、一键断连丢弃运行时缓存且保留保存配置。
 - `state/v018_qa_test.go`：护栏矩阵 + 默认 90 点环形缓冲隔离 + 进程采样节流。
 - `scripts/qa-gate.sh`：一键门禁（含可选 pprof）。
 - `docs/qa-test-plan.md`：本方案。
@@ -57,7 +59,7 @@
 tt := ui.NewTester(func() { Root(st) }, 1280, 820)
 tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 72, Bottom: 32})
 tt.Frame()
-guard, _ := tt.Find("环境警戒边框") // X=0, Y=0, W=1280, H=4
+guard, _ := tt.Find("环境警戒边框") // Y=合并顶栏高, X=右侧工作区左缘, H=4
 tab, _ := tt.Find("订单主题")        // Y 在 guard 下方同一行
 if tt.DragRegionAt(ui.Point{X: 1256, Y: guard.Y + guard.H + 18}) != true { t.Fatal("blank drag region") }
 if tt.DragRegionAt(tab.Center()) { t.Fatal("tab must block drag") }
@@ -112,4 +114,4 @@ go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms
 3. `scripts/check-licenses.sh` 存在 `MISSING` / `UNKNOWN` / 与 `THIRD_PARTY_NOTICES.md` 不一致的依赖许可证；AGPL-3.0 不兼容依赖（如强 copyleft 链接）进入主程序。
 4. `TestSidebarRendersAtConnectionCap` 首帧 >10s 或稳态帧均 >500ms；`pprof` 显示单帧内新增无界分配或 2000 连接下内存持续增长。
 5. 任何测试连接真实 / 生产 Kafka、写入真实凭据，或护栏矩阵（只读、删除确认、prod 确认、断开/取消不写）出现绕过。
-6. 状态栏最右四锚点在 1040px 窄窗或模态弹窗下被挤出视口 / 不可点击；4px 顶边未贯穿全宽；合并顶栏遮挡窗口控制按钮。
+6. 状态栏最右四锚点在 1040px 窄窗或模态弹窗下被挤出视口 / 不可点击；窗口控制按钮、新建连接与折叠图标未对齐；4px 警戒线未位于右侧工作区顶部或与窗口按钮重叠；侧栏收起仍可新建文件夹。

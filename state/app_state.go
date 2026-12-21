@@ -1329,14 +1329,39 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 
 // DisconnectCluster clears the runtime session of one profile while keeping
 // its saved configuration. Tabs, brokers, topics and groups of that profile
-// are discarded to avoid showing stale data; other connections stay online.
+// are discarded without being persisted; other connections stay online.
 func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
+	s.disconnectProfile(c, id, true)
+}
+
+// disconnectProfile tears down one live or in-flight session. Every piece of
+// runtime data (cached messages, brokers, topics, health, groups, ksqlDB, ACL
+// and visualization rings) is dropped instead of saved, while the saved
+// connection configuration stays untouched. When notify is true a toast is
+// shown for a single-profile disconnect; folder batch disconnects aggregate
+// one toast in DisconnectFolder.
+func (s *AppState) disconnectProfile(c *ui.Context, id string, notify bool) bool {
 	p, ok := s.Profile(id)
-	if !ok || s.ConnStateOf(id).Status == StatusConnecting {
-		return
+	if !ok {
+		return false
 	}
-	s.stopTailsFor(id)
-	s.stopKSQLFor(id)
+	status := s.ConnStateOf(id).Status
+	if status == StatusIdle {
+		return false
+	}
+	// A single disconnect while a folder batch job is still working on this
+	// profile must stop that job as well; otherwise a queued or in-flight
+	// attempt would reconnect the profile afterward or keep its slot pinned.
+	s.cancelFolderJobsForProfile(id)
+	if status == StatusConnecting {
+		// Abort the in-flight attempt and discard its callback before it can
+		// write brokers/topics or flip the state back to connected.
+		s.resetProfileContext(id)
+		s.resetInFlightFor(id)
+	} else {
+		s.stopTailsFor(id)
+		s.stopKSQLFor(id)
+	}
 	s.setConnState(id, ConnState{Status: StatusIdle, Message: tr("已断开"), CheckedAt: time.Now()})
 	wasActive := s.ActiveProfileID.Peek() == id
 	closedTabs := 0
@@ -1370,9 +1395,10 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 	}
 	s.ensureActiveTab()
 	s.Debugf("conn", tr("断开连接 %s，关闭 %d 个标签"), p.Name, closedTabs)
-	if c != nil {
+	if notify && c != nil {
 		c.AddToast(ui.Toast{Title: tr("已断开 ") + p.Name, Description: tr("连接配置仍保留，可随时重新连接")})
 	}
+	return true
 }
 
 func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfile, preserveTabs bool) {

@@ -43,6 +43,15 @@ func Sidebar(st *state.AppState) {
 	topicSearchOpen := ui.NewSignal(false)
 	groupSearchOpen := ui.NewSignal(false)
 	folderEditor := shell.folderEditor
+	renameFolder := ui.NewSignal("")
+	newFolderName := ui.NewSignal("")
+	newFolderErr := ui.NewSignal("")
+	ui.Watch(folderEditor.Get, func(ed, prev *folderEdit) {
+		if ed != nil && ed != prev {
+			newFolderName.Set("")
+			newFolderErr.Set("")
+		}
+	})
 	confirmDeleteFolder := ui.NewSignal("")
 	collapsedFolders := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
@@ -236,13 +245,8 @@ func Sidebar(st *state.AppState) {
 	}, s.BorderWidth(0, 0, 0, 1))).Children(func() {
 		// ---- Slim sidebar header: inline connection search + status line ----
 		ui.Column().Style(s.Padding(space2, space2, space1, space2), s.Gap(space1)).Children(func() {
-			searchEl := ui.SearchField(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
+			ui.SearchField(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
 				Style(s.Grow(1), s.MinWidth(0), s.FontSize(fs(12)), s.Padding(4, 26, 4, 28), s.MinHeight(28))
-			shell.sidebarSearchEl = &searchEl
-			if shell.searchFocusPending {
-				shell.searchFocusPending = false
-				searchEl.Focus()
-			}
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text(func() string {
 					total := len(st.Profiles.Get())
@@ -323,7 +327,7 @@ func Sidebar(st *state.AppState) {
 					})
 					ui.For(sidebarEntries, func(e sidebarEntry) string { return e.Key }, func(e sidebarEntry) {
 						if e.Folder != "" {
-							folderRow(st, e.Folder, e.Depth, collapsedFolders, folderEditor, confirmDeleteFolder, dragOverFolder, func() bool {
+							folderRow(st, e.Folder, e.Depth, collapsedFolders, folderEditor, renameFolder, confirmDeleteFolder, dragOverFolder, func() bool {
 								return strings.TrimSpace(connFilter.Get()) != ""
 							})
 							return
@@ -341,6 +345,11 @@ func Sidebar(st *state.AppState) {
 				})
 			})
 		})
+
+		// Inline folder creation lives at the bottom of the sidebar (not in
+		// a modal dialog) and disappears together with the sidebar when it
+		// is collapsed.
+		sidebarFolderCreator(st, folderEditor, newFolderName, newFolderErr)
 
 		// Blank-area create menu drawn above the sidebar at the right-click
 		// point.
@@ -397,8 +406,8 @@ func Sidebar(st *state.AppState) {
 	createTopicDialog(st, creatingTopic)
 	confirmDeleteTopicDialog(st, confirmDeleteTopic, confirmDeleteTyped)
 	confirmDeleteProfileDialog(st, confirmDeleteProfile)
-	folderEditorDialog(st, folderEditor)
 	confirmDeleteFolderDialog(st, confirmDeleteFolder)
+	folderRenameDialog(st, renameFolder)
 }
 
 // connectionTree renders one saved connection as a compact two-line row:
@@ -1121,18 +1130,18 @@ type sidebarEntry struct {
 	Depth        int
 }
 
-// folderEdit is the dialog payload for creating (Original empty), creating a
-// subfolder (Parent non-empty) or renaming a sidebar folder.
+// folderEdit is the inline folder creation payload: empty Parent creates a
+// top-level folder, non-empty Parent creates a subfolder under it.
 type folderEdit struct {
-	Original string
-	Parent   string
+	Parent string
 }
 
 // folderRow renders one collapsible folder header with its subtree connection
 // count, batch-connect progress and a context menu (new subfolder, batch
-// connect / cancel, rename, delete). Depth indents nested folders.
+// connect / disconnect / cancel, rename, delete). Depth indents nested
+// folders.
 func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[map[string]bool],
-	editor *ui.Signal[*folderEdit], askDelete *ui.Signal[string], dragOver *ui.Signal[string], searching func() bool) {
+	editor *ui.Signal[*folderEdit], rename *ui.Signal[string], askDelete *ui.Signal[string], dragOver *ui.Signal[string], searching func() bool) {
 	isCollapsed := func() bool { return !searching() && collapsed.Get()[name] }
 	toggle := func() {
 		if searching() {
@@ -1188,8 +1197,9 @@ func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[
 		} else {
 			m.Item(tr("一键连接当前文件夹下所有连接")).OnClick(func() { st.ConnectFolder(ui.Current(), name) })
 		}
+		m.Item(tr("一键断开当前文件夹下所有连接")).OnClick(func() { st.DisconnectFolder(ui.Current(), name) })
 		m.Separator()
-		m.Item(tr("重命名文件夹")).OnClick(func() { editor.Set(&folderEdit{Original: name}) })
+		m.Item(tr("重命名文件夹")).OnClick(func() { rename.Set(name) })
 		m.Item(tr("删除文件夹")).Danger().OnClick(func() { askDelete.Set(name) })
 	}).OnClick(toggle).OnDragOver[string](func(id string, over bool) {
 		if over {
@@ -1239,52 +1249,102 @@ func blankMenuItem(label string, fn func()) {
 	})
 }
 
-// folderEditorDialog creates a new sidebar folder or renames an existing one.
-func folderEditorDialog(st *state.AppState, editor *ui.Signal[*folderEdit]) {
-	appDialogFor(editor, st, func(ed *folderEdit, panel ui.Element) {
+// sidebarFolderCreator renders the sidebar's bottom folder-creation area: a
+// compact "＋ 新建文件夹" action that expands into an inline name field with
+// validation right at the bottom of the sidebar, without a modal dialog.
+func sidebarFolderCreator(st *state.AppState, editor *ui.Signal[*folderEdit], name, errSig *ui.Signal[string]) {
+	c := ui.Current()
+	ui.Column().Style(
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+		s.Padding(space1, space2, space1, space2), s.Gap(space1), s.NoShrink(true),
+	).Children(func() {
+		ui.Show(func() bool { return editor.Get() == nil }, func() {
+			ui.Button(tr("＋ 新建文件夹")).Label(tr("侧栏底部新建文件夹")).
+				Tooltip(tr("在侧栏底部内联创建文件夹，不弹出对话框；最多支持 3 层嵌套")).
+				Style(s.Of(ghostBtn, s.Width(s.Fill), s.Justify(s.Start), s.Gap(4), s.Padding(3, 6), s.MinHeight(26))).
+				OnClick(func() {
+					errSig.Set("")
+					name.Set("")
+					editor.Set(&folderEdit{})
+				})
+		})
+		ui.Show(func() bool { return editor.Get() != nil }, func() {
+			ui.Dynamic(func() {
+				ed := editor.Get()
+				if ed == nil {
+					return
+				}
+				title := tr("新建文件夹")
+				placeholder := tr("例如 生产环境 / 支付团队")
+				if ed.Parent != "" {
+					title = tr("新建子文件夹")
+					placeholder = tr("例如 支付团队")
+				}
+				submit := func() {
+					cur := editor.Peek()
+					if cur == nil {
+						return
+					}
+					var err error
+					if cur.Parent != "" {
+						err = st.CreateSubFolder(c, cur.Parent, name.Peek())
+					} else {
+						err = st.CreateFolder(c, name.Peek())
+					}
+					if err != nil {
+						errSig.Set(err.Error())
+						return
+					}
+					editor.Set(nil)
+					name.Set("")
+					errSig.Set("")
+				}
+				ui.Text(title).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold))
+				if ed.Parent != "" {
+					ui.Text(fmt.Sprintf(tr("父文件夹：%s（当前第 %d 层，最多 %d 层）"), ed.Parent, state.FolderDepth(ed.Parent), state.MaxFolderDepth)).
+						Style(tiny, muted, s.SingleLine(true)).Tooltip(ed.Parent)
+				} else {
+					ui.Text(tr("最多支持 3 层嵌套，用 / 分隔")).Style(tiny, muted, s.SingleLine(true))
+				}
+				ui.TextInput(name).Placeholder(placeholder).OnSubmit(submit).Label(tr("文件夹名称")).AutoFocus().
+					Style(s.Width(s.Fill), s.MinHeight(26), s.FontSize(fs(12)))
+				errorBanner(func() string { return errSig.Get() })
+				ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Button(tr("取消")).Style(s.Of(smallBtn, s.Padding(2, 8), s.MinHeight(22))).OnClick(func() {
+						errSig.Set("")
+						name.Set("")
+						editor.Set(nil)
+					})
+					ui.PrimaryButton(tr("保存")).Style(s.Of(smallBtn, s.Padding(2, 10), s.MinHeight(22))).OnClick(submit)
+				})
+			})
+		})
+	})
+}
+
+// folderRenameDialog renames an existing sidebar folder in a modal dialog.
+func folderRenameDialog(st *state.AppState, rename *ui.Signal[string]) {
+	appDialogFor(rename, st, func(orig string, panel ui.Element) {
 		panel.Label(tr("文件夹"))
 		panel.Style(s.Width(420), s.Padding(18), s.Gap(12))
 		c := ui.Current()
-		name := ui.NewSignal(ed.Original)
+		name := ui.NewSignal(orig)
 		errSig := ui.NewSignal("")
-		renaming := ed.Original != ""
-		title := tr("新建文件夹")
-		if ed.Parent != "" {
-			title = tr("新建子文件夹")
-		} else if renaming {
-			title = tr("重命名文件夹")
-		}
 		submit := func() {
-			var err error
-			switch {
-			case renaming:
-				err = st.RenameFolder(c, ed.Original, name.Peek())
-			case ed.Parent != "":
-				err = st.CreateSubFolder(c, ed.Parent, name.Peek())
-			default:
-				err = st.CreateFolder(c, name.Peek())
-			}
-			if err != nil {
+			if err := st.RenameFolder(c, orig, name.Peek()); err != nil {
 				errSig.Set(err.Error())
 				return
 			}
-			editor.Set(nil)
+			rename.Set("")
 		}
-		ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		ui.Text(tr("重命名文件夹")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(tr("文件夹用于按环境、团队或项目对连接分组；最多支持 3 层嵌套（用 / 分隔，例如 生产环境/支付团队），右键文件夹可新建子文件夹、一键连接或删除，右键连接可移动到文件夹。")).Style(hintStyle, s.LineHeight(1.5))
-		if ed.Parent != "" {
-			ui.Text(fmt.Sprintf(tr("父文件夹：%s（当前第 %d 层，最多 %d 层）"), ed.Parent, state.FolderDepth(ed.Parent), state.MaxFolderDepth)).Style(small, muted)
-		}
 		field(tr("文件夹名称 *"), "", func() {
-			placeholder := tr("例如 生产环境 / 支付团队")
-			if ed.Parent != "" {
-				placeholder = tr("例如 支付团队")
-			}
-			ui.TextInput(name).Placeholder(placeholder).OnSubmit(submit).Label(tr("文件夹名称"))
+			ui.TextInput(name).Placeholder(tr("例如 生产环境 / 支付团队")).OnSubmit(submit).Label(tr("文件夹名称"))
 		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { editor.Set(nil) })
+			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { rename.Set("") })
 			ui.PrimaryButton(tr("保存")).Style(smallBtn).OnClick(submit)
 		})
 	})

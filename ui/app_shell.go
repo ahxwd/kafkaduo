@@ -133,10 +133,6 @@ type shellState struct {
 
 	allTabsOpen  *ui.Signal[bool]
 	allTabsQuery *ui.Signal[string]
-
-	// Sidebar search focus hand-off (UI thread only).
-	searchFocusPending bool
-	sidebarSearchEl    *ui.Element
 }
 
 var shellStates sync.Map
@@ -224,28 +220,6 @@ func (sh *shellState) init(st *state.AppState) {
 			}
 		}, maps.Equal)
 	})
-}
-
-// focusSidebarSearch expands the sidebar if needed and focuses its search
-// field.
-func (sh *shellState) focusSidebarSearch(collapsed *ui.Signal[bool]) {
-	if sh == nil {
-		return
-	}
-	if collapsed != nil && collapsed.Peek() {
-		sh.searchFocusPending = true
-		collapsed.Set(false)
-		ui.Current().After(60*time.Millisecond, func() {
-			sh.searchFocusPending = false
-			if sh.sidebarSearchEl != nil {
-				(*sh.sidebarSearchEl).Focus()
-			}
-		})
-		return
-	}
-	if sh.sidebarSearchEl != nil {
-		(*sh.sidebarSearchEl).Focus()
-	}
 }
 
 // notificationCenterOverlay renders the notification list as a compact panel

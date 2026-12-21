@@ -190,7 +190,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
             <h3>Native rendering, lightweight and fast</h3>
-            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch — with a merged chrome row, 4px environment guard border, live RSS / CPU status bar and one-click memory release.</p>
+            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch — with a merged chrome row and aligned icon actions, a 4px environment guard line at the workspace top, live RSS / CPU status bar and one-click memory release.</p>
           </article>
 
           <article class="feature-card">
@@ -518,13 +518,13 @@
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Merged top chrome &amp; guard border</strong>: the separate title bar is gone — a 4px environment guard border spans the top, and sidebar actions, tabs and native window controls share one row with macOS / Windows / Linux safe areas; only empty chrome space drags the window.</li>
-            <li><strong>Slimmer sidebar &amp; status bar rework</strong>: the resource summary is gone; the status bar shows active connection state on the left, live RSS / CPU with one-click <code>Release</code> in the middle-right, and a fixed <code>[All tabs] [Notifications] [Settings] [Lock]</code> anchor group on the far right that stays clickable above tabs and dialogs.</li>
-            <li><strong>Three-level folders &amp; batch connect</strong>: connections and folders nest up to three levels under raised caps (2000 connections, 200 folders), and connecting a folder walks nested connections with bounded concurrency, progress and cancel.</li>
+            <li><strong>Merged top chrome &amp; workspace guard line</strong>: the separate title bar is gone — sidebar actions (new connection, collapse), tabs and native window controls share the aligned y=0 row with macOS / Windows / Linux safe areas, the duplicate top-row search icon was removed, and the 4px environment guard line now sits at the top of the right-hand workspace so it never clashes with the window buttons.</li>
+            <li><strong>Slimmer sidebar, inline folders &amp; status bar rework</strong>: the resource summary is gone; new folders are created inline at the bottom of the sidebar (no modal dialog; hidden and cancelled when the sidebar is collapsed); the status bar shows active connection state on the left, live RSS / CPU with one-click <code>Release</code> in the middle-right, and a fixed <code>[All tabs] [Notifications] [Settings] [Lock]</code> anchor group on the far right that stays clickable above tabs and dialogs.</li>
+            <li><strong>Three-level folders, batch connect &amp; one-click disconnect</strong>: connections and folders nest up to three levels under raised caps (2000 connections, 200 folders); connecting a folder walks nested connections with bounded concurrency, progress and cancel, while disconnecting a folder discards all runtime / cached session data without saving and keeps saved profiles untouched.</li>
             <li><strong>New Topic &amp; tab management</strong>: create topics from the sidebar or overview with default partition / replica / configs; tabs carry environment disambiguation and right-click close-left / close-right, plus a filterable all-tabs switcher.</li>
             <li><strong>Two-column overview &amp; notification center</strong>: disk / log directories and Brokers cards share a <code>1.35fr : 1fr</code> responsive grid; a bell panel aggregates memory release, update results, load errors and connection failures with unread count.</li>
             <li><strong>WSClock memory scheduler &amp; in-app updates</strong>: idle connection state is evicted and rehydrated on demand with isolated 90-point metric rings; the update dialog downloads and installs in place, with mirror acceleration and automatic direct fallback.</li>
-            <li><strong>AGPL-3.0 &amp; quality gates</strong>: licensed under AGPL-3.0-or-later with third-party notices; new layout geometry regression tests cover window controls, guard border, status anchors and the new-folder dialog across resolutions and high-DPI scaling.</li>
+            <li><strong>AGPL-3.0 &amp; quality gates</strong>: licensed under AGPL-3.0-or-later with third-party notices; new layout geometry regression tests cover window controls, icon alignment, workspace-top guard line, status anchors and the inline folder creator across resolutions and high-DPI scaling.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">

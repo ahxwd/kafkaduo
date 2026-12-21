@@ -98,7 +98,7 @@ func TestStatusBarLockFixedAcrossPagesAndDialogs(t *testing.T) {
 }
 
 // TestStatusBarLockAboveDialogFor verifies dialogs driven by a value signal
-// (the DialogFor path, e.g. the folder editor) also keep the pinned status
+// (the DialogFor path, e.g. the connection editor) also keep the pinned status
 // bar clickable so the app can be locked from anywhere.
 func TestStatusBarLockAboveDialogFor(t *testing.T) {
 	st, _ := lockTestState(t, "abcd", 0)
@@ -111,29 +111,29 @@ func TestStatusBarLockAboveDialogFor(t *testing.T) {
 	if !ok {
 		t.Fatalf("status bar lock button missing; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("新建文件夹"); err != nil {
-		t.Fatalf("open folder dialog: %v (texts=%q)", err, tt.Texts())
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatalf("open connection dialog: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-		t.Fatalf("folder dialog did not open; texts=%q", tt.Texts())
+	if !tt.HasText("保存连接") {
+		t.Fatalf("connection dialog did not open; texts=%q", tt.Texts())
 	}
 	got, ok := tt.Find("锁定")
 	if !ok {
-		t.Fatalf("status bar lock button hidden by folder dialog; texts=%q", tt.Texts())
+		t.Fatalf("status bar lock button hidden by connection dialog; texts=%q", tt.Texts())
 	}
 	if math.Abs(float64(got.X-base.X)) > 0.5 || math.Abs(float64(got.Y-base.Y)) > 0.5 {
-		t.Errorf("status bar lock moved under folder dialog: base=%+v got=%+v", base, got)
+		t.Errorf("status bar lock moved under connection dialog: base=%+v got=%+v", base, got)
 	}
 	if err := tt.Click("锁定"); err != nil {
-		t.Fatalf("click lock button with folder dialog open: %v (texts=%q)", err, tt.Texts())
+		t.Fatalf("click lock button with connection dialog open: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
 	if !st.Locked.Peek() || !tt.HasText("KafkaDuo已锁定") {
-		t.Fatalf("app should be locked from folder dialog; locked=%v texts=%q", st.Locked.Peek(), tt.Texts())
+		t.Fatalf("app should be locked from connection dialog; locked=%v texts=%q", st.Locked.Peek(), tt.Texts())
 	}
-	if tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-		t.Errorf("folder dialog still visible while locked; texts=%q", tt.Texts())
+	if tt.HasText("保存连接") {
+		t.Errorf("connection dialog still visible while locked; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
 }
@@ -277,15 +277,16 @@ func TestSidebarBlankAreaCreateMenuAndDragFolder(t *testing.T) {
 		t.Fatalf("create menu should close with the dialog: count=%d want=%d", got, beforeNewConn)
 	}
 
-	// Picking 新建文件夹 from the blank-area menu creates a folder.
+	// Picking 新建文件夹 from the blank-area menu opens the inline editor at
+	// the bottom of the sidebar instead of a modal dialog.
 	tt.RightClickAt(blank)
 	tt.Frame()
 	if err := tt.Click("新建文件夹"); err != nil {
 		t.Fatalf("click blank menu 新建文件夹: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-		t.Fatalf("folder dialog did not open from blank menu; texts=%q", tt.Texts())
+	if !tt.HasText("最多支持 3 层嵌套，用 / 分隔") || !tt.HasText("文件夹名称") {
+		t.Fatalf("inline folder editor did not open from blank menu; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("文件夹名称"); err != nil {
 		t.Fatalf("focus folder name: %v (texts=%q)", err, tt.Texts())

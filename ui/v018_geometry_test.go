@@ -80,10 +80,11 @@ func geomStatusAnchors(tt *ui.Tester) []ui.Rect {
 }
 
 // TestGeometryWindowControlsAndTabsMergedRow is the layout contract regression:
-// guard border at y=0 full width, window controls and tabs share the merged
-// top row without intersecting, sibling controls have zero overlap and every
-// visible key control stays inside the viewport on all three platforms and the
-// 1280x720 / 1440x900 / 1600x900 viewports.
+// the merged top row starts at y=0, the guard line sits at the top of the
+// right-hand workspace below it, window controls and tabs share the row
+// without intersecting, sibling controls have zero overlap, icons align, and
+// every visible key control stays inside the viewport on all three platforms
+// and the 1280x720 / 1440x900 / 1600x900 viewports.
 func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 	viewports := []struct {
 		w, h float32
@@ -111,21 +112,29 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 				tt.SetTitleBar(platform.bar)
 				tt.Frame()
 
-				// 1) Top guard border: y=0, full window width, 4 DIP.
-				guard := geomMustRect(t, tt, "环境警戒边框")
-				if math.Abs(float64(guard.X)) > 0.5 || math.Abs(float64(guard.Y)) > 0.5 {
-					t.Fatalf("guard border origin = (%.1f,%.1f), want (0,0)", guard.X, guard.Y)
-				}
-				if math.Abs(float64(guard.W-vp.w)) > 1 || math.Abs(float64(guard.H-guardBorderHeight)) > 0.6 {
-					t.Fatalf("guard border rect = %+v, want width %.0f height %.1f", guard, vp.w, guardBorderHeight)
-				}
-				rowTop := guard.Y + guard.H
 				slots := chromeLayoutSlotsFor(platform.name, platform.bar)
+				const rowTop float32 = 0
+				// 1) Guard line: top of the right-hand workspace, directly
+				// below the merged chrome row, ending at the window's right
+				// edge and never crossing the window controls.
+				guard := geomMustRect(t, tt, "环境警戒边框")
+				if math.Abs(float64(guard.Y-slots.Height)) > 1 {
+					t.Fatalf("%s guard border Y = %.1f, want %.1f (workspace top below merged row)", platform.name, guard.Y, slots.Height)
+				}
+				if math.Abs(float64(guard.H-guardBorderHeight)) > 0.6 {
+					t.Fatalf("%s guard border height = %.1f, want %.1f", platform.name, guard.H, guardBorderHeight)
+				}
+				if guard.X < 1 || math.Abs(float64(guard.X+guard.W-vp.w)) > 1 {
+					t.Fatalf("%s guard border should span only the right workspace up to the window edge: %+v", platform.name, guard)
+				}
 				slot := geomControlSlot(platform.name, slots, vp.w, vp.h, rowTop)
+				if geomRectsOverlap(guard, slot) {
+					t.Errorf("%s guard border overlaps window-control slot: guard=%+v slot=%+v", platform.name, guard, slot)
+				}
 
 				// 2) Key visible controls: valid size and fully inside viewport.
 				labels := []string{
-					"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏",
+					"新建连接", "收起侧边栏", "侧栏底部新建文件夹",
 					"标签 集群概览", "标签 订单主题", "关闭 集群概览", "关闭 订单主题",
 					"全部标签", "通知中心", "打开设置", "一键释放内存", "status:resource",
 				}
@@ -144,18 +153,39 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 					}
 				}
 
-				// 3) Control slot vs tabs/sidebar actions: zero intersection.
+				// 3) Merged top row: actions, tabs and controls stay in the
+				// row's height; the sidebar search icon is not duplicated in
+				// the top row.
+				if _, ok := tt.Find("侧栏搜索"); ok {
+					t.Errorf("%s top row should not duplicate the sidebar search icon", platform.name)
+				}
+				rowLabels := []string{"新建连接", "收起侧边栏", "标签 集群概览", "标签 订单主题"}
+				for _, l := range rowLabels {
+					r := rects[l]
+					if r.Y < rowTop-0.5 || r.Y+r.H > rowTop+slots.Height+1 {
+						t.Errorf("%s top-row control %q escapes the merged row: %+v", platform.name, l, r)
+					}
+				}
+				// Icon buttons share the same 28x28 size and vertical center;
+				// on macOS the traffic-light dots are centered on the same line.
+				for _, l := range []string{"新建连接", "收起侧边栏"} {
+					r := rects[l]
+					if r.W != 28 || r.H != 28 {
+						t.Errorf("%s top-row icon button %q should be 28x28: %+v", platform.name, l, r)
+					}
+				}
+				if math.Abs(float64(rects["新建连接"].Center().Y-rects["收起侧边栏"].Center().Y)) > 0.75 {
+					t.Errorf("%s top-row icon buttons are misaligned: new=%+v toggle=%+v", platform.name, rects["新建连接"], rects["收起侧边栏"])
+				}
+				// 4) Control slot vs tabs/sidebar actions: zero intersection.
 				tabLabels := []string{"标签 集群概览", "标签 订单主题"}
 				for _, l := range tabLabels {
 					r := rects[l]
 					if geomRectsOverlap(r, slot) {
 						t.Errorf("%s: tab %q intersects window-control slot %+v: tab=%+v", platform.name, l, slot, r)
 					}
-					if r.Y < rowTop-0.5 || r.Y+r.H > rowTop+slots.Height+1 {
-						t.Errorf("%s: tab %q not on merged top row (rowTop=%.1f height=%.1f): %+v", platform.name, l, rowTop, slots.Height, r)
-					}
 				}
-				for _, l := range []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏"} {
+				for _, l := range []string{"新建连接", "收起侧边栏"} {
 					r := rects[l]
 					if geomRectsOverlap(r, slot) {
 						t.Errorf("%s: sidebar action %q intersects control slot: action=%+v slot=%+v", platform.name, l, r, slot)
@@ -168,23 +198,29 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 				}
 				if platform.name == "darwin" {
 					// Traffic lights sit inside the left safe slot and left of
-					// the sidebar actions / tabs.
+					// the sidebar actions / tabs, aligned vertically.
 					for _, l := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
 						r := rects[l]
 						if r.X < 0 || r.X+r.W > slot.X+slot.W+0.5 {
 							t.Errorf("macOS control %q escapes the left safe slot %+v: %+v", l, slot, r)
 						}
-						for _, other := range []string{"标签 集群概览", "标签 订单主题", "侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏"} {
+						for _, other := range []string{"标签 集群概览", "标签 订单主题", "新建连接", "收起侧边栏"} {
 							if geomRectsOverlap(r, rects[other]) {
 								t.Errorf("macOS control %q overlaps %q: %+v vs %+v", l, other, r, rects[other])
 							}
 						}
+						if math.Abs(float64(r.Center().Y-rects["新建连接"].Center().Y)) > 0.75 {
+							t.Errorf("macOS control %q is not vertically aligned with top-row icons: control=%+v action=%+v", l, r, rects["新建连接"])
+						}
+					}
+					if rects["新建连接"].X < 64 || rects["新建连接"].X > 90 {
+						t.Errorf("macOS sidebar actions should respect the 64-72px traffic-light reserve: %+v", rects["新建连接"])
 					}
 				} else {
 					// Windows/Linux: native caption buttons are system-drawn;
 					// all view-drawn top-row controls must end left of the
 					// reserved slot and never enter it.
-					for _, l := range []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏", "标签 集群概览", "标签 订单主题", "关闭 集群概览", "关闭 订单主题"} {
+					for _, l := range []string{"新建连接", "收起侧边栏", "标签 集群概览", "标签 订单主题", "关闭 集群概览", "关闭 订单主题"} {
 						r := rects[l]
 						if r.X+r.W > slot.X+0.5 {
 							t.Errorf("%s: %q enters the right caption slot %+v: %+v", platform.name, l, slot, r)
@@ -192,10 +228,10 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 					}
 				}
 
-				// 4) Sibling zero-overlap matrix.
+				// 5) Sibling zero-overlap matrix.
 				assertNoPairOverlap(t, "tabs", rects, []string{"标签 集群概览", "标签 订单主题"})
 				assertNoPairOverlap(t, "tab close buttons", rects, []string{"关闭 集群概览", "关闭 订单主题"})
-				assertNoPairOverlap(t, "sidebar actions", rects, []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏"})
+				assertNoPairOverlap(t, "sidebar actions", rects, []string{"新建连接", "收起侧边栏"})
 				if platform.name == "darwin" {
 					assertNoPairOverlap(t, "macOS controls", rects, []string{"关闭窗口", "最小化窗口", "最大化窗口"})
 				}
@@ -207,6 +243,13 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 				if geomRectsOverlap(rects["一键释放内存"], rects["全部标签"]) {
 					t.Errorf("release button overlaps anchor group: %+v vs %+v", rects["一键释放内存"], rects["全部标签"])
 				}
+				// The inline folder creation button stays at the bottom of the
+				// sidebar, clear of the status anchors.
+				for _, anchor := range geomStatusAnchors(tt) {
+					if geomRectsOverlap(rects["侧栏底部新建文件夹"], anchor) {
+						t.Errorf("sidebar folder button overlaps status anchor: button=%+v anchor=%+v", rects["侧栏底部新建文件夹"], anchor)
+					}
+				}
 				anchors := geomStatusAnchors(tt)
 				for i := 0; i < len(anchors); i++ {
 					if geomRectsOverlap(rects["一键释放内存"], anchors[i]) {
@@ -217,14 +260,14 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 					}
 				}
 
-				// 5) No extra second title-bar / context strip: the Topic view's
-				// own header starts immediately under the merged top row.
+				// 6) No extra second title-bar / context strip: workspace
+				// content starts directly below the merged row + guard line.
 				refreshWatermark, ok := tt.Find("刷新水位")
 				if !ok {
 					t.Fatalf("topic header action missing; texts=%q", tt.Texts())
 				}
-				contentTop := rowTop + slots.Height
-				if refreshWatermark.Y < contentTop-1 || refreshWatermark.Y > contentTop+48 {
+				contentTop := rowTop + slots.Height + guardBorderHeight
+				if refreshWatermark.Y < contentTop-1 || refreshWatermark.Y > contentTop+56 {
 					t.Errorf("%s: workspace content starts too low (extra title-row band?): contentTop=%.1f button=%+v", platform.name, contentTop, refreshWatermark)
 				}
 			})
@@ -248,6 +291,7 @@ func assertNoPairOverlap(t *testing.T, group string, rects map[string]ui.Rect, l
 // DPI backing scale and interface zoom.
 func TestGeometryHighDPIScale(t *testing.T) {
 	const winW, winH float32 = 1440, 900
+	const zoom float32 = 1.25
 	for _, platform := range []string{"darwin", "windows"} {
 		t.Run(platform, func(t *testing.T) {
 			withChromeGOOS(t, platform)
@@ -260,18 +304,28 @@ func TestGeometryHighDPIScale(t *testing.T) {
 			}
 			tt.SetTitleBar(bar)
 			tt.SetScale(1.5)
-			tt.SetZoom(1.25)
+			tt.SetZoom(zoom)
 			tt.Frame()
 
-			guard := geomMustRect(t, tt, "环境警戒边框")
-			if math.Abs(float64(guard.X)) > 0.5 || math.Abs(float64(guard.Y)) > 0.5 || guard.W < winW-1 {
-				t.Errorf("high-DPI guard border = %+v, want y=0 x=0 width>=%.0f", guard, winW)
-			}
-			rowTop := guard.Y + guard.H
 			slots := chromeLayoutSlotsFor(platform, bar)
+			guard := geomMustRect(t, tt, "环境警戒边框")
+			wantY := slots.Height * zoom
+			if math.Abs(float64(guard.Y-wantY)) > 1.5 {
+				t.Errorf("high-DPI guard border Y = %.1f, want ~%.1f below merged row", guard.Y, wantY)
+			}
+			if guard.X < 1 || math.Abs(float64(guard.X+guard.W-winW)) > 1.5 {
+				t.Errorf("high-DPI guard border should span only the right workspace: %+v", guard)
+			}
+			if guard.H < guardBorderHeight {
+				t.Errorf("high-DPI guard border height too small: %+v", guard)
+			}
+			const rowTop float32 = 0
 			slot := geomControlSlot(platform, slots, winW, winH, rowTop)
-			for _, l := range []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏", "标签 订单主题", "全部标签", "通知中心", "打开设置"} {
+			rowLabels := []string{"新建连接", "收起侧边栏", "标签 订单主题", "全部标签", "通知中心", "打开设置"}
+			rects := map[string]ui.Rect{}
+			for _, l := range rowLabels {
 				r := geomMustRect(t, tt, l)
+				rects[l] = r
 				if !geomRectValid(r) {
 					t.Errorf("high-DPI control %q non-positive: %+v", l, r)
 					continue
@@ -279,19 +333,27 @@ func TestGeometryHighDPIScale(t *testing.T) {
 				if r.X < -0.75 || r.X+r.W > winW+0.75 || r.Y < -0.75 || r.Y+r.H > winH+0.75 {
 					t.Errorf("high-DPI control %q outside viewport: %+v", l, r)
 				}
-				if l == "标签 订单主题" && geomRectsOverlap(r, slot) {
-					t.Errorf("high-DPI tab overlaps control slot: tab=%+v slot=%+v", r, slot)
-				}
+			}
+			if math.Abs(float64(rects["新建连接"].Center().Y-rects["收起侧边栏"].Center().Y)) > 1 {
+				t.Errorf("high-DPI top-row icons misaligned: new=%+v toggle=%+v", rects["新建连接"], rects["收起侧边栏"])
+			}
+			if rects["标签 订单主题"].Y+rects["标签 订单主题"].H > guard.Y+1 {
+				t.Errorf("high-DPI tab should stay in the merged row above guard: tab=%+v guard=%+v", rects["标签 订单主题"], guard)
+			}
+			if geomRectsOverlap(rects["标签 订单主题"], slot) {
+				t.Errorf("high-DPI tab overlaps control slot: tab=%+v slot=%+v", rects["标签 订单主题"], slot)
 			}
 			checkClean(t, tt)
 		})
 	}
 }
 
-// TestNewFolderDialogOverlapAndStateMachine drives the new-folder dialog from
-// the sidebar menu through validation errors, cancel, reopen and submit, and
-// checks the overlap whitelist plus hit isolation and coordinate restoration.
-func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
+// TestInlineFolderCreationAtSidebarBottom drives folder creation from the
+// bottom of the sidebar through validation errors, cancel, reopen and submit
+// (no modal dialog), checks the overlap whitelist, hit reachability and
+// coordinate restoration, and verifies collapsing the sidebar hides the
+// creation entry.
+func TestInlineFolderCreationAtSidebarBottom(t *testing.T) {
 	viewports := []struct {
 		name string
 		w, h float32
@@ -308,27 +370,33 @@ func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
 			tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 72, Bottom: 32, ControlsLeft: 12})
 			tt.Frame()
 
-			keyLabels := []string{"侧栏搜索", "新建连接", "新建文件夹", "收起侧边栏", "标签 集群概览", "标签 订单主题", "全部标签", "通知中心", "打开设置"}
+			keyLabels := []string{"新建连接", "收起侧边栏", "标签 集群概览", "标签 订单主题", "全部标签", "通知中心", "打开设置"}
 			before := map[string]ui.Rect{}
 			for _, l := range keyLabels {
 				before[l] = geomMustRect(t, tt, l)
 			}
+			footerBefore := geomMustRect(t, tt, "侧栏底部新建文件夹")
+			guard := geomMustRect(t, tt, "环境警戒边框")
+			// The creation button lives at the very bottom of the sidebar,
+			// above the status bar and left of the workspace guard line.
+			if footerBefore.Y < vp.h/2 || footerBefore.X+footerBefore.W > guard.X+1 {
+				t.Errorf("folder creation button should sit at the sidebar bottom (%s): button=%+v guard=%+v", vp.name, footerBefore, guard)
+			}
 
-			// Open via the sidebar blank-area right-click menu → 新建文件夹.
-			row := geomMustRect(t, tt, "展开或收起 本地测试")
-			blank := ui.Point{X: row.Center().X, Y: row.Y + 300}
-			if blank.Y > vp.h-90 {
-				blank.Y = vp.h - 90
-			}
-			tt.RightClickAt(blank)
-			tt.Frame()
-			if err := tt.Click("新建文件夹"); err != nil {
-				t.Fatalf("click 新建文件夹 from sidebar blank menu: %v (texts=%q)", err, tt.Texts())
+			// Open the inline creator from the sidebar bottom button.
+			if err := tt.Click("侧栏底部新建文件夹"); err != nil {
+				t.Fatalf("open inline folder creator: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
-			if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-				t.Fatalf("new-folder dialog did not open; texts=%q", tt.Texts())
+			if !tt.HasText("文件夹名称") || !tt.HasText("最多支持 3 层嵌套，用 / 分隔") {
+				t.Fatalf("inline folder creator did not open; texts=%q", tt.Texts())
 			}
+			if tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
+				t.Errorf("folder creation should not open a modal dialog; texts=%q", tt.Texts())
+			}
+			// Opening the inline creator must not shift the top row, tabs or
+			// status anchors (only the sidebar tree shrinks).
+			assertGeomRectsSame(t, "after open", before, func(l string) ui.Rect { return geomMustRect(t, tt, l) })
 
 			// Empty input validation.
 			if err := tt.Click("保存"); err != nil {
@@ -338,8 +406,8 @@ func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
 			if !tt.HasText("文件夹名称不能为空") {
 				t.Errorf("missing empty folder validation; texts=%q", tt.Texts())
 			}
-			if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-				t.Fatalf("dialog closed on validation failure; texts=%q", tt.Texts())
+			if !tt.HasText("文件夹名称") {
+				t.Fatalf("inline form closed on validation failure; texts=%q", tt.Texts())
 			}
 
 			// Overlong input validation (41 runes > 40 rune limit).
@@ -357,60 +425,74 @@ func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
 				t.Errorf("missing overlong folder validation; texts=%q", tt.Texts())
 			}
 
-			// Overlap whitelist while the dialog is open: the dimmed backdrop
-			// may cover the tree / workspace, but dialog fields and footer
-			// buttons must not intersect the bottom-right status anchors.
+			// Overlap whitelist while the inline form is open: the input and
+			// its buttons stay inside the sidebar, above the status bar and
+			// clear of the rightmost status anchors; they never overlap each
+			// other.
 			nameInput := geomMustRect(t, tt, "文件夹名称")
 			cancel := geomMustRect(t, tt, "取消")
 			save := geomMustRect(t, tt, "保存")
 			for label, r := range map[string]ui.Rect{"input": nameInput, "取消": cancel, "保存": save} {
 				if !geomRectValid(r) || !geomRectWithin(r, vp.w, vp.h) {
-					t.Errorf("dialog %s outside viewport: %+v", label, r)
+					t.Errorf("inline form %s outside viewport: %+v", label, r)
+				}
+				if r.X < 0 || r.X+r.W > guard.X+1 {
+					t.Errorf("inline form %s should stay inside the sidebar (guard.X=%.1f): %+v", label, guard.X, r)
 				}
 				for _, anchor := range geomStatusAnchors(tt) {
 					if geomRectsOverlap(r, anchor) {
-						t.Errorf("dialog %s overlaps status anchor %+v with %+v", label, anchor, r)
+						t.Errorf("inline form %s overlaps status anchor %+v with %+v", label, anchor, r)
 					}
 				}
 			}
 			if geomRectsOverlap(cancel, save) {
-				t.Errorf("dialog 取消 overlaps 保存: %+v vs %+v", cancel, save)
+				t.Errorf("inline form 取消 overlaps 保存: %+v vs %+v", cancel, save)
 			}
 			if geomRectsOverlap(nameInput, cancel) || geomRectsOverlap(nameInput, save) {
-				t.Errorf("dialog input overlaps footer buttons: input=%+v cancel=%+v save=%+v", nameInput, cancel, save)
+				t.Errorf("inline form input overlaps buttons: input=%+v cancel=%+v save=%+v", nameInput, cancel, save)
 			}
 			for _, anchor := range geomStatusAnchors(tt) {
 				if !geomRectValid(anchor) || !geomRectWithin(anchor, vp.w, vp.h) {
-					t.Errorf("status anchor under dialog invalid/outside: %+v", anchor)
+					t.Errorf("status anchor under inline form invalid/outside: %+v", anchor)
 				}
 			}
 
-			// Hit isolation: clicking a control underneath the modal backdrop
-			// must not reach the tree / tabs; the dialog stays open.
+			// No modal backdrop: switching tabs still works while the inline
+			// form is open, and the form stays open (not lost).
 			activeBefore := st.ActiveTabID.Peek()
-			_ = tt.Click("标签 集群概览") // expected to fail with "covered"
+			if err := tt.Click("标签 集群概览"); err != nil {
+				t.Fatalf("switch tab while inline folder form open: %v (texts=%q)", err, tt.Texts())
+			}
 			tt.Frame()
-			if st.ActiveTabID.Peek() != activeBefore {
-				t.Errorf("underlying tab received a click while dialog open: active=%q was %q", st.ActiveTabID.Peek(), activeBefore)
+			if st.ActiveTabID.Peek() == activeBefore {
+				t.Errorf("tab click was blocked by inline folder form")
 			}
-			if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-				t.Fatalf("dialog closed after clicking underlying control; texts=%q", tt.Texts())
+			if !tt.HasText("文件夹名称") {
+				t.Errorf("inline folder form should stay open after tab switch; texts=%q", tt.Texts())
 			}
+			if err := tt.Click("标签 订单主题"); err != nil {
+				t.Fatalf("switch back to topic tab: %v (texts=%q)", err, tt.Texts())
+			}
+			tt.Frame()
 
 			// Cancel and verify coordinate restoration.
 			if err := tt.Click("取消"); err != nil {
-				t.Fatalf("cancel folder dialog: %v (texts=%q)", err, tt.Texts())
+				t.Fatalf("cancel inline folder form: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
-			if tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-				t.Fatalf("folder dialog still visible after cancel; texts=%q", tt.Texts())
+			if tt.HasText("文件夹名称") {
+				t.Fatalf("inline folder form still visible after cancel; texts=%q", tt.Texts())
 			}
 			assertGeomRectsSame(t, "after cancel", before, func(l string) ui.Rect { return geomMustRect(t, tt, l) })
+			footerAfter := geomMustRect(t, tt, "侧栏底部新建文件夹")
+			if math.Abs(float64(footerAfter.X-footerBefore.X)) > 0.5 || math.Abs(float64(footerAfter.Y-footerBefore.Y)) > 0.5 {
+				t.Errorf("folder creation button moved after cancel: before=%+v after=%+v", footerBefore, footerAfter)
+			}
 
-			// Reopen through the top-row action, submit a valid name, then
-			// switch tab: the new folder exists and the dialog closes.
-			if err := tt.Click("新建文件夹"); err != nil {
-				t.Fatalf("reopen new-folder dialog: %v (texts=%q)", err, tt.Texts())
+			// Reopen from the sidebar bottom, submit a valid name, then switch
+			// tab: the new folder exists and the inline form closes.
+			if err := tt.Click("侧栏底部新建文件夹"); err != nil {
+				t.Fatalf("reopen inline folder creator: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
 			if err := tt.Click("文件夹名称"); err != nil {
@@ -426,10 +508,17 @@ func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
 			if !st.FolderExists("质量目录") {
 				t.Errorf("folder 质量目录 not created: %v", st.FolderList())
 			}
-			if tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-				t.Errorf("dialog still open after valid submit; texts=%q", tt.Texts())
+			if tt.HasText("文件夹名称") {
+				t.Errorf("inline folder form still open after valid submit; texts=%q", tt.Texts())
+			}
+			if !tt.HasText("展开或收起文件夹 质量目录") {
+				t.Errorf("new folder row missing from sidebar; texts=%q", tt.Texts())
 			}
 			assertGeomRectsSame(t, "after submit", before, func(l string) ui.Rect { return geomMustRect(t, tt, l) })
+			footerAfter = geomMustRect(t, tt, "侧栏底部新建文件夹")
+			if math.Abs(float64(footerAfter.Y-footerBefore.Y)) > 1 {
+				t.Errorf("folder creation button moved after submit: before=%+v after=%+v", footerBefore, footerAfter)
+			}
 
 			if err := tt.Click("标签 集群概览"); err != nil {
 				t.Fatalf("switch tab after folder creation: %v (texts=%q)", err, tt.Texts())
@@ -441,6 +530,61 @@ func TestNewFolderDialogOverlapAndStateMachine(t *testing.T) {
 			checkClean(t, tt)
 		})
 	}
+}
+
+// TestSidebarCollapsedHidesFolderCreation verifies that collapsing the sidebar
+// removes folder creation completely (top row has no folder action and the
+// bottom inline creator is hidden), and expanding restores it.
+func TestSidebarCollapsedHidesFolderCreation(t *testing.T) {
+	withChromeGOOS(t, "darwin")
+	st, _ := layoutChromeState(t)
+	const winW, winH float32 = 1280, 720
+	tt := ui.NewTester(func() { Root(st) }, winW, winH)
+	t.Cleanup(tt.Close)
+	tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 72, Bottom: 32, ControlsLeft: 12})
+	tt.Frame()
+
+	if err := tt.Click("侧栏底部新建文件夹"); err != nil {
+		t.Fatalf("open inline folder creator: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("文件夹名称") {
+		t.Fatalf("inline folder form did not open; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("收起侧边栏"); err != nil {
+		t.Fatalf("collapse sidebar: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	for _, gone := range []string{"文件夹名称", "侧栏底部新建文件夹", "收起侧边栏", "搜索连接"} {
+		if _, ok := tt.Find(gone); ok || tt.HasText(gone) {
+			t.Errorf("collapsed sidebar should hide %q; texts=%q", gone, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("新建文件夹"); ok {
+		t.Errorf("collapsed top row should not expose a new-folder action")
+	}
+	for _, want := range []string{"新建连接", "展开侧边栏"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Errorf("collapsed top row missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	guard := geomMustRect(t, tt, "环境警戒边框")
+	if math.Abs(float64(guard.X)) > 0.5 || math.Abs(float64(guard.X+guard.W-winW)) > 1 {
+		t.Errorf("collapsed workspace guard should span the full width: %+v", guard)
+	}
+	if err := tt.Click("展开侧边栏"); err != nil {
+		t.Fatalf("expand sidebar: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	// Collapsing cancelled the unfinished inline form, so expanding shows
+	// the clean creation button again (no latent editor).
+	if tt.HasText("文件夹名称") {
+		t.Errorf("expanding sidebar should not restore a cancelled inline folder form; texts=%q", tt.Texts())
+	}
+	if _, ok := tt.Find("侧栏底部新建文件夹"); !ok {
+		t.Errorf("expanding sidebar should restore folder creation at the bottom; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
 }
 
 func assertGeomRectsSame(t *testing.T, where string, before map[string]ui.Rect, read func(string) ui.Rect) {
@@ -496,9 +640,9 @@ func TestGeometryHelpersDetectInjectedMisalignment(t *testing.T) {
 }
 
 // TestNewFolderDialogFaultInjectionOversizedPanel checks that a synthetic
-// oversized panel which reaches into the status-bar anchor area is flagged by
-// the same overlap rule used by the dialog test (no reliance on label lookup
-// alone).
+// oversized folder-creation panel which reaches into the status-bar anchor
+// area is flagged by the same overlap rule used by the inline form test (no
+// reliance on label lookup alone).
 func TestNewFolderDialogFaultInjectionOversizedPanel(t *testing.T) {
 	const winW, winH float32 = 640, 320
 	tt := ui.NewTester(func() {

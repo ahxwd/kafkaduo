@@ -100,13 +100,13 @@ func TestSidebarFoldersAndIndependentGroups(t *testing.T) {
 		t.Errorf("topic row should not render the partition count inline; texts=%q", tt.Texts())
 	}
 
-	// Create a folder through the sidebar button and dialog.
-	if err := tt.Click("新建文件夹"); err != nil {
-		t.Fatalf("open new folder dialog: %v (texts=%q)", err, tt.Texts())
+	// Create a folder inline at the bottom of the sidebar (no modal dialog).
+	if err := tt.Click("侧栏底部新建文件夹"); err != nil {
+		t.Fatalf("open inline folder editor: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("文件夹用于按环境、团队或项目对连接分组") {
-		t.Fatalf("folder dialog hint missing; texts=%q", tt.Texts())
+	if !tt.HasText("最多支持 3 层嵌套，用 / 分隔") {
+		t.Fatalf("inline folder hint missing; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("文件夹名称"); err != nil {
 		t.Fatalf("focus folder name: %v (texts=%q)", err, tt.Texts())
