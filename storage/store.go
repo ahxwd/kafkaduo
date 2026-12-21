@@ -79,6 +79,12 @@ type Preferences struct {
 	DefaultTopicPartitions    int `json:"default_topic_partitions,omitempty"`
 	DefaultTopicReplicas      int `json:"default_topic_replicas,omitempty"`
 	DefaultTopicRetentionHour int `json:"default_topic_retention_hours,omitempty"`
+	// DefaultTopicCompression, DefaultTopicCleanupPolicy and
+	// DefaultTopicMinInsyncReplicas prefill the create-topic dialog. Empty /
+	// zero means "fall back to the cluster default" (the config is omitted).
+	DefaultTopicCompression       string `json:"default_topic_compression,omitempty"`
+	DefaultTopicCleanupPolicy     string `json:"default_topic_cleanup_policy,omitempty"`
+	DefaultTopicMinInsyncReplicas int    `json:"default_topic_min_insync_replicas,omitempty"`
 	// LagWarnThreshold highlights consumer-group lag at or above this value
 	// (default 1, meaning any positive lag is highlighted).
 	LagWarnThreshold int64 `json:"lag_warn_threshold,omitempty"`
@@ -425,6 +431,61 @@ func (p Preferences) EffectiveDefaultTopicRetentionHours() int {
 		return MaxTopicRetentionHours
 	default:
 		return p.DefaultTopicRetentionHour
+	}
+}
+
+// EffectiveDefaultTopicCompression returns the configured default
+// compression.type, or "" to fall back to the cluster default.
+func (p Preferences) EffectiveDefaultTopicCompression() string {
+	switch v := strings.ToLower(strings.TrimSpace(p.DefaultTopicCompression)); v {
+	case "producer", "gzip", "snappy", "lz4", "zstd":
+		return v
+	default:
+		return ""
+	}
+}
+
+// EffectiveDefaultTopicCleanupPolicy returns the canonical cleanup.policy
+// ("delete", "compact" or "compact,delete"), or "" to fall back to the
+// cluster default.
+func (p Preferences) EffectiveDefaultTopicCleanupPolicy() string {
+	raw := strings.ToLower(strings.TrimSpace(p.DefaultTopicCleanupPolicy))
+	if raw == "" {
+		return ""
+	}
+	hasCompact, hasDelete := false, false
+	for _, part := range strings.Split(raw, ",") {
+		switch strings.TrimSpace(part) {
+		case "compact":
+			hasCompact = true
+		case "delete":
+			hasDelete = true
+		default:
+			return ""
+		}
+	}
+	switch {
+	case hasCompact && hasDelete:
+		return "compact,delete"
+	case hasCompact:
+		return "compact"
+	case hasDelete:
+		return "delete"
+	default:
+		return ""
+	}
+}
+
+// EffectiveDefaultTopicMinInsyncReplicas returns the configured default
+// min.insync.replicas, or 0 to fall back to the cluster default.
+func (p Preferences) EffectiveDefaultTopicMinInsyncReplicas() int {
+	switch {
+	case p.DefaultTopicMinInsyncReplicas < 1:
+		return 0
+	case p.DefaultTopicMinInsyncReplicas > 64:
+		return 64
+	default:
+		return p.DefaultTopicMinInsyncReplicas
 	}
 }
 

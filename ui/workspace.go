@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -98,6 +99,21 @@ func Root(st *state.AppState) {
 
 	// Automatic backups: the first due check runs shortly after opening.
 	st.StartAutoBackup(c)
+
+	// Low-frequency process CPU / memory monitor for the status bar.
+	st.StartProcessMonitor(c)
+
+	// Background WSClock memory scheduler tick (every 15 seconds). Evictions
+	// are applied on the UI thread; signals are only written when a tier
+	// actually steps down.
+	var memoryTick func()
+	memoryTick = func() {
+		c.After(15*time.Second, func() {
+			st.TickMemoryScheduler(time.Now())
+			memoryTick()
+		})
+	}
+	memoryTick()
 
 	// Idle auto-lock: a one-shot timer is armed for the configured idle delay
 	// and re-armed whenever the lock settings change or the user moves the
@@ -327,6 +343,41 @@ func Workspace(st *state.AppState, showBackup, showRestore *ui.Signal[bool]) {
 // workspaceContent renders the normal workspace: environment guard border,
 // profile context bar, tab strip and the active tab's content.
 func workspaceContent(st *state.AppState) {
+	allTabsOpen := ui.NewSignal(false)
+	allTabsQuery := ui.NewSignal("")
+	allTabsFiltered := ui.NewMemoFunc(func() []state.WorkspaceTab {
+		tabs := st.Tabs.Get()
+		profiles := st.Profiles.Get()
+		q := strings.ToLower(strings.TrimSpace(allTabsQuery.Get()))
+		if q == "" {
+			return tabs
+		}
+		terms := strings.Fields(q)
+		out := make([]state.WorkspaceTab, 0, len(tabs))
+		for _, t := range tabs {
+			var pName, pEnv, pAddr string
+			for _, pr := range profiles {
+				if pr.ID == t.ProfileID {
+					pName, pEnv, pAddr = pr.Name, pr.Env, pr.BootstrapServers+" "+pr.ZKHosts
+					break
+				}
+			}
+			hay := strings.ToLower(strings.Join([]string{
+				t.Title, tabKindLabel(t.Kind), pName, pEnv, envLabel(pEnv), pAddr,
+			}, "\n"))
+			match := true
+			for _, term := range terms {
+				if !strings.Contains(hay, term) {
+					match = false
+					break
+				}
+			}
+			if match {
+				out = append(out, t)
+			}
+		}
+		return out
+	}, nil)
 	// Environment guard border: a thick colored strip at the very top of
 	// the workspace so production (red by default) is unmistakable at a
 	// glance even when several windows are open side by side.
@@ -356,7 +407,8 @@ func workspaceContent(st *state.AppState) {
 			return
 		}
 		ui.Row().Style(topBar).Children(func() {
-			ui.Text(p.Name).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(profileTopTitle(st, p)).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true)).
+				Tooltip(profileTooltipText(p))
 			envBadge(p)
 			if p.ReadOnly {
 				readOnlyBadge()
@@ -375,6 +427,16 @@ func workspaceContent(st *state.AppState) {
 					return tr("未连接")
 				}
 			}).Style(hintStyle)
+			ui.Spacer()
+			ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
+				ui.Button(func() string {
+					return fmt.Sprintf(tr("全部标签 (%d)"), len(st.Tabs.Get()))
+				}).Label(tr("全部标签")).Tooltip(tr("按连接 / 环境 / 类型 / 名称搜索并一键切换到已打开的标签")).
+					Style(s.Of(ghostBtn, s.Padding(2, 10), s.MinHeight(24), s.NoShrink(true))).OnClick(func() {
+					allTabsQuery.Set("")
+					allTabsOpen.Set(true)
+				})
+			})
 			ui.Spacer()
 			ui.Show(func() bool { return st.Update.Release.Get() != nil }, func() {
 				ui.Button(func() string {
@@ -399,16 +461,29 @@ func workspaceContent(st *state.AppState) {
 	ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
 		ui.Row().Style(tabBar).Children(func() {
 			ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
+				tab := t
 				ui.Row().Style(
 					tabChip,
-					s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
-				).OnClick(func() { st.SelectTab(ui.Current(), t.ID) }).Children(func() {
-					ui.Text(t.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(200))
-					ui.Button("×").Label(tr("关闭 ")+t.Title).Tooltip(tr("关闭标签")).Style(
+					s.When(func() bool { return st.ActiveTabID.Get() == tab.ID }, tabChipActive),
+				).ContextMenu(func(m *ui.Menu) {
+					tabs := st.Tabs.Peek()
+					idx := -1
+					for i, it := range tabs {
+						if it.ID == tab.ID {
+							idx = i
+							break
+						}
+					}
+					m.Item(tr("关闭当前")).OnClick(func() { st.CloseTab(tab.ID) })
+					m.Item(tr("关闭左侧全部")).Disabled(idx <= 0).OnClick(func() { st.CloseTabsToLeft(tab.ID) })
+					m.Item(tr("关闭右侧全部")).Disabled(idx < 0 || idx >= len(tabs)-1).OnClick(func() { st.CloseTabsToRight(tab.ID) })
+				}).OnClick(func() { st.SelectTab(ui.Current(), tab.ID) }).Children(func() {
+					ui.Text(tab.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(200))
+					ui.Button("×").Label(tr("关闭 ")+tab.Title).Tooltip(tr("关闭标签")).Style(
 						s.Padding(0, 5), s.FontSize(fs(12)), s.MinWidth(0), s.Radius(radiusSm),
 						s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 						s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
-					).OnClick(func() { st.CloseTab(t.ID) })
+					).OnClick(func() { st.CloseTab(tab.ID) })
 				})
 			})
 		})
@@ -438,6 +513,85 @@ func workspaceContent(st *state.AppState) {
 			}
 		})
 	})
+
+	// "全部标签" quick switcher: filter every open tab by connection,
+	// environment, kind or name and jump to it in one click.
+	ui.Show(allTabsOpen, func() {
+		ui.Overlay(func() {
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+				s.Background(s.RGBA(0, 0, 0, 0.28)),
+			).OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					allTabsOpen.Set(false)
+				}
+			})
+			ui.Column().Style(
+				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(56), s.Align(s.Center),
+			).Children(func() {
+				ui.Column().Style(
+					s.Width(480), s.MaxWidth(480), s.Padding(12), s.Gap(8), s.Radius(radiusLg),
+					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+					s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.24)}),
+				).OnClick(func() {}).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
+						ui.Text(tr("全部标签")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+						ui.Text(func() string {
+							return fmt.Sprintf(tr("共 %d 个 · 按连接 / 环境 / 类型 / 名称过滤"), len(st.Tabs.Get()))
+						}).Style(tiny, muted)
+						ui.Spacer()
+						ui.Button("×").Label(tr("关闭全部标签")).Tooltip(tr("关闭")).Style(sidebarIconBtn).OnClick(func() {
+							allTabsOpen.Set(false)
+						})
+					})
+					ui.SearchField(allTabsQuery).Placeholder(tr("过滤：连接名 / 环境 / Topic / 消费组 / 类型…")).Label(tr("搜索全部标签")).AutoFocus().
+						Style(s.Width(s.Fill), s.MinHeight(28))
+					ui.Show(func() bool { return len(allTabsFiltered.Get()) == 0 }, func() {
+						ui.Text(tr("没有匹配的标签")).Style(hintStyle, s.Padding(4, 2))
+					})
+					ui.Column().Style(s.MaxHeight(320), s.Gap(2)).Children(func() {
+						ui.For(allTabsFiltered, func(t state.WorkspaceTab) string { return "alltab:" + t.ID }, func(t state.WorkspaceTab) {
+							tab := t
+							ui.Row().Style(clickRow, s.Padding(5, 8), s.Gap(6), s.Align(s.Center)).
+								Label(tr("切换到标签 ") + tab.Title).OnClick(func() {
+								st.SelectTab(ui.Current(), tab.ID)
+								allTabsOpen.Set(false)
+							}).Children(func() {
+								pill(tabKindLabel(tab.Kind), "")
+								ui.Text(tab.Title).Style(small, s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true)).Tooltip(tab.Title)
+								ui.Dynamic(func() {
+									p, ok := st.Profile(tab.ProfileID)
+									if !ok {
+										return
+									}
+									ui.Text(profileTopTitle(st, p)).Style(tiny, muted, s.SingleLine(true), s.MaxWidth(160)).Tooltip(profileTooltipText(p))
+									envBadge(p)
+								})
+							})
+						})
+					})
+				})
+			})
+		})
+	})
+}
+
+// tabKindLabel returns the short localized type label of a workspace tab.
+func tabKindLabel(kind string) string {
+	switch kind {
+	case state.TabTopic:
+		return "Topic"
+	case state.TabGroups:
+		return tr("消费组")
+	case state.TabBrokers:
+		return tr("集群")
+	case state.TabKSQLDB:
+		return "ksqlDB"
+	case state.TabACL:
+		return "ACL"
+	default:
+		return kind
+	}
 }
 
 // statusBarRow renders the app's bottom status bar: connection state on the
@@ -493,8 +647,30 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 		ui.Text(func() string {
 			return "Topics " + itoa(len(st.Topics.Get()))
 		}).Style(hintStyle)
+		ui.Text(func() string {
+			cpu, mem := st.ProcessCPU.Get(), st.ProcessMem.Get()
+			if mem <= 0 {
+				return ""
+			}
+			return fmt.Sprintf("CPU %.1f%% · %s %s", cpu, tr("内存"), formatBytes(mem))
+		}).Style(hintStyle, s.SingleLine(true), s.NoWrap(true)).Tooltip(tr("当前 KafkaDuo 进程 CPU 与内存占用（每 2 秒低频采样并节流刷新）"))
 		ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
 			pill(tr("调试日志"), "warning")
+		})
+		ui.Show(func() bool { return st.MemoryReleaseNote.Get() != "" }, func() {
+			ui.Text(func() string { return st.MemoryReleaseNote.Get() }).
+				Style(tiny, muted, s.SingleLine(true), s.MaxWidth(320)).
+				Tooltip(func() string { return st.MemoryReleaseNote.Get() })
+		})
+		ui.Button(func() string {
+			if st.MemoryReleaseBusy.Get() {
+				return tr("释放中…")
+			}
+			return tr("释放内存")
+		}).Label(tr("一键释放内存")).Tooltip(tr("清理非活跃连接缓存并调用 debug.FreeOSMemory 归还空闲内存")).Style(
+			s.Of(ghostBtn, s.Padding(2, 8), s.MinHeight(22), s.NoShrink(true)),
+		).Disabled(func() bool { return st.MemoryReleaseBusy.Get() }).OnClick(func() {
+			st.ReleaseMemory(ui.Current())
 		})
 		ui.Show(st.AppLockSet, func() {
 			ui.Dynamic(func() {

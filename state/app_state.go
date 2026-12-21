@@ -319,12 +319,38 @@ type AppState struct {
 
 	// viz keeps bounded per-connection visualization sample rings.
 	viz *VizStore
+	// memorySched is the WSClock multi-connection memory scheduler.
+	memorySched *MemoryScheduler
+
+	// FolderStates reports running folder batch-connect jobs keyed by folder
+	// path. Updated on the UI thread so the sidebar can show progress and a
+	// cancel action without polling.
+	FolderStates *ui.Signal[map[string]FolderConnectProgress]
+
+	// CreateTopicOpen is the shared create-topic dialog open state, triggered
+	// from the cluster overview Topics area (and the sidebar shortcut).
+	CreateTopicOpen *ui.Signal[bool]
+
+	// Process monitor and one-click memory release signals shown in the
+	// bottom status bar. Updated on the UI thread at a low frequency with
+	// throttled writes so the rest of the workspace is not re-rendered.
+	ProcessCPU        *ui.Signal[float64]
+	ProcessMem        *ui.Signal[int64]
+	MemoryReleaseBusy *ui.Signal[bool]
+	MemoryReleaseNote *ui.Signal[string]
+	processSampler    *ProcessSampler
+	procLastCPU       float64
+	procLastMem       int64
+	procLastEmitAt    time.Time
+	memoryReleaseAt   time.Time
 
 	// Debug collects runtime diagnostics when debug mode is enabled.
 	Debug *DebugLog
 
 	// LoadErr reports a fatal problem loading the config files.
 	LoadErr *ui.Signal[string]
+
+	folderConnect folderConnectRegistry
 }
 
 // New builds the app state from the given store, loading persisted data.
@@ -344,6 +370,13 @@ func New(store *storage.Store) *AppState {
 		BackupKey:       ui.NewSignal(""),
 		BackupLast:      ui.NewSignal(""),
 		BackupLastAt:    ui.NewSignal(""),
+		FolderStates:    ui.NewSignalFunc(map[string]FolderConnectProgress{}, maps.Equal),
+		CreateTopicOpen: ui.NewSignal(false),
+		ProcessCPU:        ui.NewSignal(0.0),
+		ProcessMem:        ui.NewSignal(int64(0)),
+		MemoryReleaseBusy: ui.NewSignal(false),
+		MemoryReleaseNote: ui.NewSignal(""),
+		processSampler:    NewProcessSampler(),
 		KSQLHistory:     ui.NewSignalFunc([]storage.KSQLHistoryEntry{}, nil),
 		ConnStates:      ui.NewSignalFunc(map[string]ConnState{}, maps.Equal),
 		Brokers:         ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
@@ -361,6 +394,7 @@ func New(store *storage.Store) *AppState {
 		topicData:       map[string]*TopicData{},
 		runtimes:        map[string]*ProfileRuntime{},
 		viz:             NewVizStore(VizRingCapacity),
+		memorySched:     NewMemoryScheduler(MemorySchedulerOptions{}),
 	}
 	st.groupsData = newGroupsData()
 	st.aclData = newACLData()
@@ -385,6 +419,8 @@ func New(store *storage.Store) *AppState {
 	profiles := make([]kafka.ClusterProfile, len(data.Profiles))
 	for i, p := range data.Profiles {
 		p.Normalize()
+		// Legacy/deep folder paths are truncated to the 3-level limit on load.
+		p.Folder = NormalizeFolderPathLenient(p.Folder)
 		profiles[i] = p
 	}
 	st.Profiles.Set(profiles)
@@ -392,6 +428,9 @@ func New(store *storage.Store) *AppState {
 	if prefs.LastTopic == nil {
 		prefs.LastTopic = map[string]string{}
 	}
+	// Loaded preferences may predate the 3-level / 2000-folder limits: sanitize
+	// so the sidebar tree stays bounded.
+	prefs.ConnectionFolders = SanitizeFolderSet(prefs.ConnectionFolders)
 	st.Prefs.Set(prefs)
 	st.UpdateToken.Set(data.UpdateToken)
 	st.BackupKey.Set(data.BackupKey)
@@ -542,6 +581,10 @@ func (s *AppState) resetProfileContext(id string) {
 		rt.cancel()
 	}
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
+	// Callbacks of cancelled tails/work operations are discarded, so release
+	// their scheduler pins here to avoid keeping the connection pinned.
+	s.MemoryScheduler().ClearPinsPrefix(id, MemoryPinTailPrefix)
+	s.MemoryScheduler().ClearPinsPrefix(id, MemoryPinWorkPrefix)
 }
 
 // resetRuntime clears a profile's runtime data in place, keeping the same
@@ -951,8 +994,15 @@ func (s *AppState) SavePrefs(c *ui.Context) {
 // SetActiveProfile selects a profile, mirrors its runtime into the workspace
 // view signals and persists the choice.
 func (s *AppState) SetActiveProfile(c *ui.Context, id string) {
+	if prev := s.ActiveProfileID.Peek(); prev != "" && prev != id {
+		s.MemoryScheduler().Unpin(prev, MemoryPinSelected)
+	}
 	s.ActiveProfileID.Set(id)
 	s.syncActiveView(id)
+	if id != "" {
+		s.rehydrateProfileMemory(c, id)
+		s.MemoryScheduler().Pin(id, MemoryPinSelected)
+	}
 	prefs := s.Prefs.Peek()
 	prefs.ActiveProfileID = id
 	s.Prefs.Set(prefs)
@@ -975,6 +1025,11 @@ func (s *AppState) ActivateProfile(c *ui.Context, id string) {
 // profile, switches the active profile so the views render that cluster.
 func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 	s.SettingsOpen.Set(false)
+	targetTier, targetTracked := MemoryActive, false
+	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
+		targetTracked = s.MemoryScheduler().Tracked(tab.ProfileID)
+		targetTier = s.MemoryScheduler().Tier(tab.ProfileID)
+	}
 	if prev := s.ActiveTabID.Peek(); prev != "" && prev != tabID {
 		if old, ok := s.TabByID(prev); ok && old.Kind == TabTopic {
 			// Switching away pauses sampling and clears the topic throughput
@@ -990,6 +1045,12 @@ func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 		}
 	}
 	s.ActiveTabID.Set(tabID)
+	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
+		s.TouchProfileMemory(tab.ProfileID)
+		if tab.Kind == TabTopic && targetTracked && targetTier != MemoryActive {
+			s.rehydrateTabMessages(c, tabID)
+		}
+	}
 }
 
 // UpsertProfile saves a new or edited profile, persists it and updates state.
@@ -1109,6 +1170,7 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 	delete(m, id)
 	s.ConnStates.Set(m)
 	s.dropRuntime(id)
+	s.MemoryScheduler().Remove(id)
 	s.removeProfileSnapshots(c, id)
 
 	if wasActive {
@@ -1247,6 +1309,7 @@ func (s *AppState) ReconnectCluster(c *ui.Context, id string) {
 				continue
 			}
 			saved.Normalize()
+			saved.Folder = NormalizeFolderPathLenient(saved.Folder)
 			p = saved
 			profiles := append([]kafka.ClusterProfile(nil), s.Profiles.Peek()...)
 			for i := range profiles {
@@ -1313,7 +1376,20 @@ func (s *AppState) DisconnectCluster(c *ui.Context, id string) {
 }
 
 func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfile, preserveTabs bool) {
+	s.connectProfileWithDone(c, id, p, preserveTabs, nil)
+}
+
+// connectProfileWithDone runs the connection flow and invokes done on the UI
+// thread once the attempt finishes (success or failure). The folder batch
+// connector uses it to release its concurrency slot; done may be nil.
+func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.ClusterProfile, preserveTabs bool, done func()) {
+	finish := func() {
+		if done != nil {
+			done()
+		}
+	}
 	if s.ConnStateOf(id).Status == StatusConnecting {
+		finish()
 		return
 	}
 	s.setConnState(id, ConnState{Status: StatusConnecting, Message: tr("正在连接…")})
@@ -1358,8 +1434,10 @@ func (s *AppState) connectProfile(c *ui.Context, id string, p kafka.ClusterProfi
 				title = tr("重新连接失败：") + p.Name
 			}
 			c.AddToast(ui.Toast{Title: title, Description: msg, Type: "error"})
+			finish()
 			return
 		}
+		finish()
 		rt := s.Runtime(id)
 		rt.Brokers.Set(res.brokers)
 		rt.BrokersError.Set("")
@@ -1757,11 +1835,13 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 		d.ConfigResult.Set(tr("保存失败：") + err.Error())
 		return
 	}
+	endWork := s.BeginMemoryWork(p.ID, "alter-config")
 	d.ConfigSaving.Set(true)
 	d.ConfigResult.Set("")
 	s.RunProfileAsync(c, p.ID, 30*time.Second, func(ctx context.Context) (bool, error) {
 		return true, kafka.AlterTopicConfigs(ctx, p, tab.Topic, changes)
 	}, func(_ bool, err error) {
+		endWork()
 		d.ConfigSaving.Set(false)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
@@ -2269,6 +2349,7 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	d.TailErr.Set("")
 	d.Fetched.Set(true)
 	d.TailReceived.Set(0)
+	s.MemoryScheduler().Pin(p.ID, MemoryPinTailPrefix+tabID)
 	// Start each live session from a clean, bounded live view instead of
 	// mixing a previous snapshot with the live stream.
 	d.Messages.Set([]kafka.MessageRecord{})
@@ -2292,6 +2373,7 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 				s.Debugf("tail", tr("实时消费失败 %s：%s"), tab.Topic, msg)
 				d.TailErr.Set(msg)
 				d.TailRunning.Set(false)
+				s.MemoryScheduler().Unpin(p.ID, MemoryPinTailPrefix+tabID)
 			})
 			return
 		}
@@ -2398,6 +2480,7 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 						s.Debugf("tail", tr("实时消费中断 %s：%s"), tab.Topic, msg)
 						d.TailErr.Set(msg)
 						d.TailRunning.Set(false)
+						s.MemoryScheduler().Unpin(p.ID, MemoryPinTailPrefix+tabID)
 					})
 					return
 				}
@@ -2429,6 +2512,7 @@ func (s *AppState) StopTail(tabID string) {
 	if tab, ok := s.TabByID(tabID); ok && tab.Kind == TabTopic {
 		// Stopping consumption pauses sampling and clears the topic ring.
 		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
+		s.MemoryScheduler().Unpin(tab.ProfileID, MemoryPinTailPrefix+tabID)
 	}
 	// Stopping the stream releases its kgo buffers and pending batches. Only
 	// a window holding a meaningful payload triggers the delayed trim.
@@ -2810,12 +2894,14 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 		d.SendResult.Set(tr("发送失败：") + err.Error())
 		return
 	}
+	endWork := s.BeginMemoryWork(p.ID, "send")
 	d.Sending.Set(true)
 	d.SendResult.Set("")
 	s.Debugf("send", tr("发送消息 %s（分区=%d 条数=%d）"), tab.Topic, req.Partition, req.Count)
 	s.RunProfileAsync(c, p.ID, 45*time.Second, func(ctx context.Context) ([]kafka.ProduceResult, error) {
 		return kafka.ProduceMessages(ctx, p, req)
 	}, func(results []kafka.ProduceResult, err error) {
+		endWork()
 		d.Sending.Set(false)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
@@ -2924,6 +3010,19 @@ func (s *AppState) CreateTopic(c *ui.Context, name string, partitions, replicati
 // CreateTopicWithRetention creates a topic and applies retention.ms from the
 // given retention period in hours (0 or less keeps the cluster default).
 func (s *AppState) CreateTopicWithRetention(c *ui.Context, name string, partitions, replication, retentionHours int) {
+	var configs map[string]string
+	if retentionHours > 0 {
+		configs = map[string]string{"retention.ms": strconv.FormatInt(int64(retentionHours)*int64(time.Hour/time.Millisecond), 10)}
+	}
+	s.CreateTopicWithConfig(c, name, partitions, replication, configs)
+}
+
+// CreateTopicWithConfig creates a topic with explicit topic-level configs
+// (retention.ms, compression.type, cleanup.policy, min.insync.replicas, ...).
+// A nil or empty configs map leaves every setting at the cluster default.
+// Read-only connections are blocked by writeBlocked; the create-topic dialog
+// adds the production typed confirmation before calling this method.
+func (s *AppState) CreateTopicWithConfig(c *ui.Context, name string, partitions, replication int, configs map[string]string) {
 	p, ok := s.connectedActiveProfile()
 	if !ok {
 		if c != nil {
@@ -2947,14 +3046,23 @@ func (s *AppState) CreateTopicWithRetention(c *ui.Context, name string, partitio
 		}
 		return
 	}
-	var configs map[string]string
-	if retentionHours > 0 {
-		configs = map[string]string{"retention.ms": strconv.FormatInt(int64(retentionHours)*int64(time.Hour/time.Millisecond), 10)}
+	cfg := make(map[string]string, len(configs))
+	for k, v := range configs {
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if k != "" && v != "" {
+			cfg[k] = v
+		}
 	}
+	if len(cfg) == 0 {
+		cfg = nil
+	}
+	endWork := s.BeginMemoryWork(p.ID, "create-topic")
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
-		err := kafka.CreateTopicWithConfig(ctx, p, name, int32(partitions), int16(replication), configs)
+		err := kafka.CreateTopicWithConfig(ctx, p, name, int32(partitions), int16(replication), cfg)
 		return name, err
 	}, func(name string, err error) {
+		endWork()
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("创建 Topic 失败 %s：%s"), name, msg)
@@ -2971,6 +3079,54 @@ func (s *AppState) CreateTopicWithRetention(c *ui.Context, name string, partitio
 	})
 }
 
+// CloseTabsToLeft closes every tab left of tabID, keeping tabID and tabs to
+// its right. If the active tab was closed, tabID becomes active.
+func (s *AppState) CloseTabsToLeft(tabID string) { s.closeTabsAround(tabID, true) }
+
+// CloseTabsToRight closes every tab right of tabID, keeping tabs to its left
+// and tabID itself. If the active tab was closed, tabID becomes active.
+func (s *AppState) CloseTabsToRight(tabID string) { s.closeTabsAround(tabID, false) }
+
+func (s *AppState) closeTabsAround(tabID string, left bool) {
+	tabs := s.Tabs.Peek()
+	idx := -1
+	for i, t := range tabs {
+		if t.ID == tabID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	closing := map[string]bool{}
+	for i, t := range tabs {
+		if (left && i < idx) || (!left && i > idx) {
+			closing[t.ID] = true
+		}
+	}
+	if len(closing) == 0 {
+		return
+	}
+	kept := make([]WorkspaceTab, 0, len(tabs)-len(closing))
+	for _, t := range tabs {
+		if closing[t.ID] {
+			s.DropTopicData(t.ID)
+			continue
+		}
+		kept = append(kept, t)
+	}
+	s.Tabs.Set(kept)
+	if closing[s.ActiveTabID.Peek()] {
+		s.ActiveTabID.Set(tabID)
+		if t, ok := s.TabByID(tabID); ok && t.ProfileID != "" && t.ProfileID != s.ActiveProfileID.Peek() {
+			if _, ok := s.connectedProfile(t.ProfileID); ok {
+				s.SetActiveProfile(nil, t.ProfileID)
+			}
+		}
+	}
+}
+
 // DeleteTopic deletes a topic, closes its tab and refreshes the list.
 func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 	p, ok := s.connectedActiveProfile()
@@ -2980,10 +3136,12 @@ func (s *AppState) DeleteTopic(c *ui.Context, topic string) {
 	if s.writeBlocked(c, p, kafka.WriteDeleteTopic) {
 		return
 	}
+	endWork := s.BeginMemoryWork(p.ID, "delete-topic")
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (string, error) {
 		err := kafka.DeleteTopic(ctx, p, topic)
 		return topic, err
 	}, func(topic string, err error) {
+		endWork()
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("删除 Topic 失败 %s：%s"), topic, msg)
@@ -3267,6 +3425,7 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	if gd.Resetting.Peek() {
 		return
 	}
+	endWork := s.BeginMemoryWork(p.ID, "reset-offsets")
 	gd.Resetting.Set(true)
 	gd.ResetResult.Set(nil)
 	s.Debugf("groups", tr("修改消费组 Offset：组=%s 主题=%s 模式=%s 分区=%v 目标数=%d"),
@@ -3274,6 +3433,7 @@ func (s *AppState) ResetGroupOffsets(c *ui.Context, req kafka.ResetRequest) {
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) ([]kafka.ResetPartitionResult, error) {
 		return kafka.ResetGroupOffsets(ctx, p, req)
 	}, func(results []kafka.ResetPartitionResult, err error) {
+		endWork()
 		gd.Resetting.Set(false)
 		if err != nil {
 			msg := kafka.FriendlyError(err)

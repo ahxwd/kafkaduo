@@ -34,6 +34,8 @@ var (
 	messageTimeModes  = []string{"local", "utc", "raw"}
 	monitorWindows    = []string{"5", "10", "30"}
 	snapshotKeepOpts  = []string{"1", "3", "5", "10", "20"}
+	topicCompressionOptions = []string{"", "producer", "gzip", "snappy", "lz4", "zstd"}
+	topicCleanupOptions     = []string{"", "delete", "compact", "compact,delete"}
 	fontScaleOptions  = []string{"0.9", "1", "1.1", "1.2", "1.3"}
 	zoomOptions       = []string{"0.8", "0.9", "1", "1.1", "1.25", "1.5"}
 	opacityOptions    = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
@@ -448,6 +450,14 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		topicPartitions := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicPartitions()))
 		topicReplicas := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicReplicas()))
 		topicRetention := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicRetentionHours()))
+		topicCompression := ui.NewSignal(prefs.EffectiveDefaultTopicCompression())
+		topicCleanup := ui.NewSignal(prefs.EffectiveDefaultTopicCleanupPolicy())
+		topicMinISR := ui.NewSignal(func() string {
+			if v := prefs.EffectiveDefaultTopicMinInsyncReplicas(); v > 0 {
+				return strconv.Itoa(v)
+			}
+			return ""
+		}())
 		lagThreshold := ui.NewSignal(strconv.FormatInt(prefs.EffectiveLagWarnThreshold(), 10))
 		lagMonitor := ui.NewSignal(strconv.FormatInt(prefs.EffectiveLagMonitorThreshold(), 10))
 		autoCheck := ui.NewSignal(prefs.AutoCheckEnabled())
@@ -494,6 +504,13 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			topicPartitions.Set(strconv.Itoa(p.EffectiveDefaultTopicPartitions()))
 			topicReplicas.Set(strconv.Itoa(p.EffectiveDefaultTopicReplicas()))
 			topicRetention.Set(strconv.Itoa(p.EffectiveDefaultTopicRetentionHours()))
+			topicCompression.Set(p.EffectiveDefaultTopicCompression())
+			topicCleanup.Set(p.EffectiveDefaultTopicCleanupPolicy())
+			if v := p.EffectiveDefaultTopicMinInsyncReplicas(); v > 0 {
+				topicMinISR.Set(strconv.Itoa(v))
+			} else {
+				topicMinISR.Set("")
+			}
 			lagThreshold.Set(strconv.FormatInt(p.EffectiveLagWarnThreshold(), 10))
 			lagMonitor.Set(strconv.FormatInt(p.EffectiveLagMonitorThreshold(), 10))
 			autoCheck.Set(p.AutoCheckEnabled())
@@ -639,6 +656,16 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.DefaultTopicPartitions = parts
 			np.DefaultTopicReplicas = replicas
 			np.DefaultTopicRetentionHour = retention
+			np.DefaultTopicCompression = topicCompression.Peek()
+			np.DefaultTopicCleanupPolicy = topicCleanup.Peek()
+			if raw := strings.TrimSpace(topicMinISR.Peek()); raw == "" {
+				np.DefaultTopicMinInsyncReplicas = 0
+			} else if minISR, ierr := strconv.Atoi(raw); ierr == nil && minISR >= 1 && minISR <= 64 {
+				np.DefaultTopicMinInsyncReplicas = minISR
+			} else if ierr != nil || minISR < 1 || minISR > 64 {
+				formErr.Set(tr("默认 min.insync.replicas 需为 1–64 的整数（留空跟随集群默认）"))
+				return false
+			}
 			np.LagWarnThreshold = threshold
 			np.LagMonitorThreshold = monitorThreshold
 			ac := autoCheck.Peek()
@@ -1174,7 +1201,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									ui.SelectNamed(snapshotKeep, snapshotKeepOpts, snapshotKeepLabel).Label(tr("Lag 快照保留份数")).Style(s.Width(200))
 								})
 							})
-							settingsCard(tr("创建 Topic 默认值"), tr("仅作为“创建 Topic”弹窗的初始值，仍可在弹窗中修改；保存周期会写入 topic 配置 retention.ms（默认 168 小时，即 7 天）。"), func() {
+							settingsCard(tr("创建 Topic 默认值"), tr("仅作为“创建 Topic”弹窗的初始值，仍可在弹窗中修改；保存周期会写入 topic 配置 retention.ms（默认 168 小时，即 7 天）。压缩方式、清理策略和 min.insync.replicas 留空表示跟随集群默认。"), func() {
 								settingItem(tr("默认分区数"), "", func() {
 									ui.TextInput(topicPartitions).Placeholder("1–4096").Label(tr("默认分区数")).Style(s.Width(200))
 								})
@@ -1183,6 +1210,25 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								})
 								settingItem(tr("默认保存周期（小时）"), tr("例如 168 表示 7 天；创建 Topic 时写入 retention.ms。"), func() {
 									ui.TextInput(topicRetention).Placeholder("1–" + strconv.Itoa(storage.MaxTopicRetentionHours)).Label(tr("默认保存周期")).Style(s.Width(200))
+								})
+								settingItem(tr("默认压缩方式"), tr("创建 Topic 时写入 compression.type；留空跟随集群默认。"), func() {
+									ui.SelectNamed(topicCompression, topicCompressionOptions, func(v string) string {
+										if v == "" {
+											return tr("集群默认（不设置）")
+										}
+										return v
+									}).Label(tr("默认压缩方式")).Style(s.Width(200))
+								})
+								settingItem(tr("默认清理策略"), tr("创建 Topic 时写入 cleanup.policy；留空跟随集群默认。"), func() {
+									ui.SelectNamed(topicCleanup, topicCleanupOptions, func(v string) string {
+										if v == "" {
+											return tr("集群默认（不设置）")
+										}
+										return v
+									}).Label(tr("默认清理策略")).Style(s.Width(200))
+								})
+								settingItem(tr("默认 min.insync.replicas"), tr("创建 Topic 时写入 min.insync.replicas；留空跟随集群默认。"), func() {
+									ui.TextInput(topicMinISR).Placeholder(tr("1–64（留空跟随集群默认）")).Label(tr("默认 min.insync.replicas")).Style(s.Width(200))
 								})
 							})
 

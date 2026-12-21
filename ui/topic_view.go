@@ -212,6 +212,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		// Header.
 		ui.Row().Style(topBar).Children(func() {
 			ui.Text(tab.Topic).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
+			connectionContext(st, p)
 			ui.Text(func() string {
 				return fmt.Sprintf(tr("%d 分区 · %s 条消息"), len(d.Partitions.Get()), formatExact(topicTotal(d)))
 			}).Style(hintStyle)

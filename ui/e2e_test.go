@@ -632,14 +632,16 @@ func TestBlackBoxSidebarTopicFilter(t *testing.T) {
 	}
 	tt.Type("PAY")
 	tt.Frame()
-	if !tt.HasText("payments") || tt.HasText("orders") {
-		t.Errorf("filter did not apply; texts=%q", tt.Texts())
+	if !tt.HasText("payments") || countText(tt, "orders") != 1 {
+		// "orders" still appears once in the cluster overview Topics table, so
+		// the sidebar's filtered list must be the only other occurrence gone.
+		t.Errorf("filter did not apply; orders occurrences=%d texts=%q", countText(tt, "orders"), tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
-	if !tt.HasText("orders") || !tt.HasText("payments") {
-		t.Errorf("clearing filter did not restore topics; texts=%q", tt.Texts())
+	if countText(tt, "orders") != 2 || countText(tt, "payments") != 2 {
+		t.Errorf("clearing filter did not restore topics; orders=%d payments=%d texts=%q", countText(tt, "orders"), countText(tt, "payments"), tt.Texts())
 	}
 	checkClean(t, tt)
 }

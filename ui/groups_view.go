@@ -436,6 +436,7 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 	ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(d.Group).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
+			connectionContext(st, p)
 			ui.Button("↻").Label(tr("刷新当前消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 				Disabled(func() bool { return gd.DetailLoading.Get() }).
 				OnClick(func() { st.LoadGroupDetail(ui.Current(), d.Group) })
@@ -508,44 +509,44 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("成员（%d）"), len(d.Members))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
-			arrow := "▸"
-			if open.Get() {
-				arrow = "▾"
-			}
-			ui.Button(arrow).Label(tr("展开或收起成员")).Tooltip(tr("展开或收起成员")).Style(sidebarIconBtn).OnClick(func() {
+			ui.Button(func() string {
+				if open.Get() {
+					return "▾"
+				}
+				return "▸"
+			}).Label(tr("展开或收起成员")).Tooltip(tr("展开或收起成员")).Style(sidebarIconBtn).OnClick(func() {
 				open.Set(!open.Peek())
 			})
-			if !open.Get() {
+			ui.Show(func() bool { return !open.Get() }, func() {
 				ui.Text(tr("已收起，点击箭头展开成员列表")).Style(hintStyle, s.NoWrap(true))
-			}
+			})
 		})
-		if !open.Get() {
-			return
-		}
-		rows := len(d.Members)
-		// 16px table box padding + 33px header/divider + rows of 30px keeps
-		// the last row fully visible instead of clipping it.
-		height := float32(49 + rows*30)
-		if height < 82 {
-			height = 82
-		}
-		ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
-			cols := []ui.TableColumn{
-				{Title: "Client ID", Width: 190},
-				{Title: "Host", Width: 150},
-				{Title: tr("分配分区"), Width: 0},
+		ui.Show(open, func() {
+			rows := len(d.Members)
+			// 16px table box padding + 33px header/divider + rows of 30px keeps
+			// the last row fully visible instead of clipping it.
+			height := float32(49 + rows*30)
+			if height < 82 {
+				height = 82
 			}
-			tbl := ui.Table(d.Members, func(m kafka.GroupMember) string { return m.MemberID }, cols, func(m kafka.GroupMember, col int) {
-				switch col {
-				case 0:
-					ui.Text(m.ClientID).Style(small, s.SingleLine(true))
-				case 1:
-					ui.Text(m.ClientHost).Style(small, muted, s.NoWrap(true))
-				case 2:
-					ui.Text(assignmentsText(m)).Style(small, s.SingleLine(true))
+			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
+				cols := []ui.TableColumn{
+					{Title: "Client ID", Width: 190},
+					{Title: "Host", Width: 150},
+					{Title: tr("分配分区"), Width: 0},
 				}
-			}).RowHeight(30).Label(tr("消费组成员")).Style(s.Grow(1), s.MinHeight(0))
-			tbl.Rows.Selectable()
+				tbl := ui.Table(d.Members, func(m kafka.GroupMember) string { return m.MemberID }, cols, func(m kafka.GroupMember, col int) {
+					switch col {
+					case 0:
+						ui.Text(m.ClientID).Style(small, s.SingleLine(true))
+					case 1:
+						ui.Text(m.ClientHost).Style(small, muted, s.NoWrap(true))
+					case 2:
+						ui.Text(assignmentsText(m)).Style(small, s.SingleLine(true))
+					}
+				}).RowHeight(30).Label(tr("消费组成员")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
+			})
 		})
 	})
 }

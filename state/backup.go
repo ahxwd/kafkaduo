@@ -198,6 +198,18 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 	}
 
 	prefs := data.Preferences
+	// Nested folder paths restored from a backup must stay within the 3-level
+	// and 2000-folder limits; invalid backups are rejected before anything
+	// is swapped in.
+	allFolderPaths := append([]string(nil), prefs.ConnectionFolders...)
+	for _, p := range profiles {
+		allFolderPaths = append(allFolderPaths, p.Folder)
+	}
+	cleanFolders, err := NormalizeFolderSet(allFolderPaths)
+	if err != nil {
+		return nil, fmt.Errorf(tr("备份中的文件夹超出限制：%v"), err)
+	}
+	prefs.ConnectionFolders = cleanFolders
 	if prefs.LastTopic == nil {
 		prefs.LastTopic = map[string]string{}
 	}

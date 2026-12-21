@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -29,12 +30,17 @@ import (
 func Sidebar(st *state.AppState) {
 	c := ui.Current()
 	editing := ui.NewSignal[*kafka.ClusterProfile](nil)
-	creatingTopic := ui.NewSignal(false)
+	if st.CreateTopicOpen == nil {
+		st.CreateTopicOpen = ui.NewSignal(false)
+	}
+	creatingTopic := st.CreateTopicOpen
 	confirmDeleteTopic := ui.NewSignal("")
 	confirmDeleteTyped := ui.NewSignal("")
 	confirmDeleteProfile := ui.NewSignal("")
 	topicFilter := ui.NewSignal("")
 	connFilter := ui.NewSignal("")
+	topicSearchOpen := ui.NewSignal(false)
+	groupSearchOpen := ui.NewSignal(false)
 	folderEditor := ui.NewSignal[*folderEdit](nil)
 	confirmDeleteFolder := ui.NewSignal("")
 	collapsedFolders := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
@@ -117,52 +123,79 @@ func Sidebar(st *state.AppState) {
 	// hides folders with no matches.
 	sidebarEntries := ui.NewMemoFunc(func() []sidebarEntry {
 		filtered := filteredProfiles.Get()
-		_ = st.Profiles.Get()
-		_ = collapsedFolders.Get()
+		allProfiles := st.Profiles.Get()
+		prefsFolders := st.Prefs.Get().ConnectionFolders
+		collapsedMap := collapsedFolders.Get()
 		q := strings.ToLower(strings.TrimSpace(connFilter.Get()))
 		byFolder := map[string][]kafka.ClusterProfile{}
 		var unfiled []kafka.ClusterProfile
 		for _, p := range filtered {
-			if f := strings.TrimSpace(p.Folder); f != "" {
+			if f := state.NormalizeFolderPathLenient(p.Folder); f != "" {
 				byFolder[f] = append(byFolder[f], p)
 			} else {
 				unfiled = append(unfiled, p)
 			}
 		}
 		seen := map[string]bool{}
-		var folders []string
-		for _, f := range st.Prefs.Get().ConnectionFolders {
-			f = strings.TrimSpace(f)
-			if f != "" && !seen[f] {
-				seen[f] = true
-				folders = append(folders, f)
+		var allFolders []string
+		addWithAncestors := func(name string) {
+			clean := state.NormalizeFolderPathLenient(name)
+			if clean == "" {
+				return
+			}
+			parts := state.SplitFolderPath(clean)
+			for i := 1; i <= len(parts); i++ {
+				prefix := strings.Join(parts[:i], "/")
+				if seen[prefix] {
+					continue
+				}
+				seen[prefix] = true
+				allFolders = append(allFolders, prefix)
 			}
 		}
-		for _, p := range st.Profiles.Get() {
-			f := strings.TrimSpace(p.Folder)
-			if f != "" && !seen[f] {
-				seen[f] = true
-				folders = append(folders, f)
+		for _, f := range prefsFolders {
+			addWithAncestors(f)
+		}
+		for _, p := range allProfiles {
+			addWithAncestors(p.Folder)
+		}
+		for f := range byFolder {
+			addWithAncestors(f)
+		}
+		children := map[string][]string{}
+		for _, f := range allFolders {
+			parent := state.FolderParent(f)
+			children[parent] = append(children[parent], f)
+		}
+		// hasMatch marks every folder whose subtree contains a connection that
+		// matches the current search, so searching keeps the ancestor chain
+		// visible and auto-expanded.
+		hasMatch := map[string]bool{}
+		for f := range byFolder {
+			for cur := f; cur != ""; cur = state.FolderParent(cur) {
+				hasMatch[cur] = true
 			}
 		}
-		out := make([]sidebarEntry, 0, len(filtered)+len(folders))
-		for _, f := range folders {
-			items := byFolder[f]
-			if q != "" && len(items) == 0 {
-				continue
-			}
-			out = append(out, sidebarEntry{Key: "folder:" + f, Folder: f})
-			// While searching, matched connections are always shown even if
-			// the folder is collapsed: the search auto-expands every folder
-			// that holds a match instead of silently hiding it.
-			if q == "" && collapsedFolders.Get()[f] {
-				continue
-			}
-			for i := range items {
-				p := items[i]
-				out = append(out, sidebarEntry{Key: "profile:" + p.ID, Profile: &p, InFolder: true, ParentFolder: f})
+		out := make([]sidebarEntry, 0, len(filtered)+len(allFolders))
+		var walk func(parent string, depth int)
+		walk = func(parent string, depth int) {
+			for _, f := range children[parent] {
+				if q != "" && !hasMatch[f] {
+					continue
+				}
+				out = append(out, sidebarEntry{Key: "folder:" + f, Folder: f, Depth: depth + 1})
+				if q == "" && collapsedMap[f] {
+					continue
+				}
+				walk(f, depth+1)
+				for i := range byFolder[f] {
+					p := byFolder[f][i]
+					pf := f
+					out = append(out, sidebarEntry{Key: "profile:" + p.ID, Profile: &p, InFolder: true, ParentFolder: pf, Depth: depth + 1})
+				}
 			}
 		}
+		walk("", 0)
 		for i := range unfiled {
 			p := unfiled[i]
 			out = append(out, sidebarEntry{Key: "profile:" + p.ID, Profile: &p})
@@ -293,7 +326,7 @@ func Sidebar(st *state.AppState) {
 					})
 					ui.For(sidebarEntries, func(e sidebarEntry) string { return e.Key }, func(e sidebarEntry) {
 						if e.Folder != "" {
-							folderRow(st, e.Folder, collapsedFolders, folderEditor, confirmDeleteFolder, dragOverFolder, func() bool {
+							folderRow(st, e.Folder, e.Depth, collapsedFolders, folderEditor, confirmDeleteFolder, dragOverFolder, func() bool {
 								return strings.TrimSpace(connFilter.Get()) != ""
 							})
 							return
@@ -301,11 +334,12 @@ func Sidebar(st *state.AppState) {
 						if e.Profile == nil {
 							return
 						}
-						connectionTree(st, *e.Profile, expanded, collapsedSections, topicFilter, creatingTopic,
+						connectionTree(st, *e.Profile, expanded, collapsedSections, topicFilter, groupSearchOpen,
+							topicSearchOpen, creatingTopic,
 							func(p kafka.ClusterProfile) {
 								cp := p.Clone()
 								editing.Set(&cp)
-							}, func(id string) { confirmDeleteProfile.Set(id) }, e.InFolder, e.ParentFolder, dragOverFolder)
+							}, func(id string) { confirmDeleteProfile.Set(id) }, e.InFolder, e.ParentFolder, e.Depth, dragOverFolder)
 					})
 				})
 			})
@@ -379,13 +413,15 @@ func Sidebar(st *state.AppState) {
 // profile's isolated runtime data so multiple connections can stay online at
 // once.
 func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Signal[map[string]bool],
-	collapsedSections *ui.Signal[map[string]bool], topicFilter *ui.Signal[string], creatingTopic *ui.Signal[bool],
-	edit func(kafka.ClusterProfile), askDelete func(string), inFolder bool, folder string,
+	collapsedSections *ui.Signal[map[string]bool], topicFilter *ui.Signal[string],
+	groupSearchOpen, topicSearchOpen *ui.Signal[bool], creatingTopic *ui.Signal[bool],
+	edit func(kafka.ClusterProfile), askDelete func(string), inFolder bool, folder string, depth int,
 	dragOverFolder *ui.Signal[string]) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
 	rt := st.Runtime(p.ID)
 	gd := rt.Groups
 	sectionKey := func(kind string) string { return p.ID + ":" + kind }
+	var topicSearchEl, groupSearchEl *ui.Element
 	// An active Topics / consumer-group search keeps that section expanded
 	// so the matching rows are visible even if the section was collapsed.
 	sectionCollapsed := func(kind string) bool {
@@ -591,8 +627,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		m.Item(tr("删除连接")).Danger().Disabled(busy).OnClick(func() { askDelete(p.ID) })
 	}
 	treeStyle := s.Of(s.Gap(1))
+	headerPadLeft := float32(4)
 	if inFolder {
 		treeStyle = s.Of(treeStyle, s.Padding(0, 0, 0, 10))
+		headerPadLeft += float32(depth) * 12
 	}
 	tree := ui.Column().Style(treeStyle)
 	if folder != "" {
@@ -617,7 +655,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		// client.id stay in the tooltip so each connection takes minimal
 		// vertical space.
 		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.Padding(2, 4), s.Radius(radiusMd),
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.Padding(2, 4, 2, headerPadLeft), s.Radius(radiusMd),
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(active, rowSelected),
@@ -734,8 +772,34 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						sectionChevron("topics", tr("收起或展开 Topics"), tr("收起或展开 Topics 列表"))
 						ui.Text("Topics").Style(sectionTitle)
 						ui.Text(func() string { return fmt.Sprintf("(%d)", len(topicsForProfile(st, p.ID))) }).Style(tiny, muted)
+						ui.Show(func() bool { return topicCount.Get() != "" }, func() {
+							ui.Textf("%s", topicCount).Style(tiny, muted, s.NoWrap(true))
+						})
 						ui.Spacer()
 						ui.Show(rt.TopicsLoading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
+						ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
+							ui.Button("").Label(tr("搜索 Topic 主题")).Tooltip(tr("焦点到内联搜索框检索 Topic")).Style(sidebarIconBtn).
+								OnClick(func() {
+									if topicSearchOpen.Peek() {
+										if topicSearchEl != nil {
+											(*topicSearchEl).Focus()
+										}
+									} else {
+										topicSearchOpen.Set(true)
+									}
+								}).Children(func() {
+								ui.Icon(iconSearch).Style(s.Width(13), s.Height(13))
+							})
+						})
+						ui.Show(func() bool { return sectionCollapsed("topics") }, func() {
+							ui.Button("").Label(tr("快速检索 Topic")).Tooltip(tr("分组已收起：点击展开并弹出 Topic 快速检索")).Style(sidebarIconBtn).
+								OnClick(func() {
+									toggleSection("topics")
+									topicSearchOpen.Set(true)
+								}).Children(func() {
+								ui.Icon(iconSearch).Style(s.Width(13), s.Height(13))
+							})
+						})
 						ui.Button("↻").Label(tr("刷新 Topic 列表")).Tooltip(tr("刷新 Topic 列表")).Style(sidebarIconBtn).
 							Disabled(func() bool { return rt.TopicsLoading.Get() }).
 							OnClick(func() { st.RefreshTopicsFor(ui.Current(), p.ID) })
@@ -747,10 +811,17 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 					})
 					ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
-						ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
-							ui.SearchField(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
-							ui.Show(func() bool { return topicCount.Get() != "" }, func() {
-								ui.Textf("%s", topicCount).Style(tiny, muted, s.NoWrap(true))
+						ui.Show(func() bool {
+							return topicSearchOpen.Get() || strings.TrimSpace(topicFilter.Get()) != ""
+						}, func() {
+							ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
+								el := ui.SearchField(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).AutoFocus().
+									Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+								topicSearchEl = &el
+								ui.Button("×").Label(tr("关闭 Topic 搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
+									topicFilter.Set("")
+									topicSearchOpen.Set(false)
+								})
 							})
 						})
 						ui.Show(func() bool { return len(topicLetters.Get()) > 0 }, func() {
@@ -806,17 +877,53 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							}
 							return ""
 						}).Style(tiny, muted)
+						ui.Show(func() bool { return groupCount.Get() != "" }, func() {
+							ui.Textf("%s", groupCount).Style(tiny, muted, s.NoWrap(true))
+						})
 						ui.Spacer()
+						ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
+							ui.Button("").Label(tr("搜索消费组")).Tooltip(tr("焦点到内联搜索框检索消费组")).Style(sidebarIconBtn).
+								OnClick(func() {
+									if groupSearchOpen.Peek() {
+										if groupSearchEl != nil {
+											(*groupSearchEl).Focus()
+										}
+									} else {
+										groupSearchOpen.Set(true)
+									}
+								}).Children(func() {
+								ui.Icon(iconSearch).Style(s.Width(13), s.Height(13))
+							})
+						})
+						ui.Show(func() bool { return sectionCollapsed("groups") }, func() {
+							ui.Button("").Label(tr("快速检索消费组")).Tooltip(tr("分组已收起：点击展开并弹出消费组快速检索")).Style(sidebarIconBtn).
+								OnClick(func() {
+									toggleSection("groups")
+									if gd.GroupsProfile.Peek() != p.ID {
+										st.LoadGroupsFor(ui.Current(), p.ID)
+									}
+									groupSearchOpen.Set(true)
+								}).Children(func() {
+								ui.Icon(iconSearch).Style(s.Width(13), s.Height(13))
+							})
+						})
 						ui.Button("↻").Label(tr("刷新消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 							Disabled(func() bool { return gd.Loading.Get() }).
 							OnClick(func() { st.LoadGroupsFor(ui.Current(), p.ID) })
 					})
 					ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
 						ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
-							ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
-								ui.SearchField(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
-								ui.Show(func() bool { return groupCount.Get() != "" }, func() {
-									ui.Textf("%s", groupCount).Style(tiny, muted, s.NoWrap(true))
+							ui.Show(func() bool {
+								return groupSearchOpen.Get() || strings.TrimSpace(gd.Filter.Get()) != ""
+							}, func() {
+								ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
+									el := ui.SearchField(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).AutoFocus().
+										Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+									groupSearchEl = &el
+									ui.Button("×").Label(tr("关闭消费组搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
+										gd.Filter.Set("")
+										groupSearchOpen.Set(false)
+									})
 								})
 							})
 							ui.Show(func() bool { return len(groupLetters.Get()) > 0 }, func() {
@@ -1004,25 +1111,30 @@ func filteredGroupsFor(gd *state.GroupsData, profileID string) []kafka.GroupSumm
 	return out
 }
 
-// sidebarEntry is one row of the flattened sidebar list: either a folder
-// header (Folder non-empty, Profile nil) or a connection row.
+// sidebarEntry is one row of the flattened sidebar tree: either a folder
+// header (Folder non-empty, Profile nil) or a connection row. Depth is 1-based
+// for folders (1 = top level) and the folder depth for connections inside a
+// folder (0 for unfiled connections).
 type sidebarEntry struct {
 	Key          string
 	Folder       string
 	Profile      *kafka.ClusterProfile
 	InFolder     bool
 	ParentFolder string
+	Depth        int
 }
 
-// folderEdit is the dialog payload for creating (Original empty) or renaming
-// a sidebar folder.
+// folderEdit is the dialog payload for creating (Original empty), creating a
+// subfolder (Parent non-empty) or renaming a sidebar folder.
 type folderEdit struct {
 	Original string
+	Parent   string
 }
 
-// folderRow renders one collapsible folder header with its connection count
-// and a context menu to rename or delete the folder.
-func folderRow(st *state.AppState, name string, collapsed *ui.Signal[map[string]bool],
+// folderRow renders one collapsible folder header with its subtree connection
+// count, batch-connect progress and a context menu (new subfolder, batch
+// connect / cancel, rename, delete). Depth indents nested folders.
+func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[map[string]bool],
 	editor *ui.Signal[*folderEdit], askDelete *ui.Signal[string], dragOver *ui.Signal[string], searching func() bool) {
 	isCollapsed := func() bool { return !searching() && collapsed.Get()[name] }
 	toggle := func() {
@@ -1041,22 +1153,45 @@ func folderRow(st *state.AppState, name string, collapsed *ui.Signal[map[string]
 		})
 	}
 	countInFolder := func() int {
-		n := 0
-		for _, p := range st.Profiles.Get() {
-			if strings.TrimSpace(p.Folder) == name {
-				n++
-			}
+		return len(st.FolderProfiles(name))
+	}
+	progress := func() state.FolderConnectProgress {
+		if st.FolderStates == nil {
+			return state.FolderConnectProgress{}
 		}
-		return n
+		return st.FolderStates.Get()[name]
+	}
+	progressPeek := func() state.FolderConnectProgress {
+		if st.FolderStates == nil {
+			return state.FolderConnectProgress{}
+		}
+		return st.FolderStates.Peek()[name]
+	}
+	display := state.FolderBase(name)
+	if display == "" {
+		display = name
+	}
+	indent := float32(0)
+	if depth > 1 {
+		indent = float32(depth-1) * 12
 	}
 	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Padding(3, 4), s.Radius(radiusMd),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Padding(3, 4, 3, 4+indent), s.Radius(radiusMd),
 		s.BorderWidth(1), s.BorderColor(s.Transparent),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.When(func() bool { return dragOver.Get() == name }, s.Of(
 			s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderColor(s.Palette.Accent),
 		)),
-	).Label(tr("展开或收起文件夹 ") + name).ContextMenu(func(m *ui.Menu) {
+	).Label(tr("展开或收起文件夹 ") + name).Tooltip(name).ContextMenu(func(m *ui.Menu) {
+		if depth < state.MaxFolderDepth {
+			m.Item(tr("新建子文件夹")).OnClick(func() { editor.Set(&folderEdit{Parent: name}) })
+		}
+		if progressPeek().Running {
+			m.Item(tr("取消批量连接")).OnClick(func() { st.CancelFolderConnect(name) })
+		} else {
+			m.Item(tr("一键连接当前文件夹下所有连接")).OnClick(func() { st.ConnectFolder(ui.Current(), name) })
+		}
+		m.Separator()
 		m.Item(tr("重命名文件夹")).OnClick(func() { editor.Set(&folderEdit{Original: name}) })
 		m.Item(tr("删除文件夹")).Danger().OnClick(func() { askDelete.Set(name) })
 	}).OnClick(toggle).OnDragOver[string](func(id string, over bool) {
@@ -1080,7 +1215,18 @@ func folderRow(st *state.AppState, name string, collapsed *ui.Signal[map[string]
 			})
 		})
 		ui.Icon(iconFolder).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		ui.Text(name).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true)).Tooltip(name)
+		ui.Text(display).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true)).Tooltip(name)
+		ui.Show(func() bool { return progress().Running }, func() {
+			ui.Spinner().Style(s.Width(11), s.Height(11))
+			ui.Text(func() string {
+				p := progress()
+				txt := fmt.Sprintf("%d/%d", p.Completed, p.Total)
+				if p.Failed > 0 {
+					txt += fmt.Sprintf(" · %s%d", tr("失败 "), p.Failed)
+				}
+				return txt
+			}).Style(tiny, muted, s.NoWrap(true)).Tooltip(tr("当前文件夹批量连接进度（受控并发，右键可取消）"))
+		})
 		ui.Text(func() string { return fmt.Sprintf("(%d)", countInFolder()) }).Style(tiny, muted, s.NoWrap(true), s.Padding(0, 4, 0, 0))
 	})
 }
@@ -1106,14 +1252,19 @@ func folderEditorDialog(st *state.AppState, editor *ui.Signal[*folderEdit]) {
 		errSig := ui.NewSignal("")
 		renaming := ed.Original != ""
 		title := tr("新建文件夹")
-		if renaming {
+		if ed.Parent != "" {
+			title = tr("新建子文件夹")
+		} else if renaming {
 			title = tr("重命名文件夹")
 		}
 		submit := func() {
 			var err error
-			if renaming {
+			switch {
+			case renaming:
 				err = st.RenameFolder(c, ed.Original, name.Peek())
-			} else {
+			case ed.Parent != "":
+				err = st.CreateSubFolder(c, ed.Parent, name.Peek())
+			default:
 				err = st.CreateFolder(c, name.Peek())
 			}
 			if err != nil {
@@ -1123,9 +1274,16 @@ func folderEditorDialog(st *state.AppState, editor *ui.Signal[*folderEdit]) {
 			editor.Set(nil)
 		}
 		ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("文件夹用于按环境、团队或项目对连接分组；右键文件夹可重命名或删除，右键连接可移动到文件夹。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("文件夹用于按环境、团队或项目对连接分组；最多支持 3 层嵌套（用 / 分隔，例如 生产环境/支付团队），右键文件夹可新建子文件夹、一键连接或删除，右键连接可移动到文件夹。")).Style(hintStyle, s.LineHeight(1.5))
+		if ed.Parent != "" {
+			ui.Text(fmt.Sprintf(tr("父文件夹：%s（当前第 %d 层，最多 %d 层）"), ed.Parent, state.FolderDepth(ed.Parent), state.MaxFolderDepth)).Style(small, muted)
+		}
 		field(tr("文件夹名称 *"), "", func() {
-			ui.TextInput(name).Placeholder(tr("例如 生产环境 / 支付团队")).OnSubmit(submit).Label(tr("文件夹名称"))
+			placeholder := tr("例如 生产环境 / 支付团队")
+			if ed.Parent != "" {
+				placeholder = tr("例如 支付团队")
+			}
+			ui.TextInput(name).Placeholder(placeholder).OnSubmit(submit).Label(tr("文件夹名称"))
 		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
@@ -1141,7 +1299,7 @@ func confirmDeleteFolderDialog(st *state.AppState, folder *ui.Signal[string]) {
 		panel.Style(s.Width(420), s.Padding(18), s.Gap(12))
 		c := ui.Current()
 		ui.Text(tr("删除文件夹")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(fmt.Sprintf(tr("确定删除文件夹 “%s” 吗？文件夹内的连接不会被删除，只会移回顶层列表。"), name)).
+		ui.Text(fmt.Sprintf(tr("确定删除文件夹 “%s” 吗？文件夹内的连接不会被删除，子文件夹和连接会上移一级；若它是顶层文件夹，则其中的项移到顶层列表。"), name)).
 			Style(s.FontSize(fs(13)))
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { folder.Set("") })
@@ -1156,12 +1314,22 @@ func confirmDeleteFolderDialog(st *state.AppState, folder *ui.Signal[string]) {
 func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("创建 Topic"))
-		panel.Style(s.Width(460), s.Padding(18), s.Gap(12))
+		panel.Style(s.Width(520), s.Padding(18), s.Gap(12))
 		c := ui.Current()
+		prefs := st.Prefs.Peek()
 		name := ui.NewSignal("")
-		parts := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicPartitions()))
-		repl := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicReplicas()))
-		retention := ui.NewSignal(strconv.Itoa(st.Prefs.Peek().EffectiveDefaultTopicRetentionHours()))
+		parts := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicPartitions()))
+		repl := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicReplicas()))
+		retention := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicRetentionHours()))
+		compression := ui.NewSignal(prefs.EffectiveDefaultTopicCompression())
+		cleanup := ui.NewSignal(prefs.EffectiveDefaultTopicCleanupPolicy())
+		minISR := ui.NewSignal(func() string {
+			if v := prefs.EffectiveDefaultTopicMinInsyncReplicas(); v > 0 {
+				return strconv.Itoa(v)
+			}
+			return ""
+		}())
+		typedConfirm := ui.NewSignal("")
 		errSig := ui.NewSignal("")
 
 		submit := func() {
@@ -1169,6 +1337,16 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 			if n == "" {
 				errSig.Set(tr("请填写 Topic 名称"))
 				return
+			}
+			if prof, ok := st.ActiveProfileSnapshot(); ok {
+				if prof.ReadOnly {
+					errSig.Set(tr("只读模式已开启，禁止创建 Topic"))
+					return
+				}
+				if prof.IsProd() && !typedConfirmOK(typedConfirm, n) {
+					errSig.Set(tr("生产环境创建 Topic 需输入 Topic 名称确认"))
+					return
+				}
 			}
 			pv, err := strconv.Atoi(strings.TrimSpace(parts.Peek()))
 			if err != nil || pv < 1 || pv > 4096 {
@@ -1185,12 +1363,31 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 				errSig.Set(fmt.Sprintf(tr("保存周期需为 1–%d 小时的整数"), storage.MaxTopicRetentionHours))
 				return
 			}
-			st.CreateTopicWithRetention(c, n, pv, rv, rt)
+			configs := map[string]string{
+				"retention.ms": strconv.FormatInt(int64(rt)*int64(time.Hour/time.Millisecond), 10),
+			}
+			if v := strings.TrimSpace(compression.Peek()); v != "" {
+				configs["compression.type"] = v
+			}
+			if v := strings.TrimSpace(cleanup.Peek()); v != "" {
+				configs["cleanup.policy"] = v
+			}
+			if raw := strings.TrimSpace(minISR.Peek()); raw != "" {
+				mv, merr := strconv.Atoi(raw)
+				if merr != nil || mv < 1 || mv > 64 {
+					errSig.Set(tr("min.insync.replicas 需为 1–64 的整数（留空跟随集群默认）"))
+					return
+				}
+				configs["min.insync.replicas"] = strconv.Itoa(mv)
+			}
+			// The state layer enforces read_only again and the prod typed
+			// confirmation has been checked above.
+			st.CreateTopicWithConfig(c, n, pv, rv, configs)
 			open.Set(false)
 		}
 
 		ui.Text(tr("创建 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("将在当前连接的集群中创建新 Topic。")).Style(hintStyle)
+		ui.Text(tr("将在当前连接的集群中创建新 Topic；默认值来自设置中的“创建 Topic 默认值”，可在此修改。压缩/清理策略与 min.insync.replicas 选择“集群默认”时不写入 Topic 配置。")).Style(hintStyle, s.LineHeight(1.5))
 		field(tr("Topic 名称 *"), tr("只允许字母、数字、点、下划线和短横线。"), func() {
 			ui.TextInput(name).Placeholder(tr("例如 orders-events")).OnSubmit(submit).Label(tr("Topic 名称"))
 		})
@@ -1208,10 +1405,48 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 				ui.TextInput(retention).Label(tr("保存周期（小时）")).Style(s.Width(s.Fill))
 			})
 		})
+		ui.Row().Style(s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text(tr("压缩方式")).Style(fieldLabelStyle)
+				ui.SelectNamed(compression, topicCompressionOptions, func(v string) string {
+					if v == "" {
+						return tr("集群默认")
+					}
+					return v
+				}).Label(tr("压缩方式")).Style(s.Width(s.Fill))
+			})
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text(tr("清理策略")).Style(fieldLabelStyle)
+				ui.SelectNamed(cleanup, topicCleanupOptions, func(v string) string {
+					if v == "" {
+						return tr("集群默认")
+					}
+					return v
+				}).Label(tr("清理策略")).Style(s.Width(s.Fill))
+			})
+			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+				ui.Text("min.insync.replicas").Style(fieldLabelStyle)
+				ui.TextInput(minISR).Placeholder(tr("留空集群默认")).Label("min.insync.replicas").Style(s.Width(s.Fill))
+			})
+		})
+		ui.Show(func() bool {
+			p, ok := st.ActiveProfileSnapshot()
+			return ok && p.IsProd()
+		}, func() {
+			ui.DynamicOn(name.Get, func(want string) {
+				prodConfirmField(typedConfirm, "Topic", want)
+			})
+		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
-			ui.PrimaryButton(tr("创建")).Style(smallBtn).OnClick(submit)
+			ui.Button(tr("创建")).Style(smallBtn).Disabled(func() bool {
+				p, ok := st.ActiveProfileSnapshot()
+				if !ok || !p.IsProd() {
+					return false
+				}
+				return !typedConfirmOK(typedConfirm, name.Get())
+			}).OnClick(submit)
 		})
 	})
 }

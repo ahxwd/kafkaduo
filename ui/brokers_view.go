@@ -33,7 +33,8 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 	ui.Column().Style(fillCol).Children(func() {
 		ui.Row().Style(topBar).Children(func() {
 			ui.Text(tr("集群概览")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-			ui.Text(p.Name).Style(small, muted)
+			ui.Text(profileTopTitle(st, p)).Style(small, muted, s.SingleLine(true), s.MaxWidth(260)).Tooltip(profileTooltipText(p))
+			envBadge(p)
 			ui.Dynamic(func() {
 				h := st.Health.Get()
 				if h == nil {
@@ -56,6 +57,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			healthCard(st)
 			resourceCard(st)
 			diskCard(st)
+			topicsCard(st, tab)
 
 			// Brokers table.
 			ui.Column().Style(cardCol).Children(func() {
@@ -546,6 +548,69 @@ func diskCard(st *state.AppState) {
 							}
 						})
 					}
+				})
+			})
+		})
+	})
+}
+
+// topicsCard is the cluster overview's Topics area. The create-topic entry
+// lives right of the refresh button so it is discoverable in one place, while
+// the dialog prefills the configured cluster default parameters.
+func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
+	ui.Column().Style(cardCol).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Text("Topics").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle)
+			ui.Text(tr("来自集群 Metadata；点击行可打开 Topic 详情")).Style(hintStyle)
+			ui.Spacer()
+			ui.Button(tr("刷新 Topic")).Label(tr("刷新 Topic")).Style(smallBtn).
+				Disabled(func() bool { return st.TopicsLoading.Get() }).
+				OnClick(func() { st.RefreshTopics(ui.Current()) })
+			ui.Button(tr("新建 Topic")).Label(tr("新建 Topic")).Tooltip(tr("创建 Topic（带出集群默认参数）")).Style(smallBtn).
+				Disabled(func() bool {
+					p, ok := st.ActiveProfileSnapshot()
+					return !ok || p.ReadOnly
+				}).OnClick(func() {
+				if st.CreateTopicOpen != nil {
+					st.CreateTopicOpen.Set(true)
+				}
+			})
+		})
+		errorBanner(func() string { return st.TopicsError.Get() })
+		ui.Show(func() bool { return len(st.Topics.Get()) == 0 }, func() {
+			ui.Text(tr("暂无 Topic 信息，点击“刷新 Topic”或“新建 Topic”。")).Style(hintStyle)
+		})
+		ui.Show(func() bool { return len(st.Topics.Get()) > 0 }, func() {
+			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(190)).Children(func() {
+				cols := []ui.TableColumn{
+					{Title: "Topic", Width: 0},
+					{Title: tr("分区"), Width: 84, Align: s.End},
+					{Title: tr("消息数"), Width: 120, Align: s.End},
+					{Title: tr("类型"), Width: 84},
+				}
+				tbl := ui.Table(st.Topics, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
+					switch col {
+					case 0:
+						ui.Text(t.Name).Style(small, s.SingleLine(true))
+					case 1:
+						ui.Textf("%d", t.PartitionCount).Style(small, s.NoWrap(true))
+					case 2:
+						ui.Text(formatCount(t.MessageCount)).Style(small, s.NoWrap(true))
+					case 3:
+						if t.Internal {
+							pill(tr("内部"), "")
+						} else {
+							ui.Text(tr("普通")).Style(small, muted, s.NoWrap(true))
+						}
+					}
+				}).RowHeight(30).Label(tr("Topic 列表")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
+				tbl.OnActivate(func(t kafka.TopicSummary) {
+					if p, ok := st.Profile(tab.ProfileID); ok {
+						st.SetActiveProfile(ui.Current(), p.ID)
+					}
+					st.OpenTopicTab(ui.Current(), t.Name)
 				})
 			})
 		})

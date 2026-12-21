@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 
+	"mygo-kafkatool/state"
 	"mygo-kafkatool/storage"
 )
 
@@ -38,6 +39,15 @@ type settingsExport struct {
 func exportSettingsJSON(p storage.Preferences, exportedAt string) ([]byte, error) {
 	p.ActiveProfileID = ""
 	p.LastTopic = nil
+	// Keep the export within the same folder depth/count limits the runtime
+	// enforces so re-importing an exported file always succeeds.
+	p.ConnectionFolders = func() []string {
+		clean, err := state.NormalizeFolderSet(p.ConnectionFolders)
+		if err != nil {
+			return state.SanitizeFolderSet(p.ConnectionFolders)
+		}
+		return clean
+	}()
 	env := settingsExport{
 		App:         "KafkaDuo",
 		Kind:        settingsExportKind,
@@ -69,14 +79,17 @@ func importSettingsJSON(data []byte) (storage.Preferences, error) {
 		if probe.Preferences == nil {
 			return storage.Preferences{}, errors.New("settings file has no preferences object")
 		}
-		return *probe.Preferences, nil
-	}
-	if probe.Preferences != nil {
-		return *probe.Preferences, nil
 	}
 	var p storage.Preferences
-	if err := json.Unmarshal(data, &p); err != nil {
+	if probe.Preferences != nil {
+		p = *probe.Preferences
+	} else if err := json.Unmarshal(data, &p); err != nil {
 		return storage.Preferences{}, err
 	}
+	folders, err := state.NormalizeFolderSet(p.ConnectionFolders)
+	if err != nil {
+		return storage.Preferences{}, fmt.Errorf("设置文件中的文件夹不符合限制：%v", err)
+	}
+	p.ConnectionFolders = folders
 	return p, nil
 }

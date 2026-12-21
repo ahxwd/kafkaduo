@@ -193,6 +193,34 @@ func (v *VizStore) ClearCluster(clusterID string) {
 	}
 }
 
+// ClusterBytes estimates the memory retained by one connection's sample
+// rings and baselines (used by the memory scheduler budget estimate).
+func (v *VizStore) ClusterBytes(clusterID string) int64 {
+	if v == nil || clusterID == "" {
+		return 0
+	}
+	prefix := clusterID + "\x00"
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var total int64
+	for key, ring := range v.rings {
+		if strings.HasPrefix(key, prefix) {
+			total += int64(ring.size) * 32
+		}
+	}
+	for key := range v.prevTotals {
+		if strings.HasPrefix(key, prefix) {
+			total += 8
+		}
+	}
+	for key := range v.prevCommitted {
+		if strings.HasPrefix(key, prefix) {
+			total += 8
+		}
+	}
+	return total
+}
+
 // ClearAll drops every ring and baseline of every connection.
 func (v *VizStore) ClearAll() {
 	if v == nil {
