@@ -1,0 +1,115 @@
+# KafkaDuo v0.1.5 QA 测试方案与执行清单
+
+> 红线：所有自动化测试只使用 `kfake`、`127.0.0.1` 临时端口或 mock transport，严禁连接或写入任何真实 / 生产 Kafka 集群；测试不读取真实凭据文件。任何需要真实集群的用例一律不进入门禁。
+
+## 1. 测试矩阵
+
+| 模块 | 测试类型 | 前置隔离 | 输入与边界 | 预期结果 | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| WSClock 内存调度 | 白盒（state） | 独立 `newStateWithStore` / 临时配置目录 | 4 态 Active→Warm→Cold→Evicted；pinned 选中/tail/work；软预算与超时 | 单 tick 单圈、二次机会、逐级释放 rings/messages/idle；切回重水合；钉住不被驱逐（`TestMemoryScheduler*`、`TestMemorySchedulerEvictsAndRehydratesAppState`） | P0 |
+| 3 层文件夹嵌套 | 白盒（state） | 临时 store，无网络 | 3 层路径合法；第 4 层拒绝；移动到自身/子孙拒绝；删除中层上移一级、删顶层归顶层 | 返回 `ErrFolderDepth` / 循环错误；连接与子文件夹不丢失且路径规范（`TestNestedFolderDepthAndCycleGuards`、`TestDeleteNestedFolderPromotesOneLevel`） | P0 |
+| 容量上限 2000 | 白盒 + UI 渲染 | 临时 store；内存构建 2000 连接/目录 | 2000 连接/目录恰好满额，2001 拒绝；嵌套隐式祖先计入配额；导入/备份超限拒绝 | `MaxConnections=MaxFolders=2000`；超限原子拒绝；首帧 <10s、稳态 <500ms（`TestUpsertProfileConnectionCap`、`TestCreateFolderCap`、`TestNestedFolderCapAndImportSetLimits`、`TestSidebarRendersAtConnectionCap`） | P0 |
+| `chrome_layout_slots` 回退 | UI 布局（ui.NewTester） | `chromeGOOS` 注入 + `SetTitleBar` | 无标题栏指标（全 0）；macOS Left=72/78；Windows/Linux Right=138/150 | 回退 macOS Leading=72、Win/Linux Trailing=138 且 `Fallback=true`；有宿主值时采用宿主值（`TestChromeLayoutSlotsFallback`） | P1 |
+| 90 点环形缓冲隔离 | 白盒（state） | 内存 `VizStore` | 默认容量、200 次追加、跨连接/跨 scope、`ClearScope` | 长度恒为 90，窗口 `[110..199]`；连接与 scope 互不串扰（`TestVizStoreRingFixedCapacity`、`TestVizStoreMultiConnectionIsolation`、`TestVizRingDefault90AndIsolation`） | P1 |
+| 过期异步回调丢弃 | 白盒（state） | kfake / 本地监听器 | 取消 fetch/tail、重连重置、文件夹批量取消 | 旧回调不写信号；loading 标志复位；状态回到 idle；无泄漏 goroutine（`TestFetchMessagesCancelResetsStateAndGoroutines`、`TestReconnectResetsInFlightFlags`、`TestConnectFolderCancelStopsQueuedAndInFlight`） | P0 |
+| 内联放大镜搜索 | 黑盒 E2E（ui / kfake） | kfake 集群；或静态 signal | 展开态点击搜索输入过滤；折叠态点击快速检索自动展开并聚焦；清空恢复；无匹配提示 | 仅匹配项显示、计数 `1/2`、折叠→展开、清空还原（`TestSidebarSearchTopicsAndGroups`、`TestCollapsedSectionQuickSearch`、`TestBlackBoxSidebarTopicFilter`、`TestSidebarLetterStripJumpsAndCounts`） | P1 |
+| 新建 Topic 默认参数 | 黑盒 UI | 临时 store；静态/`kfake` | 概览 Topics 卡片入口；设置默认分区/副本/保留/压缩/清理/minISR；空名称/只读/prod 确认 | 入口位于「刷新 Topic」右侧；默认参数回填；校验与只读拦截；生产需输入资源名（`TestOverviewTopicsNewTopicEntry`、`TestCreateTopicDialogUsesDefaultRetention`、`TestSettingsCategorizedNewOptionsPersist`） | P1 |
+| Tab 右键与全部标签 | 黑盒 UI + state | 多标签状态 | 关闭当前/左侧全部/右侧全部；锚点为空；全部标签按连接/环境/类型/名称过滤并跳转 | 锚点保留、活动标签回退、缓存释放；浮层过滤正确且一键切换后关闭（`TestTabContextMenuAndAllTabsSwitcher`、`TestCloseTabsLeftAndRightBatches`） | P1 |
+| 通知中心聚合 | 黑盒 UI | 临时 store | 更新、连接失败、内存释放三种既有 signal 变化 | 铃铛未读角标累加为 3；打开聚合展示；标记已读；清空显示「暂无通知」（`TestNotificationCenterAggregatesEvents`） | P1 |
+| 状态栏 RSS/CPU 与释放 | 黑盒 UI + state | 注入 `ProcessCPU/ProcessMem`；`ReleaseMemory` | 宽窗 `RSS 88MB · CPU 12%`；窄窗 `88MB · 12%`；重复点击防重入；采样节流 | 窄窗文案精简；按钮可点击；释放完成后写 note 并生成通知（`TestStatusBarResourceFormatAndRelease`、`TestProcessSamplerAndThrottle`） | P1 |
+| 锁屏 / 重连恢复 | 黑盒 UI | `lockTestState` 临时 store | 密码锁、无操作自动锁定、设置弹窗下锁定、重连保留标签 | 锁定后无业务文案与锚点；状态栏最右四锚点固定顺序 `[🔍][🔔][⚙][🔒]` 且弹窗下可点击（`TestStatusBarLockButtonLocksAndUnlocks`、`TestStatusBarLockFixedAcrossPagesAndDialogs`、`TestStatusBarAnchorOrderAndReachability`、`TestReconnectResetsInFlightFlags`） | P0 |
+| 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件回退/报错不崩溃（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`） | P0 |
+| 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、全环境删除输入「确认」、prod 资源名确认、取消/断开后不写、多连接隔离、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestMultiConnectionRuntimesAreIsolated`、`TestReadOnlyBlocksKSQLWriteStatements`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
+| 性能与三端 UI | UI 渲染 + pprof | 2000 连接静态状态；平台注入 | 2000 级连接树交互；宽屏 1380 网格 1.35fr:1fr；窄屏 1040 无溢出；macOS/Windows/Linux 合并顶栏 | 顶栏与 Tab 同行；macOS 左留 64–72px、Windows/Linux 右留 138px；4px 顶边贯穿；右下四锚点不挤出（`TestSidebarRendersAtConnectionCap`、`TestGuardBorderSpansFullWindow`、`TestMergedChromeRowMacLayout`、`TestMergedChromeRowWindowsLinuxLayout`、`TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow`） | P0 |
+
+## 2. 护栏防绕过矩阵
+
+| 护栏 | 绕过尝试 | 预期 | 自动化验证 |
+| --- | --- | --- | --- |
+| `read_only` | 直接调用 state 写方法（发送/创建/删除/改配置/加分区/删记录/重置 Offset/删消费组）绕过 UI | 全部在发请求前拦截并提示只读，界面数据不变 | `state/v014_test.go: TestReadOnlyBlocksMutatingStateOperations`；`kafka/acl_test.go: TestACLReadOnlyGuard`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 全环境删除确认 | 删除 Topic / 空消费组只点按钮不输入「确认」 | 按钮禁用，确认词不匹配不执行；每个 Dialog 打开时清空旧输入 | `ui/delete_confirm_test.go`；`ui/groups_view.go`/`ui/sidebar.go` 确认字段 |
+| `prod` 资源名确认 | 非 prod 或 prod 未输入精确资源名；不同写操作类别 | 仅 prod 且删除 Topic/改配置/加分区/删记录/重置 Offset/删组/改 ACL 需精确资源名；dev 不要求 | `kafka/v014_test.go: TestEnvAndReadOnlyGuards`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 取消 / 断开 / 切连接后的延迟写 | 取消批量连接后旧回调回写；断开后调用删除；重连后旧请求回包 | 旧回调按 context generation 丢弃；断开后写方法直接返回；只读/断开状态不触达 broker | `state/folder_connect_test.go: TestConnectFolderCancelStopsQueuedAndInFlight`；`state/fetch_state_test.go: TestFetchMessagesCancelResetsStateAndGoroutines`；`state/audit_test.go: TestReconnectResetsInFlightFlags`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+
+## 3. 新增 / 更新测试文件清单
+
+**新增**
+
+- `ui/app_shell.go`：UI-only 外壳状态（顶栏动作、全部标签浮层、通知中心聚合），不修改 state/storage/kafka。
+- `ui/chrome_layout.go`：`chromeLayoutSlots` 槽位回退、全宽 4px 警戒边框、合并顶栏、Tab 栏、全部标签浮层。
+- `ui/v018_layout_test.go`：7 组布局 / 通知 / 状态栏测试（见矩阵）。
+- `state/v018_qa_test.go`：护栏矩阵 + 默认 90 点环形缓冲隔离 + 进程采样节流。
+- `scripts/qa-gate.sh`：一键门禁（含可选 pprof）。
+- `docs/qa-test-plan.md`：本方案。
+
+**更新**
+
+- `ui/workspace.go`：移除独立标题栏与工作区 context 行，合并顶栏 + Tab 栏；状态栏 RSS/CPU/释放与最右四锚点；Root 挂载 4px 顶边与浮层。
+- `ui/sidebar.go`：头部瘦身（动作移到合并顶栏，保留内联搜索、3 层文件夹与树形交互）。
+- `ui/brokers_view.go`：宽屏「磁盘与日志目录」+「Brokers」1.35fr:1fr 自适应网格、窄屏堆叠、卡片占满宽度、数字列右对齐与最小文本宽。
+- `ui/theme.go` / `ui/icons.go`：状态栏锚点样式令牌与铃铛图标（全部使用 Semantic Tokens）。
+- `ui/display_prefs_test.go`：适配新的合并顶栏与右下锚点位置。
+
+## 4. 关键用例骨架（节选，完整代码见文件）
+
+```go
+// ui/v018_layout_test.go — macOS / Windows / Linux 合并顶栏与拖拽隔离
+tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 72, Bottom: 32})
+tt.Frame()
+guard, _ := tt.Find("环境警戒边框") // X=0, Y=0, W=1280, H=4
+tab, _ := tt.Find("订单主题")        // Y 在 guard 下方同一行
+if tt.DragRegionAt(ui.Point{X: 1256, Y: guard.Y + guard.H + 18}) != true { t.Fatal("blank drag region") }
+if tt.DragRegionAt(tab.Center()) { t.Fatal("tab must block drag") }
+```
+
+```go
+// ui/v018_layout_test.go — 状态栏最右固定锚点顺序与弹窗可达
+labels := []string{"全部标签", "通知中心", "打开设置", "锁定"}
+prev := float32(-1)
+for _, l := range labels {
+    r, _ := tt.Find(l)
+    if r.X <= prev || r.W < 24 || r.H < 24 { t.Fatalf("anchor %s order/size: %+v", l, r) }
+    prev = r.X + r.W
+}
+```
+
+```go
+// state/v018_qa_test.go — 仅 kfake 的护栏零写入验证
+cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+p.BootstrapServers = strings.Join(cluster.ListenAddrs(), ",")
+st.setConnState(p.ID, ConnState{Status: StatusIdle})
+st.DeleteTopic(nil, "orders")
+if !hasOrders() { t.Fatal("disconnected profile still deleted the topic") }
+```
+
+## 5. 门禁命令与发布准出标准
+
+```bash
+go build ./...
+go vet ./...
+go tool mygo vet .
+go test ./...
+go test -race ./...
+bash scripts/check-licenses.sh
+# 或一键执行：
+./scripts/qa-gate.sh
+
+# pprof 检查（QA_PROFILE=1 时脚本自动执行）
+QA_PROFILE=1 ./scripts/qa-gate.sh
+# 等价手工命令：
+go test ./ui -run TestSidebarRendersAtConnectionCap -count=1 \
+  -cpuprofile /tmp/kafkaduo-cpu.out -memprofile /tmp/kafkaduo-mem.out
+go tool pprof -top -nodecount=20 /tmp/kafkaduo-cpu.out
+go tool pprof -top -alloc_space -nodecount=20 /tmp/kafkaduo-mem.out
+go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms
+```
+
+**发布阻断红线（任一不满足即禁止发版）**
+
+1. `go build ./...`、`go vet ./...`、`go tool mygo vet .` 有任何错误（含 MyGo 信号 untracked / 绑定内写 / 静态 Effect 告警）。
+2. `go test ./...` 或 `go test -race ./...` 任意失败、超时或出现 DATA RACE。
+3. `scripts/check-licenses.sh` 存在 `MISSING` / `UNKNOWN` / 与 `THIRD_PARTY_NOTICES.md` 不一致的依赖许可证；AGPL-3.0 不兼容依赖（如强 copyleft 链接）进入主程序。
+4. `TestSidebarRendersAtConnectionCap` 首帧 >10s 或稳态帧均 >500ms；`pprof` 显示单帧内新增无界分配或 2000 连接下内存持续增长。
+5. 任何测试连接真实 / 生产 Kafka、写入真实凭据，或护栏矩阵（只读、删除确认、prod 确认、断开/取消不写）出现绕过。
+6. 状态栏最右四锚点在 1040px 窄窗或模态弹窗下被挤出视口 / 不可点击；4px 顶边未贯穿全宽；合并顶栏遮挡窗口控制按钮。

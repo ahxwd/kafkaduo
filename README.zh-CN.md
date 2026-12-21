@@ -15,10 +15,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 ## 为什么选择 KafkaDuo
 
-- **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo。
-- **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`。
-- **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等。
-- **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中。
+- **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo；合并顶栏与环境警戒边框、带实时 RSS / CPU 与一键内存释放的紧凑状态栏，以及从 1040px 窗口起自适应的两列概览网格。
+- **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`；最多 2000 个连接可放入三层嵌套文件夹，支持带进度与取消的批量连接。
+- **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等；Tab 支持关闭左侧 / 右侧与可过滤的「全部标签」切换器。
+- **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲。
 - **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
 - **消费组尽在掌控** — Lag / TPS 心跳趋势、Lag 快照与追平时间估算、逐分区 Offset 修改与空消费组清理。
 - **默认安全** — 环境标识、只读连接、高危操作确认、凭据隔离保存在 `0600` 文件中、可选后量子加密备份（ML-KEM-768 + AES-256-GCM），以及支持 Touch ID / Windows Hello 的应用锁。

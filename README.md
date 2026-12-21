@@ -15,10 +15,10 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 ## Why KafkaDuo
 
-- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo.
-- **Connect your way** — Broker bootstrap or ZooKeeper discovery, `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), JAAS import, TLS options and Kafka `0.10.0`–`3.7`.
-- **Messages without friction** — read-only preview, live consume, filtered fetch, send and duplicate; smart `Auto` decoding for JSON, XML, Protobuf, MsgPack, Avro OCF, Base64, Gzip and more.
-- **Built for scale** — byte-budgeted fetching and a low-memory streaming scanner that handles up to 10,000,000 records without holding them all in memory.
+- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo; merged top chrome row with environment guard border, compact status bar with live RSS / CPU and one-click memory release, and a two-column overview grid that adapts from 1040px windows upward.
+- **Connect your way** — Broker bootstrap or ZooKeeper discovery, `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), JAAS import, TLS options and Kafka `0.10.0`–`3.7`; organize up to 2000 connections in three-level nested folders with batch connect, progress and cancel.
+- **Messages without friction** — read-only preview, live consume, filtered fetch, send and duplicate; smart `Auto` decoding for JSON, XML, Protobuf, MsgPack, Avro OCF, Base64, Gzip and more; tab management with close-left / close-right and an all-tabs filtered switcher.
+- **Built for scale** — byte-budgeted fetching and a low-memory streaming scanner that handles up to 10,000,000 records without holding them all in memory; a WSClock memory scheduler hands idle connection state back and rehydrates it on demand, with isolated 90-point metric history rings.
 - **See what is wrong** — partition watermarks, broker × partition matrix, partition skew diagnosis, cluster health, disk usage and optional Prometheus resource metrics.
 - **Consumer groups under control** — lag / TPS trends, lag snapshots with catch-up estimates, per-partition offset reset and empty group cleanup.
 - **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM) and app lock with Touch ID / Windows Hello.

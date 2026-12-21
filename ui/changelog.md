@@ -3,42 +3,74 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
-## License update (2026-12-22)
+## v0.1.5 (2026-12-22)
 
 ### English
 
-#### License and compliance
-- **License switched to AGPL-3.0**: KafkaDuo is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later). The repository root `LICENSE` contains the full AGPL v3.0 text.
-- **Third-party notices**: added `THIRD_PARTY_NOTICES.md` documenting the license attribution of all upstream Go dependencies (including `github.com/twmb/franz-go` under BSD-3-Clause and `github.com/egoist/mygo` under MIT), with full license texts. Added `scripts/check-licenses.sh` to verify direct and indirect dependencies declared in `go.mod`, plus additional transitive modules in the module graph.
-- **Source headers**: added a short AGPL-3.0 copyright and SPDX header to Go source files while preserving existing build tags and package comments.
-- **UI and docs**: updated README badges and license sections, the in-app About page license tooltip/description, and this changelog.
+#### Interface and layout
+- **Merged top chrome row**: the separate title bar is gone. The 4px environment guard border spans the full width at the very top, and the tab strip now shares one row with the sidebar actions (search, new connection, new folder, collapse) and the native window controls — macOS keeps a 64–72px traffic-light safe area on the left, while Windows and Linux reserve caption-button space on the right and start the sidebar actions at the left edge. Only empty chrome space drags the window; tabs, buttons and inputs do not.
+- **Slimmer sidebar**: the bottom "nodes and resources" summary was removed so the connection tree fills the space down to the status bar; inline topic / consumer-group search, nested folders and the tree interactions are unchanged.
+- **Status bar rework**: the left side shows the active connection dot, name, environment badge and read-only state; the middle-right shows process RSS / CPU with a compact one-click **Release** button (narrow windows use the short `88MB · 12%` form); the far-right anchor group holds `[Search all tabs] [Notifications N] [Settings] [Lock]` in fixed order, is 24×24 with a separator, keeps the lock hidden until an app lock is set, and stays visible and clickable above tabs and dialogs.
+- **Workspace overview**: content now fills the full workspace width. On wide windows the disk / log directory card and the Brokers card share a `1.35fr : 1fr` two-column grid with aligned cards and numeric columns; narrow windows stack them and fold secondary text first so window controls and the four status anchors are never pushed out.
+- **Notification center**: a bell anchor aggregates memory-release results, update results, load errors and connection failures into one panel with unread count, mark-all-read and clear actions.
+- **Environment guard border**: a 4px top border reflects the active connection environment (production red, staging amber, development accent, none transparent/neutral) and stays visible in dialogs.
+
+#### Sidebar, folders, topics and tabs
+- **Three levels of nested folders**: folders can be nested up to three levels with cycle and depth guards, deletion promotes a nested folder's children one level, and connections / folders can be moved between groups. Capacity limits were raised to 2000 connections and 200 folders, with legacy configuration clamped on load.
+- **Batch connect from folders**: connecting a folder walks its nested connections with bounded concurrency, reports progress, and can be cancelled so queued and in-flight attempts stop promptly.
+- **New Topic workflow**: creating a topic is available directly from the sidebar and the overview Topics card, prefilled with sensible defaults (partitions, replication factor, min in-sync replicas and common topic configs).
+- **Tab management**: tabs carry environment and connection disambiguation with tooltips; right-clicking a tab closes the current tab, all tabs to the left or all tabs to the right (cached message data for closed tabs is released); an **All tabs** switcher lists every open tab with filtering by connection, environment, type and name.
+- **Collapsed sections**: topics, consumer groups and other sidebar sections can be collapsed, with keyboard-focusable quick search.
+
+#### Performance and memory
+- **WSClock memory scheduler**: per-connection app state is handed back and rehydrated through a WSClock-style scheduler that supports hand advancing, pinning, budget eviction, three progressive release tiers and rehydration of evicted connections.
+- **Process monitor**: a lightweight sampler reports RSS and CPU for the running app; the status bar Release button trims cached message buffers and optional buffers and reports the reclaimed amount in the notification center.
+- **Bounded visualisation history**: the metrics history ring buffer defaults to 90 points and is isolated per connection and scope so disconnecting or switching tabs never mixes samples.
+
+#### In-app updates and distribution
+- **Download and install inside the app**: the update dialog downloads the package for the running platform in the background (portable zip on macOS, setup installer on Windows, portable tarball on Linux), shows download and install progress, and replaces the installed copy in place — on macOS the new `KafkaDuo.app` replaces the old bundle, on Linux the portable directory is updated file by file, and on Windows a detached helper waits for the app to exit and runs the silent installer or unpacks the portable zip. Restart from the success banner to launch the new version.
+- **Mirror acceleration**: the update card adds an optional **Download mirror** field accepting a prefix mirror such as `https://gh-proxy.com/` or a `{url}` template; downloads try the mirror first and automatically fall back to GitHub direct when it fails, and the value is validated and stored in preferences (`update_mirror`).
+- **Fixed asset links**: release assets use `browser_download_url` instead of the GitHub API asset endpoint, so browsers and mirrors no longer receive `https://api.github.com/repos/.../releases/assets/...`; the API endpoint remains only as a token-authenticated fallback for private repositories.
+- **Update checks honor feed settings**: manual and startup checks pass the configured custom feed URL and access token to the release lookup, in addition to the channel.
+- **Portable builds**: GitHub Actions publishes no-install packages alongside installers — portable `.zip` for macOS and Windows and `.tar.gz` for Linux.
+
+#### Licensing, quality and documentation
+- **License switched to AGPL-3.0**: KafkaDuo is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later); `LICENSE` contains the full AGPL v3.0 text. Added `THIRD_PARTY_NOTICES.md` with dependency attributions and full license texts, `scripts/check-licenses.sh` to verify direct, indirect and transitive module licenses, and SPDX headers in Go source files.
+- **Test coverage**: added layout and geometry regression tests for merged window controls, guard border, status anchors and the new-folder dialog state machine across 1280×720 / 1440×900 and high-DPI scaling, a QA guard matrix proving read-only, typed confirmation and disconnect guards block writes, WSClock scheduler tests, nested-folder and batch-connect tests, and a license gate script.
+- **Documentation and screenshots**: README, in-app About / changelog and the website were refreshed, and all ten English / Chinese screenshots were regenerated at 1440×900 from the new interface.
 
 ### 中文
 
-#### 开源协议与合规声明
-- **开源协议切换为 AGPL-3.0**：KafkaDuo 现采用 GNU Affero General Public License v3.0（AGPL-3.0-or-later）。仓库根目录 `LICENSE` 已替换为完整的 AGPL v3.0 文本。
-- **第三方依赖声明**：新增 `THIRD_PARTY_NOTICES.md`，记录全部上游 Go 依赖的许可归属（包括 BSD-3-Clause 的 `github.com/twmb/franz-go` 与 MIT 的 `github.com/egoist/mygo`），并附带完整许可证文本；新增 `scripts/check-licenses.sh`，用于核查 `go.mod` 直接 / 间接依赖及模块图中的其他传递依赖。
-- **源码版权头**：为主要 Go 源码文件补充简短的 AGPL-3.0 版权与 SPDX 头，保留原有构建标签与包注释风格。
-- **界面与文档**：同步更新 README 徽章与许可证章节、应用内「关于」页的协议展示文案，以及本更新日志。
+#### 界面与布局
+- **合并顶栏**：移除独立的第二行标题栏，顶层 4px 环境警戒边框贯穿全宽；Tab 栏与侧栏动作（搜索、新建连接、新建文件夹、折叠）以及原生窗口控制按钮合并到同一行——macOS 左侧预留 64–72px 红黄绿安全区，Windows / Linux 右侧预留窗口控制按钮宽度并由最左侧开始放侧栏动作。仅顶栏空白段可拖动窗口，Tab、按钮与输入框阻止拖动。
+- **侧栏瘦身**：移除底部「节点与资源摘要」，连接树铺满至状态栏上方；内联 Topic / 消费组搜索、嵌套文件夹与树交互保持不变。
+- **状态栏重排**：左侧展示活跃连接状态点、名称、环境徽标与只读状态；中右侧显示进程 RSS / CPU 与紧凑的「释放」一键按钮（窄窗显示 `88MB · 12%` 短格式）；最右侧固定锚点组按 `[全部标签][通知中心 N][设置][锁定]` 顺序排列，24×24 加分隔线，未设置应用锁时隐藏锁定，在所有 Tab 与弹窗之上始终可见、可点击。
+- **工作区概览**：内容占满工作区宽度；宽屏下「磁盘与日志目录」与「Brokers」按 `1.35fr : 1fr` 组成两列自适应网格，卡片内边距与数值列对齐统一；窄窗自动堆叠并优先折叠次要文案，保证窗口控制按钮与右侧四个锚点不会被挤出。
+- **通知中心**：铃铛锚点把内存释放结果、更新结果、加载错误和连接失败聚合到一个面板，支持未读计数、全部已读与清空。
+- **环境警戒边框**：顶部 4px 边框按活跃连接环境着色（生产红色、预发琥珀色、开发强调色，无环境时透明 / 中性），在弹窗中同样可见。
 
-## v0.1.5 (2026-12-21)
+#### 侧栏、文件夹、Topic 与 Tab
+- **三层嵌套文件夹**：文件夹最多支持三层嵌套并带有深度与循环校验；删除嵌套文件夹会将其子项提升一级；连接与文件夹支持在分组间移动。容量上限提升至 2000 个连接、200 个文件夹，旧配置在加载时自动钳制。
+- **文件夹批量连接**：连接文件夹时会以受控并发遍历其嵌套连接并显示进度，可随时取消，排队中与进行中的尝试都会尽快停止。
+- **新建 Topic 流程**：可从侧栏与概览页 Topic 卡片直接进入新建 Topic，并预填合理的默认分区数、副本因子、最小同步副本与常用配置。
+- **Tab 管理**：Tab 项带有环境与连接消歧信息及悬停提示；右键可关闭当前 Tab、左侧全部或右侧全部（并释放已关闭 Tab 的缓存消息数据）；「全部标签」切换器列出所有已打开 Tab，并支持按连接、环境、类型与名称过滤。
+- **折叠分组**：Topics、消费组等侧栏分组可折叠，并提供可键盘聚焦的快速搜索。
 
-### English
+#### 性能与内存
+- **WSClock 内存调度器**：多连接的 AppState 通过 WSClock 风格调度器换出与重水合，支持时钟指针推进、钉住、按预算驱逐、三级渐进释放与驱逐后重水合。
+- **进程监控**：轻量采样器上报应用 RSS 与 CPU；状态栏「释放」按钮回收缓存消息缓冲与可选缓冲，并在通知中心给出释放量。
+- **可视化历史上限**：指标历史环形缓冲默认 90 个采样点，并按连接与 scope 隔离，断开连接或切换 Tab 不再串数据。
 
-#### In-app updates
-- **Download and install inside the app**: the update dialog no longer opens the browser. Clicking **Update now** downloads the package for the running platform in the background (portable zip on macOS, setup installer on Windows, portable tarball on Linux), shows download progress and the install phase, and then overwrites the installed copy in place — on macOS the new `KafkaDuo.app` replaces the old bundle, on Linux the portable directory is updated file by file, and on Windows a detached helper waits for the app to exit and runs the silent installer (or unpacks the portable zip). Restart from the success banner to launch the new version.
-- **Mirror acceleration**: the update card adds an optional **Download mirror** field. Enter a prefix mirror such as `https://gh-proxy.com/` (the release URL is appended) or a template such as `https://mirror.example.com/?url={url}`. Downloads try the mirror first and automatically fall back to GitHub direct when it fails; leaving the field empty downloads directly. The value is validated and stored in preferences (`update_mirror`).
-- **Fixed asset links**: release assets now use `browser_download_url` instead of the GitHub API asset endpoint, so browsers and mirrors no longer receive `https://api.github.com/repos/.../releases/assets/...`. The API endpoint is kept only as a token-authenticated fallback for private repositories.
-- **Update checks honor feed settings**: manual and startup checks now pass the configured custom feed URL and access token to the release lookup, in addition to the channel.
-- **Tests**: mirror validation and rewriting, mirror-first download with direct fallback and progress reporting, platform package selection, browser URL preference, macOS bundle replacement through `ditto`, Linux portable tarball replacement, and the update card UI (`TestValidateMirror`, `TestApplyMirror`, `TestAssetDownloadURLs`, `TestReleasePrefersBrowserDownloadURL`, `TestPickUpdateAsset`, `TestDownloadFallsBackToDirect`, `TestDownloadMirrorFirst`, `TestSelfInstallDarwinReplacesBundle`, `TestInstallLinuxPortable`, `TestUpdateCardOffersInAppInstall`).
+#### 应用内更新与分发
+- **客户端内直接下载并覆盖安装**：更新弹窗在后台下载当前平台安装包（macOS 免安装 zip、Windows setup 安装程序、Linux 免安装 tar.gz），实时显示下载与安装阶段并直接覆盖原有安装——macOS 用新的 `KafkaDuo.app` 替换旧应用包，Linux 逐文件更新便携目录，Windows 由独立后台脚本等待应用退出后静默运行安装程序（或解压免安装包）。完成后在成功提示处点击「立即重启」即可启动新版本。
+- **下载镜像加速**：更新卡片新增「下载镜像（可选）」输入框，可填写前缀式镜像（如 `https://gh-proxy.com/`）或 `{url}` 模板；下载优先走镜像，失败自动回退 GitHub 直连，地址会校验格式并保存到偏好设置（`update_mirror`）。
+- **修复资源链接**：发布资源统一改用 `browser_download_url`，不再把 GitHub API 资源端点交给浏览器或镜像；API 端点仅在私有仓库携带 Token 时作为兜底。
+- **检查更新应用更新源配置**：手动与启动检查会把设置的自定义更新源 URL 与访问 Token 一并传给检查逻辑，而不只传更新通道。
+- **免安装版本**：GitHub Actions 在安装包之外同步发布免安装包——macOS / Windows 便携 `.zip` 与 Linux 免安装 `.tar.gz`。
 
-### 中文
-
-#### 应用内更新
-- **客户端内直接下载并覆盖安装**：更新弹窗不再跳转浏览器。点击「立即更新」后在后台下载当前平台的安装包（macOS 免安装 zip、Windows setup 安装程序、Linux 免安装 tar.gz），实时显示下载进度与安装阶段，完成后直接覆盖原有安装——macOS 将新的 `KafkaDuo.app` 替换旧应用包，Linux 逐文件更新便携目录，Windows 由独立后台脚本等待应用退出后静默运行安装程序（或解压免安装包）。完成后在成功提示处点击「立即重启」即可启动新版本。
-- **下载镜像加速**：更新卡片新增「下载镜像（可选）」输入框。可填写前缀式镜像（如 `https://gh-proxy.com/`，下载地址拼在其后）或 `{url}` 模板（如 `https://mirror.example.com/?url={url}`）。下载时优先走镜像，失败自动回退 GitHub 直连；留空则直接连接 GitHub。镜像地址会校验格式并保存到偏好设置（`update_mirror`）。
-- **修复资源链接**：发布资源统一改用 `browser_download_url`，不再把 `https://api.github.com/repos/.../releases/assets/...` 这类 API 地址交给浏览器或镜像；API 端点仅在私有仓库携带 Token 时作为兜底。
-- **检查更新应用更新源配置**：手动与启动检查现在会把设置的自定义更新源 URL 与访问 Token 一并传给检查逻辑，而不只传更新通道。
-- **测试**：镜像校验与地址改写、镜像优先且直连回退的下载与进度回调、平台安装包选择、浏览器下载地址优先、macOS 应用包替换（`ditto`）、Linux 便携 tar.gz 替换，以及更新卡片界面（`TestValidateMirror`、`TestApplyMirror`、`TestAssetDownloadURLs`、`TestReleasePrefersBrowserDownloadURL`、`TestPickUpdateAsset`、`TestDownloadFallsBackToDirect`、`TestDownloadMirrorFirst`、`TestSelfInstallDarwinReplacesBundle`、`TestInstallLinuxPortable`、`TestUpdateCardOffersInAppInstall`）。
+#### 开源协议、质量与文档
+- **开源协议切换为 AGPL-3.0**：KafkaDuo 现采用 GNU Affero General Public License v3.0（AGPL-3.0-or-later），仓库根目录 `LICENSE` 为完整 AGPL v3.0 文本；新增 `THIRD_PARTY_NOTICES.md` 记录依赖许可归属与全文，新增 `scripts/check-licenses.sh` 核查直接 / 间接 / 传递依赖许可证，并为 Go 源码补充 SPDX 版权头。
+- **测试覆盖**：新增窗口控制按钮合并行、警戒边框、状态栏锚点与新建文件夹弹窗状态机的布局与几何回归测试（覆盖 1280×720 / 1440×900 与高 DPI 缩放）；新增 QA 护栏矩阵证明只读、二次确认与断开保护无法绕过；以及 WSClock 调度器、嵌套文件夹、批量连接测试与许可证门禁脚本。
+- **文档与截图**：README、应用内「关于」/ 更新日志与官网同步刷新，10 张中英文界面截图以 1440×900 重新生成。
 
 > 说明 / Note：v0.1.5 之前的版本内置的仍是旧的「浏览器下载」逻辑，因此首次需要手动安装一次 v0.1.5；之后检查到更新即可在客户端内直接下载并覆盖安装。

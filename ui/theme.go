@@ -76,6 +76,7 @@ var (
 	monoStyle         s.Attr
 	tabChip           s.Attr
 	tabChipActive     s.Attr
+	statusAnchorBtn   s.Attr
 )
 
 func init() { rebuildStyles() }
@@ -127,10 +128,17 @@ func rebuildStyles() {
 		s.Background(s.Palette.Surface),
 	)
 	statusBar = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space3),
-		s.Padding(0, space4), s.Height(26),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
+		s.Padding(0, space2, 0, space3), s.Height(statusBarHeight),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Surface),
+	)
+	statusAnchorBtn = s.Of(
+		s.Width(statusAnchorSize), s.Height(statusAnchorSize),
+		s.MinWidth(statusAnchorSize), s.MinHeight(statusAnchorSize), s.Padding(0),
+		s.Radius(radiusSm), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
 
 	// Surfaces: Background is the quiet canvas, Surface is the raised card,

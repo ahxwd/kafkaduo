@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.4">
-  <script src="/assets/js/theme.js?v=0.1.4"></script>
-  <script src="/assets/js/main.js?v=0.1.4" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.5">
+  <script src="/assets/js/theme.js?v=0.1.5"></script>
+  <script src="/assets/js/main.js?v=0.1.5" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.4",
-    "datePublished": "2026-12-21",
-    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "softwareVersion": "0.1.5",
+    "datePublished": "2026-12-22",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
     "downloadUrl": "https://github.com/ahxwd/kafkaduo/releases/latest",
@@ -139,9 +139,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.4 released</span>
+            <span class="pill-strong">v0.1.5 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Portable builds · Independent settings</span>
+            <span class="pill-extra">Merged top chrome · In-app updates</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -164,7 +164,7 @@
             <li>macOS</li>
             <li>Windows</li>
             <li>Linux</li>
-            <li>Apache-2.0 open source</li>
+            <li>AGPL-3.0 open source</li>
             <li>Pure Go · no cgo</li>
           </ul>
         </div>
@@ -190,7 +190,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
             <h3>Native rendering, lightweight and fast</h3>
-            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch.</p>
+            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch — with a merged chrome row, 4px environment guard border, live RSS / CPU status bar and one-click memory release.</p>
           </article>
 
           <article class="feature-card">
@@ -206,7 +206,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-message"/></svg>
             </div>
             <h3>Message browsing and smart decoding</h3>
-            <p>Read-only preview, live consumption, keyword filtering and clone-and-republish; Auto decoding supports JSON, XML, Protobuf, MsgPack, Avro OCF, Gzip and more, with low-memory streaming scans up to 10 million records.</p>
+            <p>Read-only preview, live consumption, keyword filtering and clone-and-republish; Auto decoding supports JSON, XML, Protobuf, MsgPack, Avro OCF, Gzip and more, with low-memory streaming scans up to 10 million records and tab management with close-left / close-right.</p>
           </article>
 
           <article class="feature-card">
@@ -237,7 +237,10 @@
         <ul class="more-strip" aria-label="More capabilities">
           <li>ksqlDB console</li>
           <li>ACL permission matrix</li>
-          <li>Connection folders and groups</li>
+          <li>Three-level nested folders</li>
+          <li>Batch connect with progress</li>
+          <li>All-tabs filtered switcher</li>
+          <li>Notification center</li>
           <li>Lag snapshot comparison</li>
           <li>Grouped light / dark themes</li>
           <li>Custom app icons</li>
@@ -431,7 +434,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Pick your platform and start troubleshooting</h2>
-          <p class="download-lead">v0.1.4 is out: installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
+          <p class="download-lead">v0.1.5 is out: merged top chrome, in-app updates with mirror acceleration, a slimmer sidebar, the new status bar and refreshed overview grid — installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -487,7 +490,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.4</span>
+            <span>Current version v0.1.5</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -510,17 +513,18 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.4</span>
-            <span class="release-date">2026-12-21</span>
+            <span class="release-ver">v0.1.5</span>
+            <span class="release-date">2026-12-22</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Independent settings page</strong>: settings now open as a workspace page — browsing connections keeps unsaved edits, blank clicks no longer dismiss it, and the header has an explicit Close button; new installs default to the GitHub Light Flat theme.</li>
-            <li><strong>Connections &amp; authentication</strong>: the JAAS helper is available under PLAINTEXT too — parsing or importing jaas.conf switches the protocol to SASL_PLAINTEXT and fills the mechanism and credentials automatically.</li>
-            <li><strong>Data safety</strong>: production typed confirmation gains a "Copy resource name" button, sidebar topic deletion now requires typing 确认, and resource caps (2000 connections, 200 folders, 64 MB backups, 16 MB settings imports, clamped profile fields) guard against hostile input.</li>
-            <li><strong>Sidebar navigation</strong>: a wide VS Code-style scrollbar, letter anchor strips on long topic / consumer-group lists, and live filtered/total counters.</li>
-            <li><strong>Multi-connection isolation</strong>: two clusters with identical topic and consumer-group names stay fully isolated when deleting, verified end-to-end against real in-memory clusters.</li>
-            <li><strong>Portable builds</strong>: GitHub Actions now ships no-install packages alongside installers — portable .zip for macOS and Windows and tar.gz for Linux.</li>
+            <li><strong>Merged top chrome &amp; guard border</strong>: the separate title bar is gone — a 4px environment guard border spans the top, and sidebar actions, tabs and native window controls share one row with macOS / Windows / Linux safe areas; only empty chrome space drags the window.</li>
+            <li><strong>Slimmer sidebar &amp; status bar rework</strong>: the resource summary is gone; the status bar shows active connection state on the left, live RSS / CPU with one-click <code>Release</code> in the middle-right, and a fixed <code>[All tabs] [Notifications] [Settings] [Lock]</code> anchor group on the far right that stays clickable above tabs and dialogs.</li>
+            <li><strong>Three-level folders &amp; batch connect</strong>: connections and folders nest up to three levels under raised caps (2000 connections, 200 folders), and connecting a folder walks nested connections with bounded concurrency, progress and cancel.</li>
+            <li><strong>New Topic &amp; tab management</strong>: create topics from the sidebar or overview with default partition / replica / configs; tabs carry environment disambiguation and right-click close-left / close-right, plus a filterable all-tabs switcher.</li>
+            <li><strong>Two-column overview &amp; notification center</strong>: disk / log directories and Brokers cards share a <code>1.35fr : 1fr</code> responsive grid; a bell panel aggregates memory release, update results, load errors and connection failures with unread count.</li>
+            <li><strong>WSClock memory scheduler &amp; in-app updates</strong>: idle connection state is evicted and rehydrated on demand with isolated 90-point metric rings; the update dialog downloads and installs in place, with mirror acceleration and automatic direct fallback.</li>
+            <li><strong>AGPL-3.0 &amp; quality gates</strong>: licensed under AGPL-3.0-or-later with third-party notices; new layout geometry regression tests cover window controls, guard border, status anchors and the new-folder dialog across resolutions and high-DPI scaling.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -586,7 +590,7 @@
           <details>
             <summary>Is the project open source? How can I contribute?</summary>
             <div class="faq-a">
-              <p>KafkaDuo is open source under the Apache License 2.0 at <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>. Bug reproductions, documentation fixes, translations and code contributions are welcome; before submitting, run <code>gofmt</code>, <code>go vet ./...</code>, <code>go tool mygo vet .</code> and <code>go test ./...</code>.</p>
+              <p>KafkaDuo is open source under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later) at <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>. Bug reproductions, documentation fixes, translations and code contributions are welcome; before submitting, run <code>gofmt</code>, <code>go vet ./...</code>, <code>go tool mygo vet .</code> and <code>go test ./...</code>.</p>
             </div>
           </details>
         </div>
@@ -605,9 +609,9 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo bring Kafka troubleshooting back into one window.</p>
           <div class="footer-badges">
-            <span>v0.1.4</span>
+            <span>v0.1.5</span>
             <span>Go 1.27.3</span>
-            <span>Apache-2.0</span>
+            <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>
           </div>
         </div>
@@ -632,7 +636,7 @@
           <h4>Project</h4>
           <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">Source repository</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 license</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a>
           <a href="/zh/" hreflang="zh-CN" lang="zh-CN">中文官网</a>
         </div>
       </div>

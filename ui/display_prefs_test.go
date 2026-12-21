@@ -16,9 +16,9 @@ import (
 	"mygo-kafkatool/kafka"
 )
 
-// TestTitleBarIconOnlyButtonsAtFarLeft verifies the custom title bar drops the
-// brand text and places icon-only settings and sidebar toggle buttons at the
-// far left of the strip that also hosts the native window controls.
+// TestTitleBarIconOnlyButtonsAtFarLeft verifies the merged top row hosts the
+// sidebar actions right after the window-control slot (macOS traffic lights)
+// while the settings anchor lives in the fixed bottom-right status bar group.
 func TestTitleBarIconOnlyButtonsAtFarLeft(t *testing.T) {
 	st := newTestState(t, sampleProfile())
 	st.ActiveProfileID.Set("conn-test")
@@ -33,38 +33,40 @@ func TestTitleBarIconOnlyButtonsAtFarLeft(t *testing.T) {
 	}
 	settings, ok := tt.Find("打开设置")
 	if !ok {
-		t.Fatalf("settings button not found; texts=%q", tt.Texts())
+		t.Fatalf("settings anchor not found; texts=%q", tt.Texts())
+	}
+	if settings.Y < 780 {
+		t.Errorf("settings anchor should live in the bottom status bar: %+v", settings)
 	}
 	toggle, ok := tt.Find("收起侧边栏")
 	if !ok {
 		t.Fatalf("sidebar toggle not found; texts=%q", tt.Texts())
 	}
-	if settings.Y > 10 || toggle.Y > 10 {
-		t.Errorf("title bar buttons not at the top: settings=%+v toggle=%+v", settings, toggle)
+	if toggle.Y > 42 {
+		t.Errorf("sidebar toggle should live in the top merged row: %+v", toggle)
 	}
-	// On macOS the three traffic-light dots take the leading corner, so
-	// the icon buttons start just after them; on other systems they sit at
-	// the far left edge.
-	limit := float32(20)
+	for _, label := range []string{"侧栏搜索", "新建连接", "新建文件夹"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Errorf("top row sidebar action %q missing; texts=%q", label, tt.Texts())
+			continue
+		}
+		if r.Y > 42 {
+			t.Errorf("sidebar action %q should live in the top merged row: %+v", label, r)
+		}
+	}
 	if runtime.GOOS == "darwin" {
-		limit = 90
 		for _, dot := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
 			r, ok := tt.Find(dot)
 			if !ok {
 				t.Errorf("macOS %s button missing; texts=%q", dot, tt.Texts())
-			} else if r.X >= settings.X {
-				t.Errorf("macOS %s button should sit left of settings: %+v settings=%+v", dot, r, settings)
+			} else if r.X >= toggle.X {
+				t.Errorf("macOS %s button should sit left of the sidebar actions: %+v toggle=%+v", dot, r, toggle)
 			}
 		}
-	}
-	if settings.X > limit {
-		t.Errorf("settings button is not at the far left: %+v", settings)
-	}
-	if toggle.X <= settings.X+settings.W-1 {
-		t.Errorf("sidebar toggle should sit right of the settings icon: settings=%+v toggle=%+v", settings, toggle)
-	}
-	if gap := toggle.X - (settings.X + settings.W); gap > 12 {
-		t.Errorf("title bar buttons not adjacent: gap=%.1f", gap)
+		if toggle.X < 64 {
+			t.Errorf("macOS sidebar actions should clear the 64px traffic-light reserve: %+v", toggle)
+		}
 	}
 	checkClean(t, tt)
 }
@@ -139,18 +141,17 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 		t.Errorf("font scale not applied: fs(10)=%.3f, want 12", got)
 	}
 
-	// The sidebar now lives on the right side of the workspace and the
-	// title-bar buttons stay at the far left.
+	// The sidebar now lives on the right side of the workspace while the
+	// bottom-right status anchor group and the top-left merged row stay fixed.
 	waitFor(t, tt, "sidebar moved to the right", func() bool {
 		r, ok := tt.Find("搜索连接")
 		return ok && r.X > 690
 	})
-	limit := float32(20)
-	if runtime.GOOS == "darwin" {
-		limit = 110
+	if settings, ok := tt.Find("打开设置"); !ok || settings.Y < 780 || settings.X < 1040 {
+		t.Errorf("settings anchor should stay pinned bottom-right after sidebar flip: %+v (ok=%v)", settings, ok)
 	}
-	if settings, ok := tt.Find("打开设置"); !ok || settings.X > limit {
-		t.Errorf("settings icon moved away from far left after sidebar flip: %+v (ok=%v)", settings, ok)
+	if toggle, ok := tt.Find("收起侧边栏"); !ok || toggle.Y > 42 {
+		t.Errorf("sidebar toggle should stay in the top merged row after sidebar flip: %+v (ok=%v)", toggle, ok)
 	}
 	checkClean(t, tt)
 }

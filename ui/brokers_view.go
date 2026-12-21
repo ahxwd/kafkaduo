@@ -53,76 +53,13 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Button(tr("重新连接")).Style(smallBtn).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
 		})
 
-		ui.ScrollView().Style(s.Grow(1), s.Padding(space4), s.Gap(space3)).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
 			healthCard(st)
 			resourceCard(st)
-			diskCard(st)
+			// Disk/log directories and the Brokers table share a responsive
+			// 1.35fr : 1fr grid on wide windows and stack on narrow ones.
+			overviewGrid(st)
 			topicsCard(st, tab)
-
-			// Brokers table.
-			ui.Column().Style(cardCol).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-					ui.Text("Brokers").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-					ui.Text(func() string {
-						return fmt.Sprintf("(%d)", len(st.Brokers.Get()))
-					}).Style(hintStyle)
-				})
-				errorBanner(func() string { return st.BrokersError.Get() })
-				ui.Show(func() bool { return len(st.Brokers.Get()) == 0 }, func() {
-					ui.Text(tr("暂无 Broker 信息，点击右上角“刷新 Brokers”或“重新连接”。")).Style(hintStyle)
-				})
-				ui.Show(func() bool { return len(st.Brokers.Get()) > 0 }, func() {
-					ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(190)).Children(func() {
-						cols := []ui.TableColumn{
-							{Title: "Node ID", Width: 76, Align: s.End},
-							{Title: "Host", Width: 180},
-							{Title: "Port", Width: 70, Align: s.End},
-							{Title: "Rack", Width: 100},
-							{Title: "Controller", Width: 86},
-							{Title: tr("来源"), Width: 96},
-							{Title: "chroot / Listener", Width: 0},
-						}
-						tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
-							switch col {
-							case 0:
-								ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
-							case 1:
-								ui.Text(b.Host).Style(small, s.SingleLine(true))
-							case 2:
-								ui.Textf("%d", b.Port).Style(small, s.NoWrap(true))
-							case 3:
-								if b.Rack == "" {
-									ui.Text("-").Style(small, muted)
-								} else {
-									ui.Text(b.Rack).Style(small)
-								}
-							case 4:
-								if b.IsController {
-									ui.Text("Controller").Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
-								} else {
-									ui.Text("-").Style(small, muted)
-								}
-							case 5:
-								if b.Source == "zookeeper" {
-									ui.Text("ZooKeeper").Style(small)
-								} else {
-									ui.Text("Bootstrap").Style(small)
-								}
-							case 6:
-								detail := ""
-								if b.Source == "zookeeper" {
-									detail = "chroot " + b.Chroot
-									if b.Listener != "" {
-										detail += " · " + b.Listener
-									}
-								}
-								ui.Text(detail).Style(small, muted, s.SingleLine(true))
-							}
-						}).RowHeight(30).Label(tr("Broker 列表")).Style(s.Grow(1), s.MinHeight(0))
-						tbl.Rows.Selectable()
-					})
-				})
-			})
 
 			// Connection summary.
 			ui.Column().Style(cardCol).Children(func() {
@@ -198,7 +135,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 
 // healthCard shows the protocol-derived cluster health summary and issues.
 func healthCard(st *state.AppState) {
-	ui.Column().Style(cardCol).Children(func() {
+	ui.Column().Style(cardCol).Label("card:health").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("集群健康")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集")).Style(hintStyle)
@@ -451,9 +388,120 @@ func resourceCardBody(st *state.AppState) {
 	})
 }
 
+// overviewGrid lays out the disk/log-directory card and the Brokers table
+// side by side on wide windows (1.35fr : 1fr) and stacks them when narrow.
+func overviewGrid(st *state.AppState) {
+	ui.Dynamic(func() {
+		width := ui.Current().Size().Get().Width
+		if width < 1340 {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space3), s.MinWidth(0)).Children(func() {
+				diskCard(st, false)
+				brokerListCard(st, false)
+			})
+			return
+		}
+		ui.Box().Style(
+			s.Width(s.Fill), s.MinWidth(0), s.Gap(space3),
+			s.Columns(s.Tracks(s.Fr(1.35).Min(300), s.Fr(1).Min(240))),
+		).Children(func() {
+			diskCard(st, true)
+			brokerListCard(st, true)
+		})
+	})
+}
+
+// brokerListCard is the overview's Brokers table card. It fills its grid cell
+// with numeric columns right-aligned and text columns kept at a readable
+// minimum width.
+func brokerListCard(st *state.AppState, compact bool) {
+	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:brokers").Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+			ui.Text("Brokers").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text(func() string {
+				return fmt.Sprintf("(%d)", len(st.Brokers.Get()))
+			}).Style(hintStyle)
+		})
+		errorBanner(func() string { return st.BrokersError.Get() })
+		ui.Show(func() bool { return len(st.Brokers.Get()) == 0 }, func() {
+			ui.Text(tr("暂无 Broker 信息，点击右上角“刷新 Brokers”或“重新连接”。")).Style(hintStyle)
+		})
+		ui.Show(func() bool { return len(st.Brokers.Get()) > 0 }, func() {
+			ui.Box().Style(tableBox, s.Width(s.Fill), s.MinWidth(0), s.Height(190)).Children(func() {
+				cols := []ui.TableColumn{
+					{Title: "Node ID", Width: 56, Align: s.End},
+					{Title: "Host", Width: 112},
+					{Title: "Port", Width: 52, Align: s.End},
+					{Title: "Rack", Width: 64},
+					{Title: "Controller", Width: 78},
+					{Title: tr("来源"), Width: 76},
+				}
+				if !compact {
+					cols = []ui.TableColumn{
+						{Title: "Node ID", Width: 70, Align: s.End},
+						{Title: "Host", Width: 150},
+						{Title: "Port", Width: 64, Align: s.End},
+						{Title: "Rack", Width: 84},
+						{Title: "Controller", Width: 86},
+						{Title: tr("来源"), Width: 92},
+						{Title: "chroot / Listener", Width: 0},
+					}
+				}
+				tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
+					switch col {
+					case 0:
+						ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
+					case 1:
+						ui.Text(b.Host).Style(small, s.SingleLine(true), s.MinWidth(90)).Tooltip(b.Host)
+					case 2:
+						ui.Textf("%d", b.Port).Style(small, s.NoWrap(true))
+					case 3:
+						if b.Rack == "" {
+							ui.Text("-").Style(small, muted)
+						} else {
+							ui.Text(b.Rack).Style(small)
+						}
+					case 4:
+						if b.IsController {
+							ui.Text("Controller").Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
+						} else {
+							ui.Text("-").Style(small, muted)
+						}
+					case 5:
+						label := "Bootstrap"
+						detail := ""
+						if b.Source == "zookeeper" {
+							label = "ZooKeeper"
+							detail = "chroot " + b.Chroot
+							if b.Listener != "" {
+								detail += " · " + b.Listener
+							}
+						}
+						ui.Text(label).Style(small, s.SingleLine(true)).Tooltip(func() string {
+							if detail != "" {
+								return label + " · " + detail
+							}
+							return label
+						})
+					case 6:
+						detail := ""
+						if b.Source == "zookeeper" {
+							detail = "chroot " + b.Chroot
+							if b.Listener != "" {
+								detail += " · " + b.Listener
+							}
+						}
+						ui.Text(detail).Style(small, muted, s.SingleLine(true), s.MinWidth(80))
+					}
+				}).RowHeight(30).Label(tr("Broker 列表")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
+			})
+		})
+	})
+}
+
 // diskCard shows log directory sizes and volume capacity per broker.
-func diskCard(st *state.AppState) {
-	ui.Column().Style(cardCol).Children(func() {
+func diskCard(st *state.AppState, compact bool) {
+	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:disk").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("磁盘与日志目录")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+")).Style(hintStyle)
@@ -510,41 +558,51 @@ func diskCard(st *state.AppState) {
 				}
 			})
 
-			// Log directory detail grid.
+			// Log directory detail grid. The compact (two-column) layout narrows
+			// secondary columns so headers and values never clip at desktop
+			// widths; the stacked layout keeps the full comfortable spacing.
+			gap := space2
+			brokerW, logW, totalW, availW, usageW, partsW, stateW := float32(48), float32(90), float32(90), float32(90), float32(76), float32(48), float32(60)
+			dirMin := float32(120)
+			if compact {
+				gap = space1
+				brokerW, logW, totalW, availW, usageW, partsW, stateW = 34, 68, 68, 68, 52, 34, 44
+				dirMin = 96
+			}
 			ui.Box().Style(insetBox).Children(func() {
 				ui.Column().Style(s.Gap(3)).Children(func() {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
-						gridCell("Broker", 48, true)
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(gap)).Children(func() {
+						gridCell("Broker", brokerW, true)
 						gridCell(tr("目录"), 0, true)
-						gridCell(tr("日志大小"), 90, true)
-						gridCell(tr("卷容量"), 90, true)
-						gridCell(tr("可用"), 90, true)
-						gridCell(tr("使用率"), 76, true)
-						gridCell(tr("分区"), 48, true)
-						gridCell(tr("状态"), 60, true)
+						gridCell(tr("日志大小"), logW, true)
+						gridCell(tr("卷容量"), totalW, true)
+						gridCell(tr("可用"), availW, true)
+						gridCell(tr("使用率"), usageW, true)
+						gridCell(tr("分区"), partsW, true)
+						gridCell(tr("状态"), stateW, true)
 					})
 					for _, d := range h.Dirs {
-						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
-							gridCell(fmt.Sprintf("%d", d.Broker), 48, false)
-							ui.Text(d.Dir).Style(small, s.Grow(1), s.MinWidth(120), s.SingleLine(true)).Tooltip(d.Dir)
-							gridCell(formatBytes(d.LogBytes), 90, false)
-							gridCell(optBytes(d.TotalBytes), 90, false)
-							gridCell(optBytes(d.UsableBytes), 90, false)
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(gap)).Children(func() {
+							gridCell(fmt.Sprintf("%d", d.Broker), brokerW, false)
+							ui.Text(d.Dir).Style(small, s.Grow(1), s.MinWidth(dirMin), s.SingleLine(true)).Tooltip(d.Dir)
+							gridCell(formatBytes(d.LogBytes), logW, false)
+							gridCell(optBytes(d.TotalBytes), totalW, false)
+							gridCell(optBytes(d.UsableBytes), availW, false)
 							usage := "-"
 							tone := ""
 							if d.Usage >= 0 {
 								usage = fmt.Sprintf("%.1f%%", d.Usage*100)
 								tone = usageTone(d.Usage)
 							}
-							ui.Text(usage).Style(tiny, s.Width(76), s.NoShrink(true), s.NoWrap(true), s.TextColor(toneColor(tone)))
-							gridCell(fmt.Sprintf("%d", d.Partitions), 48, false)
+							ui.Text(usage).Style(tiny, s.Width(usageW), s.NoShrink(true), s.NoWrap(true), s.TextColor(toneColor(tone)))
+							gridCell(fmt.Sprintf("%d", d.Partitions), partsW, false)
 							switch {
 							case d.Err != "":
-								ui.Text(tr("错误")).Style(tiny, s.TextColor(s.Palette.Danger), s.Width(60), s.NoShrink(true)).Tooltip(d.Err)
+								ui.Text(tr("错误")).Style(tiny, s.TextColor(s.Palette.Danger), s.Width(stateW), s.NoShrink(true)).Tooltip(d.Err)
 							case d.IsCordoned:
-								ui.Text(tr("已隔离")).Style(tiny, s.TextColor(s.Palette.Warning), s.Width(60), s.NoShrink(true))
+								ui.Text(tr("已隔离")).Style(tiny, s.TextColor(s.Palette.Warning), s.Width(stateW), s.NoShrink(true))
 							default:
-								ui.Text(tr("正常")).Style(tiny, s.TextColor(s.Palette.Success), s.Width(60), s.NoShrink(true))
+								ui.Text(tr("正常")).Style(tiny, s.TextColor(s.Palette.Success), s.Width(stateW), s.NoShrink(true))
 							}
 						})
 					}
@@ -558,7 +616,7 @@ func diskCard(st *state.AppState) {
 // lives right of the refresh button so it is discoverable in one place, while
 // the dialog prefills the configured cluster default parameters.
 func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
-	ui.Column().Style(cardCol).Children(func() {
+	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:topics").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text("Topics").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle)

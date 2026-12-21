@@ -29,7 +29,8 @@ import (
 // title bar.
 func Sidebar(st *state.AppState) {
 	c := ui.Current()
-	editing := ui.NewSignal[*kafka.ClusterProfile](nil)
+	shell := shellFor(st)
+	editing := shell.editing
 	if st.CreateTopicOpen == nil {
 		st.CreateTopicOpen = ui.NewSignal(false)
 	}
@@ -41,7 +42,7 @@ func Sidebar(st *state.AppState) {
 	connFilter := ui.NewSignal("")
 	topicSearchOpen := ui.NewSignal(false)
 	groupSearchOpen := ui.NewSignal(false)
-	folderEditor := ui.NewSignal[*folderEdit](nil)
+	folderEditor := shell.folderEditor
 	confirmDeleteFolder := ui.NewSignal("")
 	collapsedFolders := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
@@ -233,16 +234,15 @@ func Sidebar(st *state.AppState) {
 	ui.Column().Style(sidebarBox, s.When(func() bool {
 		return st.Prefs.Peek().EffectiveSidebarPosition() == "right"
 	}, s.BorderWidth(0, 0, 0, 1))).Children(func() {
-		// ---- Header: connection search + new connection ----
+		// ---- Slim sidebar header: inline connection search + status line ----
 		ui.Column().Style(s.Padding(space2, space2, space1, space2), s.Gap(space1)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
-				ui.SearchField(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
-					Style(s.Grow(1), s.MinWidth(0), s.FontSize(fs(12)), s.Padding(4, 26, 4, 28), s.MinHeight(28))
-				ui.Button("＋").Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(sidebarIconBtn).OnClick(func() {
-					p := kafka.NewProfile()
-					editing.Set(&p)
-				})
-			})
+			searchEl := ui.SearchField(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
+				Style(s.Grow(1), s.MinWidth(0), s.FontSize(fs(12)), s.Padding(4, 26, 4, 28), s.MinHeight(28))
+			shell.sidebarSearchEl = &searchEl
+			if shell.searchFocusPending {
+				shell.searchFocusPending = false
+				searchEl.Focus()
+			}
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text(func() string {
 					total := len(st.Profiles.Get())
@@ -254,9 +254,6 @@ func Sidebar(st *state.AppState) {
 				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
 				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
 					pill(tr("调试中"), "warning")
-				})
-				ui.Button(tr("新建文件夹")).Label(tr("新建文件夹")).Tooltip(tr("创建侧边栏文件夹并按文件夹分组管理连接")).Style(s.Of(compactActionBtn, s.Padding(1, 6))).OnClick(func() {
-					folderEditor.Set(&folderEdit{})
 				})
 				ui.Show(func() bool { return len(st.Profiles.Get()) > 1 }, func() {
 					ui.Button(func() string {

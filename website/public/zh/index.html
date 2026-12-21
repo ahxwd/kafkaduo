@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.4">
-  <script src="/assets/js/theme.js?v=0.1.4"></script>
-  <script src="/assets/js/main.js?v=0.1.4" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.5">
+  <script src="/assets/js/theme.js?v=0.1.5"></script>
+  <script src="/assets/js/main.js?v=0.1.5" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.4",
-    "datePublished": "2026-12-21",
-    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "softwareVersion": "0.1.5",
+    "datePublished": "2026-12-22",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["zh-CN", "en"],
     "downloadUrl": "https://github.com/ahxwd/kafkaduo/releases/latest",
@@ -139,9 +139,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.4 已发布</span>
+            <span class="pill-strong">v0.1.5 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">独立设置页 · 免安装版本</span>
+            <span class="pill-extra">合并顶栏 · 应用内更新</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -164,7 +164,7 @@
             <li>macOS</li>
             <li>Windows</li>
             <li>Linux</li>
-            <li>Apache-2.0 开源</li>
+            <li>AGPL-3.0 开源</li>
             <li>纯 Go · 无 cgo</li>
           </ul>
         </div>
@@ -190,7 +190,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
             <h3>原生渲染，轻而快</h3>
-            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用。</p>
+            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏、4px 环境警戒边框、实时 RSS / CPU 状态栏与一键内存释放。</p>
           </article>
 
           <article class="feature-card">
@@ -206,7 +206,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-message"/></svg>
             </div>
             <h3>消息浏览与智能解码</h3>
-            <p>只读预览、实时消费、关键字过滤与克隆重发；Auto 解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Gzip 等，低内存流式扫描最高 1,000 万条记录。</p>
+            <p>只读预览、实时消费、关键字过滤与克隆重发；Auto 解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Gzip 等，低内存流式扫描最高 1,000 万条记录，并支持关闭左侧 / 右侧的 Tab 管理。</p>
           </article>
 
           <article class="feature-card">
@@ -237,7 +237,10 @@
         <ul class="more-strip" aria-label="更多能力">
           <li>ksqlDB 控制台</li>
           <li>ACL 权限矩阵</li>
-          <li>连接文件夹与分组</li>
+          <li>三层嵌套文件夹</li>
+          <li>带进度的批量连接</li>
+          <li>全部标签过滤切换器</li>
+          <li>通知中心</li>
           <li>Lag 快照对比</li>
           <li>主题浅 / 深分组</li>
           <li>自定义应用图标</li>
@@ -431,7 +434,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.4 已发布：安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.5 已发布：合并顶栏、应用内更新与镜像加速、瘦身侧栏、重排状态栏与两列概览网格——安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -487,7 +490,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.4</span>
+            <span>当前版本 v0.1.5</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -510,17 +513,18 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.4</span>
-            <span class="release-date">2026-12-21</span>
+            <span class="release-ver">v0.1.5</span>
+            <span class="release-date">2026-12-22</span>
             <span class="release-tag">最新</span>
           </div>
           <ul>
-            <li><strong>独立设置页面</strong>：设置改为工作区内的独立页面——浏览连接时未保存的修改保持不动，点击空白处不会关闭，头部提供明确的「关闭」按钮；新安装默认使用 GitHub Light Flat 主题。</li>
-            <li><strong>连接与鉴权</strong>：PLAINTEXT 下同样提供 JAAS 配置入口，解析或导入 jaas.conf 后自动切换为 SASL_PLAINTEXT，并填充认证机制与用户名 / 密码。</li>
-            <li><strong>数据安全</strong>：生产环境二次确认新增「复制资源名」按钮，侧栏删除 Topic 同样需要输入「确认」二字；连接上限 2000、文件夹上限 200、备份 64 MB、设置导入 16 MB 及连接字段长度钳制，抵御恶意或误导入的极端输入。</li>
-            <li><strong>长列表侧栏导航</strong>：VS Code 风格宽滚动条、超过 20 条时显示的字母锚点条，以及过滤框旁的「过滤/总数」实时计数。</li>
-            <li><strong>多连接隔离</strong>：两个集群存在同名 Topic / 消费组时，在一个集群删除绝不波及另一个集群，已通过真实（内存）集群端到端验证。</li>
-            <li><strong>免安装版本</strong>：GitHub Actions 在安装包之外同步发布免安装版本——macOS / Windows 便携 .zip 与 Linux 免安装 tar.gz。</li>
+            <li><strong>合并顶栏与警戒边框</strong>：移除独立第二行标题栏——顶层 4px 环境警戒边框贯穿全宽，侧栏动作、Tab 与原生窗口按钮合并到同一行并分别适配 macOS / Windows / Linux 安全区；仅顶栏空白段可拖动窗口。</li>
+            <li><strong>侧栏瘦身与状态栏重排</strong>：移除底部资源摘要；状态栏左侧展示活跃连接状态，中右侧显示实时 RSS / CPU 与一键「释放」，最右侧固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点组，在所有 Tab 与弹窗之上始终可点击。</li>
+            <li><strong>三层文件夹与批量连接</strong>：连接与文件夹最多三层嵌套（上限提升至 2000 连接 / 200 文件夹）；连接文件夹时以受控并发遍历嵌套连接，支持进度与取消。</li>
+            <li><strong>新建 Topic 与 Tab 管理</strong>：可从侧栏或概览页直接新建 Topic，预填分区 / 副本 / 常用配置；Tab 带环境消歧信息，支持右键关闭左侧 / 右侧与可过滤的「全部标签」切换器。</li>
+            <li><strong>两列概览网格与通知中心</strong>：「磁盘与日志目录」与「Brokers」按 <code>1.35fr : 1fr</code> 响应式网格排布；铃铛面板聚合内存释放、更新结果、加载错误与连接失败，并显示未读计数。</li>
+            <li><strong>WSClock 内存调度与客户端内更新</strong>：空闲连接状态按需换出并重水合，指标历史使用隔离的 90 点环形缓冲；更新弹窗支持客户端内下载并覆盖安装、镜像加速与直连自动回退。</li>
+            <li><strong>AGPL-3.0 与质量门禁</strong>：采用 AGPL-3.0-or-later 并附带第三方声明；新增布局几何回归测试，覆盖多种分辨率与高 DPI 缩放下的窗口控制按钮、警戒边框、状态栏锚点与新建文件夹弹窗。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -586,7 +590,7 @@
           <details>
             <summary>项目是否开源？如何参与贡献？</summary>
             <div class="faq-a">
-              <p>KafkaDuo 以 Apache License 2.0 开源，源码托管在 <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>。欢迎提交问题复现、文档修正、翻译补充与代码改进；提交前请运行 <code>gofmt</code>、<code>go vet ./...</code>、<code>go tool mygo vet .</code> 与 <code>go test ./...</code>。</p>
+              <p>KafkaDuo 以 GNU Affero General Public License v3.0（AGPL-3.0-or-later）开源，源码托管在 <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">github.com/ahxwd/kafkaduo</a>。欢迎提交问题复现、文档修正、翻译补充与代码改进；提交前请运行 <code>gofmt</code>、<code>go vet ./...</code>、<code>go tool mygo vet .</code> 与 <code>go test ./...</code>。</p>
             </div>
           </details>
         </div>
@@ -605,9 +609,9 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
           <div class="footer-badges">
-            <span>v0.1.4</span>
+            <span>v0.1.5</span>
             <span>Go 1.27.3</span>
-            <span>Apache-2.0</span>
+            <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>
           </div>
         </div>
@@ -632,7 +636,7 @@
           <h4>项目</h4>
           <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">源码仓库</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0 许可证</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 许可证</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">中文说明</a>
         </div>
       </div>
