@@ -132,6 +132,9 @@ func (s *AppState) autoBackupTick(c *ui.Context) {
 // and preferences with its contents. Every live session is disconnected and
 // all tabs are closed before the replacement. It returns the parsed metadata.
 func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (*storage.BackupFile, error) {
+	if len(raw) > MaxBackupBytes {
+		return nil, fmt.Errorf(tr("备份文件过大（%d MB），已拒绝恢复，上限 %d MB"), len(raw)>>20, MaxBackupBytes>>20)
+	}
 	pass := strings.TrimSpace(passphrase)
 	if pass == "" {
 		pass = s.BackupKey.Peek()
@@ -139,6 +142,9 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 	bf, data, err := storage.ParseBackup(raw, pass)
 	if err != nil {
 		return nil, err
+	}
+	if len(data.Profiles) > MaxConnections {
+		return nil, fmt.Errorf(tr("备份包含 %d 个连接，超过上限 %d 个，已拒绝恢复"), len(data.Profiles), MaxConnections)
 	}
 	if bf.Format == storage.BackupFormat && len(data.Profiles) == 0 && len(data.Preferences.LastTopic) == 0 && data.UpdateToken == "" {
 		// A valid but empty backup is allowed (restores an empty workspace).

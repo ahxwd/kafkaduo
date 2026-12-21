@@ -67,11 +67,11 @@ KafkaDuo 的主窗口由三部分组成：
 
 | 安全协议 | 认证机制 | 说明 |
 | --- | --- | --- |
-| `PLAINTEXT` | 无 | 明文传输，仅建议本地或内网测试使用 |
+| `PLAINTEXT` | 无 | 明文传输，仅建议本地或内网测试使用；仍可展开 JAAS 配置，解析 / 导入后自动切换为 `SASL_PLAINTEXT` |
 | `SASL_PLAINTEXT` | `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` | 用户名密码，或粘贴 / 导入 JAAS 配置 |
 | `SASL_SSL` | `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` | 在 SASL 基础上启用 TLS，可选跳过证书校验（仅用于自签名 / 测试环境） |
 
-JAAS 配置支持粘贴或导入 `jaas.conf` / `sasl.jaas.config`，自动识别 `PlainLoginModule` / `ScramLoginModule` 与 `username` / `password`（兼容 `user_<name>="<pass>"`）；`OAuthBearer` 与 Kerberos（GSSAPI）会给出明确的不支持提示。SASL 密码与 `sasl.jaas.config` 隔离保存在 `0600` 权限的 `credentials.json`，不写入 `connections.json`。
+JAAS 配置支持粘贴或导入 `jaas.conf` / `sasl.jaas.config`，自动识别 `PlainLoginModule` / `ScramLoginModule` 与 `username` / `password`（兼容 `user_<name>="<pass>"`）；`OAuthBearer` 与 Kerberos（GSSAPI）会给出明确的不支持提示。Kafka 的 `PLAINTEXT` 本身不进行 SASL 认证，但新建连接默认即 `PLAINTEXT`，此时可直接展开「JAAS 配置（jaas.conf）」粘贴或导入：解析并填充后安全协议会自动切换为 `SASL_PLAINTEXT`，并填充对应的机制、用户名与密码。SASL 密码与 `sasl.jaas.config` 隔离保存在 `0600` 权限的 `credentials.json`，不写入 `connections.json`。
 
 ### 测试与保存
 
@@ -201,9 +201,9 @@ Topic 标签页包含四个视图：
 
 ![设置与在线更新](screenshots/settings.png)
 
-点击标题栏左侧的齿轮图标打开设置弹窗，左侧为分类导航（通用 / 消息浏览 / 消费者 / Topics / 可视化 / 应用锁 / 日志 / 备份与恢复 / 关于），右侧内容区从顶部开始按卡片分组、所有设置子项从上到下纵向排列并可滚动到底部（底部按钮与状态栏不遮挡设置项），顶部显示当前版本号，底部提供「恢复默认」「取消」「保存设置」：
+点击标题栏左侧的齿轮图标打开设置。设置是工作区内的独立页面（不是模态弹窗）：点击空白处或侧边栏都不会关闭设置，左侧仍可正常浏览和切换连接，未保存的修改保持不动；页面左侧为分类导航（通用 / 消息浏览 / 消费者 / Topics / 可视化 / 应用锁 / 日志 / 备份与恢复 / 关于），右侧内容区从顶部开始按卡片分组、所有设置子项从上到下纵向排列并可滚动到底部（底部按钮与状态栏不遮挡设置项），头部提供「关闭」按钮，底部提供「应用」「保存设置」：
 
-- **通用**：外观（主题与界面语言）、显示与布局（字体大小 90%–130%、界面缩放 80%–150%、窗口透明度 100%–75%、侧边栏位置左侧 / 右侧）、侧边栏（隐藏内部 Topic）、启动行为（启动时自动连接上次活跃连接）。主题可选跟随系统、浅色、深色，以及 5 套扁平风格配色：深色系的 **One Dark Pro Flat**（`#282c34` 画布）、**One Dark Pro Night Flat**（`#16191d` 深夜画布），浅色系的 **One Light Flat**（`#fafafa` 画布）、**GitHub Light**（白色画布 + `#f6f8fa` 侧栏）、**GitHub Light Flat**（纯白画布 + 细线边框）。切换后标题栏与原生窗口外观同步明暗，选择结果持久化到 `preferences.json`；切换语言后整个界面（侧栏、工作区、弹窗、Toast 与状态文案）同步切换并持久化。
+- **通用**：外观（主题与界面语言）、显示与布局（字体大小 90%–130%、界面缩放 80%–150%、窗口透明度 100%–75%、侧边栏位置左侧 / 右侧）、侧边栏（隐藏内部 Topic）、启动行为（启动时自动连接上次活跃连接）。默认主题为 **GitHub Light Flat**（纯白画布 + 细线边框）；主题可选跟随系统（预览卡片为黑白各半的迷你窗口）、浅色、深色，以及 5 套扁平风格配色：深色系的 **One Dark Pro Flat**（`#282c34` 画布）、**One Dark Pro Night Flat**（`#16191d` 深夜画布），浅色系的 **One Light Flat**（`#fafafa` 画布）、**GitHub Light**（白色画布 + `#f6f8fa` 侧栏）、**GitHub Light Flat**。切换后标题栏与原生窗口外观同步明暗，选择结果持久化到 `preferences.json`；切换语言后整个界面（侧栏、工作区、弹窗、Toast 与状态文案）同步切换并持久化。
 - **消息浏览**：默认拉取条数、默认起始位置、默认过滤模式、默认解码方式（`Text / JSON / Hex / Base64 / XML / Auto（智能识别）`）、消息时间显示（本地时间 / UTC / 原始毫秒时间戳）、时区（跟随系统 / UTC 及 30 余个国家与地区时区，选择「本地时间」时按该时区展示消息时间）、拉取消息后默认显示详情面板；仅影响之后新打开的 Topic 标签页，时区保存后立即生效并在启动时恢复。
 - **消费者**：消费组 Lag 高亮阈值（默认 1）；Lag 心跳窗口（最近 5 / 10 / 30 分钟），用于本地内存缓存的 Lag / TPS 心跳图；Lag 快照保留份数（默认 5，可选 1 / 3 / 5 / 10 / 20，持久化到 `lag_snapshots.json`，至少保留 2 份即可估算写入 / 消费速率与追平时间）。
 - **Topics**：创建 Topic 默认分区数与副本因子（仅作为「创建 Topic」弹窗的初始值）。

@@ -68,6 +68,7 @@ func (s *AppState) OpenACLTab(c *ui.Context) {
 		}
 		return
 	}
+	s.SettingsOpen.Set(false)
 	if _, created := s.ensureSingletonTab(TabACL, p.ID, "acl:"+p.ID, tr("ACL 权限")); !created {
 		if acl := s.Runtime(p.ID).ACL; !acl.Loaded.Peek() && !acl.Loading.Peek() {
 			s.LoadACLs(c)

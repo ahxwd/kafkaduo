@@ -735,48 +735,56 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Show(func() bool { return security.Get() == kafka.SecuritySASLSSL }, func() {
 							ui.Switch(tlsSkip, tr("跳过 TLS 证书校验（仅用于自签名/测试集群）"))
 						})
-						// JAAS config (jaas.conf) helper, collapsed by default
-						// to keep the form compact.
-						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-							ui.Button(func() string {
-								if jaasOpen.Get() {
-									return tr("▾ JAAS 配置（jaas.conf）")
-								}
-								return tr("▸ JAAS 配置（jaas.conf）")
-							}).Style(smallBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
-							ui.Text(tr("可选：粘贴或导入 jaas.conf，自动识别机制与用户名/密码")).Style(hintStyle)
-						})
-						ui.Show(jaasOpen, func() {
-							ui.Column().Style(s.Gap(4)).Children(func() {
-								ui.Text(tr("支持 KafkaClient { ... }; 或 sasl.jaas.config 片段；解析后密码仍单独保存在 0600 凭据文件。")).Style(hintStyle, s.LineHeight(1.5))
-								ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label(tr("JAAS 配置")).Style(s.Width(s.Fill))
-								ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-									ui.Button(tr("解析并填充")).Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
-									ui.Button(tr("从文件导入…")).Style(smallBtn).OnClick(func() {
-										go func() {
-											paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-												Title:   tr("选择 jaas.conf 文件"),
-												Filters: []mygo.FileFilter{{Name: tr("JAAS 配置"), Extensions: []string{"conf", "jaas", "txt"}}, {Name: tr("所有文件"), Extensions: []string{"*"}}},
-											})
-											if err != nil || len(paths) == 0 {
+					})
+					// JAAS config (jaas.conf) helper, collapsed by default
+					// to keep the form compact. It stays available under
+					// PLAINTEXT too: Kafka's PLAINTEXT does no SASL, so
+					// applying a JAAS config switches the protocol to
+					// SASL_PLAINTEXT.
+					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+						ui.Button(func() string {
+							if jaasOpen.Get() {
+								return tr("▾ JAAS 配置（jaas.conf）")
+							}
+							return tr("▸ JAAS 配置（jaas.conf）")
+						}).Style(smallBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
+						ui.Text(func() string {
+							if security.Get() == kafka.SecurityPlaintext {
+								return tr("PLAINTEXT 不进行 SASL 认证；粘贴或导入 jaas.conf 后会自动切换为 SASL_PLAINTEXT")
+							}
+							return tr("可选：粘贴或导入 jaas.conf，自动识别机制与用户名/密码")
+						}).Style(hintStyle)
+					})
+					ui.Show(jaasOpen, func() {
+						ui.Column().Style(s.Gap(4)).Children(func() {
+							ui.Text(tr("支持 KafkaClient { ... }; 或 sasl.jaas.config 片段；解析后密码仍单独保存在 0600 凭据文件。")).Style(hintStyle, s.LineHeight(1.5))
+							ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label(tr("JAAS 配置")).Style(s.Width(s.Fill))
+							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+								ui.Button(tr("解析并填充")).Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
+								ui.Button(tr("从文件导入…")).Style(smallBtn).OnClick(func() {
+									go func() {
+										paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+											Title:   tr("选择 jaas.conf 文件"),
+											Filters: []mygo.FileFilter{{Name: tr("JAAS 配置"), Extensions: []string{"conf", "jaas", "txt"}}, {Name: tr("所有文件"), Extensions: []string{"*"}}},
+										})
+										if err != nil || len(paths) == 0 {
+											return
+										}
+										data, rerr := os.ReadFile(paths[0])
+										c.Post(func() {
+											if rerr != nil {
+												jaasErr.Set(tr("读取文件失败：") + rerr.Error())
+												jaasNotice.Set("")
 												return
 											}
-											data, rerr := os.ReadFile(paths[0])
-											c.Post(func() {
-												if rerr != nil {
-													jaasErr.Set(tr("读取文件失败：") + rerr.Error())
-													jaasNotice.Set("")
-													return
-												}
-												jaasText.Set(string(data))
-												applyJAAS(string(data))
-											})
-										}()
-									})
-									ui.Text(jaasNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+											jaasText.Set(string(data))
+											applyJAAS(string(data))
+										})
+									}()
 								})
-								errorBanner(func() string { return jaasErr.Get() })
+								ui.Text(jaasNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
 							})
+							errorBanner(func() string { return jaasErr.Get() })
 						})
 					})
 				})

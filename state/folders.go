@@ -59,6 +59,9 @@ func (s *AppState) CreateFolder(c *ui.Context, name string) error {
 		return err
 	}
 	folders := s.FolderList()
+	if len(folders) >= MaxFolders {
+		return ErrTooManyFolders
+	}
 	for _, f := range folders {
 		if strings.EqualFold(f, clean) {
 			return errors.New(tr("已存在同名文件夹"))

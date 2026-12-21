@@ -2,7 +2,7 @@
 
 **A fast, native cross-platform Apache Kafka desktop client, built with Go and MyGo Native UI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.3-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.4-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -36,12 +36,12 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 Prebuilt binaries are published on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page:
 
-| Platform | Installer | Notes |
-| --- | --- | --- |
-| macOS (Apple Silicon) | `kafkaduo-0.1.3-arm64.dmg` | Drag `KafkaDuo.app` to Applications |
-| macOS (Intel) | `kafkaduo-0.1.3-amd64.dmg` | Drag `KafkaDuo.app` to Applications |
-| Windows | `kafkaduo-setup-0.1.3-amd64.exe` | NSIS installer |
-| Linux | `kafkaduo_0.1.3_amd64.deb`, `kafkaduo-0.1.3-1.x86_64.rpm` | Packages for x86_64 |
+| Platform | Installer (install required) | Portable (no install) | Notes |
+| --- | --- | --- | --- |
+| macOS (Apple Silicon) | `kafkaduo-0.1.4-arm64.dmg` | `kafkaduo-0.1.4-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| macOS (Intel) | `kafkaduo-0.1.4-amd64.dmg` | `kafkaduo-0.1.4-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.4-amd64.exe` | `kafkaduo-0.1.4-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.4_amd64.deb`, `kafkaduo-0.1.4-1.x86_64.rpm` | `kafkaduo-0.1.4-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
 
 Older releases and their release notes are available on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page.
 
@@ -62,10 +62,11 @@ Requires Go 1.27.3 or newer and the MyGo CLI toolchain pinned by `go.mod`.
 go mod download
 go run .                          # run directly
 go test ./...                     # unit, protocol and headless UI tests
-./scripts/build-all.sh            # package installers for the current platform only
+./scripts/build-all.sh            # package installer and portable build for the current platform only
+./scripts/build-all.sh linux/amd64  # build a single target only (optional)
 ```
 
-On macOS, `scripts/build-all.sh` produces separate Apple Silicon and Intel `.dmg` installers; on Windows it produces the NSIS `.exe` installer; on Linux it produces the `.deb` and `.rpm` packages. Only installer files are kept under `build/`.
+On macOS, `scripts/build-all.sh` produces separate Apple Silicon and Intel `.dmg` installers and `-portable.zip` archives (containing `KafkaDuo.app`); on Windows it produces the NSIS `.exe` installer and a portable `.zip` (containing `KafkaDuo/KafkaDuo.exe` plus its resources); on Linux it produces the `.deb` / `.rpm` packages and a portable `tar.gz` (extract and run `./kafkaduo`). Only installer and portable package files are kept under `build/`.
 
 ## Data and security
 

@@ -59,6 +59,7 @@ var (
 	smallBtn          s.Attr
 	iconBtn           s.Attr
 	sidebarIconBtn    s.Attr
+	letterStripBtn    s.Attr
 	titleBarIconBtn   s.Attr
 	compactActionBtn  s.Attr
 	ghostBtn          s.Attr
@@ -193,6 +194,14 @@ func rebuildStyles() {
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+	)
+	// letterStripBtn is a compact anchor letter on the sidebar's letter
+	// strips: tapping one jumps the tree to that letter's first row.
+	letterStripBtn = s.Of(
+		s.Padding(1, 5), s.MinHeight(18), s.Radius(4),
+		s.FontSize(fs(10)), s.LineHeight(1), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
 	// titleBarIconBtn is the compact icon-only button used in the window
 	// title bar (settings, sidebar toggle).
@@ -419,11 +428,21 @@ func readOnlyBadge() {
 }
 
 // prodConfirmField renders the typed confirmation field required for
-// high-risk operations on production connections.
+// high-risk operations on production connections. A copy button puts the
+// exact resource name on the clipboard so long names can be pasted
+// (Ctrl/Cmd+V) instead of typed by hand.
 func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
+	copiedNote := ui.NewSignal("")
 	ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-		ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
-			Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
+				Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.Width(s.Fill))
+			ui.Button(tr("复制资源名")).Style(smallBtn).OnClick(func() {
+				ui.Current().Clipboard().SetText(want)
+				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
+			})
+		})
+		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
 		ui.TextInput(input).Placeholder(want).Label(tr("输入资源名确认")).Style(s.Width(s.Fill))
 	})
 }
@@ -452,6 +471,21 @@ func deleteConfirmField(input *ui.Signal[string]) {
 // deleteConfirmOK reports whether the delete confirmation word was typed.
 func deleteConfirmOK(input *ui.Signal[string]) bool {
 	return strings.TrimSpace(input.Get()) == deleteConfirmWord()
+}
+
+// sidebarScrollbarStyle returns the sidebar tree's scrollbar look: a VS
+// Code-style bar — wider than the default 6 DIP thumb so long topic / group
+// lists can be grabbed without aiming, square and flush with its track, with
+// a subtle track and darker hover / drag states.
+func sidebarScrollbarStyle() ui.ScrollbarStyle {
+	thumb := s.Palette.Scrollbar
+	return ui.ScrollbarStyle{
+		TrackWidth: 14, ThumbWidth: 10, Radius: 5, MinLength: 40,
+		Track:  thumb.Alpha(0.12),
+		Thumb:  thumb.Alpha(0.75),
+		Hover:  thumb,
+		Active: thumb,
+	}
 }
 
 // lagDeltaTone maps a lag delta to a semantic tone: a growing backlog is a

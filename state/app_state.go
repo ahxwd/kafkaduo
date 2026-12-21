@@ -968,6 +968,7 @@ func (s *AppState) ActivateProfile(c *ui.Context, id string) {
 // SelectTab focuses a workspace tab and, when it belongs to another connected
 // profile, switches the active profile so the views render that cluster.
 func (s *AppState) SelectTab(c *ui.Context, tabID string) {
+	s.SettingsOpen.Set(false)
 	if prev := s.ActiveTabID.Peek(); prev != "" && prev != tabID {
 		if old, ok := s.TabByID(prev); ok && old.Kind == TabTopic {
 			// Switching away pauses sampling and clears the topic throughput
@@ -1013,6 +1014,13 @@ func (s *AppState) UpsertProfile(c *ui.Context, p kafka.ClusterProfile) bool {
 		}
 	}
 	if !replaced {
+		if len(profiles) >= MaxConnections {
+			s.Debugf("profile", tr("拒绝新建连接：已达上限 %d 个"), MaxConnections)
+			if c != nil {
+				c.AddToast(ui.Toast{Title: tr("无法新建连接"), Description: fmt.Sprintf(tr("连接数已达上限 %d 个，请先清理不需要的连接"), MaxConnections), Type: "error"})
+			}
+			return false
+		}
 		profiles = append(profiles, p)
 	}
 	s.Profiles.Set(profiles)
@@ -1049,6 +1057,13 @@ func (s *AppState) DuplicateProfile(c *ui.Context, id string) {
 	cp.ClientID = kafka.NewClientID()
 	cp.Name = p.Name + tr(" 副本")
 	profiles := append([]kafka.ClusterProfile(nil), s.Profiles.Peek()...)
+	if len(profiles) >= MaxConnections {
+		s.Debugf("profile", tr("拒绝复制连接：已达上限 %d 个"), MaxConnections)
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("无法复制连接"), Description: fmt.Sprintf(tr("连接数已达上限 %d 个，请先清理不需要的连接"), MaxConnections), Type: "error"})
+		}
+		return
+	}
 	profiles = append(profiles, cp)
 	s.Profiles.Set(profiles)
 	s.SaveProfiles(c)
@@ -1806,6 +1821,7 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 		}
 		return
 	}
+	s.SettingsOpen.Set(false)
 	s.ensureSingletonTab(TabBrokers, p.ID, "brokers:"+p.ID, tr("集群概览"))
 }
 
@@ -1819,6 +1835,7 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 		}
 		return
 	}
+	s.SettingsOpen.Set(false)
 	id := "topic:" + p.ID + ":" + topic
 	for _, t := range s.Tabs.Peek() {
 		if t.ID == id {
@@ -1866,6 +1883,7 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 		}
 		return
 	}
+	s.SettingsOpen.Set(false)
 	id := "groups:" + p.ID
 	wanted := ""
 	if len(group) > 0 {

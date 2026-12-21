@@ -857,6 +857,82 @@ func TestConnectionDialogJAASImportAndParse(t *testing.T) {
 	checkClean(t, tt)
 }
 
+func TestConnectionDialogJAASFromPlaintextAutoSwitches(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	// The default protocol is PLAINTEXT, which does no SASL itself, but the
+	// JAAS helper stays available and switches to SASL_PLAINTEXT on apply.
+	scrollAt(t, tt, "基础信息", 380)
+	if err := tt.Click("▸ JAAS 配置（jaas.conf）"); err != nil {
+		t.Fatalf("expand JAAS section under PLAINTEXT: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("PLAINTEXT 不进行 SASL 认证") {
+		t.Errorf("missing PLAINTEXT JAAS hint; texts=%q", tt.Texts())
+	}
+	scrollAt(t, tt, "基础信息", 500)
+	if err := tt.Click("JAAS 配置"); err != nil {
+		t.Fatalf("focus JAAS textarea: %v", err)
+	}
+	tt.Type(`KafkaClient {
+    org.apache.kafka.common.security.plain.PlainLoginModule required
+    username="plain-user"
+    password="plain-pass";
+};`)
+	tt.Frame()
+	scrollAt(t, tt, "基础信息", 500)
+	if err := tt.Click("解析并填充"); err != nil {
+		t.Fatalf("click parse JAAS: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("已解析：PLAIN") || !tt.HasText("plain-user") || !tt.HasText("SASL 机制") {
+		t.Errorf("JAAS apply under PLAINTEXT did not switch to SASL; texts=%q", tt.Texts())
+	}
+
+	scrollAt(t, tt, "解析并填充", -4000)
+	if err := tt.Click("连接名称"); err != nil {
+		t.Fatalf("focus name: %v", err)
+	}
+	tt.Type("PLAINTEXT JAAS")
+	if err := tt.Click("bootstrap.servers"); err != nil {
+		t.Fatalf("focus bootstrap: %v", err)
+	}
+	tt.Type("10.0.0.10:9092")
+	scrollAt(t, tt, "基础信息", 4000)
+	if err := tt.Click("保存连接"); err != nil {
+		t.Fatalf("click save: %v (texts %q)", err, tt.Texts())
+	}
+	tt.Frame()
+
+	profiles := st.Profiles.Peek()
+	if len(profiles) != 1 {
+		t.Fatalf("expected 1 saved profile, got %d", len(profiles))
+	}
+	got := profiles[0]
+	if got.SecurityProtocol != kafka.SecuritySASLPlaintext {
+		t.Errorf("security = %q, want SASL_PLAINTEXT", got.SecurityProtocol)
+	}
+	if got.SASLMechanism != kafka.SASLPlain || got.SASLUsername != "plain-user" || got.SASLPassword != "plain-pass" {
+		t.Errorf("SASL = %q/%q/%q", got.SASLMechanism, got.SASLUsername, got.SASLPassword)
+	}
+	foundJAAS := false
+	for _, item := range got.ExtraProperties {
+		if item.Key == "sasl.jaas.config" && item.Enabled && strings.Contains(item.Value, "PlainLoginModule") {
+			foundJAAS = true
+		}
+	}
+	if !foundJAAS {
+		t.Errorf("saved profile missing sasl.jaas.config extra property: %+v", got.ExtraProperties)
+	}
+	checkClean(t, tt)
+}
+
 func TestConnectionDialogTestFailure(t *testing.T) {
 	st := newTestState(t)
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)

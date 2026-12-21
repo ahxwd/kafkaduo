@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.1.3-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.4-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -36,12 +36,12 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面：
 
-| 平台 | 安装包 | 说明 |
-| --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-0.1.3-arm64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
-| macOS（Intel） | `kafkaduo-0.1.3-amd64.dmg` | 拖动 `KafkaDuo.app` 到「应用程序」 |
-| Windows | `kafkaduo-setup-0.1.3-amd64.exe` | NSIS 安装程序 |
-| Linux | `kafkaduo_0.1.3_amd64.deb`、`kafkaduo-0.1.3-1.x86_64.rpm` | x86_64 安装包 |
+| 平台 | 安装包（需安装） | 免安装版（解压即用） | 说明 |
+| --- | --- | --- | --- |
+| macOS（Apple Silicon） | `kafkaduo-0.1.4-arm64.dmg` | `kafkaduo-0.1.4-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| macOS（Intel） | `kafkaduo-0.1.4-amd64.dmg` | `kafkaduo-0.1.4-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.4-amd64.exe` | `kafkaduo-0.1.4-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.4_amd64.deb`、`kafkaduo-0.1.4-1.x86_64.rpm` | `kafkaduo-0.1.4-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
 
 历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
@@ -62,10 +62,11 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 go mod download
 go run .                          # 直接运行
 go test ./...                     # 单元、协议与无窗口 UI 测试
-./scripts/build-all.sh            # 仅打包当前平台的安装包
+./scripts/build-all.sh            # 仅打包当前平台的安装包与免安装版本
+./scripts/build-all.sh linux/amd64  # 仅构建指定目标（可选）
 ```
 
-在 macOS 上，`scripts/build-all.sh` 会分别生成 Apple Silicon 与 Intel 的 `.dmg` 安装包；在 Windows 上生成 NSIS `.exe` 安装程序；在 Linux 上生成 `.deb` 与 `.rpm` 安装包。`build/` 下只保留安装包文件。
+在 macOS 上，`scripts/build-all.sh` 会分别为 Apple Silicon 与 Intel 生成 `.dmg` 安装包和 `-portable.zip` 免安装压缩包（内含 `KafkaDuo.app`）；在 Windows 上生成 NSIS `.exe` 安装程序与免安装 `.zip`（内含 `KafkaDuo/KafkaDuo.exe` 及资源文件）；在 Linux 上生成 `.deb`、`.rpm` 安装包以及解压即用的 `tar.gz`（直接运行 `./kafkaduo`）。`build/` 下只保留安装包与免安装压缩包。
 
 ## 数据与安全
 

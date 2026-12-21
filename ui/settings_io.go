@@ -3,12 +3,18 @@ package uiapp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"mygo-kafkatool/storage"
 )
 
 // settingsExportKind identifies a KafkaDuo settings export file.
 const settingsExportKind = "kafkaduo-settings"
+
+// maxSettingsImportBytes caps the settings file handed to importSettingsJSON
+// before it is parsed. A real settings document is a few kilobytes; the cap
+// only stops a hostile or mistaken file selection from spiking memory.
+const maxSettingsImportBytes = 16 << 20 // 16 MiB
 
 // settingsExport is the JSON envelope written by "导出设置". Preferences
 // never contain secrets (passwords, app lock hash, backup key and update
@@ -37,8 +43,12 @@ func exportSettingsJSON(p storage.Preferences, exportedAt string) ([]byte, error
 }
 
 // importSettingsJSON parses a settings file written by exportSettingsJSON,
-// also accepting a bare preferences object.
+// also accepting a bare preferences object. Files beyond
+// maxSettingsImportBytes are rejected before parsing.
 func importSettingsJSON(data []byte) (storage.Preferences, error) {
+	if len(data) > maxSettingsImportBytes {
+		return storage.Preferences{}, fmt.Errorf("设置文件超过 %d MB 上限", maxSettingsImportBytes>>20)
+	}
 	var probe struct {
 		Kind        *string              `json:"kind"`
 		Preferences *storage.Preferences `json:"preferences"`

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Connection environment tags.
@@ -340,9 +341,9 @@ func ParseHostPorts(raw string) ([]string, error) {
 // Normalize trims user input and fills defaults without touching the password.
 func (p *ClusterProfile) Normalize() {
 	p.ID = strings.TrimSpace(p.ID)
-	p.Name = strings.TrimSpace(p.Name)
-	p.GroupName = strings.TrimSpace(p.GroupName)
-	p.Folder = strings.TrimSpace(p.Folder)
+	p.Name = clampRunes(strings.TrimSpace(p.Name), MaxProfileNameRunes)
+	p.GroupName = clampRunes(strings.TrimSpace(p.GroupName), MaxProfileLabelRunes)
+	p.Folder = clampRunes(strings.TrimSpace(p.Folder), MaxProfileLabelRunes)
 	p.Env = NormalizeEnv(p.Env)
 	p.EnvColor = NormalizeEnvColor(p.EnvColor)
 	p.DiscoveryMode = strings.ToLower(strings.TrimSpace(p.DiscoveryMode))
@@ -357,8 +358,8 @@ func (p *ClusterProfile) Normalize() {
 	} else if p.DiscoveryMode == "" {
 		p.DiscoveryMode = DiscoveryBootstrap
 	}
-	p.BootstrapServers = strings.TrimSpace(p.BootstrapServers)
-	p.ZKHosts = strings.TrimSpace(p.ZKHosts)
+	p.BootstrapServers = clampChars(strings.TrimSpace(p.BootstrapServers), MaxBootstrapChars)
+	p.ZKHosts = clampChars(strings.TrimSpace(p.ZKHosts), MaxBootstrapChars)
 	p.ZKChroot = NormalizeChroot(p.ZKChroot)
 	if p.ZKTimeoutMs <= 0 {
 		p.ZKTimeoutMs = int(DefaultZKTimeout / time.Millisecond)
@@ -381,16 +382,62 @@ func (p *ClusterProfile) Normalize() {
 	if p.SASLMechanism == "" {
 		p.SASLMechanism = SASLPlain
 	}
-	p.SASLUsername = strings.TrimSpace(p.SASLUsername)
-	p.KSQLDBURL = strings.TrimRight(strings.TrimSpace(p.KSQLDBURL), "/")
-	p.KSQLDBUsername = strings.TrimSpace(p.KSQLDBUsername)
+	p.SASLUsername = clampChars(strings.TrimSpace(p.SASLUsername), MaxCredentialChars)
+	p.SASLPassword = clampChars(p.SASLPassword, MaxCredentialChars)
+	p.KSQLDBURL = clampChars(strings.TrimRight(strings.TrimSpace(p.KSQLDBURL), "/"), MaxBootstrapChars)
+	p.KSQLDBUsername = clampChars(strings.TrimSpace(p.KSQLDBUsername), MaxCredentialChars)
 	if p.ID == "" {
 		p.ID = NewID()
 	}
-	// Keep row order, trim keys/values but keep values verbatim otherwise.
-	for i := range p.ExtraProperties {
-		p.ExtraProperties[i].Key = strings.TrimSpace(p.ExtraProperties[i].Key)
+	// Bound extra properties so a pathological import cannot carry millions
+	// of entries or megabyte-sized values: keep the first 64 rows, trim keys
+	// and clamp each value's length. Values stay otherwise verbatim.
+	if len(p.ExtraProperties) > MaxExtraProperties {
+		p.ExtraProperties = p.ExtraProperties[:MaxExtraProperties]
 	}
+	for i := range p.ExtraProperties {
+		p.ExtraProperties[i].Key = clampChars(strings.TrimSpace(p.ExtraProperties[i].Key), MaxExtraPropKeyChars)
+		p.ExtraProperties[i].Value = clampChars(p.ExtraProperties[i].Value, MaxExtraPropValueChars)
+	}
+}
+
+// Per-field character bounds applied by Normalize. They are far above any
+// real-world value (the longest plausible bootstrap list or JAAS config is a
+// few hundred bytes) yet they keep a hostile import from shipping unbounded
+// strings into storage, memory and rendering.
+const (
+	MaxProfileNameRunes    = 100
+	MaxProfileLabelRunes   = 100
+	MaxBootstrapChars      = 500
+	MaxCredentialChars     = 256
+	maxClientIDChars       = 128
+	MaxExtraProperties     = 64
+	MaxExtraPropKeyChars   = 128
+	MaxExtraPropValueChars = 8192
+)
+
+// clampRunes trims s to at most limit runes, preserving the leading part.
+func clampRunes(s string, limit int) string {
+	if limit <= 0 {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return string(r[:limit])
+}
+
+// clampChars trims s to at most limit bytes without splitting a rune.
+func clampChars(s string, limit int) string {
+	if limit <= 0 || len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // EffectiveEnv returns the normalised environment tag (dev when unset).

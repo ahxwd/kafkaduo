@@ -58,23 +58,31 @@ jobs:
 
       - name: Build ${{ matrix.target }}
         shell: bash
+        # scripts/build-all.sh builds one target and packages both its installer
+        # and its portable (no-install) form under build/<goos>-<arch>/.
         # Optional: when the repository defines the MYGO_UPDATER_PRIVATE_KEY
         # secret and mygo.json configures updates, mygo build also signs
         # update archives/manifests for in-app self-updates.
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.target }}"
+        run: ./scripts/build-all.sh "${{ matrix.target }}"
 
-      - name: Stage installers
+      - name: Stage release assets
         shell: bash
         run: |
-          # Keep only the installer packages for this platform.
+          # Keep the installer and the portable package for this platform.
           mkdir -p dist
-          case "${{ matrix.target }}" in
-            darwin/*) find build -maxdepth 2 -type f -name '*.dmg' -exec cp {} dist/ \; ;;
-            windows/*) find build -maxdepth 2 -type f -name '*-setup-*.exe' -exec cp {} dist/ \; ;;
-            linux/*) find build -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' \) -exec cp {} dist/ \; ;;
-          esac
+          dir="build/$(printf '%s' "${{ matrix.target }}" | tr '/' '-')"
+          if [ ! -d "$dir" ]; then
+            echo "::error::$dir was not produced by scripts/build-all.sh"
+            exit 1
+          fi
+          cp "$dir"/* dist/
+          count=$(find dist -type f | wc -l | tr -d ' ')
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No release assets were staged from $dir"
+            exit 1
+          fi
           find dist -type f | sort
 
       - name: Upload artifacts
@@ -103,7 +111,7 @@ jobs:
           path: artifacts
           if-no-files-found: warn
 
-      - name: Verify at least one installer was produced
+      - name: Verify at least one release asset was produced
         id: check
         shell: bash
         run: |
@@ -119,7 +127,8 @@ jobs:
       - name: Stage unique release assets
         shell: bash
         run: |
-          # Installer-only jobs should not collide, but keep the first
+          # Each platform's build job publishes its installer and portable
+          # package, so basenames are already unique; keep the first
           # occurrence of each case-insensitive basename so the release
           # upload never races on duplicate asset names.
           mkdir -p release-assets

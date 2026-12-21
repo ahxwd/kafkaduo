@@ -3,6 +3,7 @@ package uiapp
 import (
 	"fmt"
 	"maps"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,7 @@ func Sidebar(st *state.AppState) {
 	editing := ui.NewSignal[*kafka.ClusterProfile](nil)
 	creatingTopic := ui.NewSignal(false)
 	confirmDeleteTopic := ui.NewSignal("")
+	confirmDeleteTyped := ui.NewSignal("")
 	confirmDeleteProfile := ui.NewSignal("")
 	topicFilter := ui.NewSignal("")
 	connFilter := ui.NewSignal("")
@@ -236,23 +238,32 @@ func Sidebar(st *state.AppState) {
 		// create menu at the pointer, and dropping a connection there moves it
 		// out of any folder back to the top level.
 		ui.ZStack().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-			ui.Box().Style(
-				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
-				s.Background(s.Transparent),
-			).OnPointer(func(ev ui.PointerEvent) {
+			blankPress := func(ev ui.PointerEvent) {
 				if ev.Kind == ui.PointerPress && ev.Button == 1 {
 					blankMenuPos.Set(ev.Window)
 					blankMenu.Set(true)
 				}
-			}).OnDrop[string](func(id string, at ui.Point) {
+			}
+			// The tree's scrollbar: a VS Code-style wide bar (see
+			// sidebarScrollbarStyle) instead of the default 6 DIP thumb, so
+			// thousands of topics can be scrolled by grabbing it without
+			// aiming. Stacking stays as it was: the blank-area backdrop
+			// below takes blank presses, the tree above takes everything
+			// else.
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+				s.Background(s.Transparent),
+			).OnPointer(blankPress).OnDrop[string](func(id string, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveProfileToFolder(ui.Current(), id, "")
 			})
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, space2, space2, space2), s.Gap(4)).
+			treeScroll := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, space2, space2, space2), s.Gap(4)).
 				OnDrop[string](func(id string, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveProfileToFolder(ui.Current(), id, "")
-			}).Children(func() {
+			})
+			treeScroll.ScrollbarStyle(sidebarScrollbarStyle())
+			treeScroll.Children(func() {
 				// The entries column takes the pointer over its own rows so
 				// clicks on non-interactive labels do not fall through to the
 				// blank-area backdrop; dropping on the top-level list moves a
@@ -347,7 +358,7 @@ func Sidebar(st *state.AppState) {
 	// ---- Dialogs ----
 	connEditor(st, editing, func(id string) { st.ReconnectCluster(c, id) })
 	createTopicDialog(st, creatingTopic)
-	confirmDeleteTopicDialog(st, confirmDeleteTopic)
+	confirmDeleteTopicDialog(st, confirmDeleteTopic, confirmDeleteTyped)
 	confirmDeleteProfileDialog(st, confirmDeleteProfile)
 	folderEditorDialog(st, folderEditor)
 	confirmDeleteFolderDialog(st, confirmDeleteFolder)
@@ -447,6 +458,41 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	}, nil)
 	filteredGroups := ui.NewMemoFunc(func() []kafka.GroupSummary {
 		return filteredGroupsFor(gd, p.ID)
+	}, nil)
+	// Letter anchors: the first row element per leading letter, so the
+	// anchor strips can jump into a long list without dragging. The maps are
+	// filled as rows mount and read by the strip's click handlers.
+	topicAnchors := map[string]ui.Element{}
+	groupAnchors := map[string]ui.Element{}
+	topicLetters := ui.NewMemoFunc(func() []string {
+		var names []string
+		for _, t := range filteredTopics.Get() {
+			names = append(names, t.Name)
+		}
+		return anchorLetters(names)
+	}, nil)
+	groupLetters := ui.NewMemoFunc(func() []string {
+		var names []string
+		for _, g := range filteredGroups.Get() {
+			names = append(names, g.Group)
+		}
+		return anchorLetters(names)
+	}, nil)
+	// Filtered-over-total counters, memoized so the labels re-render as the
+	// filters change (plain Textf args would be evaluated once per mount).
+	topicCount := ui.NewMemoFunc(func() string {
+		total := len(topicsForProfile(st, p.ID))
+		if total == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d/%d", len(filteredTopics.Get()), total)
+	}, nil)
+	groupCount := ui.NewMemoFunc(func() string {
+		total := len(groupsFor(gd, p.ID))
+		if total == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d/%d", len(filteredGroups.Get()), total)
 	}, nil)
 	folderItems := func(m *ui.Menu) {
 		folders := st.FolderList()
@@ -695,8 +741,17 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 					})
 					ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
-						ui.Box().Style(s.Padding(0, 6, 2, 28)).Children(func() {
+						ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.SearchField(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+							ui.Show(func() bool { return topicCount.Get() != "" }, func() {
+								ui.Textf("%s", topicCount).Style(tiny, muted, s.NoWrap(true))
+							})
+						})
+						ui.Show(func() bool { return len(topicLetters.Get()) > 0 }, func() {
+							letterStrip(topicLetters, func(l string) (ui.Element, bool) {
+								el, ok := topicAnchors[l]
+								return el, ok
+							})
 						})
 						errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
 						ui.Show(func() bool {
@@ -706,7 +761,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						})
 						ui.For(filteredTopics,
 							func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }, func(t kafka.TopicSummary) {
-								ui.Row().Style(clickRow, s.Padding(2, 6, 2, 28)).ContextMenu(func(m *ui.Menu) {
+								row := ui.Row().Style(clickRow, s.Padding(2, 6, 2, 28)).ContextMenu(func(m *ui.Menu) {
 									m.Item(tr("复制 Topic 名称")).OnClick(func() {
 										ui.Current().WriteClipboard(t.Name)
 										ui.Current().Toast(tr("已复制 Topic 名称"))
@@ -725,6 +780,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 										pill(tr("内部"), "")
 									}
 								})
+								if l := anchorLetter(t.Name); l != "" {
+									if _, ok := topicAnchors[l]; !ok {
+										topicAnchors[l] = row
+									}
+								}
 							})
 					})
 
@@ -747,8 +807,17 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					})
 					ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
 						ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
-							ui.Box().Style(s.Padding(0, 6, 2, 28)).Children(func() {
+							ui.Row().Style(s.Padding(0, 6, 2, 28), s.Gap(6), s.Align(s.Center)).Children(func() {
 								ui.SearchField(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).Style(s.Width(s.Fill), s.FontSize(fs(11)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+								ui.Show(func() bool { return groupCount.Get() != "" }, func() {
+									ui.Textf("%s", groupCount).Style(tiny, muted, s.NoWrap(true))
+								})
+							})
+							ui.Show(func() bool { return len(groupLetters.Get()) > 0 }, func() {
+								letterStrip(groupLetters, func(l string) (ui.Element, bool) {
+									el, ok := groupAnchors[l]
+									return el, ok
+								})
 							})
 							ui.Show(func() bool {
 								return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
@@ -763,7 +832,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 											return g.TotalLag > 0 && g.TotalLag >= st.Prefs.Get().EffectiveLagWarnThreshold()
 										}, s.TextColor(s.Palette.Warning)),
 									)
-									ui.Row().Style(clickRow, s.Padding(2, 8, 2, 28)).ContextMenu(func(m *ui.Menu) {
+									row := ui.Row().Style(clickRow, s.Padding(2, 8, 2, 28)).ContextMenu(func(m *ui.Menu) {
 										m.Item(tr("复制消费组 ID")).OnClick(func() {
 											ui.Current().WriteClipboard(g.Group)
 											ui.Current().Toast(tr("已复制消费组 ID"))
@@ -783,6 +852,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 											ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
 										})
 									})
+									if l := anchorLetter(g.Group); l != "" {
+										if _, ok := groupAnchors[l]; !ok {
+											groupAnchors[l] = row
+										}
+									}
 								})
 						}, func() {
 							ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
@@ -791,6 +865,67 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						})
 					})
 				})
+			})
+		})
+	})
+}
+
+// anchorStripMinRows is the smallest list the letter strip is worth showing
+// for; below it the strip would only add clutter.
+const anchorStripMinRows = 20
+
+// anchorLetter buckets a topic or group name into the anchor letter shown on
+// the strip: its leading letter, case-folded, or "" (no anchor) for empty
+// names. Non-letter names — digits, CJK and everything else — share "#".
+func anchorLetter(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	r := []rune(strings.ToLower(name))[0]
+	if r >= 'a' && r <= 'z' {
+		return string(r)
+	}
+	return "#"
+}
+
+// anchorLetters returns the unique anchor letters of a list in display order
+// (a–z first, "#" last), or nil when the list is too short for the strip.
+func anchorLetters(names []string) []string {
+	if len(names) < anchorStripMinRows {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, n := range names {
+		if l := anchorLetter(n); l != "" && !seen[l] {
+			seen[l] = true
+			out = append(out, l)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i] == "#" {
+			return false
+		}
+		if out[j] == "#" {
+			return true
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// letterStrip renders the clickable anchor letters of a long list; tapping
+// one scrolls that letter's first row into view inside the tree. The strip
+// re-renders with the letters memo, so filtering updates it live.
+func letterStrip(letters *ui.Memo[[]string], anchors func(string) (ui.Element, bool)) ui.Element {
+	return ui.Row().Style(s.Padding(2, 28, 2, 28), s.Gap(2), s.Wrap(true)).Children(func() {
+		ui.For(letters, func(l string) string { return "letter:" + l }, func(l string) {
+			letter := l
+			ui.Button(letter).Tooltip(tr("跳转到 ") + letter).Style(letterStripBtn).OnClick(func() {
+				if el, ok := anchors(letter); ok {
+					el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+				}
 			})
 		})
 	})
@@ -1075,7 +1210,14 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 	})
 }
 
-func confirmDeleteTopicDialog(st *state.AppState, topic *ui.Signal[string]) {
+func confirmDeleteTopicDialog(st *state.AppState, topic, typed *ui.Signal[string]) {
+	// A stale confirmation word from an earlier attempt must never enable a
+	// later delete: clear the input each time the dialog opens.
+	ui.Watch(topic.Get, func(name, _ string) {
+		if name != "" {
+			typed.Set("")
+		}
+	})
 	appDialogFor(topic, st, func(name string, panel ui.Element) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
@@ -1083,11 +1225,21 @@ func confirmDeleteTopicDialog(st *state.AppState, topic *ui.Signal[string]) {
 		ui.Text(tr("删除 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"), name)).
 			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
+		// Deleting is irreversible, so every environment must type the
+		// confirmation word — the sidebar path uses the same gate as the
+		// in-topic delete dialog.
+		deleteConfirmField(typed)
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { topic.Set("") })
-			ui.Button(tr("确认删除")).Style(primaryDanger).OnClick(func() {
+			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { topic.Set(""); typed.Set("") })
+			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
+				return !deleteConfirmOK(typed)
+			}).OnClick(func() {
+				if !deleteConfirmOK(typed) {
+					return
+				}
 				st.DeleteTopic(c, name)
 				topic.Set("")
+				typed.Set("")
 			})
 		})
 	})

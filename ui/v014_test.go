@@ -398,6 +398,47 @@ func TestProdTypedConfirmDialogs(t *testing.T) {
 	})
 }
 
+// TestProdConfirmFieldCopyAndPaste verifies the copy button on the
+// production typed-confirmation field: it puts the exact resource name on
+// the clipboard, and pasting it into the input satisfies the gate, so
+// long names never have to be typed by hand.
+func TestProdConfirmFieldCopyAndPaste(t *testing.T) {
+	input := ui.NewSignal("")
+	tt := ui.NewTester(func() { prodConfirmField(input, "Topic", "orders") }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	if !tt.HasText("生产环境高危操作：请输入 Topic “orders” 以确认。") {
+		t.Fatalf("confirm hint missing; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("复制资源名") {
+		t.Fatalf("copy button missing; texts=%q", tt.Texts())
+	}
+	// Copying puts the resource name on the clipboard and shows feedback.
+	if err := tt.Click("复制资源名"); err != nil {
+		t.Fatalf("click copy: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "orders" {
+		t.Errorf("clipboard = %q, want orders", got)
+	}
+	if !tt.HasText("已复制到剪贴板，可在下方粘贴（Ctrl+V）") {
+		t.Errorf("copied feedback missing; texts=%q", tt.Texts())
+	}
+	// Pasting into the focused input satisfies the gate.
+	if err := tt.Click("输入资源名确认"); err != nil {
+		t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyV)
+	tt.Frame()
+	if got := input.Get(); got != "orders" {
+		t.Errorf("input after paste = %q, want orders", got)
+	}
+	if !typedConfirmOK(input, "orders") {
+		t.Error("pasted resource name does not satisfy the confirmation gate")
+	}
+	checkClean(t, tt)
+}
+
 // TestProdTypedConfirmGroupDialogs covers the production confirmation gate on
 // the consumer-group delete and offset-reset dialogs.
 func TestProdTypedConfirmGroupDialogs(t *testing.T) {

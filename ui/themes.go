@@ -23,7 +23,22 @@ const (
 	themeOneLightFlat        = "one-light-flat"
 	themeGitHubLight         = "github-light"
 	themeGitHubLightFlat     = "github-light-flat"
+
+	// defaultTheme is used when no theme preference is stored yet (and for
+	// unknown legacy values), so new installs open in GitHub Light Flat.
+	defaultTheme = themeGitHubLightFlat
 )
+
+// normalizeThemeKey maps a stored preference (including empty or stale
+// values) to a supported theme key, falling back to defaultTheme.
+func normalizeThemeKey(v string) string {
+	for _, m := range themeModes {
+		if m == v {
+			return m
+		}
+	}
+	return defaultTheme
+}
 
 // lightThemeModes and darkThemeModes group every curated palette by its
 // brightness so the settings picker can show separate Light and Dark sections.
@@ -44,11 +59,12 @@ var darkThemeModes = []string{
 // the light group and the dark group.
 var themeModes = append([]string{themeSystem}, append(append([]string{}, lightThemeModes...), darkThemeModes...)...)
 
-// themeIndex returns the position of v in themeModes, or 0 (follow system)
-// for an unknown or empty value so stale preferences fall back safely.
+// themeIndex returns the position of v in themeModes; empty or unknown
+// values fall back to defaultTheme (GitHub Light Flat).
 func themeIndex(v string) int {
+	key := normalizeThemeKey(v)
 	for i, m := range themeModes {
-		if m == v {
+		if m == key {
 			return i
 		}
 	}
@@ -59,6 +75,8 @@ func themeIndex(v string) int {
 // proper names in every language; the built-in modes are translated.
 func themeLabel(v string) string {
 	switch v {
+	case themeSystem:
+		return tr("跟随系统")
 	case themeLight:
 		return tr("浅色")
 	case themeDark:
@@ -74,7 +92,7 @@ func themeLabel(v string) string {
 	case themeGitHubLightFlat:
 		return "GitHub Light Flat"
 	default:
-		return tr("跟随系统")
+		return "GitHub Light Flat"
 	}
 }
 
@@ -94,10 +112,11 @@ var customThemes = map[string]*ui.Theme{
 func customTheme(key string) *ui.Theme { return customThemes[key] }
 
 // ThemeSourceFor maps a preference value to the native appearance the app
-// asks MyGo for. "system" follows the OS; every other theme pins light or
-// dark so the title bar, window buttons and native menus match the palette.
+// asks MyGo for. "system" follows the OS; every other theme (including the
+// default GitHub Light Flat) pins light or dark so the title bar, window
+// buttons and native menus match the palette.
 func ThemeSourceFor(key string) mygo.ThemeSource {
-	switch key {
+	switch normalizeThemeKey(key) {
 	case themeLight, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat:
 		return mygo.ThemeLight
 	case themeDark, themeOneDarkProFlat, themeOneDarkProNightFlat:
@@ -113,6 +132,7 @@ func ThemeSourceFor(key string) mygo.ThemeSource {
 // preference is given, copies of the resolved themes carry the mapped system
 // family so every piece of text in the window uses it.
 func applyWindowTheme(c *ui.Context, key string, fontFamily ...string) {
+	key = normalizeThemeKey(key)
 	family := ""
 	if len(fontFamily) > 0 {
 		family = resolveFontFamily(fontFamily[0])

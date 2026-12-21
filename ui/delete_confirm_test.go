@@ -148,3 +148,58 @@ func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 		})
 	}
 }
+
+// TestSidebarDeleteTopicDialogRequiresConfirmWord guards the sidebar copy of
+// the delete dialog: it must use the same typed-confirmation gate as the
+// in-topic dialog, in every environment.
+func TestSidebarDeleteTopicDialogRequiresConfirmWord(t *testing.T) {
+	const hint = "删除操作不可恢复：请输入“确认”以继续。"
+
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	confirm := ui.NewSignal("orders")
+	typed := ui.NewSignal("")
+	tt := ui.NewTester(func() { confirmDeleteTopicDialog(st, confirm, typed) }, 1380, 900)
+	t.Cleanup(tt.Close)
+
+	if !tt.HasText(hint) {
+		t.Fatalf("sidebar delete hint missing; texts=%q", tt.Texts())
+	}
+	// Empty or wrong input keeps the confirm button inert.
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatalf("click disabled confirm: %v", err)
+	}
+	tt.Frame()
+	if confirm.Peek() != "orders" {
+		t.Fatal("dialog closed without confirmation")
+	}
+	if err := tt.Click("输入确认以删除"); err != nil {
+		t.Fatalf("focus confirm input: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Type("确")
+	tt.Frame()
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatalf("click confirm with wrong word: %v", err)
+	}
+	tt.Frame()
+	if confirm.Peek() != "orders" {
+		t.Fatal("dialog closed with wrong confirmation word")
+	}
+	// Typing the exact word enables the confirm action.
+	if err := tt.Click("输入确认以删除"); err != nil {
+		t.Fatalf("refocus confirm input: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Type("确认")
+	tt.Frame()
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatalf("click enabled confirm: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if confirm.Peek() != "" || typed.Peek() != "" {
+		t.Errorf("dialog did not reset after typing 确认: confirm=%q typed=%q", confirm.Peek(), typed.Peek())
+	}
+	checkClean(t, tt)
+}

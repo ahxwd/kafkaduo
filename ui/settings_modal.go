@@ -253,6 +253,44 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 				).Label(tr("主题：") + themeLabel(key)).Tooltip(themeLabel(key)).OnClick(func() {
 					selected.Set(key)
 				}).Children(func() {
+					if key == themeSystem {
+						// Follow-system preview: a split miniature window, half
+						// dark (black) and half light (white), so it reads as
+						// both appearances instead of only the current one.
+						dark := ui.DarkTheme()
+						light := ui.LightTheme()
+						miniHalf := func(t *ui.Theme) {
+							ui.Column().Style(
+								s.Grow(1), s.Height(s.Fill), s.Background(t.Background),
+								s.Direction(s.Vertical),
+							).Children(func() {
+								ui.Row().Style(
+									s.Width(s.Fill), s.Height(17), s.Padding(0, 5),
+									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(3),
+									s.Background(t.Surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border),
+								).Children(func() {
+									for i := 0; i < 3; i++ {
+										ui.Box().Style(s.Width(4), s.Height(4), s.Radius(2), s.Background(t.TextMuted.Alpha(0.55)))
+									}
+								})
+								ui.Column().Style(
+									s.Grow(1), s.Width(s.Fill), s.Padding(6, 5), s.Gap(4),
+									s.Direction(s.Vertical),
+								).Children(func() {
+									ui.Box().Style(s.Width(20), s.Height(4), s.Radius(2), s.Background(t.Text.Alpha(0.75)))
+									ui.Box().Style(s.Width(28), s.Height(4), s.Radius(2), s.Background(t.TextMuted.Alpha(0.55)))
+									ui.Box().Style(s.Width(16), s.Height(8), s.Radius(4), s.Background(t.Accent))
+								})
+							})
+						}
+						ui.Row().Style(
+							s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Horizontal),
+						).Children(func() {
+							miniHalf(dark)
+							miniHalf(light)
+						})
+						return
+					}
 					// Miniature title bar with the three macOS-style dots.
 					ui.Row().Style(
 						s.Width(s.Fill), s.Height(17), s.Padding(0, 6),
@@ -362,21 +400,21 @@ func languageChoice(p storage.Preferences) string {
 	return p.EffectiveLanguage()
 }
 
-// settingsDialog renders the app settings. The dialog is split into a
-// searchable category navigation column and a scrollable content pane whose
-// items all stack top to bottom, so related options stay together as the page
-// grows.
+// settingsDialog renders the app settings as an independent page inside the
+// workspace (not a modal dialog): clicking blank space never dismisses it,
+// unsaved edits stay put, and the sidebar remains usable. The page is split
+// into a searchable category navigation column and a scrollable content pane
+// whose items all stack top to bottom, so related options stay together as
+// the page grows.
 func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal[bool]) {
 	// The clear-password confirmation dialog sits on top of the settings
-	// dialog; its open signal and the callback that resets the app lock
-	// fields in the settings form live outside the dialog body so the
+	// page; its open signal and the callback that resets the app lock
+	// fields in the settings form live outside the page body so the
 	// nested dialog can trigger them.
 	clearLockOpen := ui.NewSignal(false)
 	changelogOpen := ui.NewSignal(false)
 	var afterClearLock func()
-	appDialog(open, st, func(panel ui.Element) {
-		panel.Label(tr("设置"))
-		panel.Style(s.Width(920), s.MaxWidth(980), s.Height(740), s.MaxHeight(800), s.Padding(0), s.Overflow(s.Clip))
+	ui.Show(open, func() {
 		c := ui.Current()
 		prefs := st.Prefs.Peek()
 
@@ -835,7 +873,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			}
 		})
 
-		ui.Column().Style(fillCol).Children(func() {
+		ui.Column().Style(fillCol, s.Background(s.Palette.Background)).Label(tr("设置")).Children(func() {
 			// ---- Header ----
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(14, 18),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
@@ -1381,15 +1419,15 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				ui.Text(func() string { return formErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.Grow(1))
 				ui.Button(tr("恢复默认")).Style(ghostBtn).OnClick(resetDefaults)
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
-				ui.Button(tr("应用")).Style(smallBtn).Tooltip(tr("应用设置但不关闭对话框")).OnClick(applyOnly)
-				ui.PrimaryButton(tr("保存设置")).Style(smallBtn).Tooltip(tr("应用设置并关闭对话框")).OnClick(save)
+				ui.Button(tr("应用")).Style(smallBtn).Tooltip(tr("应用设置但不关闭设置页")).OnClick(applyOnly)
+				ui.PrimaryButton(tr("保存设置")).Style(smallBtn).Tooltip(tr("应用设置并关闭设置页")).OnClick(save)
 			})
 		})
 	})
-	// Rendered after the settings dialog so its modal layer sits on top of
-	// the settings dialog while both stay open. The callback reads
-	// afterClearLock lazily because the settings dialog body (which assigns
-	// it) only runs once the settings dialog opens.
+	// Rendered after the settings page so its modal layer sits on top of
+	// the page while both stay open. The callback reads afterClearLock
+	// lazily because the settings page body (which assigns it) only runs
+	// once the settings page opens.
 	clearAppLockDialog(st, clearLockOpen, func() {
 		if afterClearLock != nil {
 			afterClearLock()

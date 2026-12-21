@@ -175,7 +175,7 @@ func Root(st *state.AppState) {
 				})
 				ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 					sidebarPane := func() { Sidebar(st) }
-					workspacePane := func() { Workspace(st) }
+					workspacePane := func() { Workspace(st, showBackup, showRestore) }
 					if sidebarOnRight {
 						ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(290).
 							Second().
@@ -192,10 +192,8 @@ func Root(st *state.AppState) {
 				// Fixed bottom status bar: spans the whole window (sidebar
 				// included) and stays put across every page and tab.
 				statusBarRow(st)
-				// The settings dialog lives at the root rather than inside the
-				// collapsible sidebar tree, so the title-bar settings button keeps
-				// working while the sidebar is collapsed.
-				settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
+				// Settings is rendered inside the workspace pane as its own
+				// page (see Workspace), so the sidebar stays interactive.
 				backupDialog(st, showBackup)
 				restoreDialog(st, showRestore)
 			})
@@ -308,122 +306,131 @@ func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
 }
 
 // Workspace is the right-hand side: a slim profile context bar, the tab strip,
-// the active tab's content and the status bar. The sidebar collapse/expand
-// toggle lives in the window title bar.
-func Workspace(st *state.AppState) {
+// the active tab's content, or the independent settings page while
+// SettingsOpen is true. The sidebar stays rendered and operable beside it.
+func Workspace(st *state.AppState, showBackup, showRestore *ui.Signal[bool]) {
 	ui.Column().Style(mainBox).Children(func() {
-		// Environment guard border: a thick colored strip at the very top of
-		// the workspace so production (red by default) is unmistakable at a
-		// glance even when several windows are open side by side.
-		ui.Dynamic(func() {
-			p, ok := st.ActiveProfile()
-			if !ok {
-				return
-			}
-			hex := p.EffectiveEnvColorHex()
-			if hex == "" {
-				return
-			}
-			ui.Box().Style(
-				s.Width(s.Fill), s.Height(4), s.MinHeight(4), s.NoShrink(true),
-				s.Background(s.Hex(hex)),
-			)
+		ui.Show(st.SettingsOpen, func() {
+			settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
+		}, func() {
+			workspaceContent(st)
 		})
-		// Slim context bar: name + state + refresh. Discovery / security /
-		// client.id live in the sidebar so they are not repeated here.
-		ui.Dynamic(func() {
-			p, ok := st.ActiveProfile()
-			if !ok {
-				ui.Row().Style(topBar).Children(func() {
-					ui.Text("KafkaDuo").Style(s.FontSize(fs(14)), s.FontWeight(s.Bold))
-					ui.Text(tr("新建或选择一个连接，双击连接行或通过右侧 ⋯ 菜单连接后开始使用")).Style(hintStyle)
-				})
-				return
-			}
+	})
+}
+
+// workspaceContent renders the normal workspace: environment guard border,
+// profile context bar, tab strip and the active tab's content.
+func workspaceContent(st *state.AppState) {
+	// Environment guard border: a thick colored strip at the very top of
+	// the workspace so production (red by default) is unmistakable at a
+	// glance even when several windows are open side by side.
+	ui.Dynamic(func() {
+		p, ok := st.ActiveProfile()
+		if !ok {
+			return
+		}
+		hex := p.EffectiveEnvColorHex()
+		if hex == "" {
+			return
+		}
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(4), s.MinHeight(4), s.NoShrink(true),
+			s.Background(s.Hex(hex)),
+		)
+	})
+	// Slim context bar: name + state + refresh. Discovery / security /
+	// client.id live in the sidebar so they are not repeated here.
+	ui.Dynamic(func() {
+		p, ok := st.ActiveProfile()
+		if !ok {
 			ui.Row().Style(topBar).Children(func() {
-				ui.Text(p.Name).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true))
-				envBadge(p)
-				if p.ReadOnly {
-					readOnlyBadge()
-				}
-				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
-				ui.Text(func() string {
-					cs := st.ConnStateOf(p.ID)
-					switch cs.Status {
-					case state.StatusConnected:
-						return tr("已连接")
-					case state.StatusConnecting:
-						return tr("连接中…")
-					case state.StatusError:
-						return tr("连接失败")
-					default:
-						return tr("未连接")
-					}
-				}).Style(hintStyle)
-				ui.Spacer()
-				ui.Show(func() bool { return st.Update.Release.Get() != nil }, func() {
-					ui.Button(func() string {
-						if rel := st.Update.Release.Get(); rel != nil {
-							return tr("发现新版本 v") + rel.Version
-						}
-						return tr("发现新版本")
-					}).Style(smallBtn).Tooltip(tr("打开设置查看更新")).OnClick(func() { st.SettingsOpen.Set(true) })
-				})
-				ui.Button(tr("刷新")).Label(tr("刷新 Topic 与 Broker")).Tooltip(tr("刷新 Topic 与 Broker")).Style(iconBtn).
-					Disabled(func() bool {
-						p, ok := st.ActiveProfile()
-						return !ok || st.ConnStateOf(p.ID).Status != state.StatusConnected
-					}).OnClick(func() {
-					st.RefreshTopics(ui.Current())
-					st.RefreshBrokers(ui.Current())
-				})
+				ui.Text("KafkaDuo").Style(s.FontSize(fs(14)), s.FontWeight(s.Bold))
+				ui.Text(tr("新建或选择一个连接，双击连接行或通过右侧 ⋯ 菜单连接后开始使用")).Style(hintStyle)
 			})
-		})
-
-		// Slim tab strip.
-		ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
-			ui.Row().Style(tabBar).Children(func() {
-				ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
-					ui.Row().Style(
-						tabChip,
-						s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
-					).OnClick(func() { st.SelectTab(ui.Current(), t.ID) }).Children(func() {
-						ui.Text(t.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(200))
-						ui.Button("×").Label(tr("关闭 ")+t.Title).Tooltip(tr("关闭标签")).Style(
-							s.Padding(0, 5), s.FontSize(fs(12)), s.MinWidth(0), s.Radius(radiusSm),
-							s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
-							s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
-						).OnClick(func() { st.CloseTab(t.ID) })
-					})
-				})
-			})
-		})
-
-		// Active tab content.
-		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.DynamicOn(st.ActiveTabID.Get, func(id string) {
-				tab, ok := st.TabByID(id)
-				if !ok {
-					emptyWorkspace(st)
-					return
-				}
-				switch tab.Kind {
-				case state.TabTopic:
-					TopicView(st, tab)
-				case state.TabGroups:
-					GroupsView(st)
-				case state.TabBrokers:
-					BrokersView(st, tab)
-				case state.TabKSQLDB:
-					KSQLDBView(st, tab)
-				case state.TabACL:
-					ACLView(st, tab)
+			return
+		}
+		ui.Row().Style(topBar).Children(func() {
+			ui.Text(p.Name).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold), s.SingleLine(true))
+			envBadge(p)
+			if p.ReadOnly {
+				readOnlyBadge()
+			}
+			statusDot(func() string { return st.ConnStateOf(p.ID).Status })
+			ui.Text(func() string {
+				cs := st.ConnStateOf(p.ID)
+				switch cs.Status {
+				case state.StatusConnected:
+					return tr("已连接")
+				case state.StatusConnecting:
+					return tr("连接中…")
+				case state.StatusError:
+					return tr("连接失败")
 				default:
-					emptyWorkspace(st)
+					return tr("未连接")
 				}
+			}).Style(hintStyle)
+			ui.Spacer()
+			ui.Show(func() bool { return st.Update.Release.Get() != nil }, func() {
+				ui.Button(func() string {
+					if rel := st.Update.Release.Get(); rel != nil {
+						return tr("发现新版本 v") + rel.Version
+					}
+					return tr("发现新版本")
+				}).Style(smallBtn).Tooltip(tr("打开设置查看更新")).OnClick(func() { st.SettingsOpen.Set(true) })
+			})
+			ui.Button(tr("刷新")).Label(tr("刷新 Topic 与 Broker")).Tooltip(tr("刷新 Topic 与 Broker")).Style(iconBtn).
+				Disabled(func() bool {
+					p, ok := st.ActiveProfile()
+					return !ok || st.ConnStateOf(p.ID).Status != state.StatusConnected
+				}).OnClick(func() {
+				st.RefreshTopics(ui.Current())
+				st.RefreshBrokers(ui.Current())
 			})
 		})
+	})
 
+	// Slim tab strip.
+	ui.Show(func() bool { return len(st.Tabs.Get()) > 0 }, func() {
+		ui.Row().Style(tabBar).Children(func() {
+			ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
+				ui.Row().Style(
+					tabChip,
+					s.When(func() bool { return st.ActiveTabID.Get() == t.ID }, tabChipActive),
+				).OnClick(func() { st.SelectTab(ui.Current(), t.ID) }).Children(func() {
+					ui.Text(t.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(200))
+					ui.Button("×").Label(tr("关闭 ")+t.Title).Tooltip(tr("关闭标签")).Style(
+						s.Padding(0, 5), s.FontSize(fs(12)), s.MinWidth(0), s.Radius(radiusSm),
+						s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+						s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+					).OnClick(func() { st.CloseTab(t.ID) })
+				})
+			})
+		})
+	})
+
+	// Active tab content.
+	ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.DynamicOn(st.ActiveTabID.Get, func(id string) {
+			tab, ok := st.TabByID(id)
+			if !ok {
+				emptyWorkspace(st)
+				return
+			}
+			switch tab.Kind {
+			case state.TabTopic:
+				TopicView(st, tab)
+			case state.TabGroups:
+				GroupsView(st)
+			case state.TabBrokers:
+				BrokersView(st, tab)
+			case state.TabKSQLDB:
+				KSQLDBView(st, tab)
+			case state.TabACL:
+				ACLView(st, tab)
+			default:
+				emptyWorkspace(st)
+			}
+		})
 	})
 }
 

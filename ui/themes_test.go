@@ -25,13 +25,14 @@ func TestThemeModesAndLabels(t *testing.T) {
 			t.Errorf("themeLabel(%q) is empty", key)
 		}
 	}
-	// Unknown or empty preferences fall back to follow-system.
+	// Unknown or empty preferences fall back to the default theme
+	// (GitHub Light Flat) instead of follow-system.
 	for _, key := range []string{"", "no-such-theme"} {
-		if got := themeIndex(key); got != 0 {
-			t.Errorf("themeIndex(%q) = %d, want 0 (system)", key, got)
+		if got := themeIndex(key); got != themeIndex(defaultTheme) {
+			t.Errorf("themeIndex(%q) = %d, want default (%s)", key, got, defaultTheme)
 		}
-		if got := ThemeSourceFor(key); got != "system" {
-			t.Errorf("ThemeSourceFor(%q) = %q, want system", key, got)
+		if got := ThemeSourceFor(key); got != "light" {
+			t.Errorf("ThemeSourceFor(%q) = %q, want light", key, got)
 		}
 	}
 	// The new palettes are offered alongside the built-in modes.
@@ -153,9 +154,10 @@ func TestSettingsSelectCustomTheme(t *testing.T) {
 		tt.Close()
 	})
 
-	// The default built-in light theme paints the sidebar with #f4f4f5.
-	if got := sidebarPixel(tt); got != (color.RGBA{0xf4, 0xf4, 0xf5, 0xff}) {
-		t.Errorf("default sidebar pixel = %v, want #f4f4f5", got)
+	// The default theme (GitHub Light Flat) paints the sidebar with the
+	// window Surface token, which is white in this palette.
+	if got := sidebarPixel(tt); got != (color.RGBA{0xff, 0xff, 0xff, 0xff}) {
+		t.Errorf("default sidebar pixel = %v, want #ffffff (GitHub Light Flat)", got)
 	}
 
 	if err := tt.Click("打开设置"); err != nil {
