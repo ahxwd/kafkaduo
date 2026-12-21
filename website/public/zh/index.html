@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.3">
-  <script src="/assets/js/theme.js?v=0.1.3"></script>
-  <script src="/assets/js/main.js?v=0.1.3" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.4">
+  <script src="/assets/js/theme.js?v=0.1.4"></script>
+  <script src="/assets/js/main.js?v=0.1.4" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,7 +49,7 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.3",
+    "softwareVersion": "0.1.4",
     "datePublished": "2026-12-21",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "isAccessibleForFree": true,
@@ -139,9 +139,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.3 已发布</span>
+            <span class="pill-strong">v0.1.4 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">应用锁生物识别 · 设置中心重构</span>
+            <span class="pill-extra">独立设置页 · 免安装版本</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -254,7 +254,7 @@
         <div class="section-head">
           <span class="eyebrow">界面预览</span>
           <h2>克制、紧凑，信息密度刚刚好</h2>
-          <p>截图取自 v0.1.3 连接本地 Kafka 集群的示例数据（简体中文界面，macOS 浅色主题）。点击任意截图可放大查看。</p>
+          <p>截图取自连接本地 Kafka 集群的示例数据（简体中文界面，macOS 浅色主题）。点击任意截图可放大查看。</p>
         </div>
 
         <div class="gallery">
@@ -431,7 +431,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.3 已发布：安装包由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.4 已发布：安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -441,12 +441,12 @@
                 </div>
                 <div>
                   <h3>macOS</h3>
-                  <div class="platform-format">arm64 / amd64 · .dmg</div>
+                  <div class="platform-format">arm64 / amd64 · .dmg / 免安装 .zip</div>
                 </div>
               </div>
-              <p class="platform-desc">Apple Silicon 与 Intel 分别提供独立安装包；打开 .dmg 后将 KafkaDuo 拖入「应用程序」即可。</p>
+              <p class="platform-desc">Apple Silicon 与 Intel 分别提供独立安装包与免安装压缩包；打开 .dmg 将 KafkaDuo 拖入「应用程序」，或解压后直接运行 KafkaDuo.app。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 .dmg</span>
+                <span>前往下载 .dmg / 免安装包</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -458,12 +458,12 @@
                 </div>
                 <div>
                   <h3>Windows</h3>
-                  <div class="platform-format">amd64 · setup .exe</div>
+                  <div class="platform-format">amd64 · setup .exe / 免安装 .zip</div>
                 </div>
               </div>
-              <p class="platform-desc">NSIS 安装程序，按向导完成安装。</p>
+              <p class="platform-desc">NSIS 安装程序，按向导完成安装；也可解压免安装包后直接运行 KafkaDuo/KafkaDuo.exe。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载安装程序</span>
+                <span>前往下载 .exe / 免安装包</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -475,10 +475,10 @@
                 </div>
                 <div>
                   <h3>Linux</h3>
-                  <div class="platform-format">amd64 · .deb / .rpm</div>
+                  <div class="platform-format">amd64 · .deb / .rpm / 免安装 .tar.gz</div>
                 </div>
               </div>
-              <p class="platform-desc">面向 Debian / Ubuntu 与 Fedora / RHEL 等发行版的包管理器安装包。</p>
+              <p class="platform-desc">面向 Debian / Ubuntu 与 Fedora / RHEL 等发行版的包管理器安装包，以及解压后直接运行 ./kafkaduo 的免安装 tar.gz。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span>前往下载 Linux 产物</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
@@ -487,7 +487,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.3</span>
+            <span>当前版本 v0.1.4</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -510,17 +510,17 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.3</span>
+            <span class="release-ver">v0.1.4</span>
             <span class="release-date">2026-12-21</span>
             <span class="release-tag">最新</span>
           </div>
           <ul>
-            <li><strong>应用锁与生物识别</strong>：重做锁屏与解锁动画，支持 Touch ID / Windows Hello（仅点击时唤起），可设置无操作自动锁定。</li>
-            <li><strong>设置中心重构</strong>：分类搜索、外观实时生效、主题按系统 / 浅色 / 深色分组，新增自定义应用图标与「应用」按钮。</li>
-            <li><strong>平台自适应窗口</strong>：macOS 自绘红黄绿窗口按钮并覆盖所有弹窗，系统菜单栏新增「设置…」（⌘,）。</li>
-            <li><strong>可视化与运维增强</strong>：Topic 分区分布与倾斜诊断、消费组 Lag / TPS 趋势、Lag 快照、ACL 权限管理与连接文件夹。</li>
-            <li><strong>消息与性能</strong>：Auto 智能解码支持 JSON / XML / Protobuf / MsgPack / Avro OCF 等，低内存流式扫描最高支持 1,000 万条记录。</li>
-            <li><strong>本地更新日志与反馈</strong>：应用内查看更新日志，支持导出 / 导入设置、备份恢复与日志打包反馈 Issue。</li>
+            <li><strong>独立设置页面</strong>：设置改为工作区内的独立页面——浏览连接时未保存的修改保持不动，点击空白处不会关闭，头部提供明确的「关闭」按钮；新安装默认使用 GitHub Light Flat 主题。</li>
+            <li><strong>连接与鉴权</strong>：PLAINTEXT 下同样提供 JAAS 配置入口，解析或导入 jaas.conf 后自动切换为 SASL_PLAINTEXT，并填充认证机制与用户名 / 密码。</li>
+            <li><strong>数据安全</strong>：生产环境二次确认新增「复制资源名」按钮，侧栏删除 Topic 同样需要输入「确认」二字；连接上限 2000、文件夹上限 200、备份 64 MB、设置导入 16 MB 及连接字段长度钳制，抵御恶意或误导入的极端输入。</li>
+            <li><strong>长列表侧栏导航</strong>：VS Code 风格宽滚动条、超过 20 条时显示的字母锚点条，以及过滤框旁的「过滤/总数」实时计数。</li>
+            <li><strong>多连接隔离</strong>：两个集群存在同名 Topic / 消费组时，在一个集群删除绝不波及另一个集群，已通过真实（内存）集群端到端验证。</li>
+            <li><strong>免安装版本</strong>：GitHub Actions 在安装包之外同步发布免安装版本——macOS / Windows 便携 .zip 与 Linux 免安装 tar.gz。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -605,7 +605,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
           <div class="footer-badges">
-            <span>v0.1.3</span>
+            <span>v0.1.4</span>
             <span>Go 1.27.3</span>
             <span>Apache-2.0</span>
             <span>macOS · Windows · Linux</span>

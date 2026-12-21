@@ -71,8 +71,8 @@ npx wrangler pages deploy public --project-name kafkaduo
 
 - **站点域名**：`index.html` 与 `zh/index.html` 中的 `<link rel="canonical">`、`hreflang`、`og:url`、`og:image`、`twitter:image`，以及 `sitemap.xml`、`robots.txt` 目前使用 `https://kafkaduo.pages.dev/`；绑定自定义域名后请全局替换为正式域名。
 - **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
-- **版本与下载链接**：页面当前标注 `v0.1.3`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志。
-- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前 v0.1.3，1440×900），两页分别引用对应语言版本；界面调整后同步替换这 10 张 PNG 与 `og:image`。
+- **版本与下载链接**：页面当前标注 `v0.1.4`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
+- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.3，1440×900；v0.1.4 的独立设置页等界面调整待重拍后替换），两页分别引用对应语言版本；界面调整后同步替换这 10 张 PNG 与 `og:image`。
 - **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性

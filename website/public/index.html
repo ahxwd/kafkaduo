@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.3">
-  <script src="/assets/js/theme.js?v=0.1.3"></script>
-  <script src="/assets/js/main.js?v=0.1.3" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.4">
+  <script src="/assets/js/theme.js?v=0.1.4"></script>
+  <script src="/assets/js/main.js?v=0.1.4" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,7 +49,7 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.3",
+    "softwareVersion": "0.1.4",
     "datePublished": "2026-12-21",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "isAccessibleForFree": true,
@@ -139,9 +139,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.3 released</span>
+            <span class="pill-strong">v0.1.4 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Biometric app lock · Redesigned settings</span>
+            <span class="pill-extra">Portable builds · Independent settings</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -254,7 +254,7 @@
         <div class="section-head">
           <span class="eyebrow">Interface preview</span>
           <h2>Restrained, compact, with just the right information density</h2>
-          <p>Screenshots show v0.1.3 connected to a local Kafka cluster with sample data (English UI, macOS light theme). Click any screenshot to enlarge.</p>
+          <p>Screenshots show KafkaDuo connected to a local Kafka cluster with sample data (English UI, macOS light theme). Click any screenshot to enlarge.</p>
         </div>
 
         <div class="gallery">
@@ -431,7 +431,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Pick your platform and start troubleshooting</h2>
-          <p class="download-lead">v0.1.3 is out: installers are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
+          <p class="download-lead">v0.1.4 is out: installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -441,12 +441,12 @@
                 </div>
                 <div>
                   <h3>macOS</h3>
-                  <div class="platform-format">arm64 / amd64 · .dmg</div>
+                  <div class="platform-format">arm64 / amd64 · .dmg / portable .zip</div>
                 </div>
               </div>
-              <p class="platform-desc">Separate installers for Apple Silicon and Intel; open the .dmg and drag KafkaDuo into Applications.</p>
+              <p class="platform-desc">Separate installers for Apple Silicon and Intel, plus portable zips — open the .dmg and drag KafkaDuo into Applications, or unzip and run KafkaDuo.app directly.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>Download .dmg</span>
+                <span>Download .dmg / portable .zip</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -458,12 +458,12 @@
                 </div>
                 <div>
                   <h3>Windows</h3>
-                  <div class="platform-format">amd64 · setup .exe</div>
+                  <div class="platform-format">amd64 · setup .exe / portable .zip</div>
                 </div>
               </div>
-              <p class="platform-desc">NSIS installer — follow the wizard to install KafkaDuo.</p>
+              <p class="platform-desc">NSIS installer — follow the wizard to install KafkaDuo — or unzip the portable package and run KafkaDuo/KafkaDuo.exe directly.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>Download installer</span>
+                <span>Download .exe / portable .zip</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -475,10 +475,10 @@
                 </div>
                 <div>
                   <h3>Linux</h3>
-                  <div class="platform-format">amd64 · .deb / .rpm</div>
+                  <div class="platform-format">amd64 · .deb / .rpm / portable .tar.gz</div>
                 </div>
               </div>
-              <p class="platform-desc">Package-manager installers for Debian / Ubuntu and Fedora / RHEL distributions.</p>
+              <p class="platform-desc">Package-manager installers for Debian / Ubuntu and Fedora / RHEL distributions, plus a portable tar.gz (extract and run ./kafkaduo).</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span>Download Linux packages</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
@@ -487,7 +487,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.3</span>
+            <span>Current version v0.1.4</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -510,17 +510,17 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.3</span>
+            <span class="release-ver">v0.1.4</span>
             <span class="release-date">2026-12-21</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>App lock &amp; biometrics</strong>: reworked lock screen and unlock animations; Touch ID / Windows Hello are triggered only on click, with optional idle auto-lock.</li>
-            <li><strong>Settings center redesign</strong>: category search, live appearance previews, themes grouped by System / Light / Dark, custom app icons and an Apply button.</li>
-            <li><strong>Platform-adaptive window</strong>: macOS draws custom red / yellow / green window controls above every dialog, and the system menu bar adds Settings… (⌘,).</li>
-            <li><strong>Visualization &amp; operations</strong>: Topic partition distribution and skew diagnostics, consumer lag / TPS trends, lag snapshots, ACL permission management and connection folders.</li>
-            <li><strong>Messages &amp; performance</strong>: Auto decoding for JSON / XML / Protobuf / MsgPack / Avro OCF and more; low-memory streaming scans up to 10 million records.</li>
-            <li><strong>Local changelog &amp; feedback</strong>: in-app changelog, settings export / import, backup restore and one-click debug-log issue reports.</li>
+            <li><strong>Independent settings page</strong>: settings now open as a workspace page — browsing connections keeps unsaved edits, blank clicks no longer dismiss it, and the header has an explicit Close button; new installs default to the GitHub Light Flat theme.</li>
+            <li><strong>Connections &amp; authentication</strong>: the JAAS helper is available under PLAINTEXT too — parsing or importing jaas.conf switches the protocol to SASL_PLAINTEXT and fills the mechanism and credentials automatically.</li>
+            <li><strong>Data safety</strong>: production typed confirmation gains a "Copy resource name" button, sidebar topic deletion now requires typing 确认, and resource caps (2000 connections, 200 folders, 64 MB backups, 16 MB settings imports, clamped profile fields) guard against hostile input.</li>
+            <li><strong>Sidebar navigation</strong>: a wide VS Code-style scrollbar, letter anchor strips on long topic / consumer-group lists, and live filtered/total counters.</li>
+            <li><strong>Multi-connection isolation</strong>: two clusters with identical topic and consumer-group names stay fully isolated when deleting, verified end-to-end against real in-memory clusters.</li>
+            <li><strong>Portable builds</strong>: GitHub Actions now ships no-install packages alongside installers — portable .zip for macOS and Windows and tar.gz for Linux.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -605,7 +605,7 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo bring Kafka troubleshooting back into one window.</p>
           <div class="footer-badges">
-            <span>v0.1.3</span>
+            <span>v0.1.4</span>
             <span>Go 1.27.3</span>
             <span>Apache-2.0</span>
             <span>macOS · Windows · Linux</span>
