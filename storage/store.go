@@ -1,3 +1,9 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
 // Package storage persists connection profiles and preferences locally with
 // atomic writes and keeps SASL passwords in a separate 0600 file.
 package storage

@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.1.5-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 [English](README.md) | 简体中文
 
@@ -96,4 +96,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)
+[GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0-or-later）。
+
+第三方依赖的许可归属与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，可通过
+`./scripts/check-licenses.sh` 核查 `go.mod` 直接 / 间接依赖的许可证。

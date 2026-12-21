@@ -1,3 +1,9 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
 package i18n
 
 // Catalog maps Chinese source strings to English translations. It is keyed by
@@ -50,6 +56,7 @@ var Catalog = map[string]string{
 	"JSON 批量编辑":                         "JSON batch edit",
 	"Kafka 协议不暴露 Broker 主机的 CPU、内存与磁盘 IO。可在设置中填写 Prometheus 文本格式的指标端点，例如 JMX Exporter（http://{host}:7071/metrics）或 node_exporter（http://{host}:9100/metrics）；URL 支持 {host} 与 {broker} 占位符，按 Broker 分别抓取。": "The Kafka protocol does not expose broker host CPU, memory, or disk IO. Configure a Prometheus text-format metrics endpoint in Settings, such as JMX Exporter (http://{host}:7071/metrics) or node_exporter (http://{host}:9100/metrics); the URL supports {host} and {broker} placeholders to scrape each broker.",
 	"Kafka 协议可提供 Broker / 分区健康与日志目录容量；CPU、内存、磁盘 IO 与网络来自 Prometheus 文本格式指标源（JMX Exporter、node_exporter 等）。":                                                                                               "The Kafka protocol provides broker/partition health and log directory capacity; CPU, memory, disk IO, and network come from a Prometheus text-format metrics source (JMX Exporter, node_exporter, etc.).",
+	"KafkaDuo 以 GNU AGPL-3.0 协议开源；第三方依赖许可声明见 THIRD_PARTY_NOTICES.md。":                                                                                                                                     "KafkaDuo is licensed under GNU AGPL-3.0; third-party dependency notices are in THIRD_PARTY_NOTICES.md.",
 	"Kafka 版本":    "Kafka version",
 	"Kafka 集群版本":  "Kafka cluster version",
 	"KafkaDuo 备份": "KafkaDuo backup",

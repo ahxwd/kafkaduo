@@ -1,3 +1,9 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
 package uiapp
 
 import (
@@ -347,7 +353,7 @@ func TestSettingsSectionsAndActions(t *testing.T) {
 	}
 	tt.Frame()
 	for _, want := range []string{
-		"关于 KafkaDuo", "更新日志", "官网", "赞助", "开源许可",
+		"关于 KafkaDuo", "更新日志", "官网", "赞助", "开源许可", "THIRD_PARTY_NOTICES.md",
 		"软件更新", "自动检查更新", "更新通道", "检查更新",
 	} {
 		if !tt.HasText(want) {

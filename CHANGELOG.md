@@ -3,6 +3,24 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
+## License update (2026-12-22)
+
+### English
+
+#### License and compliance
+- **License switched to AGPL-3.0**: KafkaDuo is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later). The repository root `LICENSE` contains the full AGPL v3.0 text.
+- **Third-party notices**: added `THIRD_PARTY_NOTICES.md` documenting the license attribution of all upstream Go dependencies (including `github.com/twmb/franz-go` under BSD-3-Clause and `github.com/egoist/mygo` under MIT), with full license texts. Added `scripts/check-licenses.sh` to verify direct and indirect dependencies declared in `go.mod`, plus additional transitive modules in the module graph.
+- **Source headers**: added a short AGPL-3.0 copyright and SPDX header to Go source files while preserving existing build tags and package comments.
+- **UI and docs**: updated README badges and license sections, the in-app About page license tooltip/description, and this changelog.
+
+### 中文
+
+#### 开源协议与合规声明
+- **开源协议切换为 AGPL-3.0**：KafkaDuo 现采用 GNU Affero General Public License v3.0（AGPL-3.0-or-later）。仓库根目录 `LICENSE` 已替换为完整的 AGPL v3.0 文本。
+- **第三方依赖声明**：新增 `THIRD_PARTY_NOTICES.md`，记录全部上游 Go 依赖的许可归属（包括 BSD-3-Clause 的 `github.com/twmb/franz-go` 与 MIT 的 `github.com/egoist/mygo`），并附带完整许可证文本；新增 `scripts/check-licenses.sh`，用于核查 `go.mod` 直接 / 间接依赖及模块图中的其他传递依赖。
+- **源码版权头**：为主要 Go 源码文件补充简短的 AGPL-3.0 版权与 SPDX 头，保留原有构建标签与包注释风格。
+- **界面与文档**：同步更新 README 徽章与许可证章节、应用内「关于」页的协议展示文案，以及本更新日志。
+
 ## v0.1.5 (2026-12-21)
 
 ### English

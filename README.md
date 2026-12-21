@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.1.5-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 English | [简体中文](README.zh-CN.md)
 
@@ -96,4 +96,8 @@ Pull requests are welcome. For larger changes, please open an issue first. Keep 
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-or-later).
+
+Third-party dependency licenses and attributions are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and can be verified with
+`./scripts/check-licenses.sh`.

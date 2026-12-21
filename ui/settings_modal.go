@@ -1,3 +1,9 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
 package uiapp
 
 import (
@@ -846,7 +852,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				"日志", "调试", "调试模式", "反馈", "反馈问题", "压缩", "Issue", "log", "debug", "feedback", "issue", "zip"),
 			newSettingsCategory("about", tr("关于"),
 				"关于", "更新", "升级", "版本", "软件更新", "检查更新", "自动检查更新", "更新通道",
-				"更新日志", "官网", "GitHub", "赞助", "许可", "开源", "开源许可",
+				"更新日志", "官网", "GitHub", "赞助", "许可", "开源", "开源许可", "AGPL", "AGPL-3.0", "第三方", "协议",
 				"about", "update", "upgrade", "version", "website", "sponsor", "license", "changelog"),
 		}
 
@@ -1292,10 +1298,11 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									ui.Button(tr("赞助")).Style(smallBtn).Tooltip(tr("支持 KafkaDuo 的持续开发")).OnClick(func() {
 										openLink("https://github.com/sponsors/ahxwd", tr("无法打开赞助页面"))
 									})
-									ui.Button(tr("开源许可")).Style(smallBtn).Tooltip("Apache-2.0 License").OnClick(func() {
+									ui.Button(tr("开源许可")).Style(smallBtn).Tooltip("GNU AGPL v3.0 License").OnClick(func() {
 										openLink("https://github.com/ahxwd/kafkaduo/blob/main/LICENSE", tr("无法打开开源许可"))
 									})
 								})
+								ui.Text(tr("KafkaDuo 以 GNU AGPL-3.0 协议开源；第三方依赖许可声明见 THIRD_PARTY_NOTICES.md。")).Style(hintStyle, s.LineHeight(1.4), s.Wrap(true))
 							})
 							// Online updates.
 							ui.Dynamic(func() {

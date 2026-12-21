@@ -1,3 +1,9 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
 // Package kafka holds the pure-Go protocol and domain layer of KafkaDuo:
 // profile validation, ZooKeeper discovery, client construction, admin,
 // consume, produce and consumer-group operations. It does not depend on
