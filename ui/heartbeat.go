@@ -173,7 +173,8 @@ func heartbeatInline(st *state.AppState, gd *state.GroupsData, group string) {
 			).Children(func() {
 				ui.Text(tr("Lag / TPS 心跳")).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold), s.NoWrap(true))
 				pill(tr("采样中：等待更多数据"), "")
-				ui.Text(fmt.Sprintf(tr("已记录 %d 个样本 · 刷新消费组列表或详情后积累 2 个以上样本自动绘制趋势折线（窗口最近 %d 分钟）"), len(hb.Samples), mins)).Style(hintStyle, s.LineHeight(1.4))
+				ui.Text(fmt.Sprintf(tr("已记录 %d 个样本 · 最近 %d 分钟"), len(hb.Samples), mins)).Style(hintStyle).
+					Tooltip(tr("刷新消费组列表或详情后积累 2 个以上样本自动绘制趋势折线"))
 			})
 			return
 		}
@@ -191,7 +192,8 @@ func heartbeatInline(st *state.AppState, gd *state.GroupsData, group string) {
 						ui.Text(tr("Lag / TPS 心跳")).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold), s.NoWrap(true))
 						pill(heartbeatTrendLabel(hb.Trend), tone)
 					})
-					ui.Text(fmt.Sprintf(tr("窗口：最近 %d 分钟 · 样本 %d 个（本地内存缓存，无需 Prometheus）"), mins, len(hb.Samples))).Style(hintStyle, s.LineHeight(1.4))
+					ui.Text(fmt.Sprintf(tr("最近 %d 分钟 · 样本 %d 个"), mins, len(hb.Samples))).Style(hintStyle).
+						Tooltip(tr("本地内存缓存，无需 Prometheus"))
 				})
 				ui.Column().Style(s.Gap(space1), s.Grow(1), s.MinWidth(220), s.Align(s.End)).Children(func() {
 					ui.Text(fmt.Sprintf(tr("TPS %s · Lag Δ %+d · 当前 Lag %s"), tpsText, hb.LagDelta, formatCount(hb.LatestLag))).Style(small, s.NoWrap(true))

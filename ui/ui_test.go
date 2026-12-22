@@ -679,7 +679,7 @@ func TestGroupsTabRendering(t *testing.T) {
 
 	for _, want := range []string{
 		"order-consumers", "empty-group", "搜索 Topic 主题", "搜索消费组",
-		"在左侧边栏选择一个消费组查看成员与分区积压",
+		"选择消费组",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q; texts=%q", want, tt.Texts())
@@ -1495,13 +1495,14 @@ func TestGroupsDetailFlatShowsAllPartitions(t *testing.T) {
 			tt.Close()
 			t.Fatalf("partitions table not found at height %.0f; texts=%q", h, tt.Texts())
 		}
-		wantMin := float32(49 + partCount*30 - 2)
-		if r.H < wantMin {
-			t.Errorf("table does not show all %d partitions at height %.0f: rect=%+v want H>=%v", partCount, h, r, wantMin)
+		// The table follows the row count up to the detail cap (12 rows) and
+		// scrolls inside instead of stretching a 20-row list across the page.
+		wantMax := float32(49 + detailTableMaxRows*30 + 2)
+		if r.H > wantMax || r.H < 200 {
+			t.Errorf("table height for %d partitions at window height %.0f = %.1f, want capped <= %.1f", partCount, h, r.H, wantMax)
 		}
-		// The first and last partition rows exist in the flat layout.
-		if !tt.HasText("10.0.0.1") || !tt.HasText(fmt.Sprintf("10.0.0.%d", partCount)) {
-			t.Errorf("first/last partition rows missing at height %.0f; texts=%q", h, tt.Texts())
+		if !tt.HasText("10.0.0.1") {
+			t.Errorf("first partition row missing at height %.0f; texts=%q", h, tt.Texts())
 		}
 		// No collapse/expand controls for the fixed sections.
 		if tt.HasText("▸ 分区") || tt.HasText("▾ 分区") {
@@ -1934,7 +1935,7 @@ func TestHeartbeatEmptyStateSingleLine(t *testing.T) {
 	tt.Frame()
 	for _, want := range []string{
 		"Lag / TPS 心跳", "采样中：等待更多数据", "已记录 1 个样本",
-		"成员（0）", "当前没有活跃成员（消费组可能处于 Empty 状态）。",
+		"成员（0）", "无活跃成员",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("empty heartbeat / member state missing %q; texts=%q", want, tt.Texts())

@@ -103,7 +103,7 @@ func TestBackupDialogPlaintextAndEncrypted(t *testing.T) {
 		tt.Frame()
 	}
 	openBackupFromSettings()
-	for _, want := range []string{"最近备份", "未配置备份密钥", "自动备份：已关闭 · 间隔 24 小时 · 保留 7 份", "立即备份", "另存为 JSON…", "打开备份目录", "备份目录"} {
+	for _, want := range []string{"最近备份", "未配置密钥", "自动备份：已关闭 · 间隔 24 小时 · 保留 7 份", "立即备份", "另存为 JSON…", "打开备份目录", "备份目录"} {
 		if !tt.HasText(want) {
 			t.Errorf("backup dialog missing %q; texts=%q", want, tt.Texts())
 		}
@@ -143,7 +143,7 @@ func TestBackupDialogPlaintextAndEncrypted(t *testing.T) {
 	st.SetBackupKey(nil, "ui-post-quantum-key")
 	tt.Frame()
 	openBackupFromSettings()
-	if !tt.HasText("✓ 已配置备份密钥：敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存") {
+	if !tt.HasText("✓ 已配置密钥 · 后量子加密") {
 		t.Errorf("backup dialog missing configured-key notice; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("立即备份"); err != nil {

@@ -45,15 +45,18 @@ func TestTopicPartitionsTableShowsAllPartitionsFlat(t *testing.T) {
 	if !tt.HasText("共 50 个分区") {
 		t.Fatalf("partition summary missing; texts=%q", tt.Texts())
 	}
-	// The partition table lays out all 50 rows at once (no collapse/expand
-	// control and no capped inner scroll viewport).
+	// The partition table grows with the row count up to the detail cap (12
+	// rows) and then scrolls inside the box; there is still no collapse toggle.
 	tbl, ok := tt.Find("分区水位")
 	if !ok {
 		t.Fatalf("partition table missing; texts=%q", tt.Texts())
 	}
-	wantMin := float32(49 + 50*30 - 2)
-	if tbl.H < wantMin {
-		t.Fatalf("partition table does not show all rows: rect=%+v want H>=%v", tbl, wantMin)
+	wantMax := float32(49 + detailTableMaxRows*30 + 2)
+	if tbl.H > wantMax {
+		t.Fatalf("partition table should cap at %d rows: rect=%+v want H<=%v", detailTableMaxRows, tbl, wantMax)
+	}
+	if tbl.H < 300 {
+		t.Fatalf("partition table height too small for a long list: rect=%+v", tbl)
 	}
 	if tt.HasText("▸ 分区水位") || tt.HasText("▾ 分区水位") {
 		t.Errorf("partition table should have no expand toggle; texts=%q", tt.Texts())

@@ -562,7 +562,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					})
 					ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
 						ui.Column().Style(s.Width(170), s.Gap(4)).Children(func() {
-							ui.Text(tr("环境标识")).Style(fieldLabelStyle)
+							ui.Text(tr("环境标识")).Style(fieldLabelStyle).Tooltip(tr("prod 连接的高危写操作需要输入资源名二次确认；只读模式在界面与状态层同时拦截写操作；顶部警戒边框按环境着色。"))
 							ui.SelectNamed(env, kafka.EnvOptions(), envLabel).Label(tr("环境标识"))
 						})
 						ui.Column().Style(s.Width(200), s.Gap(4)).Children(func() {
@@ -583,7 +583,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					})
 					ui.Column().Style(s.Gap(4)).Children(func() {
 						ui.Text(tr("分组（可选）")).Style(fieldLabelStyle)
-						ui.TextInput(folder).Placeholder(tr("留空表示不分组，可输入新分组名或选择已有分组")).Label(tr("分组")).Style(s.Width(s.Fill))
+						ui.TextInput(folder).Placeholder(tr("留空表示不分组，可输入新分组名或选择已有分组")).Label(tr("分组")).Tooltip(tr("分组仅用于侧边栏归类，不影响连接配置；填写不存在的分组名会在保存时自动创建，留空则显示在顶层。")).Style(s.Width(s.Fill))
 						ui.Dynamic(func() {
 							_ = st.Prefs.Get()
 							_ = st.Profiles.Get()
@@ -601,12 +601,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								}
 							})
 						})
-						ui.Text(tr("分组仅用于侧边栏归类，不影响连接配置；填写不存在的分组名会在保存时自动创建，留空则显示在顶层。")).Style(hintStyle)
 					})
-					ui.Text(tr("环境标识用于展示与风险提示：prod 连接的高危写操作（删 Topic、改配置、加分区、删记录、修改/删除消费组、修改 ACL）需要输入资源名二次确认；只读模式会在界面与状态层同时拦截所有写操作。顶部警戒边框会以醒目的颜色条显示在工作区顶部（默认 prod 红色、预发橙色、测试绿色），也可为单个连接单独指定颜色。")).Style(hintStyle)
-					ui.Text(tr("client.id 为显式客户端标识，会强制写入客户端初始化参数（如 kafkaduo-prod-ops-01），新建连接时自动随机生成且互不相同；Kafka 集群版本限制协议版本上限，支持 0.10.0 至 3.7。")).Style(hintStyle)
-					ui.Switch(allowOverride, tr("允许 ExtraProperties 中的 client.id 覆盖显式 ClientID（默认关闭）"))
-					ui.Text(tr("默认由显式 ClientID 兜底生效；开启后，已启用的扩展属性 client.id 优先。")).Style(hintStyle)
+					ui.Switch(allowOverride, tr("扩展属性 client.id 覆盖显式 ClientID（默认关闭）"))
+					ui.Text(tr("关闭：显式优先 · 开启：扩展属性优先")).Style(hintStyle).Tooltip(tr("默认由显式 ClientID 兜底生效；开启后，已启用的扩展属性 client.id 优先。"))
 				})
 
 				// -- Discovery.
@@ -628,18 +625,17 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					})
 					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						ui.Switch(zkEnabled, tr("ZooKeeper 发现"))
-						ui.Text(tr("可选：可与直连同时启用，通过 <chroot>/brokers/ids/* 发现 Broker")).Style(hintStyle)
+						ui.Text(tr("可与直连并用")).Style(hintStyle)
 					})
 					ui.Show(zkEnabled, func() {
 						ui.Column().Style(s.Gap(4)).Children(func() {
 							ui.Text("ZooKeeper hosts *").Style(fieldLabelStyle)
 							ui.TextInput(zkHosts).Placeholder("zk1:2181,zk2:2181,zk3:2181").Label("ZooKeeper hosts")
 						})
-						ui.Text(tr("多个节点用英文逗号分隔，例如 zk1:2181,zk2:2181,zk3:2181。")).Style(hintStyle)
 						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 								ui.Text(tr("chroot 路径")).Style(fieldLabelStyle)
-								ui.TextInput(zkChroot).Placeholder(tr("/（根路径，默认），或 /kafka")).Label(tr("chroot 路径"))
+								ui.TextInput(zkChroot).Placeholder(tr("/（根路径，默认），或 /kafka")).Label(tr("chroot 路径")).Tooltip(tr("读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers。"))
 							})
 							ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
 								ui.Text(tr("会话超时（毫秒）")).Style(fieldLabelStyle)
@@ -653,7 +649,6 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							}
 							return tr("规范化 chroot：") + c + tr(" → 读取 ") + c + "/brokers/ids/*"
 						}).Style(hintStyle)
-						ui.Text(tr("读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers。")).Style(hintStyle)
 					})
 					ui.Show(connRan, func() {
 						ui.Dynamic(func() {
@@ -708,7 +703,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										ui.Text(detail).Style(s.FontSize(fs(12)), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
 									})
 								}
-								ui.Text(tr("仅探测 TCP 端口连通性（网络 / 端口 / 防火墙），不校验 SASL、TLS 或 Kafka 协议握手。")).Style(hintStyle)
+								ui.Text(tr("仅 TCP 端口探测")).Style(hintStyle).Tooltip(tr("仅探测 TCP 端口连通性（网络 / 端口 / 防火墙），不校验 SASL、TLS 或 Kafka 协议握手。"))
 							})
 						})
 					})
@@ -736,7 +731,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Text(tr("SASL 机制")).Style(fieldLabelStyle)
 								ui.SelectNamed(mechanism, saslMechanisms, mechanismLabel).Label(tr("SASL 机制")).Style(s.Width(220))
 							})
-							ui.Text(tr("支持 PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512；JAAS LoginModule 会自动映射机制。")).Style(hintStyle)
+							ui.Text(tr("PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512")).Style(hintStyle).Tooltip(tr("支持 PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512；JAAS LoginModule 会自动映射机制。"))
 						})
 						ui.Show(func() bool { return security.Get() == kafka.SecuritySASLSSL }, func() {
 							ui.Switch(tlsSkip, tr("跳过 TLS 证书校验（仅用于自签名/测试集群）"))
@@ -756,14 +751,18 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						}).Style(smallBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
 						ui.Text(func() string {
 							if security.Get() == kafka.SecurityPlaintext {
-								return tr("PLAINTEXT 不进行 SASL 认证；粘贴或导入 jaas.conf 后会自动切换为 SASL_PLAINTEXT")
+								return tr("PLAINTEXT 不进行 SASL 认证")
 							}
-							return tr("可选：粘贴或导入 jaas.conf，自动识别机制与用户名/密码")
-						}).Style(hintStyle)
+							return tr("可选 · 自动识别机制与凭据")
+						}).Style(hintStyle).Tooltip(func() string {
+							if security.Get() == kafka.SecurityPlaintext {
+								return tr("粘贴或导入 jaas.conf 后会自动切换为 SASL_PLAINTEXT")
+							}
+							return tr("粘贴或导入 jaas.conf，自动识别机制与用户名/密码")
+						})
 					})
 					ui.Show(jaasOpen, func() {
 						ui.Column().Style(s.Gap(4)).Children(func() {
-							ui.Text(tr("支持 KafkaClient { ... }; 或 sasl.jaas.config 片段；解析后密码仍单独保存在 0600 凭据文件。")).Style(hintStyle, s.LineHeight(1.5))
 							ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label(tr("JAAS 配置")).Style(s.Width(s.Fill))
 							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 								ui.Button(tr("解析并填充")).Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
@@ -797,8 +796,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- ksqlDB integration (optional).
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Text(tr("ksqlDB 集成（可选）")).Style(s.FontWeight(s.Bold))
-					ui.Text(tr("配置 ksqlDB REST 端点后，可在左侧连接树的 ksqlDB 节点中浏览 Streams / Tables / Queries / Topics、查看详情、执行 SQL 并查看实时结果与历史日志。留空则不启用。")).Style(hintStyle, s.LineHeight(1.5))
+					ui.Text(tr("ksqlDB 集成（可选）")).Style(s.FontWeight(s.Bold)).Tooltip(tr("配置 ksqlDB REST 端点后，可在左侧连接树的 ksqlDB 节点中浏览 Streams / Tables / Queries / Topics、查看详情、执行 SQL 并查看实时结果与历史日志。留空则不启用。"))
 					field("ksqlDB URL", tr("例如 http://localhost:8088 或 https://ksqldb.example.com:8088；支持 HTTP Basic 认证与自签名 TLS。"), func() {
 						ui.TextInput(ksqlURL).Placeholder("http://localhost:8088").Label("ksqlDB URL").Style(s.Width(s.Fill))
 					})
@@ -813,7 +811,6 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						})
 					})
 					ui.Switch(ksqlSkip, tr("跳过 ksqlDB TLS 证书校验（仅用于自签名 / 测试环境）"))
-					ui.Text(tr("ksqlDB 密码与 Kafka SASL 密码一样单独保存在 0600 凭据文件，不写入 connections.json。")).Style(hintStyle)
 				})
 
 				// -- ExtraProperties.
@@ -823,7 +820,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Spacer()
 						ui.Switch(jsonMode, tr("JSON 批量编辑"))
 					})
-					ui.Text(tr("按顺序应用；每行可单独启用/禁用。合并优先级（低→高）：默认基线 → 扩展属性 → 表单字段 → 显式 client.id。")).Style(hintStyle)
+					ui.Text(tr("按顺序应用 · 每行可单独启用")).Style(hintStyle).Tooltip(tr("合并优先级（低→高）：默认基线 → 扩展属性 → 表单字段 → 显式 client.id。"))
 
 					ui.Show(func() bool { return !jsonMode.Get() }, func() {
 						ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
@@ -903,7 +900,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								jsonText.Set(kafka.FormatExtraPropertiesJSON(items))
 								jsonErr.Set("")
 							})
-							ui.Text(tr("支持 JSON 对象（{\"key\":\"value\"}）或 ExtraPropItem 数组。")).Style(hintStyle)
+							ui.Text(tr("JSON 对象或 ExtraPropItem 数组")).Style(hintStyle).Tooltip(tr("支持 JSON 对象（{\"key\":\"value\"}）或 ExtraPropItem 数组。"))
 						})
 						errorBanner(func() string { return jsonErr.Get() })
 					})
@@ -938,7 +935,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Text(tr("client.id 当前由扩展属性覆盖（") + pv.clientID + "）。").Style(hintStyle)
 							}
 							if len(pv.unmapped) > 0 {
-								ui.Text(tr("以下扩展属性当前客户端没有直接映射，会保留在配置与导出中但不会传递给 franz-go：") + strings.Join(pv.unmapped, ", ")).Style(hintStyle)
+								ui.Text(tr("未映射：") + strings.Join(pv.unmapped, ", ")).Style(hintStyle).Tooltip(tr("以下扩展属性当前客户端没有直接映射，会保留在配置与导出中但不会传递给 franz-go。"))
 							}
 							for _, pr := range pv.problems {
 								tone := s.Palette.Danger
@@ -964,7 +961,6 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						})
 						ui.Button(tr("测试连接")).Style(smallBtn).Disabled(testing).OnClick(testConn)
 					})
-					ui.Text(tr("启用 ZooKeeper 发现时会分步展示“ZooKeeper 连通与 chroot 节点发现”与“Kafka Broker 握手与元数据”；同时配置 Broker 直连时会合并两者地址，便于定位问题。")).Style(hintStyle)
 					ui.Show(testRan, func() {
 						ui.Dynamic(func() {
 							ok := testOK.Get()
@@ -1012,7 +1008,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Text(msg).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
 						return
 					}
-					ui.Text(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。")).Style(hintStyle)
+					ui.Text(tr("双击连接行即可连接")).Style(hintStyle).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))
 				})
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)

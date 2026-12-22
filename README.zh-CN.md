@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.1.5-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.6-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -15,14 +15,16 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 ## 为什么选择 KafkaDuo
 
-- **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo；合并顶栏、对齐图标动作与工作区顶部环境警戒线、带实时 RSS / CPU 与一键内存释放的紧凑状态栏，以及从 1040px 窗口起自适应的两列概览网格。
-- **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`；最多 2000 个连接可放入三层嵌套文件夹，支持带进度与取消的批量连接 / 一键断连（断连即丢弃会话数据、不保存），文件夹可在侧栏底部内联创建。
+- **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo；合并顶栏、对齐图标动作与工作区顶部环境警戒线、带实时 RSS / CPU 与一键内存释放的紧凑状态栏，以及从 1040px 窗口起自适应的两列概览网格。卡片、表格与详情区按内容动态计算高度 —— 空态与单行自动收缩不留大片空白，长列表封顶后在表内滚动，窄窗优先折叠次要行；文案精简为「动作 + 状态 + 数字」，解释说明收进 Tooltip。
+- **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`；最多 2000 个连接与 200 个文件夹可放入三层嵌套文件夹，支持带进度与取消的批量连接 / 一键断连（断连即丢弃会话数据、不保存），文件夹可在侧栏底部内联创建。
+- **批量连接治理** — 独立工作区页面集中处理批量连接操作：批量修改环境标签 / 只读开关 / ZooKeeper 超时（带受影响预览与高风险二次确认）、批量重命名（前后缀、序号模板或查找替换，实时提示重名冲突）、受控并发的连通性检测（结果写入通知中心）、两个连接间的只读 Topic 配置对比、无效连接清理，以及不含凭据的 JSON 模板导入导出（跳过 / 重命名 / 合并冲突策略）。
 - **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等；Tab 支持关闭左侧 / 右侧与可过滤的「全部标签」切换器。
 - **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲。
 - **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
 - **消费组尽在掌控** — Lag / TPS 心跳趋势、Lag 快照与追平时间估算、逐分区 Offset 修改与空消费组清理。
 - **默认安全** — 环境标识、只读连接、高危操作确认、凭据在 Unix 上隔离保存在 `0600` 文件中、在 Windows 上使用 DPAPI 加密，可选后量子加密备份（ML-KEM-768 + AES-256-GCM，Argon2id 派生密钥），以及支持 Touch ID / Windows Hello 的应用锁。应用内更新使用官方 SHA-256 校验值验证每个安装包，且仅接受 HTTPS 镜像。
 - **个性化外观** — 按浅色 / 深色分组展示的多套主题、内置与自定义应用图标、字体、字号、界面缩放、窗口透明度，以及完整的中文 / English 界面切换。
+- **深度诊断** — 调试模式提供实时日志预览、日志导出，以及带文件校验的 CPU / 堆 / Goroutine pprof 剖析导出。
 
 ## 界面预览
 
@@ -31,6 +33,8 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 | ![Topic 分区水位与分布可视化](docs/screenshots/zh-CN/02-topic.png) | ![消息浏览与解码后的 JSON 详情](docs/screenshots/zh-CN/03-messages.png) |
 | **消费组积压与趋势** | **设置中心** |
 | ![消费组积压、趋势与分区积压表](docs/screenshots/zh-CN/04-group.png) | ![设置：主题、图标、语言与显示布局](docs/screenshots/zh-CN/05-settings.png) |
+| **批量连接治理** | **连接配置弹窗** |
+| ![批量连接治理页面与属性修改](docs/screenshots/zh-CN/06-governance.png) | ![新建连接弹窗：发现方式、认证与扩展属性](docs/screenshots/zh-CN/07-connection.png) |
 
 ## 下载
 
@@ -38,10 +42,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 | 平台 | 安装包（需安装） | 免安装版（解压即用） | 说明 |
 | --- | --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-0.1.5-arm64.dmg` | `kafkaduo-0.1.5-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| macOS（Intel） | `kafkaduo-0.1.5-amd64.dmg` | `kafkaduo-0.1.5-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.5-amd64.exe` | `kafkaduo-0.1.5-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.5_amd64.deb`、`kafkaduo-0.1.5-1.x86_64.rpm` | `kafkaduo-0.1.5-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
+| macOS（Apple Silicon） | `kafkaduo-0.1.6-arm64.dmg` | `kafkaduo-0.1.6-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| macOS（Intel） | `kafkaduo-0.1.6-amd64.dmg` | `kafkaduo-0.1.6-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.6-amd64.exe` | `kafkaduo-0.1.6-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.6_amd64.deb`、`kafkaduo-0.1.6-1.x86_64.rpm` | `kafkaduo-0.1.6-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
 
 历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
@@ -81,12 +85,13 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 ## 文档
 
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明。
+- [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、护栏防绕过门禁与发布阻断红线。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
 
 ## 参与贡献
 
-欢迎提交 Pull Request；较大改动请先开 Issue 讨论。请保持协议层不依赖 UI、日志与导出不泄露凭据，并在提交前运行 `gofmt`、`go vet ./...`、`go tool mygo vet .` 与 `go test ./...`。
+欢迎提交 Pull Request；较大改动请先开 Issue 讨论。请保持协议层不依赖 UI、日志与导出不泄露凭据，并在提交前运行 `gofmt`、`go vet ./...`、`go tool mygo vet .`、`go test ./...` 与 `./scripts/check-licenses.sh`（`./scripts/qa-gate.sh` 可一键串联上述检查并包含 `-race`）。
 
 ## 致谢
 

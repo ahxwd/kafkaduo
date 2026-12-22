@@ -575,7 +575,7 @@ func TestGroupVizGridAndHeartbeatSplit(t *testing.T) {
 	}
 
 	// Heartbeat header: hint on the left, metrics on the right, no overlap.
-	hint, ok := tt.Find("窗口：最近 5 分钟 · 样本 2 个（本地内存缓存，无需 Prometheus）")
+	hint, ok := tt.Find("最近 5 分钟 · 样本 2 个")
 	if !ok {
 		t.Fatalf("heartbeat window hint missing; texts=%q", tt.Texts())
 	}
@@ -631,7 +631,7 @@ func TestHeartbeatEmptyStateCentered(t *testing.T) {
 	if !ok {
 		t.Fatalf("heartbeat empty pill missing; texts=%q", tt.Texts())
 	}
-	hint, ok := tt.Find("已记录 0 个样本 · 刷新消费组列表或详情后积累 2 个以上样本自动绘制趋势折线（窗口最近 5 分钟）")
+	hint, ok := tt.Find("已记录 0 个样本 · 最近 5 分钟")
 	if !ok {
 		t.Fatalf("heartbeat empty hint missing; texts=%q", tt.Texts())
 	}

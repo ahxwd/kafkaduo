@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -266,14 +267,36 @@ func rebuildStyles() {
 	)
 }
 
-// field wraps a label, control and optional hint in a column.
+// visibleHintRunes is the longest helper sentence still shown inline. Longer
+// explanations fold into the label's tooltip so forms read as label + control
+// while the full rationale stays one hover away.
+const visibleHintRunes = 28
+
+// labelledText renders a form/settings label. A hint longer than
+// visibleHintRunes is attached as its tooltip instead of printing a paragraph.
+func labelledText(label, hint string, style s.Attr) {
+	if hint != "" && utf8.RuneCountInString(hint) > visibleHintRunes {
+		ui.Text(label).Style(style).Tooltip(hint)
+		return
+	}
+	ui.Text(label).Style(style)
+}
+
+// inlineHint prints a hint line only when it is short enough to stay a phrase.
+func inlineHint(hint string, attrs ...s.Attr) {
+	if hint == "" || utf8.RuneCountInString(hint) > visibleHintRunes {
+		return
+	}
+	ui.Text(hint).Style(append([]s.Attr{hintStyle}, attrs...)...)
+}
+
+// field wraps a label, control and optional hint in a column. Long hints live
+// in the label tooltip; only short ones print below the control.
 func field(label string, hint string, control func()) {
 	ui.Column().Style(s.Gap(space1)).Children(func() {
-		ui.Text(label).Style(fieldLabelStyle)
+		labelledText(label, hint, fieldLabelStyle)
 		control()
-		if hint != "" {
-			ui.Text(hint).Style(hintStyle)
-		}
+		inlineHint(hint)
 	})
 }
 

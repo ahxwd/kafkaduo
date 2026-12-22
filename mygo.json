@@ -1,7 +1,7 @@
 {
   "name": "KafkaDuo",
   "identifier": "dev.kafkaduo.app",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "out": "build",
   "linux": {
     "formats": ["deb", "rpm"]

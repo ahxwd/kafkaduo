@@ -41,7 +41,7 @@ func TestGenerateScreenshots(t *testing.T) {
 		{"en-US", "en"},
 	}
 	for _, lang := range langs {
-		for _, shot := range []string{"01-overview", "02-topic", "03-messages", "04-group", "05-settings"} {
+		for _, shot := range []string{"01-overview", "02-topic", "03-messages", "04-group", "05-settings", "06-governance", "07-connection"} {
 			st := screenshotState(t, lang.code, shot)
 			tt := ui.NewTester(func() { Root(st) }, 1440, 900)
 			tt.Frame()
@@ -52,6 +52,30 @@ func TestGenerateScreenshots(t *testing.T) {
 			}
 			if shot == "02-topic" || shot == "03-messages" {
 				seedTopicScreenshot(t, st, shot)
+				tt.Frame()
+			}
+			if shot == "06-governance" {
+				openGovernance(st, &governanceRequest{
+					Tab: "edit",
+					IDs: []string{"conn-orders", "conn-analytics", "conn-payments", "conn-search"},
+				})
+				tt.Frame()
+			}
+			if shot == "07-connection" {
+				newLabel, nameLabel := "新建连接", "连接名称"
+				if lang.code == "en-US" {
+					newLabel, nameLabel = "New Connection", "Connection name"
+				}
+				if err := tt.Click(newLabel); err != nil {
+					t.Fatalf("open connection dialog: %v", err)
+				}
+				tt.Frame()
+				if err := tt.Click(nameLabel); err == nil {
+					tt.Type("Order Platform")
+				}
+				if err := tt.Click("bootstrap.servers"); err == nil {
+					tt.Type("127.0.0.1:19092")
+				}
 				tt.Frame()
 			}
 			img := tt.Image()
@@ -106,7 +130,27 @@ func screenshotState(t *testing.T, lang, shot string) *state.AppState {
 	st.Prefs.Set(prefs)
 	p1.Folder = "Production"
 	p2.Folder = "Staging"
-	st.Profiles.Set([]kafka.ClusterProfile{p1, p2})
+	profiles := []kafka.ClusterProfile{p1, p2}
+	if shot == "06-governance" {
+		// A richer tree makes the batch-governance selection list meaningful.
+		extra := []struct {
+			id, name, address, folder string
+			env                       string
+		}{
+			{"conn-payments", "Payments Gateway", "10.0.0.31:9092", "Production/Payments", kafka.EnvProd},
+			{"conn-search", "Search Cluster", "10.0.0.42:9092", "Staging/Search", kafka.EnvStaging},
+			{"conn-dev", "Dev Sandbox", "10.0.0.53:9092", "Sandbox", kafka.EnvDev},
+		}
+		prefs = st.Prefs.Peek()
+		prefs.ConnectionFolders = []string{"Production", "Production/Payments", "Staging", "Staging/Search", "Sandbox"}
+		st.Prefs.Set(prefs)
+		for _, e := range extra {
+			p := kafka.NewProfile()
+			p.ID, p.Name, p.BootstrapServers, p.Folder, p.Env = e.id, e.name, e.address, e.folder, e.env
+			profiles = append(profiles, p)
+		}
+	}
+	st.Profiles.Set(profiles)
 	st.ActiveProfileID.Set(p1.ID)
 	st.ConnStates.Set(map[string]state.ConnState{
 		p1.ID: {Status: state.StatusConnected, Message: "已连接", Brokers: 1, Topics: 6},

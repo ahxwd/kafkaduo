@@ -392,6 +392,9 @@ func (s *AppState) OpenKSQLDBTab(c *ui.Context) {
 		return
 	}
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	if _, created := s.ensureSingletonTab(TabKSQLDB, p.ID, "ksqldb:"+p.ID, "ksqlDB"); created {
 		s.maybeLoadKSQLDB(c, p)
 	} else {

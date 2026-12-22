@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.5">
-  <script src="/assets/js/theme.js?v=0.1.5"></script>
-  <script src="/assets/js/main.js?v=0.1.5" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.6">
+  <script src="/assets/js/theme.js?v=0.1.6"></script>
+  <script src="/assets/js/main.js?v=0.1.6" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,8 +49,8 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.5",
-    "datePublished": "2026-12-22",
+    "softwareVersion": "0.1.6",
+    "datePublished": "2026-12-23",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["zh-CN", "en"],
@@ -62,7 +62,9 @@
       "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/02-topic.png",
       "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/03-messages.png",
       "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/04-group.png",
-      "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/05-settings.png"
+      "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/05-settings.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/06-governance.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/07-connection.png"
     ],
     "author": {"@type": "Organization", "name": "KafkaDuo", "url": "https://github.com/ahxwd/kafkaduo"}
   }
@@ -139,9 +141,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.5 已发布</span>
+            <span class="pill-strong">v0.1.6 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">合并顶栏 · 应用内更新</span>
+            <span class="pill-extra">批量治理 · 动态高度</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -190,15 +192,15 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
             <h3>原生渲染，轻而快</h3>
-            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏与对齐的图标动作、右侧工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放。</p>
+            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏与对齐的图标动作、右侧工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放。卡片与表格按内容动态计算高度：空态自动收缩、长列表封顶后在表内滚动、窄窗优先折叠次要行，解释说明收进 Tooltip。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
-            <h3>接入与认证</h3>
-            <p>Broker 直连与 ZooKeeper 发现可组合；支持 PLAINTEXT / SASL_PLAINTEXT / SASL_SSL、PLAIN、SCRAM-SHA-256 / 512、JAAS 导入与 Kafka 0.10.0–3.7。</p>
+            <h3>接入、认证与批量治理</h3>
+            <p>Broker 直连与 ZooKeeper 发现可组合；支持 PLAINTEXT / SASL_PLAINTEXT / SASL_SSL、PLAIN、SCRAM-SHA-256 / 512、JAAS 导入与 Kafka 0.10.0–3.7。批量治理页支持属性修改、批量重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板导入导出；最多 2000 连接 / 200 文件夹、三层嵌套。</p>
           </article>
 
           <article class="feature-card">
@@ -242,6 +244,11 @@
           <li>全部标签过滤切换器</li>
           <li>通知中心</li>
           <li>Lag 快照对比</li>
+          <li>批量连接治理</li>
+          <li>无凭据连接模板</li>
+          <li>Topic 配置对比</li>
+          <li>pprof 剖析导出</li>
+          <li>动态卡片高度</li>
           <li>主题浅 / 深分组</li>
           <li>自定义应用图标</li>
           <li>字体与界面缩放</li>
@@ -328,6 +335,34 @@
             <span class="shot-meta">
               <strong>设置中心</strong>
               <span>按系统 / 浅色 / 深色分组的主题、自定义应用图标、语言与显示选项。</span>
+            </span>
+          </button>
+
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/zh-CN/06-governance.png" data-title="批量连接治理" data-desc="批量属性修改、重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板。">
+            <span class="shot-img">
+              <img src="/assets/img/screenshots/zh-CN/06-governance.png" width="1440" height="900" loading="lazy" decoding="async" alt="KafkaDuo 批量连接治理页面截图">
+              <span class="shot-zoom" aria-hidden="true">
+                <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
+                点击放大
+              </span>
+            </span>
+            <span class="shot-meta">
+              <strong>批量连接治理</strong>
+              <span>批量属性修改、重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板。</span>
+            </span>
+          </button>
+
+          <button class="shot" type="button" data-shot="/assets/img/screenshots/zh-CN/07-connection.png" data-title="连接配置弹窗" data-desc="Broker / ZooKeeper 发现、SASL / TLS 认证、ksqlDB 与扩展属性及实时生效配置预览。">
+            <span class="shot-img">
+              <img src="/assets/img/screenshots/zh-CN/07-connection.png" width="1440" height="900" loading="lazy" decoding="async" alt="KafkaDuo 新建连接弹窗：发现方式、安全认证与扩展属性">
+              <span class="shot-zoom" aria-hidden="true">
+                <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
+                点击放大
+              </span>
+            </span>
+            <span class="shot-meta">
+              <strong>连接配置弹窗</strong>
+              <span>Broker / ZooKeeper 发现、SASL / TLS 认证、ksqlDB 与扩展属性及实时生效配置预览。</span>
             </span>
           </button>
         </div>
@@ -434,7 +469,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.5 已发布：合并顶栏、应用内更新与镜像加速、瘦身侧栏、重排状态栏与两列概览网格——安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.6 已发布：按内容动态计算高度与精简文案、全新批量连接治理页（属性修改、批量重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板）、pprof 剖析导出与全面测试——安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -490,7 +525,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.5</span>
+            <span>当前版本 v0.1.6</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -513,18 +548,17 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.5</span>
-            <span class="release-date">2026-12-22</span>
+            <span class="release-ver">v0.1.6</span>
+            <span class="release-date">2026-12-23</span>
             <span class="release-tag">最新</span>
           </div>
           <ul>
-            <li><strong>合并顶栏与工作区警戒线</strong>：移除独立第二行标题栏——侧栏动作（新建连接、折叠）、Tab 与原生窗口按钮在 y=0 同行对齐并分别适配 macOS / Windows / Linux 安全区，移除重复的顶栏搜索图标；4px 环境警戒线改为展示在右侧工作区顶部，不再与窗口按钮颜色冲突。</li>
-            <li><strong>侧栏瘦身、底部内联文件夹与状态栏重排</strong>：移除底部资源摘要；新建文件夹改为侧边栏最底部的内联表单（不再弹出模态框，侧栏收起时隐藏并取消未完成输入）；状态栏左侧展示活跃连接状态，中右侧显示实时 RSS / CPU 与一键「释放」，最右侧固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点组，在所有 Tab 与弹窗之上始终可点击。</li>
-            <li><strong>三层文件夹、批量连接与一键断连</strong>：连接与文件夹最多三层嵌套（上限提升至 2000 连接 / 200 文件夹）；连接文件夹时以受控并发遍历嵌套连接，支持进度与取消；断连文件夹会丢弃全部运行时 / 缓存会话数据（不保存），并保留已保存的连接配置。</li>
-            <li><strong>新建 Topic 与 Tab 管理</strong>：可从侧栏或概览页直接新建 Topic，预填分区 / 副本 / 常用配置；Tab 带环境消歧信息，支持右键关闭左侧 / 右侧与可过滤的「全部标签」切换器。</li>
-            <li><strong>两列概览网格与通知中心</strong>：「磁盘与日志目录」与「Brokers」按 <code>1.35fr : 1fr</code> 响应式网格排布；铃铛面板聚合内存释放、更新结果、加载错误与连接失败，并显示未读计数。</li>
-            <li><strong>WSClock 内存调度与客户端内更新</strong>：空闲连接状态按需换出并重水合，指标历史使用隔离的 90 点环形缓冲；更新弹窗支持客户端内下载并覆盖安装、镜像加速与直连自动回退。</li>
-            <li><strong>AGPL-3.0 与质量门禁</strong>：采用 AGPL-3.0-or-later 并附带第三方声明；新增布局几何回归测试，覆盖多种分辨率与高 DPI 缩放下的窗口控制按钮、图标对齐、工作区顶部警戒线、状态栏锚点与侧栏底部内联新建文件夹。</li>
+            <li><strong>按内容动态计算高度与精简文案</strong>：概览卡片、分区水位、消费组成员 / 积压 / 快照表与倾斜诊断表改为按行数动态计算高度——空态与单行自动收缩、宽屏概览卡片顶部对齐、长列表封顶为概览 8 行 / 详情 12 行（小于 1180px 窄窗降为 5 / 7 行）并在表内滚动。副标题、空态与进度只保留「动作 + 状态 + 数字」，解释收进 Tooltip，中英文目录同步并由测试守卫。</li>
+            <li><strong>批量连接治理页</strong>：新增独立工作区页面与六个工具——批量修改环境 / 只读 / ZooKeeper 超时（带受影响预览与高风险二次确认）；批量重命名（前后缀、序号模板、查找替换）并实时检查重名冲突；受控并发 6、20 秒超时、仅元数据握手的连通性检测并回写通知中心；两个连接间的只读 Topic 配置对比与差异高亮。</li>
+            <li><strong>无凭据模板与无效连接清理</strong>：按所选 / 全部 / 文件夹 / 单个连接导出 JSON 模板，严格剔除密码、Token、认证头与 JAAS；导入时内联预览并支持跳过 / 重命名 / 合并冲突策略，校验 16 MiB、3 层文件夹深度与 2000 连接 / 200 文件夹上限；扫描并清理无效连接，在线连接自动跳过，包含生产或只读连接时要求高风险确认。</li>
+            <li><strong>pprof 剖析诊断</strong>：调试模式新增 CPU 采样（1–60 秒）以及堆、Goroutine 剖析导出，均带文件校验并写入调试日志。</li>
+            <li><strong>平台与安全基础</strong>：合并顶栏、工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放及固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点、三层嵌套文件夹与批量连接 / 一键断连、WSClock 内存调度器、按 <code>SHA256SUMS.txt</code> 校验且仅允许 HTTPS 镜像的应用内更新，以及 AGPL-3.0-or-later 许可与第三方声明。</li>
+            <li><strong>质量门禁</strong>：新增测试覆盖动态高度的空态 / 上限 / 窄窗折叠、0 / 1 / 200 / 2000 / 2001 容量边界矩阵、损坏备份恢复、一键内存释放与堆回落、i18n 字面量 key 覆盖率以及治理页护栏矩阵；中英文共 14 张截图（每种语言 7 张）以 1440×900 重新生成。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -569,6 +603,7 @@
             <div class="faq-a">
               <p>开启只读后，界面会禁用所有写操作，状态层与 Kafka 协议层也会同步兜底拦截，即使绕过界面也无法写入。</p>
               <p>连接标记为 prod 时，编辑配置、增加分区、删除记录、修改 Offset、编辑 ACL 等高危操作需要输入 Topic 名或消费组 ID 才能执行；删除 Topic 与消费组始终需要手动输入「确认」。</p>
+              <p>批量连接治理沿用同一套护栏：关闭只读或强制设为生产需要二次确认，模板合并保留现有凭据与护栏标记，无效连接清理会自动跳过在线连接。</p>
             </div>
           </details>
 
@@ -609,7 +644,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
           <div class="footer-badges">
-            <span>v0.1.5</span>
+            <span>v0.1.6</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

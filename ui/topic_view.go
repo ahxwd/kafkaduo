@@ -260,8 +260,9 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
 		ui.Text(tr("删除 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"), tab.Topic)).
-			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger))
+		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？"), tab.Topic)).
+			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger)).
+			Tooltip(tr("该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"))
 		deleteConfirmField(deleteTyped)
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set(false) })
@@ -379,7 +380,8 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		panel.Label(tr("删除记录"))
 		panel.Style(s.Width(500), s.Padding(18), s.Gap(12))
 		ui.Text(tr("删除记录")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("删除 Offset 小于指定位点的记录，会推进分区的 Log Start Offset，删除后的消息无法再被消费。")).Style(hintStyle)
+		ui.Text(tr("推进 Log Start Offset · 不可恢复")).Style(hintStyle).
+			Tooltip(tr("删除 Offset 小于指定位点的记录，删除后的消息无法再被消费。"))
 		ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
 			ui.Column().Style(s.Gap(4)).Children(func() {
 				ui.Text(tr("目标分区")).Style(fieldLabelStyle)
@@ -390,7 +392,8 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.TextInput(deleteRecordsBefore).Placeholder(tr("非负整数，例如 1000")).Label(tr("删除位点")).Style(s.Width(s.Fill))
 			})
 		})
-		ui.Text(tr("位点超过分区 Log End 时按 Log End 处理（即清空该分区全部记录）。")).Style(hintStyle)
+		ui.Text(tr("超过 Log End 时按 Log End 处理")).Style(hintStyle).
+			Tooltip(tr("位点超过分区 Log End 时按 Log End 处理（即清空该分区全部记录）。"))
 		if needDelRecTyped {
 			prodConfirmField(deleteRecordsTyped, "Topic", tab.Topic)
 		}
@@ -481,7 +484,7 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 			ui.Text(tr("分区（Partitions）")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(func() string {
 				if len(d.Partitions.Get()) == 0 {
-					return tr("暂无分区信息，点击右上角“刷新水位”重新加载")
+					return tr("暂无分区")
 				}
 				unhealthy := 0
 				for _, p := range d.Partitions.Get() {
@@ -490,9 +493,9 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 					}
 				}
 				if unhealthy > 0 {
-					return fmt.Sprintf(tr("共 %d 个分区 · %d 个分区 ISR 异常"), len(d.Partitions.Get()), unhealthy)
+					return fmt.Sprintf(tr("共 %d 个分区 · %d 个异常"), len(d.Partitions.Get()), unhealthy)
 				}
-				return fmt.Sprintf(tr("共 %d 个分区 · Start/End Offset 与消息总数"), len(d.Partitions.Get()))
+				return fmt.Sprintf(tr("共 %d 个分区"), len(d.Partitions.Get()))
 			}).Style(hintStyle)
 			ui.Spacer()
 			ui.Button(tr("增加分区")).Style(ghostBtn).Disabled(readOnly).Tooltip(addTip).OnClick(func() {
@@ -514,12 +517,10 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 			if len(parts) == 0 {
 				return
 			}
-			// 16px table box padding + 33px header/divider + 30px rows keeps
-			// every partition visible without an inner scrollbar.
-			height := float32(49 + len(parts)*30)
-			if height < 82 {
-				height = 82
-			}
+			// Height tracks the partition count and caps at the detail row cap;
+			// long partition lists scroll inside the table instead of pushing
+			// the rest of the page far down.
+			height := fitTableHeight(len(parts), 30, 1, fitCap(detailTableMaxRows, detailTableMaxRowsNarrow))
 			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 				cols := []ui.TableColumn{
 					{Title: "Partition", Width: 86, MinWidth: 86, Align: s.End},
@@ -582,8 +583,8 @@ func skewReportCard(d *state.TopicData) {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("分区倾斜诊断")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
 				pill(label, tone)
-				ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 总消息 %s · 总大小 %s · 阈值 %.1f× 平均占比"),
-					len(rep.Partitions), formatExact(rep.TotalCount), formatBytes(rep.TotalBytes), rep.Threshold)).Style(hintStyle)
+				ui.Text(fmt.Sprintf(tr("总消息 %s · 总大小 %s · 阈值 %.1f×"),
+					formatExact(rep.TotalCount), formatBytes(rep.TotalBytes), rep.Threshold)).Style(hintStyle)
 				if len(rep.Skewed) > 0 {
 					pill(fmt.Sprintf(tr("倾斜分区：%s"), joinInts(rep.Skewed)), tone)
 				}
@@ -600,18 +601,22 @@ func skewReportCard(d *state.TopicData) {
 				hint = tr("消息条数与字节量都明显倾斜：可能是 Key 分布问题叠加超大消息，建议同时检查 Key 分布与单条消息大小。")
 			}
 			if hint != "" {
-				ui.Text(hint).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(s.Palette.Warning), s.LineHeight(1.45))
+				short := tr("分布不均")
+				switch rep.Hint {
+				case kafka.SkewHintKey:
+					short = tr("Key 分布问题")
+				case kafka.SkewHintSize:
+					short = tr("大消息集中")
+				case kafka.SkewHintMixed:
+					short = tr("Key 与大消息叠加")
+				}
+				ui.Text(short).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(s.Palette.Warning)).Tooltip(hint)
 			}
 			if rep.BytesError != "" {
 				ui.Text(tr("未能获取分区磁盘大小，以下仅按消息条数诊断：") + rep.BytesError).Style(hintStyle)
 			}
 			rows := rep.Partitions
-			// 16px table box padding + 33px header/divider + 26px rows keeps
-			// every partition row visible; the surrounding page scrolls.
-			height := float32(50 + len(rows)*26)
-			if height < 82 {
-				height = 82
-			}
+			height := fitTableHeight(len(rows), 26, 1, fitCap(10, 6))
 			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 				cols := []ui.TableColumn{
 					{Title: "Partition", Width: 92, MinWidth: 92, Align: s.End},

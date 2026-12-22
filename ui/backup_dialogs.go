@@ -66,12 +66,12 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 		}
 
 		ui.Text(tr("备份")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("备份包含全部连接配置、SASL 密码、JAAS 配置、ksqlDB 凭据、偏好设置与更新 Token，保存为一个 JSON 文件。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("单个 JSON 文件")).Style(hintStyle).Tooltip(tr("备份包含全部连接配置、SASL 密码、JAAS 配置、ksqlDB 凭据、偏好设置与更新 Token，保存为一个 JSON 文件。"))
 		ui.Dynamic(func() {
 			if strings.TrimSpace(st.BackupKey.Get()) != "" {
-				ui.Text(tr("✓ 已配置备份密钥：敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+				ui.Text(tr("✓ 已配置密钥 · 后量子加密")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success)).Tooltip(tr("敏感内容使用 ML-KEM-768 + AES-256-GCM 后量子加密保存"))
 			} else {
-				ui.Text(tr("未配置备份密钥：备份将以明文 JSON 保存。可在 设置 → 备份与恢复 中配置后量子加密密钥。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning))
+				ui.Text(tr("未配置密钥 · 明文 JSON")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning)).Tooltip(tr("可在 设置 → 备份与恢复 中配置后量子加密密钥。"))
 			}
 		})
 		ui.Text(func() string {
@@ -87,7 +87,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 		}
 		ui.Text(tr("最近备份")).Style(sectionTitle)
 		ui.Show(func() bool { return len(backups.Get()) == 0 }, func() {
-			ui.Text(tr("还没有备份文件。点击“立即备份”创建第一份备份。")).Style(hintStyle)
+			ui.Text(tr("暂无备份 · 点击“立即备份”")).Style(hintStyle)
 		})
 		ui.Show(func() bool { return len(backups.Get()) > 0 }, func() {
 			ui.Box().Style(s.Width(s.Fill), s.MaxHeight(160), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
@@ -211,7 +211,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 		}
 
 		ui.Text(tr("恢复备份")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("恢复会先断开所有现有连接并关闭标签页，然后用备份中的连接、凭据与偏好设置替换当前配置。恢复后不会自动连接集群。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("恢复会替换当前配置 · 不自动连接")).Style(hintStyle).Tooltip(tr("恢复会先断开所有现有连接并关闭标签页，然后用备份中的连接、凭据与偏好设置替换当前配置。"))
 		ui.TextArea(text).Placeholder(tr("粘贴 kafkaduo-backup.json 的内容…")).Lines(6, 12).Label(tr("备份 JSON")).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(260), s.Gap(space1)).Children(func() {
@@ -243,7 +243,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 		ui.Show(func() bool { return meta.Get() != "" }, func() {
 			ui.Text(func() string { return tr("文件信息：") + meta.Get() }).Style(hintStyle)
 		})
-		ui.Text(tr("加密备份必须填写创建备份时的同一密钥（或事先在设置中配置相同密钥）；明文备份无需密钥。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("加密备份需同一密钥")).Style(hintStyle).Tooltip(tr("加密备份必须填写创建备份时的同一密钥（或事先在设置中配置相同密钥）；明文备份无需密钥。"))
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(tr("恢复会覆盖当前全部连接与设置")).Style(tiny, muted)

@@ -491,7 +491,7 @@ func TestProdTypedConfirmGroupDialogs(t *testing.T) {
 			t.Fatalf("click delete group: %v (texts=%q)", err, tt.Texts())
 		}
 		tt.Frame()
-		if !tt.HasText("确定要删除消费组 “empty-group” 吗？仅非活跃的空消费组可以删除") {
+		if !tt.HasText("删除消费组 “empty-group”？") {
 			t.Fatalf("delete group dialog missing; texts=%q", tt.Texts())
 		}
 		if !tt.HasText("删除操作不可恢复：请输入“确认”以继续。") {
@@ -820,7 +820,7 @@ func TestGroupLagSnapshotUI(t *testing.T) {
 	if snap == nil || snap.Group != "lag-group" || snap.TotalLag != 120 {
 		t.Fatalf("snapshot = %+v", snap)
 	}
-	for _, want := range []string{"已保存 Lag 快照", "lag-group · 总 Lag 120 · 2 个分区", "Lag 基线", "清除快照", "基线总 Lag 120 · 当前 120", "总 Lag Δ +0", "点击“查看快照…”可查看逐分区基线明细"} {
+	for _, want := range []string{"已保存 Lag 快照", "lag-group · 总 Lag 120 · 2 个分区", "Lag 基线", "清除快照", "基线总 Lag 120 · 当前 120", "总 Lag Δ +0", "Δ = 当前 − 基线"} {
 		if !tt.HasText(want) {
 			t.Errorf("snapshot UI missing %q; texts=%q", want, tt.Texts())
 		}
@@ -915,7 +915,7 @@ func TestDeleteGroupDialogAndDisabledState(t *testing.T) {
 		t.Fatalf("click delete group: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("确定要删除消费组 “empty-group” 吗？仅非活跃的空消费组可以删除") {
+	if !tt.HasText("删除消费组 “empty-group”？") {
 		t.Fatalf("delete dialog missing; texts=%q", tt.Texts())
 	}
 	if !tt.HasText("Empty · 0 个成员") {

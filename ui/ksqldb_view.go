@@ -86,7 +86,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Show(krt.Loading, func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Spinner().Style(s.Width(14), s.Height(14))
-					ui.Text(tr("正在加载 ksqlDB 对象…")).Style(hintStyle)
+					ui.Text(tr("加载中…")).Style(hintStyle)
 				})
 			})
 			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool {
@@ -104,7 +104,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 				ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
 					ui.Text(tr("尚未配置 ksqlDB 端点")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-					ui.Text(tr("填写 ksqlDB REST 地址（如 http://localhost:8088）后，即可在此浏览 Streams / Tables / Queries / Topics、查看对象详情、执行 ksqlDB SQL 并查看实时查询结果与历史日志。")).Style(hintStyle, s.LineHeight(1.6))
+					ui.Text(tr("配置 REST 端点后使用")).Style(hintStyle).Tooltip(tr("填写 ksqlDB REST 地址（如 http://localhost:8088）后，即可在此浏览 Streams / Tables / Queries / Topics、查看对象详情、执行 ksqlDB SQL 并查看实时查询结果与历史日志。"))
 					ui.Button(tr("配置 ksqlDB")).Style(smallBtn).OnClick(func() { cfgOpen.Set(true) })
 				})
 			})
@@ -120,13 +120,13 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Text(func() string {
 					switch krt.Mode.Get() {
 					case state.KSQLModeConsole:
-						return tr("SELECT / WITH 语句走流式 /query 实时追加结果；SHOW、DESCRIBE、CREATE 等语句走 /ksql 返回表格或命令结果。")
+						return tr("SELECT 流式 · DDL 表格")
 					case state.KSQLModeHistory:
-						return tr("记录每次执行的 SQL、状态、耗时、行数与日志；可一键载入到 SQL 控制台重新运行。")
+						return tr("查询记录")
 					default:
-						return tr("浏览 ksqlDB 的 Streams、Tables、Queries 与 Topics；选择左侧对象查看详情。")
+						return tr("Streams · Tables · Queries · Topics")
 					}
-				}).Style(hintStyle)
+				}).Style(hintStyle).Tooltip(tr("SELECT / WITH 走流式 /query 实时追加；SHOW、DESCRIBE、CREATE 等走 /ksql 返回表格或命令结果。"))
 			})
 			ui.Box().Style(s.Padding(0, space4)).Children(func() {
 				errorBanner(func() string { return krt.Err.Get() })
@@ -290,7 +290,7 @@ func ksqlDetailPane(st *state.AppState, profileID string, krt *state.KSQLDBRunti
 					}
 					d := krt.Detail.Get()
 					if d == nil {
-						ui.Text(tr("选择左侧的 Stream / Table 查看详情（DESCRIBE）。")).Style(hintStyle)
+						ui.Text(tr("选择左侧对象")).Style(hintStyle).Tooltip(tr("选择左侧的 Stream / Table 查看详情（DESCRIBE）。"))
 						return
 					}
 					ksqlSourceDetail(d)
@@ -476,9 +476,9 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 					ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(space4)).Children(func() {
 						ui.Text(func() string {
 							if krt.Running.Get() {
-								return tr("正在等待查询结果…")
+								return tr("等待结果…")
 							}
-							return tr("运行 SQL 后在这里查看结果；SELECT 流式查询会实时追加行。")
+							return tr("运行 SQL 查看结果")
 						}).Style(hintStyle)
 					})
 					return
@@ -511,7 +511,7 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 			})
 			ui.ScrollView().Style(s.Grow(1)).Children(func() {
 				ui.Show(func() bool { return len(krt.Logs.Get()) == 0 }, func() {
-					ui.Text(tr("暂无日志。运行查询后这里会显示流式开始 / 结束、行数统计与错误信息。")).Style(hintStyle)
+					ui.Text(tr("暂无日志")).Style(hintStyle).Tooltip(tr("运行查询后这里会显示流式开始 / 结束、行数统计与错误信息。"))
 				})
 				ui.Text(func() string { return strings.Join(krt.Logs.Get(), "\n") }).
 					Style(s.FontSize(fs(11)), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true)).Selectable()
@@ -530,7 +530,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 			})
 		})
 		ui.Show(func() bool { return len(st.KSQLHistory.Get()) == 0 }, func() {
-			ui.Text(tr("暂无查询历史。在“SQL 控制台”运行语句后会自动记录 SQL、耗时、状态、行数与日志。")).Style(hintStyle)
+			ui.Text(tr("暂无查询历史 · 运行 SQL 后自动记录")).Style(hintStyle)
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Gap(space2)).Children(func() {
 			ui.For(st.KSQLHistory, func(e storage.KSQLHistoryEntry) string { return e.ID }, func(e storage.KSQLHistoryEntry) {
@@ -605,7 +605,7 @@ func ksqldbConfigDialog(st *state.AppState, open *ui.Signal[bool], profileID str
 		}
 
 		ui.Text(tr("配置 ksqlDB")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("ksqlDB 使用独立 REST 端点（默认端口 8088）。留空 URL 可关闭该连接的 ksqlDB 集成。")).Style(hintStyle, s.LineHeight(1.5))
+		ui.Text(tr("REST 端点 · 默认端口 8088 · 留空关闭")).Style(hintStyle)
 		field("ksqlDB URL", tr("例如 http://localhost:8088 或 https://ksqldb.example.com:8088"), func() {
 			ui.TextInput(urlSig).Placeholder("http://localhost:8088").Label("ksqlDB URL").Style(s.Width(s.Fill))
 		})
@@ -620,7 +620,7 @@ func ksqldbConfigDialog(st *state.AppState, open *ui.Signal[bool], profileID str
 			})
 		})
 		ui.Switch(skipSig, tr("跳过 TLS 证书校验（仅用于自签名 / 测试环境）"))
-		ui.Text(tr("密码保存在 0600 权限的 credentials.json，不写入 connections.json。")).Style(hintStyle)
+		ui.Text(tr("凭据单独保存")).Style(hintStyle).Tooltip(tr("密码保存在 0600 权限的 credentials.json，不写入 connections.json。"))
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })

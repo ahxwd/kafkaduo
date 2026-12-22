@@ -2,7 +2,7 @@
 
 **A fast, native cross-platform Apache Kafka desktop client, built with Go and MyGo Native UI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.5-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.6-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -15,14 +15,16 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 ## Why KafkaDuo
 
-- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo; merged top chrome row with aligned icon actions and a workspace-top environment guard line, compact status bar with live RSS / CPU and one-click memory release, and a two-column overview grid that adapts from 1040px windows upward.
-- **Connect your way** — Broker bootstrap or ZooKeeper discovery, `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), JAAS import, TLS options and Kafka `0.10.0`–`3.7`; organize up to 2000 connections in three-level nested folders with batch connect / one-click disconnect (session data discarded without saving), inline folder creation at the sidebar bottom, progress and cancel.
+- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo; merged top chrome row with aligned icon actions and a workspace-top environment guard line, compact status bar with live RSS / CPU and one-click memory release, and a two-column overview grid that adapts from 1040px windows upward. Cards, tables and detail panels size to their content — empty and single-row states collapse instead of leaving blank space, long lists cap and scroll, and narrow windows fold secondary rows first — with concise action-first copy whose explanations live in tooltips.
+- **Connect your way** — Broker bootstrap or ZooKeeper discovery, `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), JAAS import, TLS options and Kafka `0.10.0`–`3.7`; organize up to 2000 connections and 200 folders in three-level nested folders with batch connect / one-click disconnect (session data discarded without saving), inline folder creation at the sidebar bottom, progress and cancel.
+- **Batch governance** — a dedicated workspace page for bulk connection operations: batch environment / read-only / ZooKeeper-timeout edits with affected preview and risk confirmation, batch rename (prefix, suffix, sequence template or find-replace) with live conflict checks, bounded connectivity checks that report to the notification center, read-only Topic config comparison across two connections, invalid connection cleanup, and credential-free JSON template import / export with skip / rename / merge conflict strategies.
 - **Messages without friction** — read-only preview, live consume, filtered fetch, send and duplicate; smart `Auto` decoding for JSON, XML, Protobuf, MsgPack, Avro OCF, Base64, Gzip and more; tab management with close-left / close-right and an all-tabs filtered switcher.
 - **Built for scale** — byte-budgeted fetching and a low-memory streaming scanner that handles up to 10,000,000 records without holding them all in memory; a WSClock memory scheduler hands idle connection state back and rehydrates it on demand, with isolated 90-point metric history rings.
 - **See what is wrong** — partition watermarks, broker × partition matrix, partition skew diagnosis, cluster health, disk usage and optional Prometheus resource metrics.
 - **Consumer groups under control** — lag / TPS trends, lag snapshots with catch-up estimates, per-partition offset reset and empty group cleanup.
 - **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file on Unix and DPAPI-encrypted on Windows, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM with Argon2id key derivation) and app lock with Touch ID / Windows Hello. In-app updates verify every package against the official SHA-256 checksum and only accept HTTPS mirrors.
 - **Makes it yours** — themes grouped into light and dark sections, built-in or custom app icons, fonts, text size, zoom, window opacity and full English / 中文 interface switching.
+- **Diagnose deep** — debug mode adds a live log preview, log export and CPU / heap / goroutine pprof captures with file validation.
 
 ## Screenshots
 
@@ -31,6 +33,8 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 | ![Topic partitions and distribution](docs/screenshots/en/02-topic.png) | ![Message browser with decoded JSON detail](docs/screenshots/en/03-messages.png) |
 | **Consumer groups** | **Settings center** |
 | ![Consumer group lag, trends and partition table](docs/screenshots/en/04-group.png) | ![Settings: themes, icon, language and display options](docs/screenshots/en/05-settings.png) |
+| **Batch connection governance** | **Connection dialog** |
+| ![Batch connection governance page with attribute edits](docs/screenshots/en/06-governance.png) | ![New connection dialog with discovery, auth and extra properties](docs/screenshots/en/07-connection.png) |
 
 ## Download
 
@@ -38,10 +42,10 @@ Prebuilt binaries are published on the [Releases](https://github.com/ahxwd/kafka
 
 | Platform | Installer (install required) | Portable (no install) | Notes |
 | --- | --- | --- | --- |
-| macOS (Apple Silicon) | `kafkaduo-0.1.5-arm64.dmg` | `kafkaduo-0.1.5-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| macOS (Intel) | `kafkaduo-0.1.5-amd64.dmg` | `kafkaduo-0.1.5-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.5-amd64.exe` | `kafkaduo-0.1.5-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.5_amd64.deb`, `kafkaduo-0.1.5-1.x86_64.rpm` | `kafkaduo-0.1.5-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
+| macOS (Apple Silicon) | `kafkaduo-0.1.6-arm64.dmg` | `kafkaduo-0.1.6-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| macOS (Intel) | `kafkaduo-0.1.6-amd64.dmg` | `kafkaduo-0.1.6-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.6-amd64.exe` | `kafkaduo-0.1.6-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.6_amd64.deb`, `kafkaduo-0.1.6-1.x86_64.rpm` | `kafkaduo-0.1.6-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
 
 Older releases and their release notes are available on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page.
 
@@ -81,12 +85,13 @@ Backups can be encrypted with a key you hold; without that key the ciphertext ca
 ## Documentation
 
 - [User Guide](docs/guide.md) — every screen and workflow in detail.
+- [QA Test Plan](docs/qa-test-plan.md) — test matrix, guard anti-bypass gates and release blocking rules.
 - [Changelog](CHANGELOG.md) — also available inside the app (Settings → About → Changelog).
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — bug reports and feature requests. When debug mode is on, Settings → Logs can bundle logs and system info into a zip and open a prefilled issue.
 
 ## Contributing
 
-Pull requests are welcome. For larger changes, please open an issue first. Keep the protocol layer independent of the UI, never leak credentials into logs or exports, and run `gofmt`, `go vet ./...`, `go tool mygo vet .` and `go test ./...` before submitting.
+Pull requests are welcome. For larger changes, please open an issue first. Keep the protocol layer independent of the UI, never leak credentials into logs or exports, and run `gofmt`, `go vet ./...`, `go tool mygo vet .`, `go test ./...` and `./scripts/check-licenses.sh` before submitting (`./scripts/qa-gate.sh` chains them all, including `-race`).
 
 ## Acknowledgements
 

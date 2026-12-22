@@ -187,7 +187,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 		ui.Row().Style(topBar).Children(func() {
 			ui.Icon(iconShield).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 			ui.Text(tr("ACL 权限管理")).Style(s.FontSize(fs(15)), s.FontWeight(s.Bold), s.NoShrink(true))
-			ui.Text(tr("把 Kafka 的 Principal / Operation / Host 规则转成直观的权限矩阵，支持一键授予或撤销读写权限")).Style(hintStyle, s.SingleLine(true))
+			ui.Text(tr("权限矩阵")).Style(hintStyle, s.SingleLine(true)).Tooltip(tr("把 Kafka 的 Principal / Operation / Host 规则转成直观的权限矩阵，支持一键授予或撤销读写权限"))
 			ui.Spacer()
 			if readOnly {
 				readOnlyBadge()
@@ -213,8 +213,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			// Quick grant / revoke read-write card.
 			ui.Column().Style(cardCol).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-					ui.Text(tr("一键读写授权")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-					ui.Text(tr("为指定 Principal 授予或撤销某个资源的读 / 写 / 描述权限")).Style(hintStyle)
+					ui.Text(tr("一键读写授权")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("为指定 Principal 授予或撤销某个资源的读 / 写 / 描述权限"))
 				})
 				ui.Row().Style(s.Align(s.End), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Column().Style(s.Width(190), s.Gap(4)).Children(func() {
@@ -261,7 +260,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 					})
 				})
 				errorBanner(func() string { return formErr.Get() })
-				ui.Text(tr("Principal 未带前缀时会自动补全为 User:<name>；Host 留空按 * 处理；Cluster 资源固定使用 kafka-cluster。撤销仅删除 Allow 的读 / 写 / 描述规则，不影响 Deny 或其他操作。")).Style(hintStyle, s.LineHeight(1.45))
+				ui.Text(tr("Principal 自动补全 User: · Host 空 = * · 撤销仅删 Allow")).Style(hintStyle).Tooltip(tr("Principal 未带前缀时会自动补全为 User:<name>；Host 留空按 * 处理；Cluster 资源固定使用 kafka-cluster。撤销仅删除 Allow 的读 / 写 / 描述规则，不影响 Deny 或其他操作。"))
 			})
 
 			// Permission matrix card.
@@ -269,8 +268,8 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Text(tr("权限矩阵")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 					ui.Text(func() string {
-						return fmt.Sprintf(tr("共 %d 行规则 · 每行代表一个 Principal / Host / 资源组合，列表示 Kafka Operation"), len(matrix.Get()))
-					}).Style(hintStyle)
+						return fmt.Sprintf(tr("共 %d 行"), len(matrix.Get()))
+					}).Style(hintStyle).Tooltip(tr("每行代表一个 Principal / Host / 资源组合，列表示 Kafka Operation"))
 					ui.Spacer()
 					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 						ui.Text("✓").Style(s.FontSize(fs(11)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
@@ -284,12 +283,12 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Show(acl.Loading, func() {
 					ui.Row().Style(s.Gap(space2), s.Align(s.Center), s.Padding(space2)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
-						ui.Text(tr("正在加载 ACL 规则…")).Style(hintStyle)
+						ui.Text(tr("加载中…")).Style(hintStyle)
 					})
 				})
 				ui.Show(func() bool { return !acl.Loading.Get() && len(acl.Bindings.Get()) == 0 }, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(space4), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Text(tr("未发现 ACL 规则。可在上方一键授予读写权限，或确认集群已启用 Authorizer。")).Style(hintStyle)
+						ui.Text(tr("暂无 ACL 规则")).Style(hintStyle).Tooltip(tr("可在上方一键授予读写权限，或确认集群已启用 Authorizer。"))
 					})
 				})
 				ui.Dynamic(func() {
@@ -370,7 +369,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 		panel.Label(title)
 		panel.Style(s.Width(520), s.Padding(18), s.Gap(12))
 		ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Text(tr("以下变更会立即写入 Broker；请确认 Principal、资源与操作后再继续。")).Style(hintStyle)
+		ui.Text(tr("写入 Broker · 请确认")).Style(hintStyle).Tooltip(tr("以下变更会立即写入 Broker；请确认 Principal、资源与操作后再继续。"))
 		kvRow("Principal", kafka.NormalizePrincipal(pend.req.Principal))
 		kvRow("Host", kafka.NormalizeACLHost(pend.req.Host))
 		kvRow(tr("资源"), aclResourceTypeLabel(pend.req.ResourceType)+" · "+pend.req.ResourceName)

@@ -19,7 +19,7 @@ const (
 	// backup / export restores refuse beyond it.
 	MaxConnections = 2000
 	// MaxFolders caps sidebar connection folders (including nested paths).
-	MaxFolders = 2000
+	MaxFolders = 200
 	// MaxFolderDepth caps how many levels sidebar folders may nest.
 	MaxFolderDepth = 3
 	// MaxBackupBytes caps the raw size of a backup / export document handed

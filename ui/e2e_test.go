@@ -159,7 +159,7 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 	waitFor(t, tt, "groups loaded", func() bool {
 		return st.Groups().Loaded.Peek() && !st.Groups().Loading.Peek()
 	})
-	if !tt.HasText("消费组") || !tt.HasText("个消费组") {
+	if !tt.HasText("消费组") || !tt.HasText("选择消费组") {
 		t.Errorf("groups view not shown; texts=%q", tt.Texts())
 	}
 

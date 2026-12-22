@@ -258,6 +258,9 @@ type AppState struct {
 	ActiveProfileID *ui.Signal[string]
 	Prefs           *ui.Signal[storage.Preferences]
 	SettingsOpen    *ui.Signal[bool]
+	// GovernanceOpen shows the batch connection governance page in the
+	// right-hand workspace (mutually exclusive with SettingsOpen).
+	GovernanceOpen *ui.Signal[bool]
 	// App lock: Locked replaces the workspace with the lock screen; AppLockSet
 	// reports whether an app lock password is configured.
 	Locked         *ui.Signal[bool]
@@ -328,6 +331,10 @@ type AppState struct {
 	// cancel action without polling.
 	FolderStates *ui.Signal[map[string]FolderConnectProgress]
 
+	// BatchCheck drives the batch connectivity check dialog: progress
+	// counters and per-connection results, both written on the UI thread.
+	BatchCheck *BatchCheckState
+
 	// CreateTopicOpen is the shared create-topic dialog open state, triggered
 	// from the cluster overview Topics area (and the sidebar shortcut).
 	CreateTopicOpen *ui.Signal[bool]
@@ -362,6 +369,7 @@ func New(store *storage.Store) *AppState {
 		ActiveProfileID: ui.NewSignal(""),
 		Prefs:           ui.NewSignalFunc(storage.Preferences{LastTopic: map[string]string{}}, nil),
 		SettingsOpen:    ui.NewSignal(false),
+		GovernanceOpen:  ui.NewSignal(false),
 		Locked:          ui.NewSignal(false),
 		AppLockSet:      ui.NewSignal(false),
 		BiometricAvailable: ui.NewSignal(biometric.Available() != biometric.KindNone),
@@ -372,6 +380,7 @@ func New(store *storage.Store) *AppState {
 		BackupLast:      ui.NewSignal(""),
 		BackupLastAt:    ui.NewSignal(""),
 		FolderStates:    ui.NewSignalFunc(map[string]FolderConnectProgress{}, maps.Equal),
+		BatchCheck:      newBatchCheckState(),
 		CreateTopicOpen: ui.NewSignal(false),
 		ProcessCPU:        ui.NewSignal(0.0),
 		ProcessMem:        ui.NewSignal(int64(0)),
@@ -1030,6 +1039,9 @@ func (s *AppState) ActivateProfile(c *ui.Context, id string) {
 // profile, switches the active profile so the views render that cluster.
 func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	targetTier, targetTracked := MemoryActive, false
 	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
 		targetTracked = s.MemoryScheduler().Tracked(tab.ProfileID)
@@ -1948,6 +1960,9 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 		return
 	}
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	s.ensureSingletonTab(TabBrokers, p.ID, "brokers:"+p.ID, tr("集群概览"))
 }
 
@@ -1962,6 +1977,9 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 		return
 	}
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	id := "topic:" + p.ID + ":" + topic
 	for _, t := range s.Tabs.Peek() {
 		if t.ID == id {
@@ -2010,6 +2028,9 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 		return
 	}
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	id := "groups:" + p.ID
 	wanted := ""
 	if len(group) > 0 {

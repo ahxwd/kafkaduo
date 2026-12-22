@@ -133,6 +133,11 @@ type shellState struct {
 
 	allTabsOpen  *ui.Signal[bool]
 	allTabsQuery *ui.Signal[string]
+
+	// Batch governance dialogs: the modal request (which tab, preselected
+	// connections/folder) and a parsed template awaiting import strategy.
+	governance *ui.Signal[*governanceRequest]
+	importTpl  *ui.Signal[*templateImportRequest]
 }
 
 var shellStates sync.Map
@@ -146,6 +151,8 @@ func shellFor(st *state.AppState) *shellState {
 			notif:        newNotificationCenter(),
 			allTabsOpen:  ui.NewSignal(false),
 			allTabsQuery: ui.NewSignal(""),
+			governance:   ui.NewSignal[*governanceRequest](nil),
+			importTpl:    ui.NewSignal[*templateImportRequest](nil),
 		}
 	}
 	if v, ok := shellStates.Load(st); ok {
@@ -158,6 +165,8 @@ func shellFor(st *state.AppState) *shellState {
 		notif:        newNotificationCenter(),
 		allTabsOpen:  ui.NewSignal(false),
 		allTabsQuery: ui.NewSignal(""),
+		governance:   ui.NewSignal[*governanceRequest](nil),
+		importTpl:    ui.NewSignal[*templateImportRequest](nil),
 	}
 	actual, _ := shellStates.LoadOrStore(st, sh)
 	return actual.(*shellState)
@@ -200,6 +209,16 @@ func (sh *shellState) init(st *state.AppState) {
 			}
 			nc.add(tr("读取本地配置失败"), msg, "error")
 		})
+		// Batch connectivity check finished: write the summary and failure
+		// details into the notification center so the result is kept even
+		// after the governance dialog is closed.
+		ui.WatchFunc(st.BatchCheck.Progress.Get, func(p, prev state.ConnCheckProgress) {
+			if p.Total == 0 || !prev.Running || p.Running {
+				return
+			}
+			title, detail, kind := batchCheckNotice(p, st.BatchCheck.Results.Peek())
+			nc.add(title, detail, kind)
+		}, func(a, b state.ConnCheckProgress) bool { return a == b })
 		ui.WatchFunc(st.ConnStates.Get, func(states map[string]state.ConnState, prev map[string]state.ConnState) {
 			for id, cs := range states {
 				if cs.Status != state.StatusError {

@@ -146,8 +146,13 @@ func TestCollapsedSectionQuickSearch(t *testing.T) {
 		t.Fatalf("click quick-search: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("搜索 Topic 主题") || !tt.HasText("orders") {
+	// The quick-search expansion exists to surface results: with the query
+	// still empty the section shows only the search field, not every topic.
+	if !tt.HasText("搜索 Topic 主题") {
 		t.Fatalf("quick-search did not expand Topics; texts=%q", tt.Texts())
+	}
+	if tt.HasText("orders") {
+		t.Fatalf("quick-search dumped the full topic list; texts=%q", tt.Texts())
 	}
 	tt.Type("PAY")
 	tt.Frame()

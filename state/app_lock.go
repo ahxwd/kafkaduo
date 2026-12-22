@@ -33,6 +33,9 @@ func (s *AppState) LockApp(c *ui.Context) {
 		return
 	}
 	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
 	closed := s.disconnectAllForLock()
 	s.Locked.Set(true)
 	s.Debugf("lock", tr("KafkaDuo已锁定：已断开全部连接，关闭 %d 个标签"), closed)

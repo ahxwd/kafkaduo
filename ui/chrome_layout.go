@@ -280,7 +280,7 @@ func allTabsOverlay(st *state.AppState) {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 						ui.Text(tr("全部标签")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 						ui.Text(func() string {
-							return fmt.Sprintf(tr("共 %d 个 · 按连接 / 环境 / 类型 / 名称过滤"), len(st.Tabs.Get()))
+							return fmt.Sprintf(tr("共 %d 个"), len(st.Tabs.Get()))
 						}).Style(tiny, muted)
 						ui.Spacer()
 						ui.Button("×").Label(tr("关闭全部标签")).Tooltip(tr("关闭")).Style(sidebarIconBtn).OnClick(func() {

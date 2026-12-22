@@ -163,7 +163,7 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("分区分布可视化")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
 				pill(skewLevelLabel(snap.SkewLevel), skewLevelTone(snap.SkewLevel))
-				ui.Text(tr("基于分区水位估算，点击色块或条形可跳转到该分区的消息预览")).Style(hintStyle, s.Grow(1), s.MinWidth(160))
+				ui.Text(tr("点击色块或条形查看分区消息")).Style(hintStyle, s.Grow(1), s.MinWidth(120)).Tooltip(tr("基于分区水位估算，点击色块或条形可跳转到该分区的消息预览"))
 			})
 
 			// KPI top bar: estimated total (+delta), balance score, ISR

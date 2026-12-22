@@ -269,6 +269,9 @@ func validateFolderName(name string) (string, error) {
 	if name == "" {
 		return "", errors.New(tr("文件夹名称不能为空"))
 	}
+	if name == "." || name == ".." {
+		return "", errors.New(tr("文件夹名称不能为 . 或 .."))
+	}
 	if strings.Contains(name, "/") {
 		return "", errors.New(tr("文件夹名称不能包含 /"))
 	}

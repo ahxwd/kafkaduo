@@ -1,4 +1,4 @@
-# KafkaDuo v0.1.5 QA 测试方案与执行清单
+# KafkaDuo v0.1.6 QA 测试方案与执行清单
 
 > 红线：所有自动化测试只使用 `kfake`、`127.0.0.1` 临时端口或 mock transport，严禁连接或写入任何真实 / 生产 Kafka 集群；测试不读取真实凭据文件。任何需要真实集群的用例一律不进入门禁。
 
@@ -8,7 +8,11 @@
 | --- | --- | --- | --- | --- | --- |
 | WSClock 内存调度 | 白盒（state） | 独立 `newStateWithStore` / 临时配置目录 | 4 态 Active→Warm→Cold→Evicted；pinned 选中/tail/work；软预算与超时 | 单 tick 单圈、二次机会、逐级释放 rings/messages/idle；切回重水合；钉住不被驱逐（`TestMemoryScheduler*`、`TestMemorySchedulerEvictsAndRehydratesAppState`） | P0 |
 | 3 层文件夹嵌套 | 白盒（state） | 临时 store，无网络 | 3 层路径合法；第 4 层拒绝；移动到自身/子孙拒绝；删除中层上移一级、删顶层归顶层 | 返回 `ErrFolderDepth` / 循环错误；连接与子文件夹不丢失且路径规范（`TestNestedFolderDepthAndCycleGuards`、`TestDeleteNestedFolderPromotesOneLevel`） | P0 |
-| 容量上限 2000 | 白盒 + UI 渲染 | 临时 store；内存构建 2000 连接/目录 | 2000 连接/目录恰好满额，2001 拒绝；嵌套隐式祖先计入配额；导入/备份超限拒绝 | `MaxConnections=MaxFolders=2000`；超限原子拒绝；首帧 <10s、稳态 <500ms（`TestUpsertProfileConnectionCap`、`TestCreateFolderCap`、`TestNestedFolderCapAndImportSetLimits`、`TestSidebarRendersAtConnectionCap`） | P0 |
+| 容量上限 2000 连接 / 200 文件夹 | 白盒 + UI 渲染 | 临时 store；内存构建 2000 连接 / 200 文件夹 | 连接 0 / 1 / 200 / 2000 接受、2001 拒绝；文件夹 0 / 1 / 200 接受、201 拒绝；嵌套隐式祖先计入配额；导入/备份超限拒绝 | `MaxConnections=2000`、`MaxFolders=200`；超限原子拒绝；首帧 <10s、稳态 <500ms（`TestCapacityBoundaryMatrix`、`TestUpsertProfileConnectionCap`、`TestCreateFolderCap`、`TestNestedFolderCapAndImportSetLimits`、`TestSidebarRendersAtConnectionCap`） | P0 |
+| 动态高度与留白收敛 | 白盒 + UI 渲染 | 0 / 1 / 长列表数据；宽窗 1440 与窄窗 <1180 | `fitRowsHeight` / `fitTableHeight` 下限、上限与窄窗折叠；概览卡片随 Brokers / Topics 行数收缩并顶部对齐；分区 / 成员 / 积压表封顶后表内滚动、首行可见；三端底栏四锚点仍可达且不重叠 | 空态与单行收缩到下限，宽屏上限 8（概览）/12（详情）行、窄窗 5/7 行；卡片无固定大留白；锚点与控件无重叠（`TestFitRowsHeightClampsAndFloors`、`TestFitTableHeightUsesChromeCapAndFloor`、`TestOverviewCardHeightsFollowContent`、`TestOverviewCardsTopAlignedAndSpacingUniform`、`TestTopicPartitionTableDynamicHeight`、`TestGroupDetailTablesDynamicHeight`、`TestNarrowWindowFourAnchorsReachableWithDynamicContent`） | P0 |
+| 隐藏文案覆盖率（i18n） | 静态扫描 + 单元测试 | 仓库全部 Go 源文件 | 所有 `tr/trf/i18n.T/key` 字面量 key 均存在于 `Catalog` 且英文非空、格式动词一致 | 无缺失 key；新增文案必须同步英文（`TestCatalogCoversEveryLiteralKey`、`TestCatalogVerbsMatchSource`） | P1 |
+| 一键释放内存与堆回落 | 白盒 + UI 点击 | 独立 state + `ui.NewTester`，替换 `runMemoryTrim` 钩子 | 选中连接与活动标签缓存保留；空闲连接消息 / 配置 / 可视化缓存清理；释放中防重入与冷却期内忽略重复点击；报告文案与通知中心；GC 后堆内存回落 | 钉住数据不丢；`trims` 只按合法点击递增；note 含释放量与已清理缓存；释放 16 MiB 保留载荷后堆回落 ≥ 一半（`TestClearInactiveCachesKeepsPinnedData`、`TestReleaseMemoryDebouncesAndReports`、`TestInactiveCacheReleaseReturnsHeapMemory`） | P0 |
+| 批量连接治理 | 白盒 + UI 页面 | 临时 store；kfake / 本地监听器；不触发真实连接 | 属性修改高风险二次确认；批量重命名重名/非法整批拦截；连通性检测并发 6 / 20s 超时 / 取消 / 旧任务隔离；Topic 配置对比差异与单侧标记；无效连接清理在线跳过与 prod/只读确认；模板导入导出剥离凭据与冲突策略 skip/rename/merge | 页面与六个 Tab 正常渲染；护栏无法绕过；模板不含密码 / Token / 认证头；合并不改变现有 ID / 文件夹 / 环境 / 只读标记与凭据（`ui/governance_test.go`、`state/batch_governance_test.go`、`state/templates_governance_test.go`、`state/topic_compare_test.go`、`state/cleanup_rename_test.go`） | P0 |
 | `chrome_layout_slots` 回退 | UI 布局（ui.NewTester） | `chromeGOOS` 注入 + `SetTitleBar` | 无标题栏指标（全 0）；macOS Left=72/78；Windows/Linux Right=138/150 | 回退 macOS Leading=72、Win/Linux Trailing=138 且 `Fallback=true`；有宿主值时采用宿主值（`TestChromeLayoutSlotsFallback`） | P1 |
 | 90 点环形缓冲隔离 | 白盒（state） | 内存 `VizStore` | 默认容量、200 次追加、跨连接/跨 scope、`ClearScope` | 长度恒为 90，窗口 `[110..199]`；连接与 scope 互不串扰（`TestVizStoreRingFixedCapacity`、`TestVizStoreMultiConnectionIsolation`、`TestVizRingDefault90AndIsolation`） | P1 |
 | 过期异步回调丢弃 | 白盒（state） | kfake / 本地监听器 | 取消 fetch/tail、重连重置、文件夹批量取消 | 旧回调不写信号；loading 标志复位；状态回到 idle；无泄漏 goroutine（`TestFetchMessagesCancelResetsStateAndGoroutines`、`TestReconnectResetsInFlightFlags`、`TestConnectFolderCancelStopsQueuedAndInFlight`） | P0 |
@@ -18,7 +22,7 @@
 | 通知中心聚合 | 黑盒 UI | 临时 store | 更新、连接失败、内存释放三种既有 signal 变化 | 铃铛未读角标累加为 3；打开聚合展示；标记已读；清空显示「暂无通知」（`TestNotificationCenterAggregatesEvents`） | P1 |
 | 状态栏 RSS/CPU 与释放 | 黑盒 UI + state | 注入 `ProcessCPU/ProcessMem`；`ReleaseMemory` | 宽窗 `RSS 88MB · CPU 12%`；窄窗 `88MB · 12%`；重复点击防重入；采样节流 | 窄窗文案精简；按钮可点击；释放完成后写 note 并生成通知（`TestStatusBarResourceFormatAndRelease`、`TestProcessSamplerAndThrottle`） | P1 |
 | 锁屏 / 重连恢复 | 黑盒 UI | `lockTestState` 临时 store | 密码锁、无操作自动锁定、设置弹窗下锁定、重连保留标签 | 锁定后无业务文案与锚点；状态栏最右四锚点固定顺序 `[🔍][🔔][⚙][🔒]` 且弹窗下可点击（`TestStatusBarLockButtonLocksAndUnlocks`、`TestStatusBarLockFixedAcrossPagesAndDialogs`、`TestStatusBarAnchorOrderAndReachability`、`TestReconnectResetsInFlightFlags`） | P0 |
-| 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件回退/报错不崩溃（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`） | P0 |
+| 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改、损坏 / 截断 / 空备份恢复、空工作区与单连接恢复 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件与损坏备份回退 / 报错且不破坏现有工作区（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`、`TestRestoreRejectsCorruptedBackupPreservesState`、`TestRestoreBackupZeroAndOneConnection`） | P0 |
 | 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、全环境删除输入「确认」、prod 资源名确认、取消/断开后不写、多连接隔离、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestMultiConnectionRuntimesAreIsolated`、`TestReadOnlyBlocksKSQLWriteStatements`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
 | 性能与三端 UI | UI 渲染 + pprof | 2000 连接静态状态；平台注入 | 2000 级连接树交互；宽屏 1380 网格 1.35fr:1fr；窄屏 1040 无溢出；macOS/Windows/Linux 合并顶栏 | 顶栏与 Tab 同行；macOS 左留 64–72px、Windows/Linux 右留 138px；4px 顶边贯穿；右下四锚点不挤出（`TestSidebarRendersAtConnectionCap`、`TestGuardBorderSpansFullWindow`、`TestMergedChromeRowMacLayout`、`TestMergedChromeRowWindowsLinuxLayout`、`TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow`） | P0 |
 
@@ -29,11 +33,22 @@
 | `read_only` | 直接调用 state 写方法（发送/创建/删除/改配置/加分区/删记录/重置 Offset/删消费组）绕过 UI | 全部在发请求前拦截并提示只读，界面数据不变 | `state/v014_test.go: TestReadOnlyBlocksMutatingStateOperations`；`kafka/acl_test.go: TestACLReadOnlyGuard`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
 | 全环境删除确认 | 删除 Topic / 空消费组只点按钮不输入「确认」 | 按钮禁用，确认词不匹配不执行；每个 Dialog 打开时清空旧输入 | `ui/delete_confirm_test.go`；`ui/groups_view.go`/`ui/sidebar.go` 确认字段 |
 | `prod` 资源名确认 | 非 prod 或 prod 未输入精确资源名；不同写操作类别 | 仅 prod 且删除 Topic/改配置/加分区/删记录/重置 Offset/删组/改 ACL 需精确资源名；dev 不要求 | `kafka/v014_test.go: TestEnvAndReadOnlyGuards`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 批量治理高风险确认 | 批量关闭只读 / 强制设为 prod 只点预览不点二次确认；清理只读或 prod 连接；模板合并试图改写凭据 / 护栏标记 | 预览后必须再次点击「确认高风险修改 / 确认高风险清理」才持久化；模板合并保留现有 ID、名称、文件夹、环境 / 只读标记与已保存凭据；模板导出 / 导入剔除全部凭据 | `ui/governance_test.go: TestGovernanceBatchEditRequiresProdAndUnlockConfirmation`、`TestGovernanceInvalidCleanupFlow`；`state/batch_governance_test.go`；`state/templates_governance_test.go: TestExportTemplateStripsEveryCredential`、`TestTemplateImportStripsEmbeddedCredentials` |
 | 取消 / 断开 / 切连接后的延迟写 | 取消批量连接后旧回调回写；断开后调用删除；重连后旧请求回包 | 旧回调按 context generation 丢弃；断开后写方法直接返回；只读/断开状态不触达 broker | `state/folder_connect_test.go: TestConnectFolderCancelStopsQueuedAndInFlight`；`state/fetch_state_test.go: TestFetchMessagesCancelResetsStateAndGoroutines`；`state/audit_test.go: TestReconnectResetsInFlightFlags`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
 
 ## 3. 新增 / 更新测试文件清单
 
-**新增**
+**新增（v0.1.6 阶段三 / 四）**
+
+- `ui/dynamic_layout_test.go`：动态高度公式、概览卡片收缩与顶对齐、分区 / 成员 / 积压表上限与窄窗折叠、窄窗四锚点可达断言。
+- `i18n/catalog_coverage_test.go`：扫描全仓库 `tr/trf/i18n.T/i18n.Tf` 字面量 key，验证英文翻译 100% 覆盖。
+- `state/capacity_matrix_test.go`：连接 0 / 1 / 200 与文件夹 0 / 1 / 200 边界矩阵、空 / 单连接备份恢复、损坏备份拒绝且保留工作区。
+- `state/memory_release_test.go`：空闲缓存清理保留钉住数据、一键释放按钮路径与冷却、释放后 Go 堆回落。
+- `ui/governance.go`、`ui/governance_test.go`：批量连接治理工作区页面（六个 Tab）与其 UI 测试。
+- `state/batch.go`、`state/rename.go`、`state/cleanup.go`、`state/templates.go`、`state/topic_compare.go`、`state/profiling.go`、`kafka/template.go`、`storage/template.go`：批量治理、模板与性能剖析实现。
+- `state/batch_governance_test.go`、`state/cleanup_rename_test.go`、`state/templates_governance_test.go`、`state/topic_compare_test.go`、`state/profiling_test.go`：对应白盒测试。
+
+**新增（v0.1.5 QA 基建）**
 
 - `ui/app_shell.go`：UI-only 外壳状态（顶栏动作、全部标签浮层、通知中心聚合），不修改 state/storage/kafka。
 - `ui/chrome_layout.go`：`chromeLayoutSlots` 槽位回退、右侧工作区顶部 4px 环境警戒线、合并顶栏、Tab 栏、全部标签浮层。

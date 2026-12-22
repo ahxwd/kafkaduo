@@ -43,8 +43,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 					}
 					return
 				}
-				pill(h.StatusLabel, clusterHealthTone(h.Status))
-				ui.Text(fmt.Sprintf(tr("健康评分 %d / 100"), h.Score)).Style(hintStyle)
+				pill(fmt.Sprintf("%s %d", h.StatusLabel, h.Score), clusterHealthTone(h.Status))
 			})
 			ui.Spacer()
 			ui.Button(tr("刷新健康")).Style(smallBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
@@ -68,25 +67,25 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 				kvRow("client.id", p.ClientID)
 				kvRow(tr("Kafka 版本"), p.EffectiveKafkaVersion())
 				if p.AllowExtraOverrideClientID {
-					kvRow(tr("覆盖规则"), tr("允许已启用的扩展属性 client.id 覆盖显式 ClientID"))
+					kvRow(tr("覆盖规则"), tr("扩展属性优先"))
 				} else {
-					kvRow(tr("覆盖规则"), tr("显式 ClientID 强制兜底（默认）"))
+					kvRow(tr("覆盖规则"), tr("显式 ClientID 优先（默认）"))
 				}
 				direct, zk := p.UsesBootstrap(), p.UsesZKDiscovery()
 				switch {
 				case direct && zk:
-					kvRow(tr("发现方式"), tr("Broker 直连 + ZooKeeper 发现（地址合并去重）"))
+					kvRow(tr("发现方式"), tr("直连 + ZooKeeper"))
 				case zk:
-					kvRow(tr("发现方式"), tr("ZooKeeper 发现"))
+					kvRow(tr("发现方式"), "ZooKeeper")
 				default:
-					kvRow(tr("发现方式"), tr("Broker 直连（bootstrap.servers）"))
+					kvRow(tr("发现方式"), "Bootstrap")
 				}
 				if direct {
 					kvRow("bootstrap", p.BootstrapServers)
 				}
 				if zk {
 					kvRow("ZooKeeper", p.ZKHosts)
-					kvRow("chroot", fmt.Sprintf(tr("%s（规范化读取 %s/brokers/ids/*）"), kafka.ChrootDisplay(p.ZKChroot), strings.TrimSuffix(kafka.ChrootDisplay(p.ZKChroot), "/")))
+					kvRow("chroot", kafka.ChrootDisplay(p.ZKChroot))
 					kvRow(tr("ZK 超时"), fmt.Sprintf("%d ms", p.ZKTimeoutMs))
 				}
 				switch p.SecurityProtocol {
@@ -103,7 +102,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Column().Style(cardCol).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text(tr("生效配置预览")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-					ui.Text(tr("密码自动脱敏；优先级：默认基线 → 扩展属性 → 表单字段 → 显式 client.id")).Style(hintStyle)
+					ui.Text(tr("密码已脱敏")).Style(hintStyle).Tooltip(tr("优先级：默认基线 → 扩展属性 → 表单字段 → 显式 client.id"))
 					ui.Spacer()
 					ui.Button(tr("复制 JSON")).Style(smallBtn).OnClick(func() {
 						ui.Current().WriteClipboard(eff.JSON())
@@ -137,8 +136,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 func healthCard(st *state.AppState) {
 	ui.Column().Style(cardCol).Label("card:health").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("集群健康")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-			ui.Text(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集")).Style(hintStyle)
+			ui.Text(tr("集群健康")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -146,7 +144,7 @@ func healthCard(st *state.AppState) {
 					return
 				}
 				ui.Button(tr("配置指标源")).Style(ghostBtn).Tooltip(tr("在设置 → 集群监控中填写 Prometheus 指标源以启用资源监控")).OnClick(func() {
-					st.SettingsOpen.Set(true)
+					openSettingsPage(st)
 				})
 			})
 			ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
@@ -158,10 +156,10 @@ func healthCard(st *state.AppState) {
 				if st.HealthLoading.Get() {
 					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
-						ui.Text(tr("正在采集集群健康、磁盘与资源指标…")).Style(hintStyle)
+						ui.Text(tr("采集中…")).Style(hintStyle)
 					})
 				} else {
-					ui.Text(tr("暂无健康数据，点击“刷新健康”采集。")).Style(hintStyle)
+					ui.Text(tr("暂无数据")).Style(hintStyle)
 				}
 				return
 			}
@@ -226,7 +224,7 @@ func healthCard(st *state.AppState) {
 					}
 				})
 			} else {
-				ui.Text(tr("所有分区均有 Leader 且 ISR 完整，未发现异常。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+				ui.Text(tr("无异常")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success)).Tooltip(tr("所有分区均有 Leader 且 ISR 完整，未发现异常。"))
 			}
 		})
 	})
@@ -250,8 +248,7 @@ func resourceCard(st *state.AppState) {
 func resourceCardBody(st *state.AppState) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("资源监控")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-			ui.Text(tr("CPU · 内存 · 磁盘 IO · 网络")).Style(hintStyle)
+			ui.Text(tr("资源监控")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("CPU · 内存 · 磁盘 IO · 网络"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -284,10 +281,9 @@ func resourceCardBody(st *state.AppState) {
 			if !m.Configured {
 				ui.Box().Style(insetBox).Children(func() {
 					ui.Column().Style(s.Gap(space2)).Children(func() {
-						ui.Text(tr("尚未配置监控指标源")).Style(small, s.FontWeight(s.Medium))
-						ui.Text(tr("Kafka 协议不暴露 Broker 主机的 CPU、内存与磁盘 IO。可在设置中填写 Prometheus 文本格式的指标端点，例如 JMX Exporter（http://{host}:7071/metrics）或 node_exporter（http://{host}:9100/metrics）；URL 支持 {host} 与 {broker} 占位符，按 Broker 分别抓取。")).Style(hintStyle, s.LineHeight(1.5), s.BreakAll(true))
+						ui.Text(tr("未配置指标源")).Style(small, s.FontWeight(s.Medium)).Tooltip(tr("Kafka 协议不暴露 Broker 主机的 CPU、内存与磁盘 IO。可在设置中填写 Prometheus 文本格式的指标端点，例如 JMX Exporter（http://{host}:7071/metrics）或 node_exporter（http://{host}:9100/metrics）；URL 支持 {host} 与 {broker} 占位符，按 Broker 分别抓取。"))
 						ui.Row().Style(s.Gap(space2), s.Wrap(true), s.Align(s.Center)).Children(func() {
-							ui.Button(tr("配置指标源")).Style(smallBtn).OnClick(func() { st.SettingsOpen.Set(true) })
+							ui.Button(tr("配置指标源")).Style(smallBtn).OnClick(func() { openSettingsPage(st) })
 							ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
 						})
 					})
@@ -382,7 +378,7 @@ func resourceCardBody(st *state.AppState) {
 					})
 				})
 			} else if !m.PerBroker && m.Available {
-				ui.Text(tr("当前指标源为集群级端点；在 URL 中使用 {host} 或 {broker} 可查看每个 Broker 的 CPU / 内存 / IO。")).Style(hintStyle)
+				ui.Text(tr("集群级指标源 · 可用 {host}/{broker} 分 Broker 展示")).Style(hintStyle).Tooltip(tr("当前指标源为集群级端点；在 URL 中使用 {host} 或 {broker} 可查看每个 Broker 的 CPU / 内存 / IO。"))
 			}
 		})
 	})
@@ -414,7 +410,11 @@ func overviewGrid(st *state.AppState) {
 // with numeric columns right-aligned and text columns kept at a readable
 // minimum width.
 func brokerListCard(st *state.AppState, compact bool) {
-	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:brokers").Children(func() {
+	style := cardCol
+	if compact {
+		style = s.Of(style, s.MinWidth(0), s.AlignSelf(s.Start))
+	}
+	ui.Column().Style(style).Label("card:brokers").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Text("Brokers").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
 			ui.Text(func() string {
@@ -423,77 +423,80 @@ func brokerListCard(st *state.AppState, compact bool) {
 		})
 		errorBanner(func() string { return st.BrokersError.Get() })
 		ui.Show(func() bool { return len(st.Brokers.Get()) == 0 }, func() {
-			ui.Text(tr("暂无 Broker 信息，点击右上角“刷新 Brokers”或“重新连接”。")).Style(hintStyle)
+			ui.Text(tr("暂无 Broker")).Style(hintStyle)
 		})
 		ui.Show(func() bool { return len(st.Brokers.Get()) > 0 }, func() {
-			ui.Box().Style(tableBox, s.Width(s.Fill), s.MinWidth(0), s.Height(190)).Children(func() {
-				cols := []ui.TableColumn{
-					{Title: "Node ID", Width: 56, Align: s.End},
-					{Title: "Host", Width: 112},
-					{Title: "Port", Width: 52, Align: s.End},
-					{Title: "Rack", Width: 64},
-					{Title: "Controller", Width: 78},
-					{Title: tr("来源"), Width: 76},
-				}
-				if !compact {
-					cols = []ui.TableColumn{
-						{Title: "Node ID", Width: 70, Align: s.End},
-						{Title: "Host", Width: 150},
-						{Title: "Port", Width: 64, Align: s.End},
-						{Title: "Rack", Width: 84},
-						{Title: "Controller", Width: 86},
-						{Title: tr("来源"), Width: 92},
-						{Title: "chroot / Listener", Width: 0},
+			ui.Dynamic(func() {
+				height := fitTableHeight(len(st.Brokers.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
+				ui.Box().Style(tableBox, s.Width(s.Fill), s.MinWidth(0), s.Height(height)).Children(func() {
+					cols := []ui.TableColumn{
+						{Title: "Node ID", Width: 56, Align: s.End},
+						{Title: "Host", Width: 112},
+						{Title: "Port", Width: 52, Align: s.End},
+						{Title: "Rack", Width: 64},
+						{Title: "Controller", Width: 78},
+						{Title: tr("来源"), Width: 76},
 					}
-				}
-				tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
-					switch col {
-					case 0:
-						ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
-					case 1:
-						ui.Text(b.Host).Style(small, s.SingleLine(true), s.MinWidth(90)).Tooltip(b.Host)
-					case 2:
-						ui.Textf("%d", b.Port).Style(small, s.NoWrap(true))
-					case 3:
-						if b.Rack == "" {
-							ui.Text("-").Style(small, muted)
-						} else {
-							ui.Text(b.Rack).Style(small)
+					if !compact {
+						cols = []ui.TableColumn{
+							{Title: "Node ID", Width: 70, Align: s.End},
+							{Title: "Host", Width: 150},
+							{Title: "Port", Width: 64, Align: s.End},
+							{Title: "Rack", Width: 84},
+							{Title: "Controller", Width: 86},
+							{Title: tr("来源"), Width: 92},
+							{Title: "chroot / Listener", Width: 0},
 						}
-					case 4:
-						if b.IsController {
-							ui.Text("Controller").Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
-						} else {
-							ui.Text("-").Style(small, muted)
-						}
-					case 5:
-						label := "Bootstrap"
-						detail := ""
-						if b.Source == "zookeeper" {
-							label = "ZooKeeper"
-							detail = "chroot " + b.Chroot
-							if b.Listener != "" {
-								detail += " · " + b.Listener
-							}
-						}
-						ui.Text(label).Style(small, s.SingleLine(true)).Tooltip(func() string {
-							if detail != "" {
-								return label + " · " + detail
-							}
-							return label
-						})
-					case 6:
-						detail := ""
-						if b.Source == "zookeeper" {
-							detail = "chroot " + b.Chroot
-							if b.Listener != "" {
-								detail += " · " + b.Listener
-							}
-						}
-						ui.Text(detail).Style(small, muted, s.SingleLine(true), s.MinWidth(80))
 					}
-				}).RowHeight(30).Label(tr("Broker 列表")).Style(s.Grow(1), s.MinHeight(0))
-				tbl.Rows.Selectable()
+					tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
+						switch col {
+						case 0:
+							ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
+						case 1:
+							ui.Text(b.Host).Style(small, s.SingleLine(true), s.MinWidth(90)).Tooltip(b.Host)
+						case 2:
+							ui.Textf("%d", b.Port).Style(small, s.NoWrap(true))
+						case 3:
+							if b.Rack == "" {
+								ui.Text("-").Style(small, muted)
+							} else {
+								ui.Text(b.Rack).Style(small)
+							}
+						case 4:
+							if b.IsController {
+								ui.Text("Controller").Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
+							} else {
+								ui.Text("-").Style(small, muted)
+							}
+						case 5:
+							label := "Bootstrap"
+							detail := ""
+							if b.Source == "zookeeper" {
+								label = "ZooKeeper"
+								detail = "chroot " + b.Chroot
+								if b.Listener != "" {
+									detail += " · " + b.Listener
+								}
+							}
+							ui.Text(label).Style(small, s.SingleLine(true)).Tooltip(func() string {
+								if detail != "" {
+									return label + " · " + detail
+								}
+								return label
+							})
+						case 6:
+							detail := ""
+							if b.Source == "zookeeper" {
+								detail = "chroot " + b.Chroot
+								if b.Listener != "" {
+									detail += " · " + b.Listener
+								}
+							}
+							ui.Text(detail).Style(small, muted, s.SingleLine(true), s.MinWidth(80))
+						}
+					}).RowHeight(30).Label(tr("Broker 列表")).Style(s.Grow(1), s.MinHeight(0))
+					tbl.Rows.Selectable()
+				})
 			})
 		})
 	})
@@ -501,10 +504,13 @@ func brokerListCard(st *state.AppState, compact bool) {
 
 // diskCard shows log directory sizes and volume capacity per broker.
 func diskCard(st *state.AppState, compact bool) {
-	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:disk").Children(func() {
+	style := cardCol
+	if compact {
+		style = s.Of(style, s.MinWidth(0), s.AlignSelf(s.Start))
+	}
+	ui.Column().Style(style).Label("card:disk").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("磁盘与日志目录")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-			ui.Text(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+")).Style(hintStyle)
+			ui.Text(tr("磁盘与日志目录")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -517,7 +523,7 @@ func diskCard(st *state.AppState, compact bool) {
 		ui.Dynamic(func() {
 			h := st.Health.Get()
 			if h == nil {
-				ui.Text(tr("健康数据加载后显示磁盘信息。")).Style(hintStyle)
+				ui.Text(tr("暂无数据")).Style(hintStyle)
 				return
 			}
 			if h.LogDirsErr != "" {
@@ -529,7 +535,7 @@ func diskCard(st *state.AppState, compact bool) {
 			}
 			if len(h.Dirs) == 0 {
 				if h.LogDirsErr == "" {
-					ui.Text(tr("暂无日志目录信息。")).Style(hintStyle)
+					ui.Text(tr("暂无数据")).Style(hintStyle)
 				}
 				return
 			}
@@ -619,8 +625,8 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:topics").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text("Topics").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle)
-			ui.Text(tr("来自集群 Metadata；点击行可打开 Topic 详情")).Style(hintStyle)
+			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle).
+				Tooltip(tr("点击行可打开 Topic 详情"))
 			ui.Spacer()
 			ui.Button(tr("刷新 Topic")).Label(tr("刷新 Topic")).Style(smallBtn).
 				Disabled(func() bool { return st.TopicsLoading.Get() }).
@@ -637,38 +643,41 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 		})
 		errorBanner(func() string { return st.TopicsError.Get() })
 		ui.Show(func() bool { return len(st.Topics.Get()) == 0 }, func() {
-			ui.Text(tr("暂无 Topic 信息，点击“刷新 Topic”或“新建 Topic”。")).Style(hintStyle)
+			ui.Text(tr("暂无 Topic")).Style(hintStyle)
 		})
 		ui.Show(func() bool { return len(st.Topics.Get()) > 0 }, func() {
-			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(190)).Children(func() {
-				cols := []ui.TableColumn{
-					{Title: "Topic", Width: 0},
-					{Title: tr("分区"), Width: 84, Align: s.End},
-					{Title: tr("消息数"), Width: 120, Align: s.End},
-					{Title: tr("类型"), Width: 84},
-				}
-				tbl := ui.Table(st.Topics, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
-					switch col {
-					case 0:
-						ui.Text(t.Name).Style(small, s.SingleLine(true))
-					case 1:
-						ui.Textf("%d", t.PartitionCount).Style(small, s.NoWrap(true))
-					case 2:
-						ui.Text(formatCount(t.MessageCount)).Style(small, s.NoWrap(true))
-					case 3:
-						if t.Internal {
-							pill(tr("内部"), "")
-						} else {
-							ui.Text(tr("普通")).Style(small, muted, s.NoWrap(true))
+			ui.Dynamic(func() {
+				height := fitTableHeight(len(st.Topics.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
+				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
+					cols := []ui.TableColumn{
+						{Title: "Topic", Width: 0},
+						{Title: tr("分区"), Width: 84, Align: s.End},
+						{Title: tr("消息数"), Width: 120, Align: s.End},
+						{Title: tr("类型"), Width: 84},
+					}
+					tbl := ui.Table(st.Topics, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
+						switch col {
+						case 0:
+							ui.Text(t.Name).Style(small, s.SingleLine(true))
+						case 1:
+							ui.Textf("%d", t.PartitionCount).Style(small, s.NoWrap(true))
+						case 2:
+							ui.Text(formatCount(t.MessageCount)).Style(small, s.NoWrap(true))
+						case 3:
+							if t.Internal {
+								pill(tr("内部"), "")
+							} else {
+								ui.Text(tr("普通")).Style(small, muted, s.NoWrap(true))
+							}
 						}
-					}
-				}).RowHeight(30).Label(tr("Topic 列表")).Style(s.Grow(1), s.MinHeight(0))
-				tbl.Rows.Selectable()
-				tbl.OnActivate(func(t kafka.TopicSummary) {
-					if p, ok := st.Profile(tab.ProfileID); ok {
-						st.SetActiveProfile(ui.Current(), p.ID)
-					}
-					st.OpenTopicTab(ui.Current(), t.Name)
+					}).RowHeight(30).Label(tr("Topic 列表")).Style(s.Grow(1), s.MinHeight(0))
+					tbl.Rows.Selectable()
+					tbl.OnActivate(func(t kafka.TopicSummary) {
+						if p, ok := st.Profile(tab.ProfileID); ok {
+							st.SetActiveProfile(ui.Current(), p.ID)
+						}
+						st.OpenTopicTab(ui.Current(), t.Name)
+					})
 				})
 			})
 		})

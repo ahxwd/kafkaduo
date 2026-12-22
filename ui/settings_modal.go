@@ -192,11 +192,9 @@ func formatScaleKey(v float64) string {
 // optional hint, all left-aligned from top to bottom.
 func settingItem(label, hint string, control func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space1)).Children(func() {
-		ui.Text(label).Style(fieldLabelStyle)
+		labelledText(label, hint, fieldLabelStyle)
 		control()
-		if hint != "" {
-			ui.Text(hint).Style(hintStyle, s.LineHeight(1.5), s.Width(s.Fill))
-		}
+		inlineHint(hint, s.LineHeight(1.5), s.Width(s.Fill))
 	})
 }
 
@@ -204,10 +202,7 @@ func settingItem(label, hint string, control func()) {
 // optional description and its items stacked top to bottom.
 func settingsCard(title, desc string, body func()) {
 	ui.Column().Style(cardCol, s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space2)).Children(func() {
-		ui.Text(title).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-		if desc != "" {
-			ui.Text(desc).Style(hintStyle, s.LineHeight(1.5), s.Width(s.Fill))
-		}
+		labelledText(title, desc, s.Of(s.FontSize(fs(13)), s.FontWeight(s.Bold)))
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		ui.Column().Style(s.Width(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space4)).Children(body)
 	})
@@ -465,6 +460,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		updateMirror := ui.NewSignal(prefs.UpdateMirror)
 		metricsURL := ui.NewSignal(prefs.MetricsURL)
 		debugMode := ui.NewSignal(prefs.DebugMode)
+		cpuSampling := ui.NewSignal(false)
 		autoConnect := ui.NewSignal(prefs.AutoConnect)
 		autoBackup := ui.NewSignal(prefs.BackupAutoEnabled())
 		backupInterval := ui.NewSignal(strconv.Itoa(prefs.EffectiveBackupIntervalHours()))
@@ -1313,6 +1309,60 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											c.AddToast(ui.Toast{Title: tr("无法打开配置目录"), Description: err.Error(), Type: "error"})
 										}
 									})
+									// Performance profiling: writes standard pprof
+									// files so `go tool pprof` can analyze CPU,
+									// memory and goroutine state. Gated on debug
+									// mode like the rest of the diagnostics.
+									ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
+										ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+											ui.Button(func() string {
+												if cpuSampling.Get() {
+													return tr("采样中…")
+												}
+												return tr("CPU 采样 10 秒…")
+											}).Label(tr("导出 CPU 性能剖析文件")).Style(smallBtn).
+												Tooltip(tr("对整个进程采样 10 秒 CPU，写出 pprof 文件供 go tool pprof 分析热点函数")).
+												Disabled(cpuSampling.Get).
+												OnClick(func() {
+													if cpuSampling.Peek() {
+														return
+													}
+													cpuSampling.Set(true)
+													stamp := time.Now().Format("20060102-150405")
+													go func() {
+														path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+															Title:       tr("导出 CPU 性能剖析"),
+															DefaultPath: fmt.Sprintf("kafkaduo-cpu-%s.pprof", stamp),
+														})
+														if derr != nil || path == "" {
+															c.Post(func() { cpuSampling.Set(false) })
+															return
+														}
+														perr := state.CaptureCPUProfile(path, state.DefaultProfileSeconds)
+														if perr == nil {
+															st.Debugf("prof", tr("CPU 剖析已导出：%s"), path)
+														} else {
+															st.Debugf("prof", tr("CPU 剖析导出失败：%v"), perr)
+														}
+														c.Post(func() {
+															cpuSampling.Set(false)
+															if perr != nil {
+																c.AddToast(ui.Toast{Title: tr("写入剖析文件失败"), Description: perr.Error(), Type: "error"})
+																return
+															}
+															c.Toast(tr("CPU 剖析已导出到 ") + path)
+														})
+													}()
+												})
+											ui.Button(tr("导出内存剖析…")).Style(smallBtn).
+												Tooltip(tr("写出当前内存占用 pprof 文件（heap），供 go tool pprof 分析内存优化空间")).
+												OnClick(func() { exportInstantProfile(st, c, tr("内存"), state.ProfileKindHeap) })
+											ui.Button(tr("导出 Goroutine 剖析…")).Style(smallBtn).
+												Tooltip(tr("导出所有 goroutine 当前状态的文本快照，排查泄漏、卡死或过多后台任务")).
+												OnClick(func() { exportInstantProfile(st, c, tr("Goroutine"), state.ProfileKindGoroutine) })
+										})
+										ui.Text(tr("pprof 文件用 go tool pprof 分析：CPU 看热点函数，heap 看内存占用，goroutine 看并发状态。")).Style(hintStyle, s.LineHeight(1.4), s.Wrap(true))
+									})
 								})
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 									ui.Button(tr("反馈问题")).Style(smallBtn).Tooltip(tr("压缩调试日志并打开 GitHub Issue 提交页面")).OnClick(feedbackBundle)
@@ -1587,3 +1637,32 @@ const (
 	storageDefaultZoom            = 1.0
 	storageDefaultOpacity         = 1.0
 )
+
+// exportInstantProfile saves one instant runtime profile (heap, goroutine,
+// …) through a save dialog, then reports success or failure as a toast. The
+// dialog and capture run on a background goroutine like the other exports.
+func exportInstantProfile(st *state.AppState, c *ui.Context, label, kind string) {
+	go func() {
+		stamp := time.Now().Format("20060102-150405")
+		path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Title:       tr("导出性能剖析"),
+			DefaultPath: fmt.Sprintf("kafkaduo-%s-%s.pprof", kind, stamp),
+		})
+		if derr != nil || path == "" {
+			return
+		}
+		perr := state.CaptureNamedProfile(path, kind)
+		if perr == nil {
+			st.Debugf("prof", tr("%s 剖析已导出：%s"), label, path)
+		} else {
+			st.Debugf("prof", tr("%s 剖析导出失败：%v"), label, perr)
+		}
+		c.Post(func() {
+			if perr != nil {
+				c.AddToast(ui.Toast{Title: tr("写入剖析文件失败"), Description: perr.Error(), Type: "error"})
+				return
+			}
+			c.Toast(fmt.Sprintf(tr("%s 剖析已导出到 %s"), label, path))
+		})
+	}()
+}

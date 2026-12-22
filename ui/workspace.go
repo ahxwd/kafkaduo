@@ -275,16 +275,33 @@ func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
 	})
 }
 
+// openSettingsPage switches the workspace to the settings page, closing the
+// batch governance page if it is currently shown.
+func openSettingsPage(st *state.AppState) {
+	if st == nil {
+		return
+	}
+	if st.GovernanceOpen != nil {
+		st.GovernanceOpen.Set(false)
+	}
+	st.SettingsOpen.Set(true)
+}
+
 // Workspace is the right-hand side: the environment guard line, the active
-// tab's content, or the independent settings page while SettingsOpen is true.
-// The sidebar stays rendered and operable beside it.
+// tab's content, the independent settings page while SettingsOpen is true, or
+// the full-height batch governance page while GovernanceOpen is true. The
+// sidebar stays rendered and operable beside it.
 func Workspace(st *state.AppState, showBackup, showRestore *ui.Signal[bool]) {
 	ui.Column().Style(mainBox).Children(func() {
 		envGuardBorder(st)
 		ui.Show(st.SettingsOpen, func() {
 			settingsDialog(st, st.SettingsOpen, showBackup, showRestore)
 		}, func() {
-			workspaceContent(st)
+			ui.Show(st.GovernanceOpen, func() {
+				governancePage(st)
+			}, func() {
+				workspaceContent(st)
+			})
 		})
 	})
 }
@@ -490,7 +507,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 				})
 			})
 			ui.Button("").Label(tr("打开设置")).Tooltip(tr("设置与在线更新")).Style(statusAnchorBtn).OnClick(func() {
-				st.SettingsOpen.Set(true)
+				openSettingsPage(st)
 			}).Children(func() {
 				ui.Icon(iconSettings).Style(s.Width(14), s.Height(14))
 			})
@@ -574,16 +591,11 @@ func emptyWorkspace(st *state.AppState) {
 	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 		ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
 			ui.Text("KafkaDuo").Style(s.FontSize(fs(22)), s.FontWeight(s.Bold))
-			ui.Text(tr("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现")).Style(hintStyle)
+			ui.Text(tr("原生 Kafka 桌面客户端")).Style(hintStyle).
+				Tooltip(tr("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现"))
 			ui.Show(func() bool { return st.ActiveProfileID.Get() == "" }, func() {
-				ui.Column().Style(
-					s.Gap(space1), s.Padding(space3, space4), s.Radius(radiusLg),
-					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				).Children(func() {
-					ui.Text(tr("① 点击“新建连接”创建连接（Bootstrap 直连或 ZooKeeper + chroot）")).Style(small, muted)
-					ui.Text(tr("② 支持 PLAINTEXT / SASL_PLAINTEXT (PLAIN) / SASL_SSL (PLAIN) 与自定义 client.id、扩展属性")).Style(small, muted)
-					ui.Text(tr("③ 双击连接行（或右键 / ⋯ 菜单连接）后，在侧边栏选择 Topic 浏览消息、解码查看或发送测试消息")).Style(small, muted)
-				})
+				ui.Text(tr("① 新建连接 → ② 双击连接 → ③ 浏览 Topic / 消费组")).Style(small, muted).
+					Tooltip(tr("支持 PLAINTEXT / SASL_PLAINTEXT / SASL_SSL 与 ZooKeeper(chroot) 发现"))
 			}, func() {
 				ui.Show(func() bool {
 					p, ok := st.ActiveProfile()
@@ -595,7 +607,8 @@ func emptyWorkspace(st *state.AppState) {
 						ui.Button(tr("刷新 Topics")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
 					})
 				}, func() {
-					ui.Text(tr("当前连接未连接，双击侧边栏连接行或通过 ⋯ / 右键菜单连接后再浏览 Topic 与消费组。")).Style(small, muted)
+					ui.Text(tr("未连接 · 双击连接行")).Style(small, muted).
+						Tooltip(tr("当前连接未连接，双击侧边栏连接行或通过 ⋯ / 右键菜单连接后再浏览 Topic 与消费组。"))
 				})
 			})
 		})

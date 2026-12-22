@@ -71,6 +71,10 @@ type Preferences struct {
 	// ConnectionFolders lists user-created sidebar folders. Connections are
 	// assigned to a folder through ClusterProfile.Folder.
 	ConnectionFolders []string `json:"connection_folders,omitempty"`
+	// SidebarSort orders folders and connections in the sidebar:
+	// "default" (saved order), "name-asc", "name-desc" or
+	// "connected-first" (online connections listed before offline ones).
+	SidebarSort string `json:"sidebar_sort,omitempty"`
 
 	// HideInternalTopics hides internal topics (such as __consumer_offsets)
 	// from the sidebar topic list when enabled.
@@ -313,6 +317,25 @@ func (p Preferences) EffectiveSidebarPosition() string {
 		return "right"
 	}
 	return DefaultSidebarPosition
+}
+
+// Supported sidebar sort modes.
+const (
+	SidebarSortDefault        = "default"
+	SidebarSortNameAsc        = "name-asc"
+	SidebarSortNameDesc       = "name-desc"
+	SidebarSortConnectedFirst = "connected-first"
+)
+
+// EffectiveSidebarSort returns the validated sidebar sort mode; unknown
+// values fall back to the saved order ("default").
+func (p Preferences) EffectiveSidebarSort() string {
+	switch p.SidebarSort {
+	case SidebarSortNameAsc, SidebarSortNameDesc, SidebarSortConnectedFirst:
+		return p.SidebarSort
+	default:
+		return SidebarSortDefault
+	}
 }
 
 // EffectiveFontScale clamps the text scale multiplier.
