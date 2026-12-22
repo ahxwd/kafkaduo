@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/argon2"
+
 	"mygo-kafkatool/kafka"
 )
 
@@ -40,14 +42,27 @@ const (
 	// encrypted backups: ML-KEM-768 key encapsulation (FIPS 203) with an
 	// AES-256-GCM data encryption key.
 	BackupEncryptionAlgorithm = "ML-KEM-768+AES-256-GCM"
-	// BackupKDF names the passphrase-to-seed derivation function.
-	BackupKDF = "SHAKE256"
+	// BackupKDF names the passphrase-to-seed derivation function used for new
+	// backups. Legacy SHAKE256 backups remain readable via LegacyBackupKDF.
+	BackupKDF = "argon2id"
+	// LegacyBackupKDF is the iterated-SHAKE256 KDF used by older backups.
+	LegacyBackupKDF = "SHAKE256"
+
+	// Argon2id parameters for new encrypted backups (64 MiB, 2 passes).
+	backupArgonTime    = 2
+	backupArgonMemory  = 64 * 1024 // KiB
+	backupArgonThreads = 2
 
 	backupSeedIterations = 10000
-	// maxBackupKDFIterations bounds the iteration count accepted from a backup
-	// file so a tampered file cannot force an unbounded SHAKE256 loop (CPU DoS).
+	// maxBackupKDFIterations bounds the iteration count accepted from a legacy
+	// backup file so a tampered file cannot force an unbounded SHAKE256 loop.
 	maxBackupKDFIterations = 1_000_000
-	backupAAD              = "kafkaduo-backup-v1"
+	// Bounds for argon2id parameters accepted from a backup file (CPU/memory
+	// DoS protection).
+	maxBackupArgonTime    = 16
+	maxBackupArgonMemory  = 256 * 1024
+	maxBackupArgonThreads = 8
+	backupAAD             = "kafkaduo-backup-v1"
 )
 
 // BackupData is the plaintext payload stored inside a backup file.
@@ -60,9 +75,15 @@ type BackupData struct {
 // BackupEncryption describes the post-quantum envelope of an encrypted
 // backup. All binary fields are standard base64.
 type BackupEncryption struct {
-	Algorithm     string `json:"algorithm"`
-	KDF           string `json:"kdf"`
-	Iterations    int    `json:"iterations"`
+	Algorithm string `json:"algorithm"`
+	KDF       string `json:"kdf"`
+	// Iterations is the argon2id time cost for new backups, or the SHAKE256
+	// iteration count for legacy backups.
+	Iterations int `json:"iterations"`
+	// MemoryKiB and Threads are the argon2id memory (KiB) and parallelism
+	// parameters; omitted by legacy SHAKE256 backups.
+	MemoryKiB     int    `json:"memory_kib,omitempty"`
+	Threads       int    `json:"threads,omitempty"`
 	Salt          string `json:"salt"`
 	KEMCiphertext string `json:"kem_ciphertext"`
 	Nonce         string `json:"nonce"`
@@ -92,9 +113,15 @@ type BackupFileInfo struct {
 	CreatedAt string
 }
 
+// deriveBackupSeedArgon2 derives the 64-byte ML-KEM-768 decapsulation key
+// seed from the passphrase and salt with Argon2id.
+func deriveBackupSeedArgon2(passphrase string, salt []byte, timeCost, memoryKiB, threads int) []byte {
+	return argon2.IDKey([]byte(passphrase), salt, uint32(timeCost), uint32(memoryKiB), uint8(threads), 64)
+}
+
 // deriveBackupSeed derives the 64-byte ML-KEM-768 decapsulation key seed from
-// a user passphrase and random salt with iterated SHAKE256 (a post-quantum
-// hash function).
+// a user passphrase and random salt with iterated SHAKE256. It is kept so
+// backups created before the Argon2id migration still decrypt.
 func deriveBackupSeed(passphrase string, salt []byte, iterations int) []byte {
 	if iterations < 1 {
 		iterations = backupSeedIterations
@@ -166,7 +193,7 @@ func CreateBackup(data BackupData, passphrase, appVersion string, now time.Time)
 	if err != nil {
 		return nil, err
 	}
-	seed := deriveBackupSeed(passphrase, salt, backupSeedIterations)
+	seed := deriveBackupSeedArgon2(passphrase, salt, backupArgonTime, backupArgonMemory, backupArgonThreads)
 	dk, err := mlkem.NewDecapsulationKey768(seed)
 	if err != nil {
 		return nil, fmt.Errorf("初始化 ML-KEM-768 密钥失败：%w", err)
@@ -193,7 +220,9 @@ func CreateBackup(data BackupData, passphrase, appVersion string, now time.Time)
 	bf.Encryption = &BackupEncryption{
 		Algorithm:     BackupEncryptionAlgorithm,
 		KDF:           BackupKDF,
-		Iterations:    backupSeedIterations,
+		Iterations:    backupArgonTime,
+		MemoryKiB:     backupArgonMemory,
+		Threads:       backupArgonThreads,
 		Salt:          base64.StdEncoding.EncodeToString(salt),
 		KEMCiphertext: base64.StdEncoding.EncodeToString(kemCiphertext),
 		Nonce:         base64.StdEncoding.EncodeToString(nonce),
@@ -282,9 +311,6 @@ func decryptBackupData(bf *BackupFile, passphrase string) (*BackupData, error) {
 	if passphrase == "" {
 		return nil, errors.New("该备份已使用后量子加密，请输入备份密钥（或在设置中配置相同的备份密钥）")
 	}
-	if enc.Iterations < 1 || enc.Iterations > maxBackupKDFIterations {
-		return nil, fmt.Errorf("备份加密参数无效（iterations=%d）", enc.Iterations)
-	}
 	salt, err := base64.StdEncoding.DecodeString(enc.Salt)
 	if err != nil {
 		return nil, errors.New("备份加密信息已损坏（salt）")
@@ -301,7 +327,27 @@ func decryptBackupData(bf *BackupFile, passphrase string) (*BackupData, error) {
 	if err != nil {
 		return nil, errors.New("备份密文已损坏")
 	}
-	seed := deriveBackupSeed(passphrase, salt, enc.Iterations)
+	var seed []byte
+	switch strings.TrimSpace(enc.KDF) {
+	case "", LegacyBackupKDF:
+		if enc.Iterations < 1 || enc.Iterations > maxBackupKDFIterations {
+			return nil, fmt.Errorf("备份加密参数无效（iterations=%d）", enc.Iterations)
+		}
+		seed = deriveBackupSeed(passphrase, salt, enc.Iterations)
+	case BackupKDF:
+		if enc.Iterations < 1 || enc.Iterations > maxBackupArgonTime {
+			return nil, fmt.Errorf("备份加密参数无效（iterations=%d）", enc.Iterations)
+		}
+		if enc.MemoryKiB < 8*1024 || enc.MemoryKiB > maxBackupArgonMemory {
+			return nil, fmt.Errorf("备份加密参数无效（memory_kib=%d）", enc.MemoryKiB)
+		}
+		if enc.Threads < 1 || enc.Threads > maxBackupArgonThreads {
+			return nil, fmt.Errorf("备份加密参数无效（threads=%d）", enc.Threads)
+		}
+		seed = deriveBackupSeedArgon2(passphrase, salt, enc.Iterations, enc.MemoryKiB, enc.Threads)
+	default:
+		return nil, fmt.Errorf("不支持的备份密钥派生函数 %q", enc.KDF)
+	}
 	dk, err := mlkem.NewDecapsulationKey768(seed)
 	if err != nil {
 		return nil, errors.New("备份密钥无效")

@@ -7,12 +7,11 @@
 package storage
 
 import (
-	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -24,25 +23,10 @@ const (
 	appLockIterations = 100_000
 )
 
-// deriveAppLockKey derives a 32-byte key from the password and salt using
-// PBKDF2-HMAC-SHA256 (single output block). The standard library has no
-// PBKDF2 package, and the single-block loop is small enough to keep here.
-func deriveAppLockKey(password string, salt []byte, iterations int) []byte {
-	mac := hmac.New(sha256.New, []byte(password))
-	mac.Write(salt)
-	mac.Write([]byte{0, 0, 0, 1})
-	u := mac.Sum(nil)
-	out := make([]byte, len(u))
-	copy(out, u)
-	for i := 1; i < iterations; i++ {
-		mac.Reset()
-		mac.Write(u)
-		u = mac.Sum(u[:0])
-		for j := range out {
-			out[j] ^= u[j]
-		}
-	}
-	return out
+// deriveAppLockKey derives a 32-byte key from the password and salt with
+// PBKDF2-HMAC-SHA256 from the standard library (Go 1.24+).
+func deriveAppLockKey(password string, salt []byte, iterations int) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, password, salt, iterations, appLockKeyBytes)
 }
 
 // SetAppLockPassword stores a new app lock password hash in credentials.json
@@ -55,7 +39,10 @@ func (s *Store) SetAppLockPassword(password string) error {
 	if _, err := rand.Read(salt); err != nil {
 		return fmt.Errorf("生成应用锁盐值失败：%w", err)
 	}
-	key := deriveAppLockKey(password, salt, appLockIterations)
+	key, err := deriveAppLockKey(password, salt, appLockIterations)
+	if err != nil {
+		return fmt.Errorf("派生应用锁密钥失败：%w", err)
+	}
 	creds := s.readCredentials()
 	creds.AppLockSalt = hex.EncodeToString(salt)
 	creds.AppLockHash = hex.EncodeToString(key)
@@ -73,16 +60,12 @@ func (s *Store) ClearAppLockPassword() error {
 // readCredentialsStrict loads credentials.json, reporting read and parse
 // errors instead of treating them as empty credentials.
 func readCredentialsStrict(path string) (credentialsFile, error) {
-	var creds credentialsFile
-	raw, err := os.ReadFile(path)
+	creds, err := readCredentialsFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return creds, nil
+		return credentialsFile{}, nil
 	}
 	if err != nil {
-		return creds, fmt.Errorf("读取 %s 失败：%w", credentialsName, err)
-	}
-	if err := json.Unmarshal(raw, &creds); err != nil {
-		return creds, fmt.Errorf("解析 %s 失败：%w", credentialsName, err)
+		return credentialsFile{}, err
 	}
 	return creds, nil
 }
@@ -105,7 +88,10 @@ func (s *Store) VerifyAppLockPassword(password string) (bool, error) {
 	if err != nil {
 		return false, errors.New("应用锁密码哈希已损坏，请重新设置应用锁密码")
 	}
-	got := deriveAppLockKey(password, salt, appLockIterations)
+	got, err := deriveAppLockKey(password, salt, appLockIterations)
+	if err != nil {
+		return false, fmt.Errorf("派生应用锁密钥失败：%w", err)
+	}
 	if len(got) != len(want) {
 		return false, nil
 	}

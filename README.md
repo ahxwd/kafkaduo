@@ -21,7 +21,7 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 - **Built for scale** — byte-budgeted fetching and a low-memory streaming scanner that handles up to 10,000,000 records without holding them all in memory; a WSClock memory scheduler hands idle connection state back and rehydrates it on demand, with isolated 90-point metric history rings.
 - **See what is wrong** — partition watermarks, broker × partition matrix, partition skew diagnosis, cluster health, disk usage and optional Prometheus resource metrics.
 - **Consumer groups under control** — lag / TPS trends, lag snapshots with catch-up estimates, per-partition offset reset and empty group cleanup.
-- **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM) and app lock with Touch ID / Windows Hello.
+- **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file on Unix and DPAPI-encrypted on Windows, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM with Argon2id key derivation) and app lock with Touch ID / Windows Hello. In-app updates verify every package against the official SHA-256 checksum and only accept HTTPS mirrors.
 - **Makes it yours** — themes grouped into light and dark sections, built-in or custom app icons, fonts, text size, zoom, window opacity and full English / 中文 interface switching.
 
 ## Screenshots
@@ -73,7 +73,7 @@ On macOS, `scripts/build-all.sh` produces separate Apple Silicon and Intel `.dmg
 KafkaDuo stores everything locally under `os.UserConfigDir()/KafkaDuo` (override with `KAFKADUO_HOME`):
 
 - `connections.json` — connection settings, never passwords.
-- `credentials.json` (`0600`) — SASL passwords, `sasl.jaas.config`, ksqlDB credentials, app-lock hash and backup key.
+- `credentials.json` (`0600` on Unix; DPAPI-encrypted on Windows) — SASL passwords, `sasl.jaas.config`, ksqlDB credentials, app-lock hash and backup key.
 - `preferences.json`, `lag_snapshots.json`, `ksqldb_history.json`, `backups/`.
 
 Backups can be encrypted with a key you hold; without that key the ciphertext cannot be recovered.

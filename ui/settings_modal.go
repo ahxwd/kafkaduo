@@ -29,20 +29,20 @@ var (
 	updateChannels = []string{update.ChannelStable, update.ChannelPrerelease}
 	// defaultStartModes limits the startup default to modes that need no
 	// per-fetch parameter.
-	defaultStartModes = []string{string(kafka.StartLatest), string(kafka.StartEarliest)}
-	decodeModeKeys    = []string{"text", "json", "hex", "base64", "xml", "auto"}
-	messageTimeModes  = []string{"local", "utc", "raw"}
-	monitorWindows    = []string{"5", "10", "30"}
-	snapshotKeepOpts  = []string{"1", "3", "5", "10", "20"}
+	defaultStartModes       = []string{string(kafka.StartLatest), string(kafka.StartEarliest)}
+	decodeModeKeys          = []string{"text", "json", "hex", "base64", "xml", "auto"}
+	messageTimeModes        = []string{"local", "utc", "raw"}
+	monitorWindows          = []string{"5", "10", "30"}
+	snapshotKeepOpts        = []string{"1", "3", "5", "10", "20"}
 	topicCompressionOptions = []string{"", "producer", "gzip", "snappy", "lz4", "zstd"}
 	topicCleanupOptions     = []string{"", "delete", "compact", "compact,delete"}
-	fontScaleOptions  = []string{"0.9", "1", "1.1", "1.2", "1.3"}
-	zoomOptions       = []string{"0.8", "0.9", "1", "1.1", "1.25", "1.5"}
-	opacityOptions    = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
-	sidebarPositions  = []string{"left", "right"}
-	autoLockOptions   = []string{"0", "1", "5", "15", "30", "60"}
-	appIconOptions    = []string{"default", "dark", "light", "mono", "custom"}
-	fontFamilyOptions = []string{"system", "sans", "serif", "mono"}
+	fontScaleOptions        = []string{"0.9", "1", "1.1", "1.2", "1.3"}
+	zoomOptions             = []string{"0.8", "0.9", "1", "1.1", "1.25", "1.5"}
+	opacityOptions          = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
+	sidebarPositions        = []string{"left", "right"}
+	autoLockOptions         = []string{"0", "1", "5", "15", "30", "60"}
+	appIconOptions          = []string{"default", "dark", "light", "mono", "custom"}
+	fontFamilyOptions       = []string{"system", "sans", "serif", "mono"}
 )
 
 var languageOptions = []string{storage.LanguageSystem, i18n.LanguageChinese, i18n.LanguageEnglish}
@@ -671,7 +671,14 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			ac := autoCheck.Peek()
 			np.AutoCheckUpdates = &ac
 			np.UpdateChannel = channel.Peek()
-			np.UpdateMirror = strings.TrimSpace(updateMirror.Peek())
+			mirrorVal := strings.TrimSpace(updateMirror.Peek())
+			if mirrorVal != "" {
+				if err := update.ValidateMirror(mirrorVal); err != nil {
+					formErr.Set(err.Error())
+					return false
+				}
+			}
+			np.UpdateMirror = mirrorVal
 			np.MetricsURL = strings.TrimSpace(metricsURL.Peek())
 			np.DebugMode = debugMode.Peek()
 			np.AutoConnect = autoConnect.Peek()
@@ -1423,7 +1430,10 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 													ui.Text(tr("下载镜像（可选）")).Style(tiny, muted)
 													ui.TextInput(updateMirror).Placeholder(tr("留空直连 GitHub；支持前缀式镜像（如 https://gh-proxy.com/）或 {url} 模板")).Label(tr("下载镜像")).Style(s.Width(s.Fill))
-													ui.Text(tr("下载安装包时优先走镜像，失败会自动回退 GitHub 直连。")).Style(tiny, muted)
+													ui.Text(tr("下载安装包时优先走镜像，失败会自动回退 GitHub 直连；安装包会使用官方 SHA-256 校验值验证，请仅信任可信镜像。")).Style(tiny, muted)
+													ui.Show(func() bool { return strings.TrimSpace(updateMirror.Get()) != "" }, func() {
+														ui.Text(tr("安全提示：镜像无法自行验证完整性，请仅信任可信镜像；仅支持 https:// 地址，校验不匹配的下载会被丢弃。")).Style(tiny, s.TextColor(s.Palette.Warning))
+													})
 												})
 											})
 											ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {

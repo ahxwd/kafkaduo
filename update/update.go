@@ -43,6 +43,9 @@ type Asset struct {
 	// kept as a fallback for private repositories.
 	APIURL string `json:"-"`
 	Size   int64  `json:"size,omitempty"`
+	// Digest is an optional "sha256:<hex>" checksum published with the asset
+	// (GitHub release metadata includes it; custom feeds may supply it).
+	Digest string `json:"digest,omitempty"`
 }
 
 // Release is the newest available version found by Check.
@@ -259,6 +262,7 @@ type wireRelease struct {
 		URL                string `json:"url"`
 		BrowserDownloadURL string `json:"browser_download_url"`
 		Size               int64  `json:"size"`
+		Digest             string `json:"digest"`
 	} `json:"assets"`
 }
 
@@ -308,7 +312,7 @@ func (w wireRelease) release() Release {
 		if api == u {
 			api = ""
 		}
-		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, APIURL: api, Size: a.Size})
+		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, APIURL: api, Size: a.Size, Digest: strings.TrimSpace(a.Digest)})
 	}
 	return rel
 }

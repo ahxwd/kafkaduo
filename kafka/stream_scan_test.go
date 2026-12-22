@@ -132,7 +132,7 @@ func TestFetchScanLimitMatchProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("latest scan: %v", err)
 	}
-	if len(latest) != 10 || sum.Kept != 10 || !sum.LimitReached {
+	if len(latest) != 10 || sum.Kept != 10 || !sum.LimitReached || !sum.LatestWindowed {
 		t.Errorf("latest scan len=%d sum=%+v", len(latest), sum)
 	}
 	if sum.Scanned > 20 {
@@ -284,4 +284,34 @@ func TestFetchScanCancelStopsCleanly(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Errorf("goroutines after canceled scan = %d, baseline = %d", runtime.NumGoroutine(), base)
+}
+
+func TestFetchMessagesReusesProvidedClient(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "reuse-topic"))
+	defer cluster.Close()
+	ctx := testCtx(t)
+	p := plainProfile(cluster.ListenAddrs())
+	for i := 0; i < 5; i++ {
+		if _, err := ProduceMessages(ctx, p, ProduceRequest{
+			Topic: "reuse-topic", Partition: 0, Value: fmt.Sprintf("m-%d", i), Count: 1,
+		}); err != nil {
+			t.Fatalf("produce %d: %v", i, err)
+		}
+	}
+	shared, _, err := BuildClient(ctx, p)
+	if err != nil {
+		t.Fatalf("BuildClient: %v", err)
+	}
+	defer shared.Close()
+	for round := 0; round < 2; round++ {
+		msgs, sum, err := FetchMessagesDetailedWithClient(ctx, shared, p, FetchRequest{
+			Topic: "reuse-topic", Partition: -1, Start: StartLatest, Limit: 5,
+		})
+		if err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if len(msgs) != 5 || sum.Kept != 5 {
+			t.Fatalf("round %d msgs=%d sum=%+v", round, len(msgs), sum)
+		}
+	}
 }

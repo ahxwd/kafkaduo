@@ -691,15 +691,11 @@ func (s *Store) Load() (*Data, error) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", connectionsName, err)
 	}
 
-	if raw, err := os.ReadFile(s.path(credentialsName)); err == nil {
+	if creds, err := readCredentialsFile(s.path(credentialsName)); err == nil {
 		// Tighten a credentials file that was created or copied with looser
 		// permissions so stored passwords never stay world/group readable.
 		if info, serr := os.Stat(s.path(credentialsName)); serr == nil && info.Mode().Perm()&0o077 != 0 {
 			_ = os.Chmod(s.path(credentialsName), 0o600)
-		}
-		var creds credentialsFile
-		if err := json.Unmarshal(raw, &creds); err != nil {
-			return nil, fmt.Errorf("解析 %s 失败：%w", credentialsName, err)
 		}
 		for i := range data.Profiles {
 			if pw, ok := creds.Passwords[data.Profiles[i].ID]; ok {
@@ -722,7 +718,7 @@ func (s *Store) Load() (*Data, error) {
 		data.AppLockSalt = creds.AppLockSalt
 		data.AppLockHash = creds.AppLockHash
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("读取 %s 失败：%w", credentialsName, err)
+		return nil, err
 	}
 
 	if raw, err := os.ReadFile(s.path(prefsName)); err == nil {
@@ -778,9 +774,9 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(s.path(connectionsName), raw, 0o600); err != nil {
-		return fmt.Errorf("写入 %s 失败：%w", connectionsName, err)
-	}
+	// Write the authoritative credentials first: if the process crashes
+	// between the two writes, saved passwords are never lost (connections.json
+	// may lag behind for one save, and the next save repairs it).
 	creds := s.readCredentials()
 	creds.Passwords = passwords
 	creds.JAASConfigs = jaasConfigs
@@ -788,15 +784,18 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	if err := s.writeCredentials(creds); err != nil {
 		return err
 	}
+	if err := writeFileAtomic(s.path(connectionsName), raw, 0o600); err != nil {
+		return fmt.Errorf("写入 %s 失败：%w", connectionsName, err)
+	}
 	return nil
 }
 
 // readCredentials loads credentials.json tolerantly; a missing or corrupt
 // file yields empty credentials so callers can rewrite it.
 func (s *Store) readCredentials() credentialsFile {
-	var creds credentialsFile
-	if raw, err := os.ReadFile(s.path(credentialsName)); err == nil {
-		_ = json.Unmarshal(raw, &creds)
+	creds, err := readCredentialsFile(s.path(credentialsName))
+	if err != nil {
+		return credentialsFile{}
 	}
 	return creds
 }
@@ -804,7 +803,7 @@ func (s *Store) readCredentials() credentialsFile {
 // writeCredentials atomically writes credentials.json with 0600 permissions.
 func (s *Store) writeCredentials(creds credentialsFile) error {
 	creds.Version = fileVersion
-	craw, err := json.MarshalIndent(creds, "", "  ")
+	craw, err := encodeCredentialsFile(creds)
 	if err != nil {
 		return err
 	}

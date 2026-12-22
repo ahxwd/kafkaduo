@@ -344,9 +344,11 @@ func allLoopbackIPs(ips []string) bool {
 }
 
 // dialWithPlan dials a Kafka broker address. When the address is a loopback
-// literal, or a hostname that resolves only to loopback / cannot be resolved,
-// it tries reachable seed hosts from the plan (same port first, literal IPs
-// before hostnames) and only then falls back to the original address.
+// literal, or a hostname that resolves only to loopback, it tries reachable
+// seed hosts from the plan (same port first, literal IPs before hostnames)
+// and only then falls back to the original address. DNS failures are logged
+// but never rewritten to another host: a private-DNS / hosts override must
+// keep resolving to its intended address instead of being redirected.
 // TLS ServerName keeps the original advertised hostname when it is a domain.
 func dialWithPlan(plan *loopbackRewritePlan, tlsCfg *tls.Config, timeout time.Duration) func(context.Context, string, string) (net.Conn, error) {
 	if timeout <= 0 {
@@ -399,7 +401,7 @@ func dialWithPlan(plan *loopbackRewritePlan, tlsCfg *tls.Config, timeout time.Du
 		literalLoopback := isLoopbackHost(host)
 		dnsLoopback := !literalLoopback && dnsErr == nil && allLoopbackIPs(ips)
 		dnsFailed := !literalLoopback && dnsErr != nil
-		preferRewrite := plan != nil && (literalLoopback || dnsLoopback || dnsFailed)
+		preferRewrite := plan != nil && (literalLoopback || dnsLoopback)
 		logOnce("probe:"+addr, "dial probe %s -> literalLoopback=%v dnsLoopback=%v dnsFailed=%v ips=%v dnsErr=%v plan=[%s]",
 			addr, literalLoopback, dnsLoopback, dnsFailed, ips, dnsErr, plan)
 		if !preferRewrite {

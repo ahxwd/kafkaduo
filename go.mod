@@ -10,6 +10,7 @@ require (
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261216071504-f8087af624b5
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2
+	golang.org/x/crypto v0.57.0
 )
 
 require (
@@ -20,7 +21,6 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

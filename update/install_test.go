@@ -19,12 +19,12 @@ import (
 )
 
 func TestValidateMirror(t *testing.T) {
-	for _, ok := range []string{"", "https://gh-proxy.com/", "https://gh-proxy.com", "http://127.0.0.1:8080/mirror/", "https://mirror.example.com/?url={url}"} {
+	for _, ok := range []string{"", "https://gh-proxy.com/", "https://gh-proxy.com", "https://127.0.0.1:8080/mirror/", "https://mirror.example.com/?url={url}"} {
 		if err := ValidateMirror(ok); err != nil {
 			t.Errorf("ValidateMirror(%q) = %v, want nil", ok, err)
 		}
 	}
-	for _, bad := range []string{"gh-proxy.com", "ftp://mirror.example.com/", "https://", "file:///tmp/x"} {
+	for _, bad := range []string{"gh-proxy.com", "http://gh-proxy.com/", "http://127.0.0.1:8080/mirror/", "ftp://mirror.example.com/", "https://", "file:///tmp/x"} {
 		if err := ValidateMirror(bad); err == nil {
 			t.Errorf("ValidateMirror(%q) = nil, want error", bad)
 		}

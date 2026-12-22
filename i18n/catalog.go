@@ -1627,4 +1627,9 @@ var Catalog = map[string]string{
 	"新建子文件夹":                              "New subfolder",
 	"父文件夹：%s（当前第 %d 层，最多 %d 层）":           "Parent folder: %s (level %d, max %d)",
 	"文件夹用于按环境、团队或项目对连接分组；最多支持 3 层嵌套（用 / 分隔，例如 生产环境/支付团队），右键文件夹可新建子文件夹、一键连接或删除，右键连接可移动到文件夹。": "Folders group connections by environment, team, or project; up to 3 nested levels separated by / (for example Production/Payments); right-click a folder to create a subfolder, batch connect / disconnect or delete it, and right-click a connection to move it into a folder.",
+	"仍在等待 Broker 响应…（已等待 %d 秒）": "Still waiting for the broker… (%d s elapsed)",
+	"Latest 仅显示最新窗口（保留 %d 条）":   "Latest shows only the newest window (%d retained)",
+	"下载安装包时优先走镜像，失败会自动回退 GitHub 直连；安装包会使用官方 SHA-256 校验值验证，请仅信任可信镜像。": "Downloads try the mirror first and fall back to direct GitHub automatically; packages are verified against the official SHA-256 checksum, so only trust trusted mirrors.",
+	"安全提示：镜像无法自行验证完整性，请仅信任可信镜像；仅支持 https:// 地址，校验不匹配的下载会被丢弃。":        "Security note: a mirror cannot vouch for integrity itself; only trust trusted mirrors. Only https:// URLs are accepted and downloads with a mismatched checksum are discarded.",
+	"无法校验更新包完整性，已拒绝自动安装：": "Cannot verify update package integrity; automatic install refused: ",
 }

@@ -71,7 +71,7 @@ KafkaDuo 的主窗口由三部分组成：
 | `SASL_PLAINTEXT` | `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` | 用户名密码，或粘贴 / 导入 JAAS 配置 |
 | `SASL_SSL` | `PLAIN` / `SCRAM-SHA-256` / `SCRAM-SHA-512` | 在 SASL 基础上启用 TLS，可选跳过证书校验（仅用于自签名 / 测试环境） |
 
-JAAS 配置支持粘贴或导入 `jaas.conf` / `sasl.jaas.config`，自动识别 `PlainLoginModule` / `ScramLoginModule` 与 `username` / `password`（兼容 `user_<name>="<pass>"`）；`OAuthBearer` 与 Kerberos（GSSAPI）会给出明确的不支持提示。Kafka 的 `PLAINTEXT` 本身不进行 SASL 认证，但新建连接默认即 `PLAINTEXT`，此时可直接展开「JAAS 配置（jaas.conf）」粘贴或导入：解析并填充后安全协议会自动切换为 `SASL_PLAINTEXT`，并填充对应的机制、用户名与密码。SASL 密码与 `sasl.jaas.config` 隔离保存在 `0600` 权限的 `credentials.json`，不写入 `connections.json`。
+JAAS 配置支持粘贴或导入 `jaas.conf` / `sasl.jaas.config`，自动识别 `PlainLoginModule` / `ScramLoginModule` 与 `username` / `password`（兼容 `user_<name>="<pass>"`）；`OAuthBearer` 与 Kerberos（GSSAPI）会给出明确的不支持提示。Kafka 的 `PLAINTEXT` 本身不进行 SASL 认证，但新建连接默认即 `PLAINTEXT`，此时可直接展开「JAAS 配置（jaas.conf）」粘贴或导入：解析并填充后安全协议会自动切换为 `SASL_PLAINTEXT`，并填充对应的机制、用户名与密码。SASL 密码与 `sasl.jaas.config` 隔离保存在 `credentials.json`（Unix 为 `0600` 权限，Windows 使用 DPAPI 加密），不写入 `connections.json`。
 
 ### 测试与保存
 
@@ -211,15 +211,15 @@ Topic 标签页包含四个视图：
 - **应用锁**：设置 / 修改 / 清除应用锁密码、无操作自动锁定与立即锁定。
 - **日志**：调试模式开关、日志文件路径、最近日志预览、复制日志、导出日志…、清空日志与打开日志目录。
 - **备份与恢复**：自动备份间隔（1–720 小时）、保留份数（1–100）、自动备份开关、备份加密密钥、备份目录、立即备份、备份（查看最近备份 / 另存为 JSON…）、恢复（从备份文件覆盖恢复）与打开备份目录。
-- **关于**：当前版本、配置目录、打开配置目录，以及在线更新（更新通道「稳定版 / 预发布版」、自定义更新源、访问 Token、自动检查更新与检查更新；发现新版本后可在客户端内直接下载并覆盖安装，支持填写镜像站加速下载）。自定义更新源留空时默认读取 GitHub Releases（`ahxwd/kafkaduo`）；默认不自动检查更新，可在此手动开启；发现新版本时顶栏显示提示入口，并自动识别当前平台的安装包。
+- **关于**：当前版本、配置目录、打开配置目录，以及在线更新（更新通道「稳定版 / 预发布版」、自定义更新源、访问 Token、自动检查更新与检查更新；发现新版本后可在客户端内直接下载并覆盖安装，支持填写 HTTPS 镜像站加速下载；安装包会按官方 SHA-256 校验值验证，仅支持 `https://` 镜像）。自定义更新源留空时默认读取 GitHub Releases（`ahxwd/kafkaduo`）；默认不自动检查更新，可在此手动开启；发现新版本时顶栏显示提示入口，并自动识别当前平台的安装包。
 
 ## 9. 备份、恢复与凭据安全
 
 - **备份**：将全部连接配置、SASL 密码、`sasl.jaas.config`、ksqlDB 凭据、偏好设置与更新 Token 保存为单个 JSON 备份；支持「立即备份」到配置目录 `backups/` 与「另存为 JSON…」。
-- **后量子加密**：在设置中配置备份密钥后，备份使用 **ML-KEM-768 + AES-256-GCM** 加密（`SHAKE256` 派生种子 → 封装共享密钥 → HKDF-SHA3-256 派生 AES-256 密钥 → AES-256-GCM 加密）；密钥仅保存在 `0600` 的 `credentials.json`，不写入备份文件；未配置密钥时备份为明文 JSON。
+- **后量子加密**：在设置中配置备份密钥后，备份使用 **ML-KEM-768 + AES-256-GCM** 加密（`Argon2id` 派生种子 → 封装共享密钥 → HKDF-SHA3-256 派生 AES-256 密钥 → AES-256-GCM 加密；旧版 `SHAKE256` 备份仍可解密）；密钥仅保存在 `0600` 的 `credentials.json`，不写入备份文件；未配置密钥时备份为明文 JSON。
 - **自动备份**：默认开启、每 24 小时一次、保留 7 份，超出份数的旧备份自动轮转清理。
 - **恢复**：粘贴备份 JSON 或选择文件，支持加密备份与旧版明文导出包；恢复前先断开全部连接、关闭标签页并清空运行时数据，再替换配置 / 凭据 / 偏好，恢复后不会自动连接集群。
-- **凭据隔离**：SASL 密码、`sasl.jaas.config`、ksqlDB 密码、更新 Token、备份密钥与应用锁密码哈希只写入 `0600` 权限的 `credentials.json`；`connections.json`、导出与默认备份均不包含明文密码。
+- **凭据隔离**：SASL 密码、`sasl.jaas.config`、ksqlDB 密码、更新 Token、备份密钥与应用锁密码哈希只写入 `credentials.json`（Unix 为 `0600` 权限，Windows 使用 DPAPI 加密）；`connections.json`、导出与默认备份均不包含明文密码。
 - **应用锁**：设置 → 应用锁可设置应用锁密码（至少 4 个字符；修改密码在表单填写当前密码与新密码，清除密码点击「清除应用锁密码」后在确认对话框中输入当前密码，留空或错误会提示且对话框保持打开，取消不会清除），并选择无操作自动锁定时间（1 / 5 / 15 / 30 / 60 分钟或关闭，默认关闭，需先设置密码）。点击底部状态栏最右下角带锁图标的「锁定」按钮或设置中的「立即锁定」可手动锁定；锁定后立即关闭设置弹窗、断开全部连接、清空标签页 / 运行时数据 / 消费组 Lag 快照，只显示锁屏界面，输入正确密码或按 Enter 解锁。指针移动或按键会重置自动锁定计时。
 
 ## 10. 调试与故障排查

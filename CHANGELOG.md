@@ -33,11 +33,13 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Fixed asset links**: release assets use `browser_download_url` instead of the GitHub API asset endpoint, so browsers and mirrors no longer receive `https://api.github.com/repos/.../releases/assets/...`; the API endpoint remains only as a token-authenticated fallback for private repositories.
 - **Update checks honor feed settings**: manual and startup checks pass the configured custom feed URL and access token to the release lookup, in addition to the channel.
 - **Portable builds**: GitHub Actions publishes no-install packages alongside installers — portable `.zip` for macOS and Windows and `.tar.gz` for Linux.
+- **Verified update packages and HTTPS-only mirrors**: the release now ships `SHA256SUMS.txt`; every downloaded package is verified against the official SHA-256 from release metadata or that checksum file (resolved from the release source, never through a mirror), a mismatching mirror download is discarded and the download falls back to the official URL, plain `http://` mirrors are rejected, streams are capped at asset size + 20% + 1 MiB, and macOS `.dmg` mounting no longer uses `hdiutil -noverify`.
 
 #### Licensing, quality and documentation
 - **License switched to AGPL-3.0**: KafkaDuo is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later); `LICENSE` contains the full AGPL v3.0 text. Added `THIRD_PARTY_NOTICES.md` with dependency attributions and full license texts, `scripts/check-licenses.sh` to verify direct, indirect and transitive module licenses, and SPDX headers in Go source files.
 - **Test coverage**: added layout and geometry regression tests for merged window controls, icon alignment, workspace-top guard line, status anchors and the inline sidebar-bottom folder creator (including collapsed-sidebar hiding) across 1280×720 / 1440×900 and high-DPI scaling; a QA guard matrix proving read-only, typed confirmation and disconnect guards block writes; WSClock scheduler tests; nested-folder, batch-connect / disconnect and session-discard tests; and a license gate script.
 - **Documentation and screenshots**: README, in-app About / changelog and the website were refreshed, and all ten English / Chinese screenshots were regenerated at 1440×900 from the new interface.
+- **Code-review hardening**: Windows `credentials.json` is encrypted with DPAPI (legacy plaintext files still load); app-lock hashing uses standard-library `crypto/pbkdf2`; new encrypted backups derive their seed with Argon2id while legacy SHAKE256 backups remain decryptable; previews and scans reuse the profile's warmed Kafka session client instead of rebuilding one on every fetch; DNS resolution failures are no longer rewritten to seed hosts; `SaveProfiles` writes `credentials.json` before `connections.json`; the UI distinguishes the Latest window from hitting the scan limit, shows a "still waiting for the broker" hint after 3 seconds with zero records, and warns inline that mirrors cannot vouch for integrity on their own.
 
 ### 中文
 
@@ -67,10 +69,12 @@ English release notes come first, followed by the Chinese version. This file onl
 - **修复资源链接**：发布资源统一改用 `browser_download_url`，不再把 GitHub API 资源端点交给浏览器或镜像；API 端点仅在私有仓库携带 Token 时作为兜底。
 - **检查更新应用更新源配置**：手动与启动检查会把设置的自定义更新源 URL 与访问 Token 一并传给检查逻辑，而不只传更新通道。
 - **免安装版本**：GitHub Actions 在安装包之外同步发布免安装包——macOS / Windows 便携 `.zip` 与 Linux 免安装 `.tar.gz`。
+- **更新包完整性校验与仅限 HTTPS 镜像**：Release 新增 `SHA256SUMS.txt`；每个下载的安装包都会按发布元数据或该校验文件中的官方 SHA-256 验证（校验值始终从发布源获取，绝不经过镜像），镜像下载校验不匹配会丢弃并回退到官方直连；拒绝明文 `http://` 镜像；下载流按安装包大小 + 20% + 1 MiB 封顶；macOS `.dmg` 挂载不再使用 `hdiutil -noverify`。
 
 #### 开源协议、质量与文档
 - **开源协议切换为 AGPL-3.0**：KafkaDuo 现采用 GNU Affero General Public License v3.0（AGPL-3.0-or-later），仓库根目录 `LICENSE` 为完整 AGPL v3.0 文本；新增 `THIRD_PARTY_NOTICES.md` 记录依赖许可归属与全文，新增 `scripts/check-licenses.sh` 核查直接 / 间接 / 传递依赖许可证，并为 Go 源码补充 SPDX 版权头。
 - **测试覆盖**：新增窗口控制按钮合并行、图标垂直对齐、工作区顶部警戒线、状态栏锚点与侧栏底部内联创建文件夹（含收起隐藏）的布局与几何回归测试（覆盖 1280×720 / 1440×900 与高 DPI 缩放）；新增 QA 护栏矩阵证明只读、二次确认与断开保护无法绕过；以及 WSClock 调度器、嵌套文件夹、批量连接 / 一键断连与会话数据丢弃测试和许可证门禁脚本。
 - **文档与截图**：README、应用内「关于」/ 更新日志与官网同步刷新，10 张中英文界面截图以 1440×900 重新生成。
+- **代码评审加固**：Windows 的 `credentials.json` 使用 DPAPI 加密（旧版明文文件仍可读取）；应用锁哈希改用标准库 `crypto/pbkdf2`；新加密备份使用 Argon2id 派生种子，旧版 SHAKE256 备份仍可解密；预览 / 扫描复用已连接会话预热好的 Kafka 客户端，不再每次拉取都重建客户端；DNS 解析失败不再改写为种子节点；`SaveProfiles` 先写 `credentials.json` 再写 `connections.json`；界面区分 Latest 正常窗口与达到扫描上限，零记录等待 3 秒后显示「仍在等待 Broker 响应」提示，并在填写镜像时内联提示镜像无法自行保证完整性。
 
 > 说明 / Note：v0.1.5 之前的版本内置的仍是旧的「浏览器下载」逻辑，因此首次需要手动安装一次 v0.1.5；之后检查到更新即可在客户端内直接下载并覆盖安装。

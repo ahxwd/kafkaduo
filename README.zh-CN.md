@@ -21,7 +21,7 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 - **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲。
 - **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
 - **消费组尽在掌控** — Lag / TPS 心跳趋势、Lag 快照与追平时间估算、逐分区 Offset 修改与空消费组清理。
-- **默认安全** — 环境标识、只读连接、高危操作确认、凭据隔离保存在 `0600` 文件中、可选后量子加密备份（ML-KEM-768 + AES-256-GCM），以及支持 Touch ID / Windows Hello 的应用锁。
+- **默认安全** — 环境标识、只读连接、高危操作确认、凭据在 Unix 上隔离保存在 `0600` 文件中、在 Windows 上使用 DPAPI 加密，可选后量子加密备份（ML-KEM-768 + AES-256-GCM，Argon2id 派生密钥），以及支持 Touch ID / Windows Hello 的应用锁。应用内更新使用官方 SHA-256 校验值验证每个安装包，且仅接受 HTTPS 镜像。
 - **个性化外观** — 按浅色 / 深色分组展示的多套主题、内置与自定义应用图标、字体、字号、界面缩放、窗口透明度，以及完整的中文 / English 界面切换。
 
 ## 界面预览
@@ -73,7 +73,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 所有配置都保存在本机 `os.UserConfigDir()/KafkaDuo`（可用 `KAFKADUO_HOME` 覆盖）：
 
 - `connections.json` — 连接配置，不包含密码。
-- `credentials.json`（`0600`）— SASL 密码、`sasl.jaas.config`、ksqlDB 密码、应用锁哈希与备份密钥。
+- `credentials.json`（Unix 为 `0600`，Windows 使用 DPAPI 加密）— SASL 密码、`sasl.jaas.config`、ksqlDB 密码、应用锁哈希与备份密钥。
 - `preferences.json`、`lag_snapshots.json`、`ksqldb_history.json`、`backups/`。
 
 备份可使用你自己持有的密钥加密；密钥丢失后无法恢复加密备份。

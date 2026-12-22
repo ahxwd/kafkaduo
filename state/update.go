@@ -294,12 +294,30 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
+		// Integrity gate: every package must match the SHA-256 published in
+		// the release metadata or SHA256SUMS.txt. The checksum is always
+		// resolved from the official release source, never through a mirror,
+		// so a tampered mirror download fails verification and falls back to
+		// the official URL instead of being installed.
+		expected, derr := update.ExpectedSHA256(ctx, rel, assetCopy, token, nil)
+		if derr != nil || expected == "" {
+			if derr == nil {
+				derr = errors.New("缺少 SHA-256 校验值")
+			}
+			c.Post(func() {
+				us.Installing.Set(false)
+				us.Phase.Set("")
+				us.InstallErr.Set(tr("无法校验更新包完整性，已拒绝自动安装：") + derr.Error())
+			})
+			return
+		}
 		_, err := update.Download(ctx, update.DownloadOptions{
-			URLs:      urls,
-			Dest:      dest,
-			Token:     token,
-			AssetSize: assetCopy.Size,
-			Logf:      func(format string, args ...any) { s.Debugf("update", format, args...) },
+			URLs:           urls,
+			Dest:           dest,
+			Token:          token,
+			AssetSize:      assetCopy.Size,
+			ExpectedSHA256: expected,
+			Logf:           func(format string, args ...any) { s.Debugf("update", format, args...) },
 			Progress: func(downloaded, total int64) {
 				progress := float32(0)
 				if total > 0 {

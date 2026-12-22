@@ -333,7 +333,7 @@ func extractDMG(archive, dest string) error {
 		return err
 	}
 	defer os.RemoveAll(mnt)
-	if out, err := exec.Command("hdiutil", "attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint", mnt, archive).CombinedOutput(); err != nil {
+	if out, err := exec.Command("hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mnt, archive).CombinedOutput(); err != nil {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 	}
 	defer exec.Command("hdiutil", "detach", mnt, "-quiet").Run()

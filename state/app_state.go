@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/twmb/franz-go/pkg/kgo"
 
 	"mygo-kafkatool/biometric"
 	"mygo-kafkatool/kafka"
@@ -519,6 +520,9 @@ type ProfileRuntime struct {
 
 	healthGen   int
 	metricsPrev *kafka.MetricsPrev
+
+	// clientPool holds the warmed session client reused by previews / scans.
+	clientPool sessionClientPool
 }
 
 func newProfileRuntime() *ProfileRuntime {
@@ -605,6 +609,7 @@ func (s *AppState) resetRuntime(id string) {
 	if rt.cancel != nil {
 		rt.cancel()
 	}
+	rt.clientPool.endSession()
 	rt.ctx, rt.cancel = context.WithCancel(context.Background())
 	rt.Brokers.Set(nil)
 	rt.BrokersError.Set("")
@@ -1426,6 +1431,7 @@ func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.Clus
 		test    *kafka.ConnectionTestResult
 		brokers []kafka.BrokerInfo
 		topics  []kafka.TopicSummary
+		client  *kgo.Client
 	}
 	s.RunProfileAsync(c, id, 45*time.Second, func(ctx context.Context) (result, error) {
 		test := kafka.TestConnection(ctx, p)
@@ -1440,7 +1446,14 @@ func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.Clus
 		if err != nil {
 			return result{test: test}, err
 		}
-		return result{test: test, brokers: brokers, topics: topics}, nil
+		// Warm one session client so the first preview/scan and subsequent
+		// fetches skip the TCP/TLS/SASL handshake. A failure here is
+		// non-fatal: FetchMessages falls back to its temporary client path.
+		sessionClient, _, cerr := kafka.BuildClient(ctx, p)
+		if cerr != nil {
+			sessionClient = nil
+		}
+		return result{test: test, brokers: brokers, topics: topics, client: sessionClient}, nil
 	}, func(res result, err error) {
 		if res.test != nil {
 			for _, step := range res.test.Steps {
@@ -1465,6 +1478,7 @@ func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.Clus
 		}
 		finish()
 		rt := s.Runtime(id)
+		rt.clientPool.seedSession(res.client)
 		rt.Brokers.Set(res.brokers)
 		rt.BrokersError.Set("")
 		rt.Topics.Set(res.topics)
@@ -2116,7 +2130,8 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 		d.Err.Set(err.Error())
 		return
 	}
-	parent := s.Runtime(p.ID).ctx
+	rt := s.Runtime(p.ID)
+	parent := rt.ctx
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -2165,7 +2180,19 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 		defer endWork()
 		runCtx, runCancel := context.WithTimeout(scanCtx, 120*time.Second)
 		defer runCancel()
-		msgs, sum, err := kafka.FetchMessagesDetailed(runCtx, p, req)
+		// Reuse the connected session client when available; fall back to a
+		// temporary client (closed by FetchMessagesDetailed) otherwise.
+		var (
+			msgs []kafka.MessageRecord
+			sum  kafka.ScanSummary
+			err  error
+		)
+		if cl, gen := rt.clientPool.take(); cl != nil {
+			msgs, sum, err = kafka.FetchMessagesDetailedWithClient(runCtx, cl, p, req)
+			rt.clientPool.put(cl, gen)
+		} else {
+			msgs, sum, err = kafka.FetchMessagesDetailed(runCtx, p, req)
+		}
 		// Drop the result immediately when the session ended or a newer fetch
 		// superseded this one, instead of queueing a closure that keeps the
 		// payload alive on the UI thread.

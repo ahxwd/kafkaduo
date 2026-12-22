@@ -885,6 +885,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(func() string {
 							pr := d.ScanProgress.Get()
+							if pr.Scanned == 0 && !pr.Done && pr.ElapsedMs >= 3000 {
+								return fmt.Sprintf(tr("仍在等待 Broker 响应…（已等待 %d 秒）"), pr.ElapsedMs/1000)
+							}
 							return fmt.Sprintf(tr("扫描中：已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条 · 读取 %s"), pr.Scanned, pr.Matched, pr.Kept, formatBytes(pr.ScannedBytes))
 						}).Style(hintStyle)
 						ui.Button(tr("停止扫描")).Style(dangerBtn).OnClick(func() { st.StopScan(tab.ID) })
@@ -917,7 +920,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						pill(tr("扫描结果"), "accent")
 						ui.Text(fmt.Sprintf(tr("已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条（%s） · 读取 %s · 耗时 %dms"),
 							sum.Scanned, sum.Matched, sum.Kept, formatBytes(int64(sum.KeptBytes)), formatBytes(sum.ScannedBytes), sum.ElapsedMs)).Style(hintStyle)
-						if sum.LimitReached {
+						if sum.LatestWindowed {
+							pill(fmt.Sprintf(tr("Latest 仅显示最新窗口（保留 %d 条）"), sum.Kept), "accent")
+						} else if sum.LimitReached {
 							pill(tr("已达扫描上限"), "warning")
 						}
 						if sum.KeepTruncated {

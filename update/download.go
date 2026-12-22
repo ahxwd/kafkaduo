@@ -31,8 +31,8 @@ func ValidateMirror(mirror string) error {
 	}
 	sample := strings.ReplaceAll(m, "{url}", "https://github.com/ahxwd/kafkaduo/releases/download/v0.0.0/app.zip")
 	u, err := url.Parse(sample)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("镜像地址无效：请填写以 http:// 或 https:// 开头的地址，例如 https://gh-proxy.com/ 或 https://mirror.example.com/{url}")
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("镜像地址无效：仅支持 https:// 镜像地址（已禁用明文 http:// 镜像），例如 https://gh-proxy.com/ 或 https://mirror.example.com/{url}")
 	}
 	return nil
 }
@@ -85,6 +85,10 @@ type DownloadOptions struct {
 	Client    *http.Client
 	Progress  func(downloaded, total int64)
 	Logf      func(format string, args ...any)
+	// ExpectedSHA256 is the required lowercase hex SHA-256 of the downloaded
+	// archive. A mismatch discards the .part file and fails this URL so the
+	// next source can be tried.
+	ExpectedSHA256 string
 }
 
 // Download fetches the first working URL into Dest atomically (through a
@@ -154,6 +158,19 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	if total <= 0 {
 		total = opts.AssetSize
 	}
+	// Bound the bytes written to disk so a misbehaving source cannot fill the
+	// disk. Official size plus 20% headroom and 1 MiB slack is plenty for
+	// legitimate archives while stopping runaway streams.
+	var maxBytes int64
+	if opts.AssetSize > 0 {
+		maxBytes = opts.AssetSize*6/5 + (1 << 20)
+	} else {
+		// Unknown declared size: still cap the stream to protect the disk.
+		maxBytes = 2 << 30
+	}
+	if total > maxBytes {
+		return fmt.Errorf("更新包大小异常：声明 %d 字节，超过允许上限 %d 字节", total, maxBytes)
+	}
 	if err := os.MkdirAll(filepath.Dir(opts.Dest), 0o755); err != nil {
 		return fmt.Errorf("无法创建下载目录：%w", err)
 	}
@@ -172,6 +189,10 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
+			if maxBytes > 0 && written+int64(n) > maxBytes {
+				cleanup()
+				return fmt.Errorf("更新包超过预期大小（> %d 字节），已中止下载", maxBytes)
+			}
 			if _, werr := f.Write(buf[:n]); werr != nil {
 				cleanup()
 				return fmt.Errorf("写入下载文件失败：%w", werr)
@@ -198,6 +219,12 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	if err := f.Close(); err != nil {
 		_ = os.Remove(part)
 		return fmt.Errorf("保存下载文件失败：%w", err)
+	}
+	if expected := strings.TrimSpace(opts.ExpectedSHA256); expected != "" {
+		if err := VerifySHA256File(part, expected); err != nil {
+			_ = os.Remove(part)
+			return err
+		}
 	}
 	if opts.Progress != nil {
 		opts.Progress(written, total)

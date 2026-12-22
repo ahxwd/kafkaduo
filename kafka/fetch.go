@@ -97,17 +97,20 @@ type ScanProgress struct {
 // plain previews so the UI can show scanned / matched / retained statistics
 // and truncation hints without maintaining a second result model.
 type ScanSummary struct {
-	Topic         string `json:"topic"`
-	Scanned       int64  `json:"scanned"`
-	Matched       int64  `json:"matched"`
-	ScannedBytes  int64  `json:"scanned_bytes"`
-	Kept          int    `json:"kept"`
-	KeptBytes     int    `json:"kept_bytes"`
-	Partitions    int    `json:"partitions"`
-	LimitReached  bool   `json:"limit_reached,omitempty"`
-	KeepTruncated bool   `json:"keep_truncated,omitempty"`
-	Canceled      bool   `json:"canceled,omitempty"`
-	ElapsedMs     int64  `json:"elapsed_ms"`
+	Topic        string `json:"topic"`
+	Scanned      int64  `json:"scanned"`
+	Matched      int64  `json:"matched"`
+	ScannedBytes int64  `json:"scanned_bytes"`
+	Kept         int    `json:"kept"`
+	KeptBytes    int    `json:"kept_bytes"`
+	Partitions   int    `json:"partitions"`
+	LimitReached bool   `json:"limit_reached,omitempty"`
+	// LatestWindowed distinguishes the normal Latest mode window (newest N
+	// records ending at the log end) from a scan that stopped at the limit.
+	LatestWindowed bool  `json:"latest_windowed,omitempty"`
+	KeepTruncated  bool  `json:"keep_truncated,omitempty"`
+	Canceled       bool  `json:"canceled,omitempty"`
+	ElapsedMs      int64 `json:"elapsed_ms"`
 }
 
 // MessageHeader is one Kafka record header.
@@ -159,13 +162,13 @@ func FetchMessages(ctx context.Context, p ClusterProfile, req FetchRequest) ([]M
 	return msgs, err
 }
 
-// FetchMessagesDetailed is FetchMessages plus the scan summary (examined,
-// matched and retained counts, truncation and cancellation flags).
-func FetchMessagesDetailed(ctx context.Context, p ClusterProfile, req FetchRequest) ([]MessageRecord, ScanSummary, error) {
+// prepareFetchRequest normalizes and validates a fetch request, returning
+// the clamped request, an initialized summary and the poll timeout.
+func prepareFetchRequest(p ClusterProfile, req FetchRequest) (FetchRequest, ScanSummary, time.Duration, error) {
 	summary := ScanSummary{Topic: strings.TrimSpace(req.Topic)}
 	req.Topic = strings.TrimSpace(req.Topic)
 	if req.Topic == "" {
-		return nil, summary, errors.New("请选择要浏览的 Topic")
+		return req, summary, 0, errors.New("请选择要浏览的 Topic")
 	}
 	req.Limit = clampFetchLimit(req.Limit)
 	timeout := time.Duration(req.TimeoutMs) * time.Millisecond
@@ -174,8 +177,19 @@ func FetchMessagesDetailed(ctx context.Context, p ClusterProfile, req FetchReque
 	}
 	p.Normalize()
 	if problems := p.Validate(); len(problems) > 0 {
-		return nil, summary, errors.New(problems[0])
+		return req, summary, timeout, errors.New(problems[0])
 	}
+	return req, summary, timeout, nil
+}
+
+// FetchMessagesDetailed is FetchMessages plus the scan summary (examined,
+// matched and retained counts, truncation and cancellation flags).
+func FetchMessagesDetailed(ctx context.Context, p ClusterProfile, req FetchRequest) ([]MessageRecord, ScanSummary, error) {
+	prepared, summary, timeout, verr := prepareFetchRequest(p, req)
+	if verr != nil {
+		return nil, summary, verr
+	}
+	req = prepared
 
 	cl, _, err := BuildClient(ctx, p)
 	if err != nil {
@@ -183,7 +197,27 @@ func FetchMessagesDetailed(ctx context.Context, p ClusterProfile, req FetchReque
 		return nil, summary, err
 	}
 	defer cl.Close()
+	return fetchMessagesWithPreparedClient(ctx, cl, req, summary, timeout)
+}
 
+// FetchMessagesDetailedWithClient runs a preview / scan on an already
+// connected client (for example a ProfileRuntime session client) so repeated
+// fetches skip the TCP/TLS/SASL handshake. The client is borrowed for the
+// duration of the call and is NOT closed here; callers must keep it alive and
+// must not run another direct-partition consumption on the same client at the
+// same time.
+func FetchMessagesDetailedWithClient(ctx context.Context, cl *kgo.Client, p ClusterProfile, req FetchRequest) ([]MessageRecord, ScanSummary, error) {
+	prepared, summary, timeout, verr := prepareFetchRequest(p, req)
+	if verr != nil {
+		return nil, summary, verr
+	}
+	if cl == nil {
+		return FetchMessagesDetailed(ctx, p, prepared)
+	}
+	return fetchMessagesWithPreparedClient(ctx, cl, prepared, summary, timeout)
+}
+
+func fetchMessagesWithPreparedClient(ctx context.Context, cl *kgo.Client, req FetchRequest, summary ScanSummary, timeout time.Duration) ([]MessageRecord, ScanSummary, error) {
 	started := time.Now()
 	msgs, sum, err := fetchWithClient(ctx, cl, req, timeout, MaxPreviewBytes, started)
 	if err != nil && ctx.Err() != nil {
@@ -358,6 +392,12 @@ func fetchWithClient(ctx context.Context, cl *kgo.Client, req FetchRequest, poll
 			req.OnProgress(ScanProgress{Partitions: len(partitions), ElapsedMs: summary.ElapsedMs, Done: true})
 		}
 		return nil, summary, nil
+	}
+	// A reused session client may still carry assignments from a previous
+	// preview/scan. Purge those first so this scan starts from fresh requested
+	// offsets and never sees stale buffered records from another topic.
+	if stale := cl.GetConsumeTopics(); len(stale) > 0 {
+		cl.PurgeTopicsFromConsuming(stale...)
 	}
 	cl.AddConsumePartitions(consume)
 
@@ -591,6 +631,7 @@ func fetchWithClient(ctx context.Context, cl *kgo.Client, req FetchRequest, poll
 		}
 		if latestWindowed || trimmedByLimit {
 			limitReached = true
+			summary.LatestWindowed = true
 		}
 		keptBytes = 0
 		for i := range recordsOut {
