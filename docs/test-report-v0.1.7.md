@@ -79,7 +79,7 @@
 | 新功能 UI 与交互 | `ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`（健康条/筛选/展开、Controller 标记、磁盘卡下钻、LogDirs 过滤排序与部分失败、重分配矩阵/预览/确认/取消/只读/prod/多连接/窄窗/忙锁） | 通过 |
 | 设计令牌与 i18n | `ui/design_tokens_test.go`、`i18n/catalog_coverage_test.go`、`ui/changelog_test.go` | 通过 |
 | 上一轮修复回归 | `update/install_test.go`（Windows 更新助手）、`ui/sidebar_anchor_test.go`（字母锚点）、`ui/v016_fixes_test.go`（消息详情/设置等）、`ui/v014_*`/`v018_geometry_test.go`（布局与四锚点） | 通过 |
-| 文档与官网 | `docs/screenshots/{en,zh-CN}` 7×2 重新生成；`website/public/{index.html,zh/index.html,404.html,sitemap.xml,_headers}` 版本/日期/CSP 哈希与 JSON-LD 同步；`website/README.md`、`docs/guide.md`、README 中英文、`CHANGELOG.md` 与 `ui/changelog.md` 同步 | 通过（发布阶段校验） |
+| 文档与官网 | `docs/screenshots/{en,zh-CN}` 10×2 重新生成；`website/public/{index.html,zh/index.html,404.html,sitemap.xml,_headers}` 版本/日期/CSP 哈希与 JSON-LD 同步；`website/README.md`、`docs/guide.md`、`docs/guide.en.md`、README 中英文、`CHANGELOG.md` 与 `ui/changelog.md` 同步；官网独立文档页 `docs.html` / `zh/docs.html`、sitemap 与 _headers CSP 同步 | 通过（发布阶段校验） |
 
 ## 5. 遗留问题、风险与放行结论
 

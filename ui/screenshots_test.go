@@ -22,8 +22,9 @@ import (
 )
 
 // TestGenerateScreenshots is a maintenance helper: with KAFKADUO_SCREENSHOTS=1
-// it renders the five documentation screenshots in English and Chinese at
-// 1440x900 against deterministic in-memory state (no network), writing them to
+// it renders the documentation screenshots (including the v0.1.7 health,
+// LogDirs and reassignment views) in English and Chinese at 1440x900 against
+// deterministic in-memory state (no network), writing them to
 // docs/screenshots/<lang>/ and website/public/assets/img/screenshots/<lang>/.
 func TestGenerateScreenshots(t *testing.T) {
 	if os.Getenv("KAFKADUO_SCREENSHOTS") == "" {
@@ -41,7 +42,7 @@ func TestGenerateScreenshots(t *testing.T) {
 		{"en-US", "en"},
 	}
 	for _, lang := range langs {
-		for _, shot := range []string{"01-overview", "02-topic", "03-messages", "04-group", "05-settings", "06-governance", "07-connection"} {
+		for _, shot := range []string{"01-overview", "02-topic", "03-messages", "04-group", "05-settings", "06-governance", "07-connection", "08-logdirs", "09-reassign", "10-health"} {
 			st := screenshotState(t, lang.code, shot)
 			tt := ui.NewTester(func() { Root(st) }, 1440, 900)
 			tt.Frame()
@@ -216,12 +217,23 @@ func screenshotState(t *testing.T, lang, shot string) *state.AppState {
 	brokersTab := state.WorkspaceTab{ID: "brokers:" + p1.ID, Kind: state.TabBrokers, Title: "Cluster overview", ProfileID: p1.ID}
 	topicTab := state.WorkspaceTab{ID: "topic:" + p1.ID + ":orders", Kind: state.TabTopic, Title: "Topic · orders", Topic: "orders", ProfileID: p1.ID}
 	groupsTab := state.WorkspaceTab{ID: "groups:" + p1.ID, Kind: state.TabGroups, Title: "Consumer groups", ProfileID: p1.ID}
+	logDirsTab := state.WorkspaceTab{ID: "logdirs:" + p1.ID, Kind: state.TabLogDirs, Title: "LogDirs analysis", ProfileID: p1.ID}
+	reassignTab := state.WorkspaceTab{ID: "reassign:" + p1.ID, Kind: state.TabReassign, Title: "Partition reassignment", ProfileID: p1.ID}
 	if strings.HasPrefix(lang, "zh") {
 		brokersTab.Title = "集群概览"
 		topicTab.Title = "Topic · orders"
 		groupsTab.Title = "消费组详情"
+		logDirsTab.Title = "日志目录分析"
+		reassignTab.Title = "分区副本重分配"
 	}
-	st.Tabs.Set([]state.WorkspaceTab{brokersTab, topicTab, groupsTab})
+	tabs := []state.WorkspaceTab{brokersTab, topicTab, groupsTab}
+	if shot == "08-logdirs" {
+		tabs = append(tabs, logDirsTab)
+	}
+	if shot == "09-reassign" {
+		tabs = append(tabs, reassignTab)
+	}
+	st.Tabs.Set(tabs)
 	switch shot {
 	case "01-overview":
 		st.ActiveTabID.Set(brokersTab.ID)
@@ -236,8 +248,162 @@ func screenshotState(t *testing.T, lang, shot string) *state.AppState {
 	case "05-settings":
 		st.ActiveTabID.Set(brokersTab.ID)
 		st.SettingsOpen.Set(true)
+	case "08-logdirs":
+		st.ActiveTabID.Set(logDirsTab.ID)
+		st.TopicsProfile.Set(p1.ID)
+		seedLogDirsScreenshot(st, p1.ID)
+	case "09-reassign":
+		st.ActiveTabID.Set(reassignTab.ID)
+		st.TopicsProfile.Set(p1.ID)
+		seedReassignScreenshot(st, p1.ID)
+	case "10-health":
+		st.ActiveTabID.Set(brokersTab.ID)
+		st.TopicsProfile.Set(p1.ID)
+		st.Health.Set(screenshotAnomalyHealth(lang))
 	}
 	return st
+}
+
+// seedLogDirsScreenshot populates a deterministic six-directory LogDirs
+// snapshot across three brokers (known capacity, no partial failure) so the
+// standalone analysis tab mirrors the overview card's healthy drill-down.
+func seedLogDirsScreenshot(st *state.AppState, profileID string) {
+	ld := st.Runtime(profileID).LogDirs
+	ld.Snapshot.Set(&kafka.LogDirSnapshot{
+		ClusterID: "kafka-cluster-01",
+		Brokers:   []int32{1, 2, 3},
+		Dirs: []kafka.DiskDir{
+			{Broker: 1, Dir: "/data/kafka-logs", LogBytes: 4 << 30, TotalBytes: 100 << 30, UsableBytes: 20 << 30, UsedBytes: 80 << 30, Usage: 0.80, Partitions: 10},
+			{Broker: 1, Dir: "/data/kafka-logs-2", LogBytes: 1 << 30, TotalBytes: 100 << 30, UsableBytes: 20 << 30, UsedBytes: 80 << 30, Usage: 0.80, Partitions: 4},
+			{Broker: 2, Dir: "/var/lib/kafka/data", LogBytes: 8 << 30, TotalBytes: 200 << 30, UsableBytes: 50 << 30, UsedBytes: 150 << 30, Usage: 0.75, Partitions: 20},
+			{Broker: 2, Dir: "/var/lib/kafka/data-2", LogBytes: 2 << 30, TotalBytes: 200 << 30, UsableBytes: 50 << 30, UsedBytes: 150 << 30, Usage: 0.75, Partitions: 7},
+			{Broker: 3, Dir: "/mnt/kafka/logs", LogBytes: 6 << 30, TotalBytes: 150 << 30, UsableBytes: 45 << 30, UsedBytes: 105 << 30, Usage: 0.70, Partitions: 14},
+			{Broker: 3, Dir: "/mnt/kafka/logs-b", LogBytes: 3 << 30, TotalBytes: 150 << 30, UsableBytes: 55 << 30, UsedBytes: 95 << 30, Usage: 0.633, Partitions: 9},
+		},
+		Disk: kafka.DiskSummary{
+			TotalBytes: 900 << 30, UsableBytes: 240 << 30, UsedBytes: 660 << 30,
+			Usage: 0.7333, LogBytes: 24 << 30, CapacityKnown: true, Dirs: 6,
+		},
+		CollectedAt: time.Date(2026, 12, 24, 0, 30, 0, 0, time.Local),
+	})
+	ld.Loaded.Set(true)
+}
+
+// seedReassignScreenshot builds an orders topic plan across three brokers with
+// a valid two-partition draft preview and one in-flight reassignment, matching
+// the guide's walkthrough of the workspace.
+func seedReassignScreenshot(st *state.AppState, profileID string) {
+	plan := &kafka.ReassignPlan{
+		Topic:     "orders",
+		ClusterID: "kafka-cluster-01",
+		Brokers: []kafka.BrokerInfo{
+			{ID: 1, Host: "10.0.0.1", Port: 9092},
+			{ID: 2, Host: "10.0.0.2", Port: 9092},
+			{ID: 3, Host: "10.0.0.3", Port: 9092},
+		},
+		Partitions: []kafka.PartitionAssignment{
+			{Topic: "orders", Partition: 0, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1, 2}},
+			{Topic: "orders", Partition: 1, Leader: 2, Replicas: []int32{2, 3}, ISR: []int32{2, 3}},
+			{Topic: "orders", Partition: 2, Leader: 3, Replicas: []int32{3, 1}, ISR: []int32{3, 1}},
+			{Topic: "orders", Partition: 3, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1, 2}},
+			{Topic: "orders", Partition: 4, Leader: 2, Replicas: []int32{2, 3}, ISR: []int32{2, 3}},
+			{Topic: "orders", Partition: 5, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1}},
+		},
+		Active: []kafka.ReassignmentProgress{{
+			Topic: "orders", Partition: 5, Replicas: []int32{2, 3}, Adding: []int32{3}, Removing: []int32{1},
+		}},
+		LoadedAt: time.Date(2026, 12, 24, 0, 30, 0, 0, time.Local),
+	}
+	targets := map[int32][]int32{
+		0: {2, 3},
+		3: {2, 3},
+	}
+	pv, err := kafka.BuildReassignPreview(plan, targets)
+	if err != nil {
+		// Deterministic seed data must always validate; surface a clear test
+		// failure through the preview signal instead of panicking here.
+		rd := st.Runtime(profileID).Reassign
+		rd.PreviewErr.Set(err.Error())
+		return
+	}
+	rd := st.Runtime(profileID).Reassign
+	rd.Topic.Set("orders")
+	rd.Plan.Set(plan)
+	rd.Targets.Set(targets)
+	rd.Preview.Set(pv)
+	rd.Loaded.Set(true)
+	rd.Progress.Set([]kafka.ReassignmentProgress{{
+		Topic: "orders", Partition: 5, Replicas: []int32{2, 3}, Adding: []int32{3}, Removing: []int32{1},
+	}})
+	rd.Polling.Set(true)
+}
+
+// screenshotAnomalyHealth returns a deterministic warning-state snapshot with
+// Topic / partition health findings so the health strip and Topics filter row
+// appear in the guide screenshot.
+func screenshotAnomalyHealth(lang string) *kafka.ClusterHealth {
+	h := sampleClusterHealth()
+	h.ClusterID = "kafka-cluster-01"
+	h.Controller = 1
+	h.Brokers = 2
+	h.ExpectedBrokers = 2
+	h.Topics = 5
+	h.Partitions = 18
+	h.LeaderPartitions = 17
+	h.OfflinePartitions = 1
+	h.UnderReplicated = 3
+	h.LeaderSkew = 2
+	h.Score = 78
+	h.Status = kafka.HealthWarning
+	h.StatusLabel = "Warning"
+	h.OfflineSamples = []string{"orders-0"}
+	h.UnderReplicatedSamples = []string{"orders-0 (ISR 0/2)", "orders-1 (ISR 1/2)", "payments-0 (ISR 1/2)"}
+	h.Issues = []kafka.HealthIssue{
+		{Severity: "critical", Title: "1 offline partition", Detail: "orders P0 has no leader"},
+		{Severity: "warning", Title: "3 under-replicated partitions", Detail: "orders P0/P1 and payments P0 have ISR below replicas"},
+		{Severity: "warning", Title: "2 Leader-skewed partitions", Detail: "orders P1 and user-events P0 concentrate leaders on Broker 1"},
+	}
+	ordersDetail := "Leader concentrated on Broker 1 (5/6 partitions)"
+	if strings.HasPrefix(lang, "zh") {
+		h.StatusLabel = "警告"
+		h.Issues = []kafka.HealthIssue{
+			{Severity: "critical", Title: "1 个分区无 Leader", Detail: "orders P0 分区不可用"},
+			{Severity: "warning", Title: "3 个副本不足分区", Detail: "orders P0/P1 与 payments P0 的 ISR 少于副本数"},
+			{Severity: "warning", Title: "2 个 Leader 倾斜分区", Detail: "orders P1 与 user-events P0 的 Leader 集中在 Broker 1"},
+		}
+		ordersDetail = "Leader 集中在 Broker 1（该 Topic 共 5/6 个分区由它领导）"
+	}
+	h.TopicHealth = []kafka.TopicHealth{
+		{
+			Topic: "orders", Partitions: 6, Offline: 1, UnderReplicated: 2, LeaderSkew: 1,
+			Anomalies: []kafka.PartitionAnomaly{
+				{Partition: 0, Leader: -1, Replicas: []int32{1, 2}, Offline: true, UnderReplicated: true,
+					Detail: "无 Leader（分区不可用）；ISR 0/2 少于副本数"},
+				{Partition: 1, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1}, UnderReplicated: true,
+					Detail: "ISR 1/2 少于副本数"},
+				{Partition: 2, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1, 2}, LeaderSkew: true,
+					Detail: ordersDetail},
+			},
+		},
+		{
+			Topic: "payments", Partitions: 3, UnderReplicated: 1,
+			Anomalies: []kafka.PartitionAnomaly{
+				{Partition: 0, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1}, UnderReplicated: true,
+					Detail: "ISR 1/2 少于副本数"},
+			},
+		},
+		{
+			Topic: "user-events", Partitions: 3, LeaderSkew: 1,
+			Anomalies: []kafka.PartitionAnomaly{
+				{Partition: 0, Leader: 1, Replicas: []int32{1, 2}, ISR: []int32{1, 2}, LeaderSkew: true,
+					Detail: "Leader 集中在 Broker 1（该 Topic 共 3/3 个分区由它领导）"},
+			},
+		},
+		{Topic: "inventory-updates", Partitions: 3},
+		{Topic: "dead-letter-queue", Partitions: 3},
+	}
+	h.CheckedAt = time.Date(2026, 12, 24, 0, 30, 0, 0, time.Local)
+	return h
 }
 
 func seedTopicScreenshot(t *testing.T, st *state.AppState, shot string) {

@@ -10,8 +10,10 @@ website/
 │   ├── index.html           # 英文官网（默认，/）
 │   ├── zh/index.html        # 中文官网（/zh/）
 │   ├── 404.html             # 自定义 404 页面（英文，含中文入口）
+│   ├── docs.html            # 英文独立文档页（由 docs/guide.en.md 生成，/docs.html）
+│   ├── zh/docs.html         # 中文独立文档页（由 docs/guide.md 生成，/zh/docs.html）
 │   ├── _headers             # Cloudflare Pages 响应头（安全头 + 缓存策略 + CSP）
-│   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide、/cn）
+│   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide、/docs、/zh/docs、/cn）
 │   ├── robots.txt           # 允许抓取并指向 sitemap.xml
 │   ├── sitemap.xml          # 中英文页面及 hreflang 对照
 │   ├── site.webmanifest     # Web App Manifest（英文）
@@ -72,12 +74,20 @@ npx wrangler pages deploy public --project-name kafkaduo
 - **站点域名**：`index.html` 与 `zh/index.html` 中的 `<link rel="canonical">`、`hreflang`、`og:url`、`og:image`、`twitter:image`，以及 `sitemap.xml`、`robots.txt` 目前使用 `https://kafkaduo.pages.dev/`；绑定自定义域名后请全局替换为正式域名。
 - **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
 - **版本与下载链接**：页面当前标注 `v0.1.7`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
-- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.7，1440×900：GitHub Light Flat 默认主题、动态高度收敛后的概览页、批量连接治理页、连接配置弹窗、合并顶栏、工作区顶部环境警戒线、侧栏底部内联新建文件夹、带 RSS / CPU 与四个锚点的状态栏），两页分别引用对应语言版本；界面调整后同步替换这 14 张 PNG 与 `og:image`。
-- **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
+- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.7，1440×900，中英文各 10 张：概览、Topic、消息、消费组、设置、批量治理、连接配置、LogDirs 分析、分区副本重分配与健康检查），两页分别引用对应语言版本；界面调整后同步替换这 20 张 PNG 与 `og:image`。
+- **独立文档页**：`/docs.html`（英文）与 `/zh/docs.html`（中文）由 `scripts/build-site-docs.py` 从 `docs/guide.en.md` / `docs/guide.md` 生成为静态页面（含侧栏目录、10 张截图与网站导航 / 页脚）。更新指南或截图后运行：
+
+  ```bash
+  python3 scripts/build-site-docs.py
+  # 随后重新计算 docs.html / zh/docs.html 的 JSON-LD CSP sha256 并更新 _headers
+  ```
+
+  四个页面（`index.html`、`zh/index.html`、`docs.html`、`zh/docs.html`）的 JSON-LD 哈希均列在 `_headers` 的 `script-src` 中，改动任一处 JSON-LD 后都需同步更新。刷新截图运行 `KAFKADUO_SCREENSHOTS=1 go test ./ui -run TestGenerateScreenshots -count=1`。
+- **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`，`docs.html` / `zh/docs.html` 与首页一样禁用缓存；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性
 
-- **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.md`、`README.zh-CN.md`、`docs/guide.md` 与 `CHANGELOG.md`。
+- **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.md`、`README.zh-CN.md`、`docs/guide.md`、`docs/guide.en.md` 与 `CHANGELOG.md`。
 - **双语**：英文为默认语言，右上角（移动端同样可见）提供「中文 / EN」切换；`/cn` 短链重定向到 `/zh/`。
 - **设计**：简洁的单栏与卡片布局，充足留白，克制的蓝 / 青色强调；浅色 / 深色双主题默认跟随系统，右上角可手动切换并记忆到 `localStorage`。
 - **响应式**：桌面、平板与移动端布局；移动端提供折叠导航。

@@ -37,6 +37,11 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 | ![Consumer group lag, trends and partition table](docs/screenshots/en/04-group.png) | ![Settings: themes, icon, language and display options](docs/screenshots/en/05-settings.png) |
 | **Batch connection governance** | **Connection dialog** |
 | ![Batch connection governance page with attribute edits](docs/screenshots/en/06-governance.png) | ![New connection dialog with discovery, auth and extra properties](docs/screenshots/en/07-connection.png) |
+| **Topic / partition health checks** | **LogDirs analysis** |
+| --- | --- |
+| ![Topic and partition health checks with anomaly strip, badges and counters](docs/screenshots/en/10-health.png) | ![LogDirs analysis tab with broker filter, path search, sorting and usage tiles](docs/screenshots/en/08-logdirs.png) |
+| **Partition reassignment workspace** | **Bilingual docs page** |
+| ![Partition reassignment workspace with distribution matrix, change preview, progress and cancel](docs/screenshots/en/09-reassign.png) | [Open the online User Guide](https://kafkaduo.pages.dev/docs.html) for every screen and workflow (简体中文版: [中文文档](https://kafkaduo.pages.dev/zh/docs.html)) |
 
 ## Download
 
@@ -58,7 +63,7 @@ Older releases and their release notes are available on the [Releases](https://g
 3. Double-click the connection in the sidebar to connect; the cluster overview opens automatically.
 4. Expand the connection to browse Topics, consumer groups, ACLs and ksqlDB, or use the search boxes to filter.
 
-Full walkthroughs and shortcuts live in the [User Guide](docs/guide.md).
+Full walkthroughs and shortcuts live in the [User Guide](docs/guide.en.md) and the online [docs page](https://kafkaduo.pages.dev/docs.html).
 
 ## Build from source
 
@@ -86,7 +91,7 @@ Backups can be encrypted with a key you hold; without that key the ciphertext ca
 
 ## Documentation
 
-- [User Guide](docs/guide.md) — every screen and workflow in detail.
+- [User Guide](docs/guide.en.md) — every screen and workflow in detail (also published as a standalone page at [kafkaduo.pages.dev/docs.html](https://kafkaduo.pages.dev/docs.html); Chinese guide: [docs/guide.md](docs/guide.md) and [/zh/docs.html](https://kafkaduo.pages.dev/zh/docs.html)).
 - [QA Test Plan](docs/qa-test-plan.md) — test matrix, guard anti-bypass gates and release blocking rules.
 - [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.1.7 test cases](docs/test-cases-v0.1.7.md) and [v0.1.7 test report](docs/test-report-v0.1.7.md).
 - [Changelog](CHANGELOG.md) — also available inside the app (Settings → About → Changelog).

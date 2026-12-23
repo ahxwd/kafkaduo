@@ -37,6 +37,11 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 | ![消费组积压、趋势与分区积压表](docs/screenshots/zh-CN/04-group.png) | ![设置：主题、图标、语言与显示布局](docs/screenshots/zh-CN/05-settings.png) |
 | **批量连接治理** | **连接配置弹窗** |
 | ![批量连接治理页面与属性修改](docs/screenshots/zh-CN/06-governance.png) | ![新建连接弹窗：发现方式、认证与扩展属性](docs/screenshots/zh-CN/07-connection.png) |
+| **Topic / 分区健康检查** | **LogDirs 分析** |
+| --- | --- |
+| ![Topic 与分区健康检查：异常诊断条、徽标与计数](docs/screenshots/zh-CN/10-health.png) | ![LogDirs 磁盘目录分析：按 Broker 过滤、路径搜索、排序与使用率](docs/screenshots/zh-CN/08-logdirs.png) |
+| **分区副本重分配工作区** | **在线使用文档** |
+| ![分区副本重分配：分布矩阵、变更预览、进度与取消](docs/screenshots/zh-CN/09-reassign.png) | [打开官网独立文档页](https://kafkaduo.pages.dev/zh/docs.html) 查看每个界面与操作说明（English: [Docs](https://kafkaduo.pages.dev/docs.html)） |
 
 ## 下载
 
@@ -58,7 +63,7 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 3. 在左侧双击连接行即可连接，集群概览会自动打开。
 4. 展开连接即可浏览 Topics、消费组、ACL 与 ksqlDB，也可以用搜索框快速过滤。
 
-完整操作说明见 [使用指南](docs/guide.md)。
+完整操作说明见 [使用指南](docs/guide.md)，也可查看官网独立文档页 [kafkaduo.pages.dev/zh/docs.html](https://kafkaduo.pages.dev/zh/docs.html)。
 
 ## 从源码构建
 
@@ -86,7 +91,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 
 ## 文档
 
-- [使用指南](docs/guide.md) — 每个界面与操作的详细说明。
+- [使用指南](docs/guide.md) — 每个界面与操作的详细说明（官网独立文档页：[kafkaduo.pages.dev/zh/docs.html](https://kafkaduo.pages.dev/zh/docs.html)；English: [docs/guide.en.md](docs/guide.en.md) / [/docs.html](https://kafkaduo.pages.dev/docs.html)）。
 - [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、护栏防绕过门禁与发布阻断红线。
 - [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.1.7 测试用例](docs/test-cases-v0.1.7.md) 与 [v0.1.7 测试报告](docs/test-report-v0.1.7.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。

@@ -64,7 +64,10 @@
       "https://kafkaduo.pages.dev/assets/img/screenshots/en/04-group.png",
       "https://kafkaduo.pages.dev/assets/img/screenshots/en/05-settings.png",
       "https://kafkaduo.pages.dev/assets/img/screenshots/en/06-governance.png",
-      "https://kafkaduo.pages.dev/assets/img/screenshots/en/07-connection.png"
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/07-connection.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/08-logdirs.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/09-reassign.png",
+      "https://kafkaduo.pages.dev/assets/img/screenshots/en/10-health.png"
     ],
     "author": {"@type": "Organization", "name": "KafkaDuo", "url": "https://github.com/ahxwd/kafkaduo"}
   }
@@ -113,6 +116,7 @@
         <a href="#security">Security</a>
         <a href="#download">Download</a>
         <a href="#changelog">Changelog</a>
+        <a href="/docs.html">Docs</a>
         <a href="#faq">FAQ</a>
       </nav>
 
@@ -529,7 +533,8 @@
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">User guide</a>
+            <a href="/docs.html">User guide</a>
+          <a href="/zh/docs.html" hreflang="zh-CN" lang="zh-CN">中文文档</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Current release notes</a>
           </div>
@@ -557,7 +562,7 @@
             <li><strong>Broker Controller marker &amp; LogDirs analysis</strong>: the overview Brokers table marks the current Controller and posts changes to the notification center once per change. The disk card stays a capped summary with a "View all directories" drill-down into a standalone LogDirs tab that filters by Broker, searches paths, sorts by usage / log size / partitions / Broker and keeps healthy brokers' directories when some shards fail.</li>
             <li><strong>Partition reassignment workspace (high-risk writes)</strong>: a dedicated per-connection tab from the Topic partitions pane, sidebar context menu or health strip, with a Broker × partition matrix, validated change preview (fixed replication factor), confirmation dialogs, per-second progress polling and confirmed cancellation. Read-only connections are blocked in UI, state and kafka layers; <code>prod</code> requires typing the Topic name; in-flight requests lock context and editing, and late callbacks are discarded on tab close, reset or WSClock eviction.</li>
             <li><strong>UI, Windows update and fixes</strong>: semantic typography and 4-point spacing tokens with a guard test, compact collapsible cards, registered sidebar letter anchors (including correctly indented expanded sections under nested folders), a single sidebar status dot with the environment color folded in, message detail "Save as…" without the duplicate resend action, and a plain-ASCII PowerShell update helper passing paths via environment variables with NSIS <code>/S /D=...</code> targeting the current install directory. QA fixes covered missing English catalogs, visible LogDirs refresh errors, unknown-capacity placeholders, compact healthy Topics cards, stale inline anomaly details and reassignment context locking.</li>
-            <li><strong>Quality gates &amp; docs</strong>: 238 test cases executed (P0 89 / P1 128 / P2 21), 9 defects fixed with regression tests, <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses), all 14 English / Chinese screenshots regenerated at 1440×900, and website copy, JSON-LD and CSP hashes updated.</li>
+            <li><strong>Quality gates &amp; docs</strong>: 238 test cases executed (P0 89 / P1 128 / P2 21), 9 defects fixed with regression tests, <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses), all 20 English / Chinese screenshots regenerated at 1440×900, plus a standalone bilingual documentation page (/docs.html and /zh/docs.html), website copy, JSON-LD and CSP hashes updated.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
