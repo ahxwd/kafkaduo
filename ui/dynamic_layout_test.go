@@ -29,12 +29,12 @@ func TestFitRowsHeightClampsAndFloors(t *testing.T) {
 		rowH, chrome, floor float32
 		want                float32
 	}{
-		{"empty uses floor", 0, 1, 8, 30, 49, 82, 82},
-		{"one row uses floor", 1, 1, 8, 30, 49, 82, 82},
-		{"two rows grow", 2, 1, 8, 30, 49, 82, 109},
-		{"exact cap", 8, 1, 8, 30, 49, 82, 289},
-		{"beyond cap clamps", 50, 1, 8, 30, 49, 82, 289},
-		{"max below min normalises", 3, 5, 2, 30, 49, 82, 199},
+		{"empty uses floor", 0, 1, 8, 30, 35, 65, 65},
+		{"one row uses floor", 1, 1, 8, 30, 35, 65, 65},
+		{"two rows grow", 2, 1, 8, 30, 35, 65, 95},
+		{"exact cap", 8, 1, 8, 30, 35, 65, 275},
+		{"beyond cap clamps", 50, 1, 8, 30, 35, 65, 275},
+		{"max below min normalises", 3, 5, 2, 30, 35, 65, 185},
 		{"min below one normalises", 0, 0, 0, 20, 10, 5, 30},
 		{"explicit floor wins", 2, 1, 4, 10, 5, 80, 80},
 	}

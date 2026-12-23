@@ -84,6 +84,10 @@ func FriendlyError(err error) string {
 			return "Topic 或分区不存在：" + raw
 		case kerr.InvalidReplicationFactor:
 			return "副本因子无效：不能超过存活 Broker 数量"
+		case kerr.InvalidReplicaAssignment:
+			return "目标副本分配无效：请检查 Broker 是否存在且副本列表合法"
+		case kerr.NoReassignmentInProgress:
+			return "当前没有进行中的重分配：" + raw
 		case kerr.InvalidPartitions:
 			return "分区数无效：必须大于 0"
 		case kerr.InvalidTopicException:

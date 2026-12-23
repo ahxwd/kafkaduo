@@ -2,7 +2,7 @@
 
 **A fast, native cross-platform Apache Kafka desktop client, built with Go and MyGo Native UI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.6-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.7-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -21,6 +21,8 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 - **Messages without friction** — read-only preview, live consume, filtered fetch, send and duplicate; smart `Auto` decoding for JSON, XML, Protobuf, MsgPack, Avro OCF, Base64, Gzip and more; tab management with close-left / close-right and an all-tabs filtered switcher.
 - **Built for scale** — byte-budgeted fetching and a low-memory streaming scanner that handles up to 10,000,000 records without holding them all in memory; a WSClock memory scheduler hands idle connection state back and rehydrates it on demand, with isolated 90-point metric history rings.
 - **See what is wrong** — partition watermarks, broker × partition matrix, partition skew diagnosis, cluster health, disk usage and optional Prometheus resource metrics.
+- **Health, Controller and LogDirs insights** — read-only Topic / partition health checks classify Offline, Under-replicated and Leader-skewed partitions with overview diagnostic counters, Topics filters, sidebar badges and inline anomaly details; the Brokers table marks the current Controller and posts changes to the notification center; the overview disk card drills down into a standalone LogDirs tab with broker filter, path search, usage sorting and partial-failure tolerance.
+- **Partition reassignment workspace** — a dedicated high-risk tab opened from the Topic partitions pane, sidebar context menu or health strip: a Broker × partition matrix with live draft preview, confirmation dialogs, per-second progress polling and confirmed cancellation; read-only connections are blocked in UI, state and kafka layers, `prod` requires typing the Topic name, in-flight requests lock the topic context, and stale callbacks are discarded on tab close, reset or WSClock eviction.
 - **Consumer groups under control** — lag / TPS trends, lag snapshots with catch-up estimates, per-partition offset reset and empty group cleanup.
 - **Safe by default** — environment badges, read-only connections, confirmations for destructive actions, credentials kept in a `0600` file on Unix and DPAPI-encrypted on Windows, optional post-quantum encrypted backups (ML-KEM-768 + AES-256-GCM with Argon2id key derivation) and app lock with Touch ID / Windows Hello. In-app updates verify every package against the official SHA-256 checksum and only accept HTTPS mirrors.
 - **Makes it yours** — themes grouped into light and dark sections, built-in or custom app icons, fonts, text size, zoom, window opacity and full English / 中文 interface switching.
@@ -42,10 +44,10 @@ Prebuilt binaries are published on the [Releases](https://github.com/ahxwd/kafka
 
 | Platform | Installer (install required) | Portable (no install) | Notes |
 | --- | --- | --- | --- |
-| macOS (Apple Silicon) | `kafkaduo-0.1.6-arm64.dmg` | `kafkaduo-0.1.6-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| macOS (Intel) | `kafkaduo-0.1.6-amd64.dmg` | `kafkaduo-0.1.6-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.6-amd64.exe` | `kafkaduo-0.1.6-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.6_amd64.deb`, `kafkaduo-0.1.6-1.x86_64.rpm` | `kafkaduo-0.1.6-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
+| macOS (Apple Silicon) | `kafkaduo-0.1.7-arm64.dmg` | `kafkaduo-0.1.7-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| macOS (Intel) | `kafkaduo-0.1.7-amd64.dmg` | `kafkaduo-0.1.7-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.7-amd64.exe` | `kafkaduo-0.1.7-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.7_amd64.deb`, `kafkaduo-0.1.7-1.x86_64.rpm` | `kafkaduo-0.1.7-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
 
 Older releases and their release notes are available on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page.
 
@@ -86,6 +88,7 @@ Backups can be encrypted with a key you hold; without that key the ciphertext ca
 
 - [User Guide](docs/guide.md) — every screen and workflow in detail.
 - [QA Test Plan](docs/qa-test-plan.md) — test matrix, guard anti-bypass gates and release blocking rules.
+- [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.1.7 test cases](docs/test-cases-v0.1.7.md) and [v0.1.7 test report](docs/test-report-v0.1.7.md).
 - [Changelog](CHANGELOG.md) — also available inside the app (Settings → About → Changelog).
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — bug reports and feature requests. When debug mode is on, Settings → Logs can bundle logs and system info into a zip and open a prefilled issue.
 

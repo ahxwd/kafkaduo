@@ -22,19 +22,41 @@ import (
 	"mygo-kafkatool/kafka"
 )
 
-// Design tokens. A compact 4/8/12/16 spacing scale and a 4/6/8 radius scale
-// keep every view on the same rhythm; the surface/border bundles below build
-// the hierarchy from quiet canvas (Background) to raised card (Surface) to
-// interactive feedback (SurfaceHover / SurfacePressed).
+// Design tokens. Layout spacing sits on a 4-point grid (space0 is the only
+// hairline step), radii follow a 4/6/8 scale and controls share one 28px row
+// height; the surface/border bundles below build the hierarchy from quiet
+// canvas (Background) to raised card (Surface) to interactive feedback
+// (SurfaceHover / SurfacePressed).
 const (
+	space0 float32 = 2
 	space1 float32 = 4
 	space2 float32 = 8
 	space3 float32 = 12
 	space4 float32 = 16
+	space5 float32 = 24
 
 	radiusSm float32 = 4
 	radiusMd float32 = 6
 	radiusLg float32 = 8
+
+	// Control metrics shared across the sidebar, toolbars and cards.
+	rowHeight     float32 = 28 // buttons, card header rows, top-level list rows
+	treeRowHeight float32 = 22 // nested sidebar tree rows (dense lists)
+	iconSm        float32 = 12
+	iconMd        float32 = 14
+	iconLg        float32 = 16
+	treeIndent    float32 = 12
+)
+
+// Typography scale (DIP at 1.0 font scale). Every explicit font size goes
+// through fs with one of these tokens; a regression test rejects raw numeric
+// sizes outside this file so views cannot drift into ad-hoc sizes again.
+const (
+	fontCaption float32 = 11 // hints, labels, badges, table headers
+	fontBody    float32 = 12 // body copy, table cells, controls
+	fontSection float32 = 13 // card and section titles
+	fontTitle   float32 = 16 // page / dialog titles, KPI values
+	fontHero    float32 = 22 // empty-state brand, lock screen
 )
 
 // Shared style bundles. Later attributes win, so these compose by listing.
@@ -47,6 +69,9 @@ var (
 	sidebarHeader     s.Attr
 	sectionHeader     s.Attr
 	sectionTitle      s.Attr
+	pageTitle         s.Attr
+	cardTitle         s.Attr
+	heroTitle         s.Attr
 	groupLabelStyle   s.Attr
 	toolbarGroupLabel s.Attr
 	topBar            s.Attr
@@ -66,6 +91,7 @@ var (
 	smallBtn          s.Attr
 	iconBtn           s.Attr
 	sidebarIconBtn    s.Attr
+	chevronBtn        s.Attr
 	letterStripBtn    s.Attr
 	titleBarIconBtn   s.Attr
 	compactActionBtn  s.Attr
@@ -103,15 +129,19 @@ func rebuildStyles() {
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 		s.Padding(space3, space3, space1, space3),
 	)
-	sectionTitle = s.Of(s.FontSize(fs(11)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.LetterSpacing(0.5))
+	sectionTitle = s.Of(s.FontSize(fs(fontCaption)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.LetterSpacing(0.5))
+	// Semantic title bundles: one look per role across every view.
+	pageTitle = s.Of(s.FontSize(fs(fontTitle)), s.FontWeight(s.Bold))
+	cardTitle = s.Of(s.FontSize(fs(fontSection)), s.FontWeight(s.Bold))
+	heroTitle = s.Of(s.FontSize(fs(fontHero)), s.FontWeight(s.Bold))
 	groupLabelStyle = s.Of(
-		s.FontSize(fs(11)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
+		s.FontSize(fs(fontCaption)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
 		s.LetterSpacing(0.3), s.NoShrink(true),
 	)
 	// toolbarGroupLabel is a fixed-width group heading so stacked toolbar rows
 	// (拉取控制 / 过滤与导出) align their controls on the same vertical line.
 	toolbarGroupLabel = s.Of(
-		s.FontSize(fs(11)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
+		s.FontSize(fs(fontCaption)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
 		s.LetterSpacing(0.3), s.Width(76), s.NoShrink(true),
 	)
 
@@ -175,8 +205,8 @@ func rebuildStyles() {
 	)
 
 	muted = s.TextColor(s.Palette.TextMuted)
-	small = s.FontSize(fs(12))
-	tiny = s.FontSize(fs(11))
+	small = s.FontSize(fs(fontBody))
+	tiny = s.FontSize(fs(fontCaption))
 	bold = s.FontWeight(s.Semibold)
 
 	// rowSelected marks the active connection with the theme's own pressed
@@ -191,37 +221,47 @@ func rebuildStyles() {
 
 	clickRow = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
-		s.Padding(3, space2), s.Radius(radiusSm),
+		s.Padding(space0, space2), s.MinHeight(treeRowHeight), s.Radius(radiusMd),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
 
-	smallBtn = s.Of(s.Padding(4, 10), s.FontSize(fs(12)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true))
+	smallBtn = s.Of(s.Padding(space1, space2), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true))
 	iconBtn = s.Of(
-		s.Padding(2, 6), s.FontSize(fs(12)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
+		s.Padding(space0, space2), s.FontSize(fs(fontBody)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
 	// sidebarIconBtn is a comfortable 28×28 hit target for the sidebar tree
 	// controls (expander, refresh, create, more) with a larger glyph.
 	sidebarIconBtn = s.Of(
-		s.Width(28), s.Height(28), s.MinWidth(28), s.MinHeight(28), s.Padding(0),
-		s.FontSize(fs(16)), s.FontWeight(s.Medium), s.LineHeight(1), s.Radius(radiusMd),
+		s.Width(rowHeight), s.Height(rowHeight), s.MinWidth(rowHeight), s.MinHeight(rowHeight), s.Padding(0),
+		s.FontSize(fs(fontTitle)), s.FontWeight(s.Medium), s.LineHeight(1), s.Radius(radiusMd),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 	)
+	// chevronBtn is the compact 22×22 expand/collapse toggle used by
+	// collapsible card headers, so a header row stays 28 high including its
+	// padding instead of being inflated by the 28×28 sidebar icon button.
+	chevronBtn = s.Of(
+		s.Width(22), s.Height(22), s.MinWidth(22), s.MinHeight(22), s.Padding(0),
+		s.FontSize(fs(fontCaption)), s.LineHeight(1), s.Radius(radiusSm),
+		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+	)
 	// letterStripBtn is a compact anchor letter on the sidebar's letter
 	// strips: tapping one jumps the tree to that letter's first row.
 	letterStripBtn = s.Of(
-		s.Padding(1, 5), s.MinHeight(18), s.Radius(4),
-		s.FontSize(fs(10)), s.LineHeight(1), s.Align(s.Center), s.Justify(s.Center),
+		s.Padding(space0, space1), s.MinHeight(20), s.Radius(radiusSm),
+		s.FontSize(fs(fontCaption)), s.LineHeight(1), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
 	// titleBarIconBtn is the compact icon-only button used in the window
 	// title bar (settings, sidebar toggle).
 	titleBarIconBtn = s.Of(
-		s.Width(30), s.Height(28), s.MinWidth(30), s.MinHeight(28), s.Padding(0),
+		s.Width(30), s.Height(rowHeight), s.MinWidth(30), s.MinHeight(rowHeight), s.Padding(0),
 		s.Radius(radiusMd), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
@@ -229,34 +269,34 @@ func rebuildStyles() {
 	// compactActionBtn is the small inline action on a sidebar connection row
 	// (connect / reconnect / disconnect).
 	compactActionBtn = s.Of(
-		s.Padding(1, 5), s.FontSize(fs(10)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(20),
+		s.Padding(space0, space1), s.FontSize(fs(fontCaption)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
 		s.NoShrink(true), s.NoWrap(true),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 	)
 	ghostBtn = s.Of(
-		s.Padding(3, 7), s.FontSize(fs(11)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
+		s.Padding(space0, space2), s.FontSize(fs(fontCaption)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 	)
 	dangerBtn = s.Of(
-		s.Padding(4, 10), s.FontSize(fs(12)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true),
+		s.Padding(space1, space2), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 		s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)), s.TextColor(s.Palette.Danger)),
 	)
 	primaryDanger = s.Of(
-		s.Padding(5, 14), s.FontSize(fs(12)), s.Radius(radiusMd), s.MinHeight(28),
+		s.Padding(space1, space3), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(28),
 		s.Background(s.Palette.Danger), s.TextColor(s.Palette.AccentText),
 		s.Hover(s.Background(s.Palette.Danger)),
 	)
 
-	fieldLabelStyle = s.Of(s.FontSize(fs(11)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
-	hintStyle = s.Of(s.FontSize(fs(11)), s.TextColor(s.Palette.TextMuted))
-	monoStyle = s.Of(s.FontSize(fs(12)), s.LineHeight(1.65))
+	fieldLabelStyle = s.Of(s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
+	hintStyle = s.Of(s.FontSize(fs(fontCaption)), s.TextColor(s.Palette.TextMuted))
+	monoStyle = s.Of(s.FontSize(fs(fontBody)), s.LineHeight(1.6))
 
 	tabChip = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
-		s.Padding(4, 10), s.Radius(radiusMd),
+		s.Padding(space1, space2), s.Radius(radiusMd),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
@@ -290,6 +330,30 @@ func inlineHint(hint string, attrs ...s.Attr) {
 	ui.Text(hint).Style(append([]s.Attr{hintStyle}, attrs...)...)
 }
 
+// collapsibleCardStyle is the card shell of a collapsible section: the
+// regular card when expanded, and a slim header-only shell (smaller vertical
+// padding, no body gap) when folded.
+func collapsibleCardStyle(open bool) s.Attr {
+	if open {
+		return s.Of(cardCol, s.Gap(space3))
+	}
+	return s.Of(cardCol, s.Gap(0), s.Padding(space2, space3))
+}
+
+// collapseToggle renders the compact chevron used by collapsible card headers.
+// The arrow carries the open state on its own; no "collapsed, click…" line is
+// needed, so the collapsed card stays a single slim header row.
+func collapseToggle(open *ui.Signal[bool], label, tooltip string) {
+	ui.Button(func() string {
+		if open.Get() {
+			return "▾"
+		}
+		return "▸"
+	}).Label(label).Tooltip(tooltip).Style(chevronBtn).OnClick(func() {
+		open.Set(!open.Peek())
+	})
+}
+
 // field wraps a label, control and optional hint in a column. Long hints live
 // in the label tooltip; only short ones print below the control.
 func field(label string, hint string, control func()) {
@@ -302,7 +366,7 @@ func field(label string, hint string, control func()) {
 
 // kvRow shows a muted label and a value.
 func kvRow(label, value string) {
-	ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10)).Selectable().Children(func() {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space3)).Selectable().Children(func() {
 		ui.Text(label).Style(s.Width(92), s.NoShrink(true), hintStyle)
 		ui.Text(value).Style(s.Grow(1), small)
 	})
@@ -326,7 +390,7 @@ func errorBanner(text func() string) {
 			s.Background(s.Palette.Danger.Alpha(0.10)),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35)),
 		).Children(func() {
-			ui.Text(text).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
+			ui.Text(text).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.LineHeight(1.5))
 		})
 	})
 }
@@ -350,7 +414,7 @@ func toneColor(tone string) s.Color {
 // toneDot renders a tiny semantic dot, used in inspector section headers.
 func toneDot(tone string) {
 	ui.Box().Style(
-		s.Width(6), s.Height(6), s.NoShrink(true), s.Radius(3),
+		s.Width(6), s.Height(6), s.NoShrink(true), s.Radius(radiusSm),
 		s.Background(toneColor(tone)),
 	)
 }
@@ -358,7 +422,7 @@ func toneDot(tone string) {
 // statusDot renders a colored dot following a profile's connection state.
 func statusDot(status func() string) {
 	ui.Box().Style(
-		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4),
+		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(radiusSm),
 		s.Dynamic(func() s.Attr {
 			switch status() {
 			case "connected":
@@ -376,7 +440,7 @@ func statusDot(status func() string) {
 
 // pill renders a small rounded tag.
 func pill(text string, tone string) {
-	base := s.Of(s.Padding(1, 6), s.Radius(radiusSm), s.FontSize(fs(10)), s.FontWeight(s.Medium), s.NoWrap(true),
+	base := s.Of(s.Padding(space0, space2), s.Radius(radiusSm), s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.NoWrap(true),
 		s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
 	switch tone {
 	case "accent":
@@ -454,7 +518,7 @@ func envColorDot(p kafka.ClusterProfile) {
 		return
 	}
 	ui.Box().Style(
-		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4),
+		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(radiusSm),
 		s.Background(s.Hex(hex)),
 	)
 }
@@ -470,16 +534,16 @@ func readOnlyBadge() {
 // (Ctrl/Cmd+V) instead of typed by hand.
 func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 	copiedNote := ui.NewSignal("")
-	ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Column().Style(s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
+		ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
-				Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.Width(s.Fill))
+				Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Width(s.Fill))
 			ui.Button(tr("复制资源名")).Style(smallBtn).OnClick(func() {
 				ui.Current().Clipboard().SetText(want)
 				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
 			})
 		})
-		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 		ui.TextInput(input).Placeholder(want).Label(tr("输入资源名确认")).Style(s.Width(s.Fill))
 	})
 }
@@ -498,9 +562,9 @@ func deleteConfirmWord() string { return tr("确认") }
 // destructive delete actions (Topic / consumer group) in every environment.
 func deleteConfirmField(input *ui.Signal[string]) {
 	want := deleteConfirmWord()
-	ui.Column().Style(s.Gap(4), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
+	ui.Column().Style(s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
 		ui.Text(fmt.Sprintf(tr("删除操作不可恢复：请输入“%s”以继续。"), want)).
-			Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+			Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 		ui.TextInput(input).Placeholder(want).Label(tr("输入确认以删除")).Style(s.Width(s.Fill))
 	})
 }

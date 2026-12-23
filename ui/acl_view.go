@@ -186,7 +186,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 		// Header bar.
 		ui.Row().Style(topBar).Children(func() {
 			ui.Icon(iconShield).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-			ui.Text(tr("ACL 权限管理")).Style(s.FontSize(fs(15)), s.FontWeight(s.Bold), s.NoShrink(true))
+			ui.Text(tr("ACL 权限管理")).Style(pageTitle, s.NoShrink(true))
 			ui.Text(tr("权限矩阵")).Style(hintStyle, s.SingleLine(true)).Tooltip(tr("把 Kafka 的 Principal / Operation / Host 规则转成直观的权限矩阵，支持一键授予或撤销读写权限"))
 			ui.Spacer()
 			if readOnly {
@@ -206,33 +206,33 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 				}
 				ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 					s.Background(s.Palette.Success.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(s.Palette.Success.Alpha(0.35))).Children(func() {
-					ui.Text(notice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+					ui.Text(notice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 				})
 			})
 
 			// Quick grant / revoke read-write card.
 			ui.Column().Style(cardCol).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-					ui.Text(tr("一键读写授权")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("为指定 Principal 授予或撤销某个资源的读 / 写 / 描述权限"))
+					ui.Text(tr("一键读写授权")).Style(cardTitle).Tooltip(tr("为指定 Principal 授予或撤销某个资源的读 / 写 / 描述权限"))
 				})
 				ui.Row().Style(s.Align(s.End), s.Gap(space2), s.Wrap(true)).Children(func() {
-					ui.Column().Style(s.Width(190), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Width(190), s.Gap(space1)).Children(func() {
 						ui.Text("Principal *").Style(fieldLabelStyle)
 						ui.TextInput(principal).Placeholder(tr("alice 或 User:alice")).Label(tr("ACL Principal")).Style(s.Width(s.Fill))
 					})
-					ui.Column().Style(s.Width(120), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Width(120), s.Gap(space1)).Children(func() {
 						ui.Text("Host").Style(fieldLabelStyle)
 						ui.TextInput(host).Placeholder("*").Label(tr("ACL Host")).Style(s.Width(s.Fill))
 					})
-					ui.Column().Style(s.Width(120), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Width(120), s.Gap(space1)).Children(func() {
 						ui.Text(tr("资源类型")).Style(fieldLabelStyle)
 						ui.SelectNamed(resType, aclResourceTypes, aclResourceTypeLabel).Label(tr("ACL 资源类型")).Style(s.Width(s.Fill))
 					})
-					ui.Column().Style(s.Grow(1), s.MinWidth(170), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(170), s.Gap(space1)).Children(func() {
 						ui.Text(tr("资源名称")).Style(fieldLabelStyle)
 						ui.TextInput(resName).Placeholder(tr("Topic / Group 名称；Cluster 可留空")).Label(tr("ACL 资源名称")).Style(s.Width(s.Fill))
 					})
-					ui.Column().Style(s.Width(170), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Width(170), s.Gap(space1)).Children(func() {
 						ui.Text(tr("匹配模式")).Style(fieldLabelStyle)
 						ui.SelectNamed(pattern, aclPatterns, aclPatternLabel).Label(tr("ACL 匹配模式")).Style(s.Width(s.Fill))
 					})
@@ -266,17 +266,17 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			// Permission matrix card.
 			ui.Column().Style(s.Of(cardCol, s.Grow(1), s.MinHeight(0))).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-					ui.Text(tr("权限矩阵")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+					ui.Text(tr("权限矩阵")).Style(cardTitle)
 					ui.Text(func() string {
 						return fmt.Sprintf(tr("共 %d 行"), len(matrix.Get()))
 					}).Style(hintStyle).Tooltip(tr("每行代表一个 Principal / Host / 资源组合，列表示 Kafka Operation"))
 					ui.Spacer()
-					ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-						ui.Text("✓").Style(s.FontSize(fs(11)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
+					ui.Row().Style(s.Align(s.Center), s.Gap(space1)).Children(func() {
+						ui.Text("✓").Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
 						ui.Text(tr("允许")).Style(tiny, muted)
-						ui.Text("✗").Style(s.FontSize(fs(11)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+						ui.Text("✗").Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 						ui.Text(tr("拒绝")).Style(tiny, muted)
-						ui.Text("·").Style(s.FontSize(fs(11)), s.TextColor(s.Palette.TextMuted))
+						ui.Text("·").Style(s.FontSize(fs(fontCaption)), s.TextColor(s.Palette.TextMuted))
 						ui.Text(tr("未设置")).Style(tiny, muted)
 					})
 				})
@@ -345,9 +345,9 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 								op := kafka.ACLMatrixOperations[col-5]
 								switch {
 								case row.Allow[op]:
-									ui.Text("✓").Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
+									ui.Text("✓").Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
 								case row.Deny[op]:
-									ui.Text("✗").Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+									ui.Text("✗").Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 								default:
 									ui.Text("·").Style(small, muted)
 								}
@@ -367,8 +367,8 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			title = tr("确认撤销 ACL 权限")
 		}
 		panel.Label(title)
-		panel.Style(s.Width(520), s.Padding(18), s.Gap(12))
-		ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		panel.Style(s.Width(520), s.Padding(space4), s.Gap(space3))
+		ui.Text(title).Style(pageTitle)
 		ui.Text(tr("写入 Broker · 请确认")).Style(hintStyle).Tooltip(tr("以下变更会立即写入 Broker；请确认 Principal、资源与操作后再继续。"))
 		kvRow("Principal", kafka.NormalizePrincipal(pend.req.Principal))
 		kvRow("Host", kafka.NormalizeACLHost(pend.req.Host))
@@ -378,7 +378,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 		if needTyped {
 			prodConfirmField(typed, tr("资源名"), pend.typedName)
 		}
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmACL.Set(nil) })
 			btnLabel := tr("确认授予")
 			btnStyle := s.Of(smallBtn)

@@ -743,7 +743,7 @@ func TestTopicSkewReportKeepsPartitionTableIntact(t *testing.T) {
 	if !ok {
 		t.Fatalf("partition table missing after skew report; texts=%q", tt.Texts())
 	}
-	wantMin := float32(49 + partCount*30 - 2)
+	wantMin := tableFitChrome + float32(partCount)*30 - 2
 	if tbl.H < wantMin {
 		t.Errorf("partition table squeezed by skew report: rect=%+v want H>=%v", tbl, wantMin)
 	}

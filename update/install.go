@@ -548,52 +548,149 @@ func copyFile(src, dst string, perm os.FileMode) error {
 	return cerr
 }
 
+// windowsUpdateScript is the helper that installs a downloaded update once the
+// running app has exited. Every path comes from environment variables so
+// non-ASCII user names and spaces survive the trip to Windows PowerShell; the
+// script only needs to be plain ASCII itself.
+const windowsUpdateScript = `$ErrorActionPreference = 'Stop'
+$log = $env:KAFKADUO_UPDATE_LOG
+function Write-UpdateLog([string]$message) {
+  try { Add-Content -LiteralPath $log -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $message) -Encoding UTF8 } catch {}
+}
+try {
+  $pidToWait = [int]$env:KAFKADUO_UPDATE_PID
+  $exe = $env:KAFKADUO_UPDATE_EXE
+  $dir = $env:KAFKADUO_UPDATE_DIR
+  $kind = $env:KAFKADUO_UPDATE_KIND
+  Write-UpdateLog ("start: pid=" + $pidToWait + " kind=" + $kind + " dir=" + $dir)
+  try { Wait-Process -Id $pidToWait -Timeout 60 -ErrorAction SilentlyContinue } catch {}
+  if ($kind -eq 'zip') {
+    $archive = $env:KAFKADUO_UPDATE_ARCHIVE
+    $stage = $env:KAFKADUO_UPDATE_STAGE
+    Write-UpdateLog ("expanding " + $archive + " into " + $stage)
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    Expand-Archive -LiteralPath $archive -DestinationPath $stage -Force
+    $src = Join-Path $stage 'KafkaDuo'
+    if (-not (Test-Path -LiteralPath $src)) { throw 'archive has no KafkaDuo folder' }
+    Copy-Item -Path (Join-Path $src '*') -Destination $dir -Recurse -Force
+    Write-UpdateLog 'portable files copied'
+  } else {
+    $installer = $env:KAFKADUO_UPDATE_INSTALLER
+    Write-UpdateLog ("running installer " + $installer)
+    # /S installs silently. /D must be the last argument and unquoted, and it
+    # has to name the folder the running app came from: the portable folder or
+    # a custom install location differs from the installer's default one.
+    $p = Start-Process -FilePath $installer -ArgumentList ("/S /D=" + $dir) -Wait -PassThru
+    Write-UpdateLog ("installer exit code " + $p.ExitCode)
+    if ($p.ExitCode -ne 0) { throw ("installer exited with code " + $p.ExitCode) }
+  }
+  if (-not (Test-Path -LiteralPath $exe)) { throw ("executable missing after install: " + $exe) }
+  Start-Process -FilePath $exe
+  Write-UpdateLog 'relaunched'
+  exit 0
+} catch {
+  Write-UpdateLog ("failed: " + $_.Exception.Message)
+  try {
+    $exe = $env:KAFKADUO_UPDATE_EXE
+    if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe }
+  } catch {}
+  exit 1
+}
+`
+
+// spawnHelper is replaced in tests to capture the helper launch without
+// actually starting PowerShell.
+var spawnHelper = spawnDetachedProcess
+
+func windowsPowerShell() string {
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = os.Getenv("WINDIR")
+	}
+	if root != "" {
+		p := filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "powershell.exe"
+}
+
+// windowsDirBase splits a Windows path using either separator, so the logic
+// also behaves predictably when tested from another host OS.
+func windowsDirBase(p string) (dir, base string) {
+	p = strings.TrimRight(strings.TrimSpace(p), `\/`)
+	if p == "" {
+		return "", ""
+	}
+	idx := strings.LastIndexAny(p, `\/`)
+	if idx < 0 {
+		return ".", p
+	}
+	if idx == 0 {
+		return p[:1], p[1:]
+	}
+	return p[:idx], p[idx+1:]
+}
+
+func windowsJoin(dir, base string) string {
+	if dir == "" || dir == "." {
+		return base
+	}
+	sep := `\`
+	if strings.Contains(dir, "/") && !strings.Contains(dir, `\`) {
+		sep = "/"
+	}
+	return strings.TrimRight(dir, `\/`) + sep + base
+}
+
 func installWindows(req InstallRequest) (*InstallResult, error) {
 	name := strings.ToLower(req.AssetName)
 	pid := req.PID
 	if pid <= 0 {
 		pid = os.Getpid()
 	}
-	exeDir := filepath.Dir(req.ExePath)
-	exeName := filepath.Base(req.ExePath)
-	psQuote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-	if strings.HasSuffix(name, ".exe") {
-		// NSIS silent installer: the helper waits for this process to exit,
-		// runs the installer silently and then starts the new executable.
-		script := fmt.Sprintf(
-			"$ErrorActionPreference='SilentlyContinue'; Wait-Process -Id %d -ErrorAction SilentlyContinue; "+
-				"Start-Process -FilePath %s -ArgumentList '/S' -Wait; Start-Process -FilePath %s",
-			pid, psQuote(req.ArchivePath), psQuote(req.ExePath))
-		if err := spawnDetached("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script); err != nil {
-			return nil, fmt.Errorf("无法启动更新安装程序：%w", err)
-		}
-		return &InstallResult{QuitNow: true, RelaunchPath: req.ExePath}, nil
+	exeDir, exeName := windowsDirBase(req.ExePath)
+	if exeName == "" {
+		return nil, errors.New("无法定位当前程序路径，不能自动覆盖安装")
 	}
-	if strings.HasSuffix(name, ".zip") {
-		stage := filepath.Join(os.TempDir(), fmt.Sprintf("kafkaduo-update-%d", time.Now().UnixNano()))
-		// The portable archive contains a top-level KafkaDuo directory with
-		// KafkaDuo.exe next to it; copy its contents over the install dir.
-		srcDir := filepath.Join(stage, "KafkaDuo")
-		script := fmt.Sprintf(
-			"$ErrorActionPreference='SilentlyContinue'; Wait-Process -Id %d -ErrorAction SilentlyContinue; "+
-				"Expand-Archive -LiteralPath %s -DestinationPath %s -Force; "+
-				"Copy-Item -Path (Join-Path %s '*') -Destination %s -Recurse -Force; "+
-				"Start-Process -FilePath %s",
-			pid, psQuote(req.ArchivePath), psQuote(stage), psQuote(srcDir), psQuote(exeDir), psQuote(filepath.Join(exeDir, exeName)))
-		if err := spawnDetached("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script); err != nil {
-			return nil, fmt.Errorf("无法启动更新脚本：%w", err)
-		}
-		return &InstallResult{QuitNow: true, RelaunchPath: filepath.Join(exeDir, exeName)}, nil
-	}
-	return nil, fmt.Errorf("不支持的 Windows 更新包格式：%s", req.AssetName)
-}
+	exe := windowsJoin(exeDir, exeName)
 
-func spawnDetached(name string, args ...string) error {
-	cmd := exec.Command("cmd", "/c", "start", "", name)
-	cmd.Args = append(cmd.Args, args...)
-	if err := cmd.Start(); err != nil {
-		return err
+	helperDir, err := os.MkdirTemp("", "kafkaduo-update-helper-*")
+	if err != nil {
+		return nil, fmt.Errorf("无法创建更新脚本目录：%w", err)
 	}
-	_ = cmd.Process.Release()
-	return nil
+	scriptPath := filepath.Join(helperDir, "install-update.ps1")
+	if err := os.WriteFile(scriptPath, []byte(windowsUpdateScript), 0o600); err != nil {
+		return nil, fmt.Errorf("无法写入更新脚本：%w", err)
+	}
+	kind := "exe"
+	var extra []string
+	switch {
+	case strings.HasSuffix(name, ".exe"):
+		// NSIS silent installer, targeted at the current install folder.
+	case strings.HasSuffix(name, ".zip"):
+		stage := filepath.Join(os.TempDir(), fmt.Sprintf("kafkaduo-update-stage-%d", time.Now().UnixNano()))
+		kind = "zip"
+		extra = []string{
+			"KAFKADUO_UPDATE_ARCHIVE=" + req.ArchivePath,
+			"KAFKADUO_UPDATE_STAGE=" + stage,
+		}
+	default:
+		return nil, fmt.Errorf("不支持的 Windows 更新包格式：%s", req.AssetName)
+	}
+	env := []string{
+		fmt.Sprintf("KAFKADUO_UPDATE_PID=%d", pid),
+		"KAFKADUO_UPDATE_EXE=" + exe,
+		"KAFKADUO_UPDATE_DIR=" + exeDir,
+		"KAFKADUO_UPDATE_LOG=" + filepath.Join(helperDir, "update.log"),
+		"KAFKADUO_UPDATE_INSTALLER=" + req.ArchivePath,
+		"KAFKADUO_UPDATE_KIND=" + kind,
+	}
+	env = append(env, extra...)
+	args := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", scriptPath}
+	if err := spawnHelper(windowsPowerShell(), env, args...); err != nil {
+		return nil, fmt.Errorf("无法启动更新安装程序：%w", err)
+	}
+	return &InstallResult{QuitNow: true, RelaunchPath: exe}, nil
 }

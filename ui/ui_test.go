@@ -1497,7 +1497,7 @@ func TestGroupsDetailFlatShowsAllPartitions(t *testing.T) {
 		}
 		// The table follows the row count up to the detail cap (12 rows) and
 		// scrolls inside instead of stretching a 20-row list across the page.
-		wantMax := float32(49 + detailTableMaxRows*30 + 2)
+		wantMax := tableFitChrome + float32(detailTableMaxRows)*30 + 2
 		if r.H > wantMax || r.H < 200 {
 			t.Errorf("table height for %d partitions at window height %.0f = %.1f, want capped <= %.1f", partCount, h, r.H, wantMax)
 		}

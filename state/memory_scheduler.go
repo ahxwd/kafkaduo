@@ -117,16 +117,16 @@ func (sl *memorySlot) pinned() bool {
 
 // MemorySlotSnapshot is a read-only view of one connection's scheduler state.
 type MemorySlotSnapshot struct {
-	ProfileID         string
-	Tier              MemoryTier
-	Referenced        bool
-	Pinned            bool
-	Pins              []string
-	LastAccess        time.Time
-	LastEvicted       time.Time
-	FootprintBytes    int64
-	EvictionCount     int
-	LastRelease       string
+	ProfileID      string
+	Tier           MemoryTier
+	Referenced     bool
+	Pinned         bool
+	Pins           []string
+	LastAccess     time.Time
+	LastEvicted    time.Time
+	FootprintBytes int64
+	EvictionCount  int
+	LastRelease    string
 }
 
 // MemoryScheduler is a WSClock-style multi-connection memory scheduler. Each

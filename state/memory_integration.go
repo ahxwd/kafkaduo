@@ -97,6 +97,19 @@ func (s *AppState) profileMemoryFootprint(id string) int64 {
 		if rt.Health.Peek() != nil {
 			total += 4096
 		}
+		if rt.LogDirs != nil {
+			if snap := rt.LogDirs.Snapshot.Peek(); snap != nil {
+				total += int64(len(snap.Dirs))*256 + 1024
+			}
+		}
+		if rt.Reassign != nil {
+			if plan := rt.Reassign.Plan.Peek(); plan != nil {
+				total += int64(len(plan.Partitions))*64 + 1024
+			}
+			if pv := rt.Reassign.Preview.Peek(); pv != nil {
+				total += int64(len(pv.Changes)) * 128
+			}
+		}
 	}
 	return total
 }
@@ -126,6 +139,23 @@ func (s *AppState) rehydrateProfileMemory(c *ui.Context, id string) {
 	}
 	s.LoadGroupsFor(c, id)
 	s.refreshHealthFor(c, id)
+	for _, t := range s.Tabs.Peek() {
+		if t.ProfileID != id {
+			continue
+		}
+		switch t.Kind {
+		case TabLogDirs:
+			if rt.LogDirs != nil && rt.LogDirs.Snapshot.Peek() == nil && !rt.LogDirs.Loading.Peek() {
+				s.LoadLogDirsFor(c, id)
+			}
+		case TabReassign:
+			if rt.Reassign != nil && !rt.Reassign.Loading.Peek() && rt.Reassign.Plan.Peek() == nil {
+				if topic := rt.Reassign.Topic.Peek(); topic != "" {
+					s.loadReassignPlanFor(c, id, topic, false, true)
+				}
+			}
+		}
+	}
 	s.Debugf("memory", tr("连接 %s 重新水合（%s → active）"), id, was.String())
 }
 
@@ -275,6 +305,21 @@ func (s *AppState) releaseIdleProfileCaches(id string) int64 {
 		rt.Groups.LagSelected.Set("")
 	}
 	if id != s.ActiveProfileID.Peek() {
+		if rt.LogDirs != nil {
+			if snap := rt.LogDirs.Snapshot.Peek(); snap != nil {
+				released += int64(len(snap.Dirs))*256 + 1024
+			}
+			s.clearLogDirsData(id)
+		}
+		if rt.Reassign != nil {
+			if plan := rt.Reassign.Plan.Peek(); plan != nil {
+				released += int64(len(plan.Partitions))*64 + 1024
+			}
+			if pv := rt.Reassign.Preview.Peek(); pv != nil {
+				released += int64(len(pv.Changes)) * 128
+			}
+			s.clearReassignCaches(id)
+		}
 		if n := len(rt.Topics.Peek()); n > 0 {
 			released += int64(n) * 256
 			rt.Topics.Set(nil)

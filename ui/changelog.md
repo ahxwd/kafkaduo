@@ -3,42 +3,42 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
-## v0.1.6 (2026-12-23)
+## v0.1.7 (2026-12-24)
 
 ### English
 
-#### Interface, dynamic height and concise copy
-- **Content-driven heights**: overview cards, partition watermarks, consumer-group member / lag / snapshot tables and skew tables now size to their rows instead of reserving fixed heights. Empty and single-row states collapse to a compact floor, wide-screen overview cards align to the top and shrink with their content, and long lists cap at 8 overview rows / 12 detail rows (narrow windows under 1180 px fold to 5 / 7) with scrolling inside the table. Card spacing stays uniform.
-- **Quiet, action-first copy**: subtitles, empty / waiting states and progress labels were reduced to action + state + number; explanations moved into short tooltips (long hints auto-attach on field labels), dangerous dialogs keep a one-line placeholder with the full warning in its tooltip, and duplicated badges were removed. Chinese and English catalogs stay in sync, guarded by a test that fails on any untranslated literal key.
+#### Operations insight (read-only)
+- **Topic / partition health checks**: health snapshots classify every partition as Offline, Under-replicated or Leader-skewed (bounded skew heuristic: ideal leaders per broker plus half again, minimum +1) with per-partition details. The overview health card gains a diagnostic strip with clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomalous-partition expansion; the sidebar Topics group shows an anomaly badge, per-topic badges and a clear-filter action. Healthy clusters and sparse data hide these rows and keep cards compact. Entries open the reassignment workspace with the topic context.
+- **Broker Controller marker**: the overview Brokers table marks the Controller with a compact pill. Controller baselines are kept per connection; a change observed during refresh or reconnect posts a short notification-center entry once per change (the first observation only seeds the baseline).
+- **LogDirs analysis**: the overview disk card stays a dynamic-height summary (capped directory rows, a "View all directories" drill-down entry and a partial-failure warning). The new standalone LogDirs tab filters by Broker, searches directory paths case-insensitively, sorts by usage / log size / partition count / Broker (unknown usage always last, stable Broker-then-path tie-break), caps and scrolls the table at the detail row limit, keeps healthy brokers' directories when some DescribeLogDirs shards fail, and shows clear notices for unsupported old brokers. Unknown capacity renders a dash placeholder instead of "0 B", and a failed refresh stays visible above the retained stale directories.
 
-#### Batch connection governance (new workspace page)
-- **Batch edit**: select connections and set the environment label, read-only switch and ZooKeeper timeout (1000–600000 ms) in one pass with an affected-connections preview. Turning read-only off or forcing production requires a second confirmation; changes only persist configuration and never connect or reconnect.
-- **Batch rename**: prefix, suffix, sequence template (`{n}`, start number, digits) or find-and-replace with optional case sensitivity; live preview flags duplicate or invalid names and blocks the whole batch before one atomic save.
-- **Connectivity check**: bounded concurrency 6, 20-second timeout, metadata handshake only; can be cancelled at any time, reports progress and per-connection failures, writes the summary to the notification center and debug log, and never modifies configuration.
-- **Topic configuration comparison**: read-only diff of two connections' topic metadata and configs (partitions, replicas, ISR, min.insync.replicas and topic configs) with baseline above target in each cell, highlighted differences, only-baseline / only-target labels, keyword filtering and cancel.
-- **Invalid connection cleanup**: scans validation failures, illegal folder paths and same-folder duplicates; online connections are skipped; previews the impact and clears tabs, snapshots and isolated credentials in one persist; production or read-only connections trigger a high-risk confirmation.
-- **Connection templates**: export selected, all, folder or single-connection templates to JSON with passwords, tokens, auth headers and JAAS stripped; import with an inline preview of totals, conflicts, folders to create and production warnings. Conflict strategies are skip / rename / merge (merge keeps the existing ID, name, folder, environment, read-only flags and saved credentials). Imports enforce the 16 MiB template cap, 3-level folder depth, 2000-connection / 200-folder caps and cycle checks.
+#### Partition reassignment workspace (high-risk writes)
+- **Distribution matrix and preview**: a dedicated per-connection tab opens from the Topic partitions pane, the sidebar Topic context menu and the overview health strip / inline anomaly detail. Pick a Topic, toggle target replicas per Broker cell (Leader / replica / `+` markers), and review a validated preview: replication factor must stay fixed, and duplicates / unknown brokers / empty targets / in-flight partitions are rejected with inline errors; "Reset draft" clears local changes.
+- **Guards, progress and cancellation**: executing and cancelling both open a confirmation dialog summarizing the affected partitions. Read-only profiles disable execution and cancellation in the UI and are rejected again by the state layer and the kafka `GuardWrite` layer; `prod` profiles require typing the Topic name (`RequiresTypedConfirm` includes reassignment). After submission the workspace polls in-flight reassignments every second, shows per-partition adding / removing progress and offers confirmed cancellation. In-flight requests lock the Topic context, matrix and selector; closing the tab, resetting the connection or WSClock eviction discards late callbacks by operation generation and stops polling. Drafts, previews, filters and progress stay isolated per connection.
 
-#### Diagnostics and tests
-- **pprof export**: debug mode adds CPU sampling (1–60 s, default 10 s) plus heap and goroutine profile export, with file validation and debug-log entries.
-- **Quality gates**: new regression tests cover dynamic-height collapse / caps / narrow folding, the capacity matrix (0 / 1 / 200 / 2000 / 2001 connections and 200 folders), corrupted backup restore preserving state, one-click memory release (pinning, re-entry cooldown and live-heap fallback), i18n literal-key coverage and multi-connection guardrails. The folder cap is aligned at 200 with 3-level nesting.
-- **Documentation and screenshots**: README, user guide, QA plan, in-app changelog and website are refreshed; all 14 English / Chinese screenshots (seven per language, including the governance page and connection dialog) were regenerated at 1440×900, and the guide image links now point at real files.
+#### UI, fixes and quality
+- **Typography and spacing tokens**: views now use five semantic font sizes and 4-point spacing tokens, with a guard test rejecting raw font sizes and numeric gaps; collapsible cards use a compact 22px chevron and tight padding, removing blank areas and duplicate collapse hints. Overview, partition, consumer-group and governance cards keep content-driven heights.
+- **Message detail and sidebar**: the message detail pane removes the duplicate "resend to original partition" action, keeps "Clone to send", and saves each section's full content from a single "Save as..." action beside Copy. Sidebar Topics and consumer-group letter anchors use a registered anchor table so jumps still work after lists refresh and rebuild rows.
+- **Windows in-place update**: the update helper is written as a plain-ASCII PowerShell script with all paths passed through environment variables (safe for non-ASCII user names and spaces), waits for the running process, targets the current executable's directory for NSIS `/S /D=...` (validating the exit code), stages portable zips before copying, logs outcomes and relaunches the new executable.
+- **Fixes found in QA**: added the missing English catalog entry for the reassignment preview summary; kept LogDirs refresh errors visible; replaced misleading `0 B` capacity with a dash placeholder; hid the Topics health filter row on healthy clusters; hid stale inline anomaly details when the active filter or a topic refresh removes that topic; locked reassignment context and editing during in-flight requests; discarded late execute / cancel callbacks after tab close or reset.
+- **Quality**: 236 test cases executed under the QA rules (P0 89 / P1 126 / P2 21); 7 defects fixed with regression tests; `./scripts/qa-gate.sh` (build, vet, mygo vet, tests, race, licenses) passed; all 7x2 English / Chinese documentation screenshots were regenerated and website copy, version, JSON-LD and CSP hashes were updated to v0.1.7.
 
 ### 中文
 
-#### 界面：动态高度与精简文案
-- **按内容收缩的动态高度**：概览卡片、分区水位、消费组成员 / 积压 / 快照表与倾斜诊断表改为按行数动态计算高度，不再保留固定高度。空态与单行状态收缩到紧凑下限，宽屏概览卡片顶部对齐并随内容收缩，长列表封顶为概览 8 行 / 详情 12 行（小于 1180px 的窄窗自动降为 5 / 7 行）并在表内滚动，卡片间距保持一致。
-- **精简、动作优先的文案**：副标题、空态 / 等待提示与进度文案压缩为「动作 + 状态 + 数字」；解释说明降级为简短 Tooltip（超长提示自动挂到字段标签），危险弹窗只保留单行提示与完整 Tooltip，并移除重复徽标。中英文目录保持同步，并新增测试对未翻译的字面量 key 直接失败。
+#### 运维洞察（只读）
+- **Topic / 分区健康检查**：健康快照将分区分类为离线、副本不足或 Leader 倾斜（倾斜阈值：每 Broker 理想 Leader 数再加一半、至少 +1），并保留逐分区明细。概览健康卡片新增可点击异常计数的诊断条与异常 Topic 捷径；Topics 卡片新增共享异常筛选芯片、过滤后动态高度与行内异常分区展开；侧栏 Topics 分组显示异常徽标、逐 Topic 异常徽标与清除筛选按钮。健康集群与稀疏数据自动隐藏这些行、保持卡片紧凑；入口可带 Topic 上下文打开副本重分配工作区。
+- **Broker Controller 标记**：概览 Brokers 表以紧凑标记显示当前 Controller。每个连接独立记录基线；刷新或重连检测到变更时向通知中心写入一条短提示（首次观测只建立基线，不误报）。
+- **LogDirs 磁盘目录分析**：概览磁盘卡片保持动态高度摘要（目录行封顶、提供「查看全部目录」下钻入口与部分失败警告）。新增独立 LogDirs Tab：按 Broker 过滤、路径大小写不敏感搜索、按使用率 / 日志大小 / 分区数 / Broker 排序（未知使用率始终排最后，主键相同按 Broker→路径稳定兜底），表格按详情上限动态高度并表内滚动；部分 Broker 采集失败时保留健康节点目录，旧版本不支持时给出明确提示。容量未知显示 `-` 占位而非 `0 B`；刷新失败在保留的旧目录表上方显示错误，旧数据可重试。
 
-#### 批量连接治理（新增工作区页面）
-- **批量修改属性**：勾选连接后一次性修改环境标签、只读开关与 ZooKeeper 超时（1000–600000 毫秒），应用前可预览受影响连接；关闭只读或强制设为生产需要二次确认；只持久化配置，不会连接或重连。
-- **批量重命名**：支持添加前后缀、序号模板（`{n}`、起始序号、位数）与查找替换（可选区分大小写）；实时预览提示重名或非法名称，存在冲突时整批阻止，通过后一次原子持久化。
-- **连通性检测**：受控并发 6、单个超时 20 秒、仅元数据握手；可随时取消，显示进度与逐连接失败明细，完成摘要写入通知中心与调试日志，不修改任何配置。
-- **Topic 配置对比**：只读对比两个连接的 Topic 元数据与配置（分区数、副本数、ISR、min.insync.replicas 与 Topic 配置），单元格上方为基线值、下方为目标值，差异高亮并标注仅基线 / 仅目标，支持关键词过滤与取消。
-- **无效连接清理**：扫描校验失败、文件夹路径非法或同文件夹重名；在线连接自动跳过；清理前预览影响，一次性删除标签页、快照与隔离凭据；包含生产或只读连接时触发高风险确认。
-- **模板导入导出**：可按所选、全部、文件夹或单个连接导出 JSON 模板，严格剔除密码、Token、认证头与 JAAS；导入时内联预览总数、同名冲突、待新建文件夹与生产环境告警。同名冲突支持跳过 / 重命名 / 合并（合并保留现有连接 ID、名称、文件夹、环境与只读标记及已保存凭据）；导入校验 16 MiB 上限、3 层文件夹深度、2000 连接 / 200 文件夹上限与循环引用。
+#### 分区副本重分配（高危写操作）
+- **分布矩阵与变更预览**：独立按连接隔离的 Tab，可从 Topic 分区面板、侧栏 Topic 右键菜单与概览健康条 / 行内异常明细打开。选择 Topic 后可在 Broker×分区矩阵中切换目标副本（Leader / 副本 / `+` 标记），查看校验后的变更预览：副本因子必须保持不变，重复 Broker、不存在的 Broker、空目标与进行中分区会被明确拒绝并内联提示；「重置草稿」清空本地修改。
+- **护栏、进度与取消**：执行与取消均弹出确认框汇总受影响分区。只读连接在界面禁用执行 / 取消，并由状态层与 kafka `GuardWrite` 再次拦截；`prod` 连接要求输入 Topic 名称确认（`RequiresTypedConfirm` 已包含副本重分配）。提交后每秒轮询进行中的重分配，展示逐分区添加 / 移除进度并提供确认取消。执行 / 取消进行中会锁定 Topic 上下文、矩阵与选择器；关闭 Tab、重置连接或 WSClock 驱逐会按操作代际丢弃迟到回调并停止轮询。草稿、预览、筛选与进度按连接隔离。
 
-#### 诊断与质量
-- **pprof 导出**：调试模式新增 CPU 采样导出（1–60 秒，默认 10 秒）以及堆、Goroutine 剖析导出，带文件校验与调试日志记录。
-- **质量门禁**：新增回归测试覆盖动态高度的空态 / 单行 / 上限 / 窄窗折叠、容量边界矩阵（连接 0 / 1 / 200 / 2000 / 2001、文件夹 200）、损坏备份恢复保留现有配置、一键内存释放（钉住保护、重入冷却与堆回落）、i18n 字面量 key 覆盖率与多连接护栏；文件夹上限统一为 200（支持 3 层嵌套）。
-- **文档与截图**：刷新 README、使用指南、QA 方案、应用内更新日志与官网；中英文共 14 张截图（每种语言 7 张，新增批量治理页与连接弹窗）以 1440×900 重新生成，使用指南中的截图链接已修正为真实文件。
+#### 界面、修复与质量
+- **排版与间距令牌**：视图统一使用 5 档语义字号与 4 点间距令牌，并新增门禁测试拒绝裸字号与裸正整数间距；折叠卡片使用 22px 紧凑箭头与紧凑内边距，移除大片空白与重复收起提示。概览、分区、消费组与治理卡片保持按内容动态高度。
+- **消息详情与侧栏**：消息详情移除重复的「重发到原分区」按钮，保留「克隆到发送区」，并在右上角「复制」旁新增「另存为…」按当前分栏保存完整内容。侧栏 Topics 与消费组字母锚点改用注册表，列表刷新重建行后跳转仍有效。
+- **Windows 原地更新**：更新助手改为纯 ASCII PowerShell 脚本并通过环境变量传递所有路径（兼容非 ASCII 用户名与空格），等待当前进程退出后以 NSIS `/S /D=…` 定向当前程序目录并校验退出码，便携 zip 先解压再覆盖，记录日志并重启新程序。
+- **QA 发现并修复**：补齐副本重分配预览摘要缺失的英文翻译；LogDirs 刷新失败不再被旧快照隐藏；容量未知使用 `-` 占位而非误导性的 `0 B`；健康集群隐藏 Topics 健康筛选行以保持紧凑；筛选切换或 Topic 刷新后自动隐藏被过滤 Topic 的展开异常明细；执行 / 取消进行中锁定重分配上下文与草稿编辑；关闭 Tab 或重置后丢弃迟到的执行 / 取消回调。
+- **质量验证**：按 [测试规则](docs/qa-test-case-rules.md) 执行 236 条用例（P0 89 / P1 126 / P2 21），修复 7 项缺陷并补回归测试，`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿；重新生成中英文 7×2 文档截图，官网文案、版本、JSON-LD 与 CSP 哈希同步至 v0.1.7。
+
+---

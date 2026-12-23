@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.6">
-  <script src="/assets/js/theme.js?v=0.1.6"></script>
-  <script src="/assets/js/main.js?v=0.1.6" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7">
+  <script src="/assets/js/theme.js?v=0.1.7"></script>
+  <script src="/assets/js/main.js?v=0.1.7" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,8 +49,8 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.6",
-    "datePublished": "2026-12-23",
+    "softwareVersion": "0.1.7",
+    "datePublished": "2026-12-24",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
@@ -141,9 +141,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.6 released</span>
+            <span class="pill-strong">v0.1.7 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Batch governance · Adaptive heights</span>
+            <span class="pill-extra">Health checks · LogDirs · Reassignment</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -216,7 +216,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-activity"/></svg>
             </div>
             <h3>Cluster and partition insights</h3>
-            <p>Health score, disk and log directories, partition watermarks, Broker × Partition distribution and skew diagnostics at a glance; an optional Prometheus metrics source shows per-broker resource usage.</p>
+            <p>Health score, read-only Topic / partition health checks (Offline, Under-replicated, Leader skew) with linked filters and badges, Brokers Controller marker with change notices, disk card drill-down into a LogDirs analysis tab, partition watermarks, Broker × Partition distribution and skew diagnostics; an optional Prometheus metrics source shows per-broker resource usage.</p>
           </article>
 
           <article class="feature-card">
@@ -469,7 +469,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Pick your platform and start troubleshooting</h2>
-          <p class="download-lead">v0.1.6 is out: content-driven heights and concise copy, a new batch connection governance page (attribute edits, renaming, connectivity checks, Topic comparison, invalid cleanup and credential-free templates), pprof export and refreshed tests — installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
+          <p class="download-lead">v0.1.7 is out: read-only Topic / partition health checks, Brokers Controller marker and notifications, LogDirs disk directory analysis, and a dedicated partition reassignment workspace with draft preview, progress polling, confirmed cancellation, read-only and prod guards — plus Windows in-place update and UI fixes, QA regression coverage and refreshed screenshots. Installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -525,7 +525,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.6</span>
+            <span>Current version v0.1.7</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -548,17 +548,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.6</span>
-            <span class="release-date">2026-12-23</span>
+            <span class="release-ver">v0.1.7</span>
+            <span class="release-date">2026-12-24</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Content-driven heights &amp; concise copy</strong>: overview cards, partition watermarks, consumer-group member / lag / snapshot tables and skew tables now size to their rows — empty and single-row states collapse, wide overview cards align to the top, long lists cap at 8 / 12 rows (5 / 7 on narrow windows) and scroll inside the table. Subtitles, empty states and progress labels keep only action + state + number, with explanations in tooltips and synced English / 中文 catalogs.</li>
-            <li><strong>Batch connection governance page</strong>: a dedicated workspace page with six tools — batch edit of environment / read-only / ZooKeeper timeout with affected preview and high-risk confirmation; batch rename (prefix, suffix, sequence template, find-replace) with live conflict checks; bounded connectivity checks (concurrency 6, 20 s timeout, metadata handshake only) that report to the notification center; and read-only Topic config comparison between two connections with highlighted diffs.</li>
-            <li><strong>Credential-free templates &amp; invalid cleanup</strong>: export selected / all / folder / single connection templates as JSON with passwords, tokens, auth headers and JAAS stripped; import with inline preview and skip / rename / merge conflict strategies, enforcing 16 MiB, 3-level folder depth and 2000 connections / 200 folders; scan and clean invalid connections while skipping online ones and honouring prod / read-only confirmation.</li>
-            <li><strong>pprof diagnostics</strong>: debug mode adds CPU sampling (1–60 s) plus heap and goroutine profile export, each validated and recorded in the debug log.</li>
-            <li><strong>Platform &amp; security foundation</strong>: merged top chrome row, workspace-top 4px environment guard line, live RSS / CPU status bar with one-click memory release and fixed <code>[All tabs] [Notifications] [Settings] [Lock]</code> anchors, three-level nested folders with batch connect / one-click disconnect, WSClock memory scheduler, in-app updates verified against <code>SHA256SUMS.txt</code> with HTTPS-only mirrors, and AGPL-3.0-or-later licensing with third-party notices.</li>
-            <li><strong>Quality gates</strong>: new tests cover dynamic-height collapse / caps / narrow folding, the 0 / 1 / 200 / 2000 / 2001 capacity matrix, corrupted backup restore, one-click memory release with heap fallback, i18n literal-key coverage and the governance guard matrix; 14 screenshots (seven per language) were regenerated at 1440×900.</li>
+            <li><strong>Topic / partition health checks (read-only)</strong>: classify partitions as Offline, Under-replicated or Leader-skewed with a bounded skew heuristic. The overview health card shows clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds badge counts and per-topic badges. Healthy clusters and sparse data hide these rows and stay compact.</li>
+            <li><strong>Broker Controller marker &amp; LogDirs analysis</strong>: the overview Brokers table marks the current Controller and posts changes to the notification center once per change. The disk card stays a capped summary with a "View all directories" drill-down into a standalone LogDirs tab that filters by Broker, searches paths, sorts by usage / log size / partitions / Broker and keeps healthy brokers' directories when some shards fail.</li>
+            <li><strong>Partition reassignment workspace (high-risk writes)</strong>: a dedicated per-connection tab from the Topic partitions pane, sidebar context menu or health strip, with a Broker × partition matrix, validated change preview (fixed replication factor), confirmation dialogs, per-second progress polling and confirmed cancellation. Read-only connections are blocked in UI, state and kafka layers; <code>prod</code> requires typing the Topic name; in-flight requests lock context and editing, and late callbacks are discarded on tab close, reset or WSClock eviction.</li>
+            <li><strong>UI, Windows update and fixes</strong>: semantic typography and 4-point spacing tokens with a guard test, compact collapsible cards, registered sidebar letter anchors, message detail "Save as…" without the duplicate resend action, and a plain-ASCII PowerShell update helper passing paths via environment variables with NSIS <code>/S /D=...</code> targeting the current install directory. QA fixes covered missing English catalogs, visible LogDirs refresh errors, unknown-capacity placeholders, compact healthy Topics cards, stale inline anomaly details and reassignment context locking.</li>
+            <li><strong>Quality gates &amp; docs</strong>: 236 test cases executed (P0 89 / P1 126 / P2 21), 7 defects fixed with regression tests, <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses), all 14 English / Chinese screenshots regenerated at 1440×900, and website copy, JSON-LD and CSP hashes updated.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -602,7 +601,7 @@
             <summary>How do read-only mode and production confirmations work?</summary>
             <div class="faq-a">
               <p>When read-only is on, the UI disables every write action, and the state layer and Kafka protocol layer also block writes, so bypassing the UI still cannot write.</p>
-              <p>For connections marked prod, high-risk actions — editing configs, adding partitions, deleting records, modifying offsets and editing ACLs — require typing the topic name or consumer group ID; deleting a topic or consumer group always requires manually typing a confirmation phrase.</p>
+              <p>For connections marked prod, high-risk actions — editing configs, adding partitions, deleting records, modifying offsets, editing ACLs and executing or cancelling partition reassignments — require typing the topic name or consumer group ID; deleting a topic or consumer group always requires manually typing a confirmation phrase.</p>
               <p>Batch governance uses the same guards: disabling read-only or forcing production requires a second confirmation, template merges keep saved credentials and guard flags, and invalid-connection cleanup skips online connections.</p>
             </div>
           </details>
@@ -644,7 +643,7 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo bring Kafka troubleshooting back into one window.</p>
           <div class="footer-badges">
-            <span>v0.1.6</span>
+            <span>v0.1.7</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

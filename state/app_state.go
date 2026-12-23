@@ -56,11 +56,13 @@ const (
 
 // Tab kinds.
 const (
-	TabBrokers = "brokers"
-	TabTopic   = "topic"
-	TabGroups  = "groups"
-	TabKSQLDB  = "ksqldb"
-	TabACL     = "acl"
+	TabBrokers  = "brokers"
+	TabTopic    = "topic"
+	TabGroups   = "groups"
+	TabKSQLDB   = "ksqldb"
+	TabACL      = "acl"
+	TabReassign = "reassign"
+	TabLogDirs  = "logdirs"
 )
 
 // Topic sub-tabs (kept in sync with the UI segmented control).
@@ -263,8 +265,8 @@ type AppState struct {
 	GovernanceOpen *ui.Signal[bool]
 	// App lock: Locked replaces the workspace with the lock screen; AppLockSet
 	// reports whether an app lock password is configured.
-	Locked         *ui.Signal[bool]
-	AppLockSet     *ui.Signal[bool]
+	Locked     *ui.Signal[bool]
+	AppLockSet *ui.Signal[bool]
 	// BiometricAvailable reports whether this device offers a biometric check
 	// (Touch ID on macOS, Windows Hello on Windows) for the lock screen.
 	BiometricAvailable *ui.Signal[bool]
@@ -309,6 +311,12 @@ type AppState struct {
 	HealthError   *ui.Signal[string]
 	healthMu      sync.Mutex
 
+	// ControllerChange is written on the UI thread whenever a refresh
+	// detects that a cluster's controller broker changed; the UI shell
+	// watches it and posts a short notification.
+	ControllerChange *ui.Signal[ControllerChange]
+	controllerSeq    int
+
 	// runtimes keeps each profile's brokers, topics, health and groups so
 	// several connections can stay online and expanded at the same time.
 	runtimes map[string]*ProfileRuntime
@@ -317,9 +325,11 @@ type AppState struct {
 	ActiveTabID *ui.Signal[string]
 	tabSeq      int
 
-	topicData  map[string]*TopicData
-	groupsData *GroupsData
-	aclData    *ACLData
+	topicData    map[string]*TopicData
+	groupsData   *GroupsData
+	aclData      *ACLData
+	logDirsData  *LogDirsData
+	reassignData *ReassignData
 
 	// viz keeps bounded per-connection visualization sample rings.
 	viz *VizStore
@@ -364,50 +374,53 @@ type AppState struct {
 // New builds the app state from the given store, loading persisted data.
 func New(store *storage.Store) *AppState {
 	st := &AppState{
-		Store:           store,
-		Profiles:        ui.NewSignalFunc([]kafka.ClusterProfile{}, nil),
-		ActiveProfileID: ui.NewSignal(""),
-		Prefs:           ui.NewSignalFunc(storage.Preferences{LastTopic: map[string]string{}}, nil),
-		SettingsOpen:    ui.NewSignal(false),
-		GovernanceOpen:  ui.NewSignal(false),
-		Locked:          ui.NewSignal(false),
-		AppLockSet:      ui.NewSignal(false),
+		Store:              store,
+		Profiles:           ui.NewSignalFunc([]kafka.ClusterProfile{}, nil),
+		ActiveProfileID:    ui.NewSignal(""),
+		Prefs:              ui.NewSignalFunc(storage.Preferences{LastTopic: map[string]string{}}, nil),
+		SettingsOpen:       ui.NewSignal(false),
+		GovernanceOpen:     ui.NewSignal(false),
+		Locked:             ui.NewSignal(false),
+		AppLockSet:         ui.NewSignal(false),
 		BiometricAvailable: ui.NewSignal(biometric.Available() != biometric.KindNone),
-		BiometricBusy:   ui.NewSignal(false),
-		UpdateToken:     ui.NewSignal(""),
-		Update:          newUpdateState(),
-		BackupKey:       ui.NewSignal(""),
-		BackupLast:      ui.NewSignal(""),
-		BackupLastAt:    ui.NewSignal(""),
-		FolderStates:    ui.NewSignalFunc(map[string]FolderConnectProgress{}, maps.Equal),
-		BatchCheck:      newBatchCheckState(),
-		CreateTopicOpen: ui.NewSignal(false),
-		ProcessCPU:        ui.NewSignal(0.0),
-		ProcessMem:        ui.NewSignal(int64(0)),
-		MemoryReleaseBusy: ui.NewSignal(false),
-		MemoryReleaseNote: ui.NewSignal(""),
-		processSampler:    NewProcessSampler(),
-		KSQLHistory:     ui.NewSignalFunc([]storage.KSQLHistoryEntry{}, nil),
-		ConnStates:      ui.NewSignalFunc(map[string]ConnState{}, maps.Equal),
-		Brokers:         ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
-		Topics:          ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
-		TopicsLoading:   ui.NewSignal(false),
-		TopicsError:     ui.NewSignal(""),
-		TopicsProfile:   ui.NewSignal(""),
-		BrokersError:    ui.NewSignal(""),
-		Health:          ui.NewSignal[*kafka.ClusterHealth](nil),
-		HealthLoading:   ui.NewSignal(false),
-		HealthError:     ui.NewSignal(""),
-		Tabs:            ui.NewSignalFunc([]WorkspaceTab{}, slices.Equal),
-		ActiveTabID:     ui.NewSignal(""),
-		LoadErr:         ui.NewSignal(""),
-		topicData:       map[string]*TopicData{},
-		runtimes:        map[string]*ProfileRuntime{},
-		viz:             NewVizStore(VizRingCapacity),
-		memorySched:     NewMemoryScheduler(MemorySchedulerOptions{}),
+		BiometricBusy:      ui.NewSignal(false),
+		UpdateToken:        ui.NewSignal(""),
+		Update:             newUpdateState(),
+		BackupKey:          ui.NewSignal(""),
+		BackupLast:         ui.NewSignal(""),
+		BackupLastAt:       ui.NewSignal(""),
+		FolderStates:       ui.NewSignalFunc(map[string]FolderConnectProgress{}, maps.Equal),
+		BatchCheck:         newBatchCheckState(),
+		CreateTopicOpen:    ui.NewSignal(false),
+		ProcessCPU:         ui.NewSignal(0.0),
+		ProcessMem:         ui.NewSignal(int64(0)),
+		MemoryReleaseBusy:  ui.NewSignal(false),
+		MemoryReleaseNote:  ui.NewSignal(""),
+		processSampler:     NewProcessSampler(),
+		KSQLHistory:        ui.NewSignalFunc([]storage.KSQLHistoryEntry{}, nil),
+		ConnStates:         ui.NewSignalFunc(map[string]ConnState{}, maps.Equal),
+		Brokers:            ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
+		Topics:             ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
+		TopicsLoading:      ui.NewSignal(false),
+		TopicsError:        ui.NewSignal(""),
+		TopicsProfile:      ui.NewSignal(""),
+		BrokersError:       ui.NewSignal(""),
+		Health:             ui.NewSignal[*kafka.ClusterHealth](nil),
+		HealthLoading:      ui.NewSignal(false),
+		HealthError:        ui.NewSignal(""),
+		ControllerChange:   ui.NewSignalFunc(ControllerChange{}, func(a, b ControllerChange) bool { return a.Seq == b.Seq }),
+		Tabs:               ui.NewSignalFunc([]WorkspaceTab{}, slices.Equal),
+		ActiveTabID:        ui.NewSignal(""),
+		LoadErr:            ui.NewSignal(""),
+		topicData:          map[string]*TopicData{},
+		runtimes:           map[string]*ProfileRuntime{},
+		viz:                NewVizStore(VizRingCapacity),
+		memorySched:        NewMemoryScheduler(MemorySchedulerOptions{}),
 	}
 	st.groupsData = newGroupsData()
 	st.aclData = newACLData()
+	st.logDirsData = newLogDirsData()
+	st.reassignData = newReassignData()
 	debugDir := ""
 	if store != nil {
 		debugDir = store.Dir
@@ -519,6 +532,18 @@ type ProfileRuntime struct {
 	Groups        *GroupsData
 	KSQL          *KSQLDBRuntime
 	ACL           *ACLData
+	LogDirs       *LogDirsData
+	Reassign      *ReassignData
+
+	// TopicHealthFilter is the shared Topic anomaly filter of this profile
+	// ("" = all topics, or one kafka.TopicAnomaly* kind).
+	TopicHealthFilter *ui.Signal[string]
+
+	// lastController / hasController track the last observed controller
+	// broker of this connection for change detection. The first observation
+	// only seeds the baseline.
+	lastController int32
+	hasController  bool
 
 	// ctx/cancel scope every background task of this connection. Each
 	// profile owns its own context, so disconnecting, reconnecting or
@@ -537,20 +562,23 @@ type ProfileRuntime struct {
 func newProfileRuntime() *ProfileRuntime {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &ProfileRuntime{
-		Brokers:       ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
-		BrokersError:  ui.NewSignal(""),
-		Topics:        ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
-		TopicsLoading: ui.NewSignal(false),
-		TopicsError:   ui.NewSignal(""),
-		TopicsLoaded:  ui.NewSignal(false),
-		Health:        ui.NewSignal[*kafka.ClusterHealth](nil),
-		HealthLoading: ui.NewSignal(false),
-		HealthError:   ui.NewSignal(""),
-		Groups:        newGroupsData(),
-		KSQL:          newKSQLDBRuntime(),
-		ACL:           newACLData(),
-		ctx:           ctx,
-		cancel:        cancel,
+		Brokers:           ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
+		BrokersError:      ui.NewSignal(""),
+		Topics:            ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
+		TopicsLoading:     ui.NewSignal(false),
+		TopicsError:       ui.NewSignal(""),
+		TopicsLoaded:      ui.NewSignal(false),
+		Health:            ui.NewSignal[*kafka.ClusterHealth](nil),
+		HealthLoading:     ui.NewSignal(false),
+		HealthError:       ui.NewSignal(""),
+		Groups:            newGroupsData(),
+		KSQL:              newKSQLDBRuntime(),
+		ACL:               newACLData(),
+		LogDirs:           newLogDirsData(),
+		Reassign:          newReassignData(),
+		TopicHealthFilter: ui.NewSignal(""),
+		ctx:               ctx,
+		cancel:            cancel,
 	}
 }
 
@@ -636,6 +664,17 @@ func (s *AppState) resetRuntime(id string) {
 	if rt.ACL != nil {
 		resetACLData(rt.ACL)
 	}
+	if rt.LogDirs != nil {
+		resetLogDirsData(rt.LogDirs)
+	}
+	if rt.Reassign != nil {
+		resetReassignData(rt.Reassign)
+	}
+	if rt.TopicHealthFilter != nil {
+		rt.TopicHealthFilter.Set("")
+	}
+	rt.lastController = 0
+	rt.hasController = false
 }
 
 // resetGroupsData clears a GroupsData in place.
@@ -1264,6 +1303,17 @@ func (s *AppState) resetInFlightFor(id string) {
 			rt.ACL.Loading.Set(false)
 			rt.ACL.Submitting.Set(false)
 		}
+		if rt.LogDirs != nil {
+			rt.LogDirs.gen++
+			rt.LogDirs.Loading.Set(false)
+		}
+		if rt.Reassign != nil {
+			rt.Reassign.gen++
+			rt.Reassign.stopPoll()
+			rt.Reassign.Loading.Set(false)
+			rt.Reassign.Executing.Set(false)
+			rt.Reassign.Canceling.Set(false)
+		}
 	}
 	for _, t := range s.Tabs.Peek() {
 		if t.ProfileID != id || t.Kind != TabTopic {
@@ -1493,6 +1543,9 @@ func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.Clus
 		rt.clientPool.seedSession(res.client)
 		rt.Brokers.Set(res.brokers)
 		rt.BrokersError.Set("")
+		if ctrl, ok := controllerFromBrokers(res.brokers); ok {
+			s.noteController(rt, id, p.Name, ctrl)
+		}
 		rt.Topics.Set(res.topics)
 		rt.TopicsLoading.Set(false)
 		rt.TopicsError.Set("")
@@ -1650,6 +1703,9 @@ func (s *AppState) RefreshBrokersFor(c *ui.Context, id string) {
 		if s.ActiveProfileID.Peek() == id {
 			s.Brokers.Set(brokers)
 		}
+		if ctrl, ok := controllerFromBrokers(brokers); ok {
+			s.noteController(rt, id, p.Name, ctrl)
+		}
 		s.Debugf("brokers", tr("刷新 Broker 成功：%d 个 Broker"), len(brokers))
 		// Health has its own refresh button and RefreshTopics already triggers
 		// it; skipping it here avoids a duplicate DescribeLogDirs + metrics
@@ -1746,6 +1802,9 @@ func (s *AppState) refreshHealthFor(c *ui.Context, id string) {
 		rt.Health.Set(res.health)
 		if s.ActiveProfileID.Peek() == id {
 			s.Health.Set(res.health)
+		}
+		if res.health != nil {
+			s.noteController(rt, id, p.Name, res.health.Controller)
 		}
 		if h := res.health; h != nil {
 			s.Debugf("health", tr("采集集群健康成功：状态=%s 评分=%d Brokers=%d/%d Topics=%d 分区=%d 副本不足=%d 离线分区=%d 问题=%d 磁盘目录=%d 指标源=%v"),
@@ -2074,7 +2133,9 @@ func (s *AppState) CloseTab(tabID string) {
 	if idx < 0 {
 		return
 	}
+	closing := tabs[idx]
 	s.DropTopicData(tabID)
+	s.dropTabKindData(closing)
 	next := append(append([]WorkspaceTab(nil), tabs[:idx]...), tabs[idx+1:]...)
 	s.Tabs.Set(next)
 	if s.ActiveTabID.Peek() == tabID {
@@ -2110,6 +2171,21 @@ func (s *AppState) ensureActiveTab() {
 		s.ActiveTabID.Set("")
 	} else {
 		s.ActiveTabID.Set(tabs[0].ID)
+	}
+}
+
+// dropTabKindData releases the cached state owned by a closed tab of a
+// non-topic kind (reassignment workspace, LogDirs drill-down).
+func (s *AppState) dropTabKindData(tab WorkspaceTab) {
+	rt, ok := s.runtimes[tab.ProfileID]
+	if !ok || rt == nil {
+		return
+	}
+	switch tab.Kind {
+	case TabReassign:
+		resetReassignData(rt.Reassign)
+	case TabLogDirs:
+		resetLogDirsData(rt.LogDirs)
 	}
 }
 
@@ -3186,6 +3262,7 @@ func (s *AppState) closeTabsAround(tabID string, left bool) {
 	for _, t := range tabs {
 		if closing[t.ID] {
 			s.DropTopicData(t.ID)
+			s.dropTabKindData(t)
 			continue
 		}
 		kept = append(kept, t)

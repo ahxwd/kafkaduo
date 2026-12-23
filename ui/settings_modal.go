@@ -202,7 +202,7 @@ func settingItem(label, hint string, control func()) {
 // optional description and its items stacked top to bottom.
 func settingsCard(title, desc string, body func()) {
 	ui.Column().Style(cardCol, s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space2)).Children(func() {
-		labelledText(title, desc, s.Of(s.FontSize(fs(13)), s.FontWeight(s.Bold)))
+		labelledText(title, desc, s.Of(cardTitle))
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		ui.Column().Style(s.Width(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space4)).Children(body)
 	})
@@ -246,7 +246,7 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 			selectedAttr := func() bool { return selected.Get() == key }
 			ui.Column().Style(s.Width(146), s.Gap(space1)).Children(func() {
 				ui.Column().Style(
-					s.Width(s.Fill), s.Height(84), s.Radius(8), s.Overflow(s.Clip),
+					s.Width(s.Fill), s.Height(84), s.Radius(radiusLg), s.Overflow(s.Clip),
 					s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
 					s.Cursor(s.CursorPointer),
 					s.When(selectedAttr,
@@ -268,8 +268,8 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 								s.Direction(s.Vertical),
 							).Children(func() {
 								ui.Row().Style(
-									s.Width(s.Fill), s.Height(17), s.Padding(0, 5),
-									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(3),
+									s.Width(s.Fill), s.Height(17), s.Padding(0, space1),
+									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 									s.Background(t.Surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border),
 								).Children(func() {
 									for i := 0; i < 3; i++ {
@@ -277,12 +277,12 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 									}
 								})
 								ui.Column().Style(
-									s.Grow(1), s.Width(s.Fill), s.Padding(6, 5), s.Gap(4),
+									s.Grow(1), s.Width(s.Fill), s.Padding(space2, space1), s.Gap(space1),
 									s.Direction(s.Vertical),
 								).Children(func() {
 									ui.Box().Style(s.Width(20), s.Height(4), s.Radius(2), s.Background(t.Text.Alpha(0.75)))
 									ui.Box().Style(s.Width(28), s.Height(4), s.Radius(2), s.Background(t.TextMuted.Alpha(0.55)))
-									ui.Box().Style(s.Width(16), s.Height(8), s.Radius(4), s.Background(t.Accent))
+									ui.Box().Style(s.Width(16), s.Height(8), s.Radius(radiusSm), s.Background(t.Accent))
 								})
 							})
 						}
@@ -296,18 +296,18 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 					}
 					// Miniature title bar with the three macOS-style dots.
 					ui.Row().Style(
-						s.Width(s.Fill), s.Height(17), s.Padding(0, 6),
-						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
+						s.Width(s.Fill), s.Height(17), s.Padding(0, space2),
+						s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 						s.Background(surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(border),
 					).Children(func() {
-						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 95, 86, 0.9)))
-						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(255, 189, 46, 0.9)))
-						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.RGBA(39, 201, 63, 0.9)))
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(radiusSm), s.Background(s.RGBA(255, 95, 86, 0.9)))
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(radiusSm), s.Background(s.RGBA(255, 189, 46, 0.9)))
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(radiusSm), s.Background(s.RGBA(39, 201, 63, 0.9)))
 					})
 					ui.Row().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 						// Sidebar column.
 						ui.Column().Style(
-							s.Width(34), s.Height(s.Fill), s.Padding(6, 5), s.Gap(4),
+							s.Width(34), s.Height(s.Fill), s.Padding(space2, space1), s.Gap(space1),
 							s.Background(surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(border),
 						).Children(func() {
 							for i := 0; i < 3; i++ {
@@ -315,10 +315,10 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 							}
 						})
 						// Content column.
-						ui.Column().Style(s.Grow(1), s.Gap(5), s.Padding(8, 7), s.Background(bg)).Children(func() {
-							ui.Box().Style(s.Width(42), s.Height(6), s.Radius(3), s.Background(text.Alpha(0.78)))
+						ui.Column().Style(s.Grow(1), s.Gap(space1), s.Padding(space2, space2), s.Background(bg)).Children(func() {
+							ui.Box().Style(s.Width(42), s.Height(6), s.Radius(radiusSm), s.Background(text.Alpha(0.78)))
 							ui.Box().Style(s.Width(60), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
-							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(space1), s.Align(s.Center)).Children(func() {
 								ui.Box().Style(s.Width(30), s.Height(10), s.Radius(5), s.Background(accent))
 								ui.Box().Style(s.Width(22), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
 							})
@@ -326,7 +326,7 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 					})
 				})
 				ui.Text(themeLabel(key)).Style(
-					s.FontSize(fs(12)),
+					s.FontSize(fs(fontBody)),
 					s.When(selectedAttr, s.TextColor(s.Palette.Accent), s.FontWeight(s.Medium)),
 				)
 			})
@@ -334,7 +334,7 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 		// themeGroup renders a titled section with one row of preview cards.
 		themeGroup := func(title string, modes []string) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
-				ui.Text(title).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
+				ui.Text(title).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
 				ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true)).Children(func() {
 					for _, mode := range modes {
 						themeCard(mode)
@@ -914,9 +914,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 
 		ui.Column().Style(fillCol, s.Background(s.Palette.Background)).Label(tr("设置")).Children(func() {
 			// ---- Header ----
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(14, 18),
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-				ui.Text(tr("设置")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+				ui.Text(tr("设置")).Style(pageTitle)
 				ui.Spacer()
 				ui.Button(tr("关闭")).Style(ghostBtn).OnClick(func() { open.Set(false) })
 			})
@@ -927,7 +927,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			// and scrolls instead of being centered and clipped.
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Column().Style(
-					s.Width(196), s.NoShrink(true), s.Height(s.Fill), s.Padding(space2), s.Gap(2),
+					s.Width(196), s.NoShrink(true), s.Height(s.Fill), s.Padding(space2), s.Gap(space0),
 					s.Background(s.Palette.Surface),
 					s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border),
 				).Children(func() {
@@ -943,16 +943,16 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 							anyMatched = true
 							key, label := cat.key, cat.label
 							ui.Row().Style(
-								s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(7, 10), s.Radius(radiusMd),
+								s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(space2, space3), s.Radius(radiusMd),
 								s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 								s.When(func() bool { return category.Get() == key },
 									s.Of(s.Background(s.Palette.Accent.Alpha(0.12)), s.TextColor(s.Palette.Accent))),
 							).Label(label).OnClick(func() { category.Set(key) }).Children(func() {
-								ui.Text(label).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium))
+								ui.Text(label).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium))
 							})
 						}
 						if !anyMatched {
-							ui.Text(tr("没有匹配的设置")).Style(hintStyle, s.Padding(6, 8))
+							ui.Text(tr("没有匹配的设置")).Style(hintStyle, s.Padding(space2, space2))
 						}
 					})
 				})
@@ -960,7 +960,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				ui.ScrollView().Style(
 					s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Width(s.Fill),
 					s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Start),
-					s.Padding(16, 18), s.Gap(14),
+					s.Padding(space4), s.Gap(space4),
 				).Children(func() {
 					ui.DynamicOn(category.Get, func(key string) {
 						switch key {
@@ -979,7 +979,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										}
 										ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 											if bmp := appIconBitmap(appIconCustom, st.Store.Dir); bmp != nil {
-												ui.Image(bmp).Fit(ui.Contain).Style(s.Width(36), s.Height(36), s.Radius(8))
+												ui.Image(bmp).Fit(ui.Contain).Style(s.Width(36), s.Height(36), s.Radius(radiusLg))
 											}
 											ui.Button(tr("选择自定义图标…")).Label(tr("选择自定义图标")).OnClick(pickCustomIcon)
 											if hasCustomIcon(st.Store.Dir) {
@@ -1044,7 +1044,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									ui.Button(tr("导出设置")).Style(smallBtn).Tooltip(tr("把当前设置导出为 JSON 文件")).OnClick(exportSettings)
 									ui.Button(tr("导入设置")).Style(smallBtn).Tooltip(tr("从 JSON 文件导入设置并立即应用")).OnClick(importSettings)
 									ui.Show(func() bool { return settingsNotice.Get() != "" }, func() {
-										ui.Text(settingsNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success), s.Wrap(true))
+										ui.Text(settingsNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success), s.Wrap(true))
 									})
 								})
 							})
@@ -1097,7 +1097,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										}
 									})
 									ui.Show(func() bool { return backupNotice.Get() != "" }, func() {
-										ui.Text(backupNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+										ui.Text(backupNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 									})
 								})
 							})
@@ -1152,7 +1152,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										})
 									})
 									ui.Show(func() bool { return lockNotice.Get() != "" }, func() {
-										ui.Text(lockNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+										ui.Text(lockNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 									})
 								})
 							})
@@ -1161,7 +1161,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 							// Message browsing defaults.
 							settingsCard(tr("消息浏览默认值"), tr("仅影响之后新打开的 Topic 标签页；已打开的标签保持当前设置。"), func() {
 								settingItem(tr("默认拉取条数"), tr("单次拉取上限 100000 条；预设 100 / 500 / 1000 / 5000 / 20000 / 100000。"), func() {
-									ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 										ui.TextInput(fetchLimit).Placeholder("1–100000").Label(tr("默认拉取条数")).Style(s.Width(160))
 										ui.SelectNamed(fetchLimit, fetchLimitPresets, func(v string) string { return v }).Label(tr("条数预设")).Style(s.Width(120))
 									})
@@ -1369,7 +1369,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									ui.Text(tr("把调试日志压缩为 zip，复制路径并打开提交 Issue 页面，将 zip 拖入附件即可。")).Style(hintStyle, s.LineHeight(1.4), s.Grow(1))
 								})
 								ui.Show(func() bool { return settingsNotice.Get() != "" }, func() {
-									ui.Text(settingsNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success), s.Wrap(true))
+									ui.Text(settingsNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success), s.Wrap(true))
 								})
 								ui.Show(func() bool { return st.Debug != nil && len(st.Debug.Lines.Get()) > 0 }, func() {
 									ui.ScrollView().Style(s.Width(s.Fill), s.Height(140), s.Padding(space2, space3), s.Radius(radiusSm),
@@ -1379,7 +1379,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												return ""
 											}
 											return strings.Join(st.Debug.Lines.Get(), "\n")
-										}).Style(s.FontSize(fs(11)), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
+										}).Style(s.FontSize(fs(fontCaption)), s.LineHeight(1.5), s.Width(s.Fill), s.BreakAll(true))
 									})
 								})
 							})
@@ -1428,7 +1428,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											st.CheckUpdates(ui.Current())
 										})
 										ui.Show(st.Update.Checking, func() {
-											ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+											ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 												ui.Spinner().Style(s.Width(14), s.Height(14))
 												ui.Text(tr("正在检查更新…")).Style(hintStyle)
 											})
@@ -1447,7 +1447,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									ui.Show(func() bool {
 										return st.Update.Checked.Get() && st.Update.Err.Get() == "" && st.Update.Release.Get() == nil
 									}, func() {
-										ui.Text(tr("当前已是最新版本。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+										ui.Text(tr("当前已是最新版本。")).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 									})
 									ui.Dynamic(func() {
 										rel := st.Update.Release.Get()
@@ -1460,7 +1460,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 										).Children(func() {
 											ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-												ui.Text(tr("发现新版本 v")+rel.Version).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
+												ui.Text(tr("发现新版本 v")+rel.Version).Style(cardTitle, s.TextColor(s.Palette.Accent))
 												if rel.Prerelease {
 													pill(tr("预发布"), "warning")
 												}
@@ -1477,7 +1477,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												ui.Text(notes).Style(monoStyle, s.Width(s.Fill), s.BreakAll(true))
 											})
 											ui.Show(func() bool { return !(rel.Native && nativeAvailable) }, func() {
-												ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+												ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
 													ui.Text(tr("下载镜像（可选）")).Style(tiny, muted)
 													ui.TextInput(updateMirror).Placeholder(tr("留空直连 GitHub；支持前缀式镜像（如 https://gh-proxy.com/）或 {url} 模板")).Label(tr("下载镜像")).Style(s.Width(s.Fill))
 													ui.Text(tr("下载安装包时优先走镜像，失败会自动回退 GitHub 直连；安装包会使用官方 SHA-256 校验值验证，请仅信任可信镜像。")).Style(tiny, muted)
@@ -1517,7 +1517,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 												}
 											})
 											ui.Show(st.Update.Installing, func() {
-												ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+												ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
 													ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 														ui.ProgressBar(func() float64 { return float64(st.Update.Progress.Get()) }).
 															Style(s.Grow(1), s.MinWidth(120))
@@ -1547,7 +1547,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											errorBanner(func() string { return st.Update.InstallErr.Get() })
 											ui.Show(st.Update.Installed, func() {
 												ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-													ui.Text(fmt.Sprintf(tr("已覆盖安装 v%s，立即重启后生效。"), rel.Version)).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+													ui.Text(fmt.Sprintf(tr("已覆盖安装 v%s，立即重启后生效。"), rel.Version)).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 													ui.PrimaryButton(tr("立即重启")).Style(smallBtn).OnClick(func() { st.RelaunchUpdate() })
 												})
 											})
@@ -1561,9 +1561,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			})
 
 			// ---- Footer ----
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(12, 18),
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-				ui.Text(func() string { return formErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.Grow(1))
+				ui.Text(func() string { return formErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Grow(1))
 				ui.Button(tr("恢复默认")).Style(ghostBtn).OnClick(resetDefaults)
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
 				ui.Button(tr("应用")).Style(smallBtn).Tooltip(tr("应用设置但不关闭设置页")).OnClick(applyOnly)
@@ -1592,7 +1592,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 func clearAppLockDialog(st *state.AppState, open *ui.Signal[bool], onCleared func()) {
 	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("清除应用锁密码"))
-		panel.Style(s.Width(420), s.Padding(18), s.Gap(10))
+		panel.Style(s.Width(420), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
 		pw := ui.NewSignal("")
 		errSig := ui.NewSignal("")
@@ -1612,14 +1612,14 @@ func clearAppLockDialog(st *state.AppState, open *ui.Signal[bool], onCleared fun
 				onCleared()
 			}
 		}
-		ui.Text(tr("清除应用锁密码")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		ui.Text(tr("清除应用锁密码")).Style(pageTitle)
 		ui.Text(tr("清除后将关闭应用锁与无操作自动锁定，下次打开应用无需输入密码。请输入当前应用锁密码以确认清除。")).Style(hintStyle, s.LineHeight(1.5))
 		ui.Text(tr("当前应用锁密码")).Style(fieldLabelStyle)
 		ui.TextInput(pw).Password(true).Placeholder(tr("当前应用锁密码")).OnSubmit(confirm).Label(tr("当前应用锁密码")).Style(s.Width(s.Fill))
 		ui.Show(func() bool { return errSig.Get() != "" }, func() {
-			ui.Text(errSig).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+			ui.Text(errSig).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 		})
-		ui.Row().Style(s.Align(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Align(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
 			ui.Button(tr("确认清除")).Style(dangerBtn).OnClick(confirm)
 		})

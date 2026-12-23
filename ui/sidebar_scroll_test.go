@@ -88,6 +88,7 @@ func TestSidebarLetterStripJumpsAndCounts(t *testing.T) {
 		}
 		tt.Frame()
 	}
+	scrollSidebarToTop(t, tt)
 
 	// Typing in the topic filter narrows the count; the strip letters stay.
 	if err := tt.Click("搜索 Topic 主题"); err != nil {

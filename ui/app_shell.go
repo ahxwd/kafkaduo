@@ -7,6 +7,7 @@
 package uiapp
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -238,6 +239,15 @@ func (sh *shellState) init(st *state.AppState) {
 				nc.add(tr("连接失败：")+name, detail, "error")
 			}
 		}, maps.Equal)
+		// Controller change detected by a broker/health refresh: keep a short
+		// notice in the notification center so the switch is not missed when
+		// the overview is not visible.
+		ui.WatchFunc(st.ControllerChange.Get, func(ev, prev state.ControllerChange) {
+			if ev.Seq == 0 || ev.Seq == prev.Seq {
+				return
+			}
+			nc.add(tr("Controller 已切换"), fmt.Sprintf(tr("%s：Broker %d → Broker %d"), ev.ProfileName, ev.Old, ev.New), "info")
+		}, func(a, b state.ControllerChange) bool { return a.Seq == b.Seq })
 	})
 }
 
@@ -260,12 +270,12 @@ func notificationCenterOverlay(st *state.AppState) {
 			})
 			ui.Column().Style(
 				s.Position(s.Absolute), s.Right(12), s.Bottom(statusBarHeight+8),
-				s.Width(360), s.MaxWidth(360), s.Padding(12), s.Gap(8), s.Radius(radiusLg),
+				s.Width(360), s.MaxWidth(360), s.Padding(space3), s.Gap(space2), s.Radius(radiusLg),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.24)}),
 			).OnClick(func() {}).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
-					ui.Text(tr("通知中心")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+					ui.Text(tr("通知中心")).Style(cardTitle)
 					ui.Text(func() string {
 						return itoa(len(sh.notif.entries.Get()))
 					}).Style(tiny, muted)
@@ -278,9 +288,9 @@ func notificationCenterOverlay(st *state.AppState) {
 					})
 				})
 				ui.Show(func() bool { return len(sh.notif.entries.Get()) == 0 }, func() {
-					ui.Text(tr("暂无通知")).Style(hintStyle, s.Padding(6, 2))
+					ui.Text(tr("暂无通知")).Style(hintStyle, s.Padding(space2, space0))
 				})
-				ui.Column().Style(s.MaxHeight(340), s.Gap(4)).Children(func() {
+				ui.Column().Style(s.MaxHeight(340), s.Gap(space1)).Children(func() {
 					ui.For(func() []notificationItem {
 						list := sh.notif.entries.Get()
 						out := make([]notificationItem, len(list))
@@ -301,10 +311,10 @@ func notificationCenterOverlay(st *state.AppState) {
 							tone = "accent"
 						}
 						ui.Column().Style(
-							s.Width(s.Fill), s.Padding(6, 8), s.Gap(2), s.Radius(radiusSm),
+							s.Width(s.Fill), s.Padding(space2, space2), s.Gap(space0), s.Radius(radiusSm),
 							s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 						).Children(func() {
-							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 								toneDot(tone)
 								ui.Text(it.Title).Style(small, s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true)).Tooltip(it.Title)
 								ui.Text(it.At).Style(tiny, muted, s.NoWrap(true))

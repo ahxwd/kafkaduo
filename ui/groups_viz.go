@@ -74,7 +74,7 @@ func consumerVizDiagnosis(snap kafka.ConsumerVizSnapshot) (string, string) {
 // assignment lanes.
 func vizCapsuleStyle() s.Attr {
 	return s.Of(
-		s.Padding(1, 5), s.Radius(radiusSm), s.FontSize(fs(10)), s.FontWeight(s.Medium),
+		s.Padding(space0, space2), s.Radius(radiusSm), s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium),
 		s.NoWrap(true), s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text),
 	)
 }
@@ -98,16 +98,13 @@ func groupVizCard(st *state.AppState, gd *state.GroupsData, detail *kafka.GroupD
 		}
 		snap := kafka.BuildConsumerVizSnapshot(detail, baseline, threshold)
 
-		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+		// Collapsed: keep only the slim header row, trimming card padding and
+		// the body gap so the folded card reads as one line.
+		cardStyle := collapsibleCardStyle(openNow)
+		ui.Column().Style(cardStyle).Label("card:group-viz").Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Text(tr("消费组可视化")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
-				arrow := "▸"
-				if openNow {
-					arrow = "▾"
-				}
-				ui.Button(arrow).Label(tr("收起或展开消费组可视化")).Tooltip(tr("收起或展开消费组可视化")).Style(sidebarIconBtn).OnClick(func() {
-					open.Set(!open.Peek())
-				})
+				ui.Text(tr("消费组可视化")).Style(cardTitle, s.NoWrap(true))
+				collapseToggle(open, tr("收起或展开消费组可视化"), tr("收起或展开消费组可视化"))
 				pill(consumerStateLabelText(snap.StateLabel), consumerStateTone(snap.StateLabel))
 				ui.Text(fmt.Sprintf(tr("%d 个成员 · %d 个分区"), snap.Members, snap.TotalPartitions)).Style(hintStyle, s.NoWrap(true))
 			})
@@ -116,7 +113,7 @@ func groupVizCard(st *state.AppState, gd *state.GroupsData, detail *kafka.GroupD
 			}
 
 			diagText, diagTone := consumerVizDiagnosis(snap)
-			ui.Text(diagText).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(vizTextColor(diagTone)), s.LineHeight(1.4))
+			ui.Text(diagText).Style(s.Width(s.Fill), s.FontSize(fs(fontBody)), s.TextColor(vizTextColor(diagTone)), s.LineHeight(1.4))
 
 			// Overview strip: total lag (highlighted above the warning
 			// threshold), committed / Log End progress bar, member coverage
@@ -129,20 +126,20 @@ func groupVizCard(st *state.AppState, gd *state.GroupsData, detail *kafka.GroupD
 				}
 				vizKPI(tr("总积压 Lag"), formatCount(snap.TotalLag), "", lagTone)
 
-				ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(190), s.NoShrink(true)).Children(func() {
+				ui.Column().Style(s.Gap(space0), s.Grow(1), s.MinWidth(190), s.NoShrink(true)).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Text(tr("已提交 / Log End")).Style(hintStyle, s.NoWrap(true))
 						ui.Text(fmt.Sprintf("%.1f%%", snap.ProgressPct)).Style(tiny, s.FontWeight(s.Medium), s.NoWrap(true))
 					})
 					ui.Box().Style(
-						s.Width(s.Fill), s.Height(8), s.Radius(4),
+						s.Width(s.Fill), s.Height(8), s.Radius(radiusSm),
 						s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip),
 					).Children(func() {
 						if snap.ProgressPct <= 0 {
 							return
 						}
 						fill := s.Of(
-							s.Width(s.Percent(float32(snap.ProgressPct))), s.Height(8), s.Radius(4),
+							s.Width(s.Percent(float32(snap.ProgressPct))), s.Height(8), s.Radius(radiusSm),
 							s.Background(s.Palette.Accent),
 						)
 						if snap.ProgressPct > 0 {
@@ -194,7 +191,7 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 	}
 	ui.Column().Style(vizPanel).Label(tr("分区 Lag 排行面板")).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("分区 Lag 排行")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
+			ui.Text(tr("分区 Lag 排行")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
 			ui.Text(tr("点击排行条可定位下方积压表对应分区")).Style(hintStyle, s.Grow(1), s.MinWidth(140))
 			if len(lagged) > vizGroupRankTop {
 				if expandedNow {
@@ -232,7 +229,7 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 					member = tr("未分配")
 				}
 				ui.Row().Style(
-					s.Width(s.Fill), s.Align(s.Center), s.Gap(space1), s.Padding(1, 2), s.Radius(radiusSm),
+					s.Width(s.Fill), s.Align(s.Center), s.Gap(space1), s.Padding(space0, space0), s.Radius(radiusSm),
 					s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 				).Label(label).Tooltip(label).OnClick(func() {
 					if gd.LagSelected != nil {
@@ -241,7 +238,7 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 				}).Children(func() {
 					ui.Text(fmt.Sprintf("%s-%d", bar.Topic, bar.Partition)).Style(tiny, s.Grow(1), s.MinWidth(90), s.SingleLine(true)).Tooltip(bar.Topic)
 					ui.Box().Style(
-						s.Grow(1), s.MinWidth(48), s.Height(8), s.Radius(4),
+						s.Grow(1), s.MinWidth(48), s.Height(8), s.Radius(radiusSm),
 						s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip),
 					).Children(func() {
 						w := float32(float64(bar.Lag) / float64(maxLag) * 100)
@@ -249,7 +246,7 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 							return
 						}
 						fill := s.Of(
-							s.Width(s.Percent(w)), s.Height(8), s.Radius(4), s.Background(color), s.MinWidth(2),
+							s.Width(s.Percent(w)), s.Height(8), s.Radius(radiusSm), s.Background(color), s.MinWidth(2),
 						)
 						ui.Box().Style(fill)
 					})
@@ -260,9 +257,9 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 			}
 		}
 		if expanded {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(vizGroupRankMaxH), s.Gap(1)).Children(body)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(vizGroupRankMaxH), s.Gap(space0)).Children(body)
 		} else {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(1)).Children(body)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space0)).Children(body)
 		}
 	})
 }
@@ -274,7 +271,7 @@ func groupLagRanking(snap kafka.ConsumerVizSnapshot, gd *state.GroupsData, expan
 func groupMemberSwimlanes(snap kafka.ConsumerVizSnapshot) {
 	ui.Column().Style(vizPanel).Label(tr("成员分配泳道面板")).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("成员分配泳道")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
+			ui.Text(tr("成员分配泳道")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
 			if snap.IdleMembers > 0 {
 				pill(fmt.Sprintf(tr("%d 个空闲成员"), snap.IdleMembers), "warning")
 			}
@@ -298,7 +295,7 @@ func groupMemberSwimlanes(snap kafka.ConsumerVizSnapshot) {
 						pill(tr("未分配"), "warning")
 						return
 					}
-					ui.Row().Style(s.Gap(3), s.Wrap(true), s.Grow(1)).Children(func() {
+					ui.Row().Style(s.Gap(space1), s.Wrap(true), s.Grow(1)).Children(func() {
 						for _, part := range row.Partitions {
 							ui.Text(fmt.Sprintf("P%d", part)).Style(vizCapsuleStyle())
 						}
@@ -307,9 +304,9 @@ func groupMemberSwimlanes(snap kafka.ConsumerVizSnapshot) {
 			}
 		}
 		if len(snap.AssignmentRows) > 3 {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(vizGroupLaneMaxH), s.Gap(2)).Children(body)
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(vizGroupLaneMaxH), s.Gap(space0)).Children(body)
 		} else {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(body)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space0)).Children(body)
 		}
 	})
 }

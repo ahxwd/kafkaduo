@@ -523,13 +523,13 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		// ---- layout -------------------------------------------------------
 		ui.Column().Style(fillCol).Children(func() {
 			// Header.
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(14, 18),
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				title := tr("新建连接")
 				if existing {
 					title = tr("编辑连接")
 				}
-				ui.Text(title).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+				ui.Text(title).Style(pageTitle)
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)
 				if existing {
@@ -539,39 +539,39 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			})
 
 			// Body.
-			ui.ScrollView().Style(s.Grow(1), s.Padding(16, 18), s.Gap(14)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.Padding(space4), s.Gap(space4)).Children(func() {
 				errorBanner(func() string { return formErr.Get() })
 
 				// -- Basic info.
 				ui.Column().Style(cardCol).Children(func() {
 					ui.Text(tr("基础信息")).Style(s.FontWeight(s.Bold))
-					ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Gap(space3), s.Align(s.Start)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 							ui.Text(tr("连接名称 *")).Style(fieldLabelStyle)
 							ui.TextInput(name).Placeholder(tr("例如 生产集群")).Label(tr("连接名称"))
 						})
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 							ui.Text("client.id *").Style(fieldLabelStyle)
 							ui.TextInput(clientID).Placeholder("kafkaduo-prod-ops-01").Label("client.id")
 						})
-						ui.Column().Style(s.Width(210), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Width(210), s.Gap(space1)).Children(func() {
 							ui.Text(tr("Kafka 集群版本")).Style(fieldLabelStyle)
 							ui.SelectNamed(kafkaVersion, kafka.KafkaVersionOptions(), func(v string) string { return v }).
 								Label(tr("Kafka 集群版本"))
 						})
 					})
-					ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
-						ui.Column().Style(s.Width(170), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Gap(space3), s.Align(s.End), s.Wrap(true)).Children(func() {
+						ui.Column().Style(s.Width(170), s.Gap(space1)).Children(func() {
 							ui.Text(tr("环境标识")).Style(fieldLabelStyle).Tooltip(tr("prod 连接的高危写操作需要输入资源名二次确认；只读模式在界面与状态层同时拦截写操作；顶部警戒边框按环境着色。"))
 							ui.SelectNamed(env, kafka.EnvOptions(), envLabel).Label(tr("环境标识"))
 						})
-						ui.Column().Style(s.Width(200), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Width(200), s.Gap(space1)).Children(func() {
 							ui.Text(tr("顶部警戒边框")).Style(fieldLabelStyle)
 							ui.SelectNamed(envColor, kafka.EnvColorOptions(), envColorLabel).Label(tr("顶部警戒边框颜色"))
 						})
-						ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(space1)).Children(func() {
 							ui.Text(tr("写操作权限")).Style(fieldLabelStyle)
-							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 								ui.Switch(readOnly, tr("只读模式（拦截所有写操作）"))
 								ui.Show(func() bool { return readOnly.Get() }, func() { pill(tr("只读"), "warning") })
 								ui.Show(func() bool { return !readOnly.Get() }, func() { pill(tr("可写"), "") })
@@ -581,7 +581,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							})
 						})
 					})
-					ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
 						ui.Text(tr("分组（可选）")).Style(fieldLabelStyle)
 						ui.TextInput(folder).Placeholder(tr("留空表示不分组，可输入新分组名或选择已有分组")).Label(tr("分组")).Tooltip(tr("分组仅用于侧边栏归类，不影响连接配置；填写不存在的分组名会在保存时自动创建，留空则显示在顶层。")).Style(s.Width(s.Fill))
 						ui.Dynamic(func() {
@@ -591,12 +591,12 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							if len(folders) == 0 {
 								return
 							}
-							ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 								ui.Text(tr("已有分组：")).Style(hintStyle)
 								for _, f := range folders {
 									groupName := f
 									ui.Button(groupName).Label(tr("选择已有分组 ") + groupName).Tooltip(tr("使用已有分组：") + groupName).
-										Style(s.Of(compactActionBtn, s.Padding(2, 8))).
+										Style(s.Of(compactActionBtn, s.Padding(space0, space2))).
 										OnClick(func() { folder.Set(groupName) })
 								}
 							})
@@ -608,36 +608,36 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- Discovery.
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Text(tr("接入发现方式")).Style(s.FontWeight(s.Bold))
 						ui.Spacer()
 						ui.Show(connTesting, func() {
-							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 								ui.Spinner().Style(s.Width(14), s.Height(14))
 								ui.Text(tr("探测中…")).Style(hintStyle)
 							})
 						})
 						ui.Button(tr("测试连通性")).Label(tr("测试连通性")).Tooltip(tr("逐个探测发现地址的 TCP 端口连通性")).Style(smallBtn).Disabled(connTesting).OnClick(testConnectivity)
 					})
-					ui.Column().Style(s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
 						ui.Text(tr("bootstrap.servers（Broker 直连）")).Style(fieldLabelStyle)
 						ui.TextInput(bootstrap).Placeholder("10.0.0.1:9092,10.0.0.2:9092").Label("bootstrap.servers")
 					})
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Switch(zkEnabled, tr("ZooKeeper 发现"))
 						ui.Text(tr("可与直连并用")).Style(hintStyle)
 					})
 					ui.Show(zkEnabled, func() {
-						ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Gap(space1)).Children(func() {
 							ui.Text("ZooKeeper hosts *").Style(fieldLabelStyle)
 							ui.TextInput(zkHosts).Placeholder("zk1:2181,zk2:2181,zk3:2181").Label("ZooKeeper hosts")
 						})
-						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Row().Style(s.Gap(space3), s.Align(s.Start)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 								ui.Text(tr("chroot 路径")).Style(fieldLabelStyle)
 								ui.TextInput(zkChroot).Placeholder(tr("/（根路径，默认），或 /kafka")).Label(tr("chroot 路径")).Tooltip(tr("读取 <chroot>/brokers/ids/* 的 endpoints/host:port，按安全协议匹配 listener 后拼出 bootstrap.servers。"))
 							})
-							ui.Column().Style(s.Width(150), s.Gap(4)).Children(func() {
+							ui.Column().Style(s.Width(150), s.Gap(space1)).Children(func() {
 								ui.Text(tr("会话超时（毫秒）")).Style(fieldLabelStyle)
 								ui.TextInput(zkTimeout).Placeholder("10000").Label(tr("ZooKeeper 超时"))
 							})
@@ -654,11 +654,11 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Dynamic(func() {
 							rep := connReport.Get()
 							ui.Column().Style(
-								s.Gap(4), s.Padding(8), s.Radius(radiusMd),
+								s.Gap(space1), s.Padding(space2), s.Radius(radiusMd),
 								s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 							).Children(func() {
 								if rep.Error != "" {
-									ui.Text(tr("✗ 连通性测试失败：")+rep.Error).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Danger))
+									ui.Text(tr("✗ 连通性测试失败：")+rep.Error).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Danger))
 									return
 								}
 								reachable := 0
@@ -686,7 +686,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										summary = fmt.Sprintf(tr("%s：全部不可达（0/%d），耗时 %d ms"), targetLabel, len(rep.Results), rep.ElapsedMs)
 									}
 								}
-								ui.Text(mark+summary).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(tone))
+								ui.Text(mark+summary).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(tone))
 								for _, r := range rep.Results {
 									rTone := s.Palette.Success
 									rMark := "✓"
@@ -696,11 +696,11 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										rMark = "✗"
 										detail = r.Error
 									}
-									ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-										ui.Text(rMark).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(rTone))
-										ui.Text(r.Address).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.NoWrap(true))
+									ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
+										ui.Text(rMark).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.TextColor(rTone))
+										ui.Text(r.Address).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.NoWrap(true))
 										ui.Spacer()
-										ui.Text(detail).Style(s.FontSize(fs(12)), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
+										ui.Text(detail).Style(s.FontSize(fs(fontBody)), s.TextColor(rTone), s.SingleLine(true)).Tooltip(detail)
 									})
 								}
 								ui.Text(tr("仅 TCP 端口探测")).Style(hintStyle).Tooltip(tr("仅探测 TCP 端口连通性（网络 / 端口 / 防火墙），不校验 SASL、TLS 或 Kafka 协议握手。"))
@@ -716,18 +716,18 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.SelectNamed(security, securityProtocols, securityLabel).Label(tr("安全协议")).Style(s.Width(320))
 					})
 					ui.Show(func() bool { return security.Get() != kafka.SecurityPlaintext }, func() {
-						ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Row().Style(s.Gap(space3), s.Align(s.Start)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 								ui.Text(tr("SASL 用户名 *")).Style(fieldLabelStyle)
 								ui.TextInput(username).Label(tr("SASL 用户名"))
 							})
-							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 								ui.Text(tr("SASL 密码 *")).Style(fieldLabelStyle)
 								ui.TextInput(password).Password(true).Label(tr("SASL 密码"))
 							})
 						})
-						ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
-							ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Row().Style(s.Gap(space3), s.Align(s.End), s.Wrap(true)).Children(func() {
+							ui.Column().Style(s.Gap(space1)).Children(func() {
 								ui.Text(tr("SASL 机制")).Style(fieldLabelStyle)
 								ui.SelectNamed(mechanism, saslMechanisms, mechanismLabel).Label(tr("SASL 机制")).Style(s.Width(220))
 							})
@@ -742,7 +742,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					// PLAINTEXT too: Kafka's PLAINTEXT does no SASL, so
 					// applying a JAAS config switches the protocol to
 					// SASL_PLAINTEXT.
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 						ui.Button(func() string {
 							if jaasOpen.Get() {
 								return tr("▾ JAAS 配置（jaas.conf）")
@@ -762,9 +762,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						})
 					})
 					ui.Show(jaasOpen, func() {
-						ui.Column().Style(s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Gap(space1)).Children(func() {
 							ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label(tr("JAAS 配置")).Style(s.Width(s.Fill))
-							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 								ui.Button(tr("解析并填充")).Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
 								ui.Button(tr("从文件导入…")).Style(smallBtn).OnClick(func() {
 									go func() {
@@ -787,7 +787,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										})
 									}()
 								})
-								ui.Text(jaasNotice).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success))
+								ui.Text(jaasNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
 							})
 							errorBanner(func() string { return jaasErr.Get() })
 						})
@@ -800,12 +800,12 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					field("ksqlDB URL", tr("例如 http://localhost:8088 或 https://ksqldb.example.com:8088；支持 HTTP Basic 认证与自签名 TLS。"), func() {
 						ui.TextInput(ksqlURL).Placeholder("http://localhost:8088").Label("ksqlDB URL").Style(s.Width(s.Fill))
 					})
-					ui.Row().Style(s.Gap(12), s.Align(s.Start), s.Wrap(true)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(4)).Children(func() {
+					ui.Row().Style(s.Gap(space3), s.Align(s.Start), s.Wrap(true)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(space1)).Children(func() {
 							ui.Text(tr("ksqlDB 用户名（可选）")).Style(fieldLabelStyle)
 							ui.TextInput(ksqlUser).Label(tr("ksqlDB 用户名"))
 						})
-						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(space1)).Children(func() {
 							ui.Text(tr("ksqlDB 密码（可选）")).Style(fieldLabelStyle)
 							ui.TextInput(ksqlPass).Password(true).Label(tr("ksqlDB 密码"))
 						})
@@ -815,7 +815,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- ExtraProperties.
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Text(tr("扩展属性（ExtraProperties）")).Style(s.FontWeight(s.Bold))
 						ui.Spacer()
 						ui.Switch(jsonMode, tr("JSON 批量编辑"))
@@ -827,7 +827,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							ui.Text(tr("还没有扩展属性。点击“＋ 新增属性”或从预设模板插入。")).Style(hintStyle)
 						})
 						ui.For(rows, func(r *extraRow) int { return r.ID }, func(r *extraRow) {
-							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 								ui.Switch(r.Enabled, "").Label(tr("启用该属性"))
 								ui.TextInput(r.Key).Placeholder(tr("Key，如 fetch.max.bytes")).Label(tr("属性 Key")).Style(s.Width(210))
 								ui.TextInput(r.Value).Placeholder("Value").Label(tr("属性 Value")).Style(s.Grow(1))
@@ -841,7 +841,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Button(tr("删除")).Label(tr("删除属性")).Style(dangerBtn).OnClick(func() { deleteRow(rows, r.ID) })
 							})
 						})
-						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 							ui.Button(tr("＋ 新增属性")).Style(smallBtn).OnClick(addRow)
 							ui.Text(tr("预设：")).Style(hintStyle)
 							ui.SelectNamed(presetID, func() []string {
@@ -879,7 +879,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					ui.Show(jsonMode, func() {
 						ui.TextArea(jsonText).Placeholder(`{"request.timeout.ms":"30000","fetch.max.bytes":"10485760"}`).
 							Lines(5, 12).Label(tr("扩展属性 JSON")).Style(s.Width(s.Fill))
-						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 							ui.Button(tr("应用 JSON 到列表")).Style(smallBtn).OnClick(func() {
 								items, err := kafka.ParseExtraPropertiesJSON(jsonText.Peek())
 								if err != nil {
@@ -908,7 +908,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- Effective config preview.
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Text(tr("生效配置预览（Effective Config Preview）")).Style(s.FontWeight(s.Bold))
 						ui.Spacer()
 						ui.Text(tr("密码自动脱敏")).Style(hintStyle)
@@ -919,15 +919,15 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					})
 					ui.Dynamic(func() {
 						pv := preview.Get()
-						ui.Column().Style(s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Gap(space1)).Children(func() {
 							for _, e := range pv.entries {
-								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
-									ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), s.FontSize(fs(12)))
+								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
+									ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), s.FontSize(fs(fontBody)))
 									val := e.Value
 									if val == "" {
 										val = tr("(空)")
 									}
-									ui.Text(val).Style(s.Grow(1), s.FontSize(fs(12)), s.SingleLine(true), muted)
+									ui.Text(val).Style(s.Grow(1), s.FontSize(fs(fontBody)), s.SingleLine(true), muted)
 									pill(string(e.Source), sourceTone(e.Source))
 								})
 							}
@@ -942,7 +942,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								if strings.Contains(pr, "后者将覆盖前者") {
 									tone = s.Palette.Warning
 								}
-								ui.Text("• "+pr).Style(s.FontSize(fs(12)), s.TextColor(tone))
+								ui.Text("• "+pr).Style(s.FontSize(fs(fontBody)), s.TextColor(tone))
 							}
 						})
 					})
@@ -950,11 +950,11 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 
 				// -- Test connection.
 				ui.Column().Style(cardCol).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.Text(tr("连接测试")).Style(s.FontWeight(s.Bold))
 						ui.Spacer()
 						ui.Show(testing, func() {
-							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 								ui.Spinner().Style(s.Width(16), s.Height(16))
 								ui.Text(tr("测试中…")).Style(hintStyle)
 							})
@@ -966,14 +966,14 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							ok := testOK.Get()
 							summary := testSummary.Get()
 							steps := testSteps.Get()
-							ui.Column().Style(s.Gap(6)).Children(func() {
+							ui.Column().Style(s.Gap(space2)).Children(func() {
 								tone := s.Palette.Danger
 								mark := "✗ "
 								if ok {
 									tone = s.Palette.Success
 									mark = "✓ "
 								}
-								ui.Text(mark+summary).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(tone))
+								ui.Text(mark+summary).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(tone))
 								for _, step := range steps {
 									stepTone := s.Palette.Success
 									stepMark := "✓"
@@ -984,14 +984,14 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										stepTone = s.Palette.Danger
 										stepMark = "✗"
 									}
-									ui.Column().Style(s.Gap(1), s.Padding(6, 8), s.Radius(6), s.Background(s.Palette.Background)).Children(func() {
-										ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-											ui.Text(stepMark).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.TextColor(stepTone))
-											ui.Text(step.Name).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium))
+									ui.Column().Style(s.Gap(space0), s.Padding(space2, space2), s.Radius(radiusMd), s.Background(s.Palette.Background)).Children(func() {
+										ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
+											ui.Text(stepMark).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.TextColor(stepTone))
+											ui.Text(step.Name).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium))
 											ui.Spacer()
 											ui.Text(fmt.Sprintf("%d ms", step.DurationMs)).Style(hintStyle)
 										})
-										ui.Text(step.Detail).Style(s.FontSize(fs(12)), muted)
+										ui.Text(step.Detail).Style(s.FontSize(fs(fontBody)), muted)
 									})
 								}
 							})
@@ -1001,11 +1001,11 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			})
 
 			// Footer.
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(10, 18),
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.Dynamic(func() {
 					if msg := formErr.Get(); msg != "" {
-						ui.Text(msg).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
+						ui.Text(msg).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
 						return
 					}
 					ui.Text(tr("双击连接行即可连接")).Style(hintStyle).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))

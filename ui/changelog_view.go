@@ -42,19 +42,19 @@ func changelogDialog(st *state.AppState, open *ui.Signal[bool]) {
 		panel.Style(s.Width(800), s.MaxWidth(920), s.Height(680), s.MaxHeight(780), s.Padding(0), s.Overflow(s.Clip))
 		ui.Column().Style(fillCol).Children(func() {
 			ui.Row().Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(14, 18),
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 			).Children(func() {
-				ui.Text(tr("更新日志")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+				ui.Text(tr("更新日志")).Style(pageTitle)
 				ui.Spacer()
 				ui.Button(tr("关闭")).Label(tr("关闭更新日志")).Style(ghostBtn).OnClick(func() { open.Set(false) })
 			})
 			ui.ScrollView().Style(
 				s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Width(s.Fill),
 				s.Direction(s.Vertical), s.Align(s.Start), s.Justify(s.Start),
-				s.Padding(14, 22), s.Gap(4),
+				s.Padding(space3, space4), s.Gap(space1),
 			).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
 					for _, raw := range strings.Split(strings.TrimRight(changelogMarkdown(), "\n"), "\n") {
 						line := strings.TrimRight(raw, " \t\r")
 						switch {
@@ -62,25 +62,25 @@ func changelogDialog(st *state.AppState, open *ui.Signal[bool]) {
 							ui.Box().Style(s.Width(s.Fill), s.Height(5))
 						case strings.HasPrefix(line, "# "):
 							ui.Text(cleanChangelogInline(strings.TrimPrefix(line, "# "))).
-								Style(s.FontSize(fs(19)), s.FontWeight(s.Bold))
+								Style(pageTitle)
 						case strings.HasPrefix(line, "## "):
 							ui.Text(cleanChangelogInline(strings.TrimPrefix(line, "## "))).
-								Style(s.FontSize(fs(15)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.Padding(8, 0, 0, 0))
+								Style(pageTitle, s.TextColor(s.Palette.Accent), s.Padding(space2, 0, 0, 0))
 						case strings.HasPrefix(line, "### "):
 							ui.Text(cleanChangelogInline(strings.TrimPrefix(line, "### "))).
-								Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.Padding(4, 0, 0, 0))
+								Style(cardTitle, s.Padding(4, 0, 0, 0))
 						case strings.HasPrefix(line, "#### "):
 							ui.Text(cleanChangelogInline(strings.TrimPrefix(line, "#### "))).
-								Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.Padding(2, 0, 0, 0))
+								Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.Padding(2, 0, 0, 0))
 						case strings.HasPrefix(line, "- "):
-							ui.Row().Style(s.Align(s.Start), s.Gap(6)).Children(func() {
-								ui.Text("•").Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+							ui.Row().Style(s.Align(s.Start), s.Gap(space2)).Children(func() {
+								ui.Text("•").Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 								ui.Text(cleanChangelogInline(strings.TrimPrefix(line, "- "))).
-									Style(s.FontSize(fs(12)), s.LineHeight(1.55), s.TextColor(s.Palette.Text), s.Grow(1), s.Wrap(true))
+									Style(s.FontSize(fs(fontBody)), s.LineHeight(1.55), s.TextColor(s.Palette.Text), s.Grow(1), s.Wrap(true))
 							})
 						default:
 							ui.Text(cleanChangelogInline(line)).
-								Style(s.FontSize(fs(12)), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted), s.Width(s.Fill), s.Wrap(true))
+								Style(s.FontSize(fs(fontBody)), s.LineHeight(1.55), s.TextColor(s.Palette.TextMuted), s.Width(s.Fill), s.Wrap(true))
 						}
 					}
 				})

@@ -364,11 +364,11 @@ func governancePage(st *state.AppState) {
 	ui.Column().Style(fillCol, s.Background(s.Palette.Background)).Label(tr("批量连接治理页")).Children(func() {
 		// ---- Header ----
 		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(12, 18),
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border), s.NoShrink(true),
 		).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(tr("批量连接治理")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+				ui.Text(tr("批量连接治理")).Style(pageTitle)
 				ui.Dynamic(func() {
 					ui.Text(fmt.Sprintf(tr("已选 %d / %d"), len(selection.Get()), len(st.Profiles.Get()))).Style(hintStyle, s.NoWrap(true))
 				})
@@ -378,20 +378,20 @@ func governancePage(st *state.AppState) {
 
 		// ---- Tabs ----
 		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Padding(6, 16),
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Padding(space2, space4),
 			s.Background(s.Palette.Surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 			s.NoShrink(true),
 		).Children(func() {
 			for _, def := range governanceTabDefs {
 				key, label := def.Key, def.Label
 				ui.Row().Style(
-					s.Padding(5, 12), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
+					s.Padding(space1, space3), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
 					s.Hover(s.Background(s.Palette.SurfaceHover)),
 					s.When(func() bool { return tab.Get() == key }, s.Of(
 						s.Background(s.Palette.Accent.Alpha(0.12)), s.TextColor(s.Palette.Accent),
 					)),
 				).Label(tr(label)).OnClick(func() { tab.Set(key) }).Children(func() {
-					ui.Text(tr(label)).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium))
+					ui.Text(tr(label)).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium))
 				})
 			}
 		})
@@ -436,7 +436,7 @@ func governancePage(st *state.AppState) {
 // selection pane.
 func governanceSelectRow(p kafka.ClusterProfile, selection *ui.Signal[map[string]bool]) {
 	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Padding(4, 6), s.Radius(radiusSm),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space1, space2), s.Radius(radiusSm),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 	).Label(tr("选择连接 ") + p.Name).Tooltip(p.Name).OnClick(func() {
 		selection.Update(func(m map[string]bool) map[string]bool {
@@ -454,16 +454,16 @@ func governanceSelectRow(p kafka.ClusterProfile, selection *ui.Signal[map[string
 	}).Children(func() {
 		checked := func() bool { return selection.Get()[p.ID] }
 		ui.Box().Style(
-			s.Width(14), s.Height(14), s.NoShrink(true), s.Radius(3), s.BorderWidth(1),
+			s.Width(14), s.Height(14), s.NoShrink(true), s.Radius(radiusSm), s.BorderWidth(1),
 			s.BorderColor(s.Palette.BorderStrong), s.Align(s.Center), s.Justify(s.Center),
 			s.When(checked, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent))),
 		).Children(func() {
 			ui.Show(checked, func() {
-				ui.Text("✓").Style(s.FontSize(fs(10)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Background))
+				ui.Text("✓").Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Background))
 			})
 		})
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(space0)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text(p.Name).Style(small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(p.Name)
 				envBadge(p)
 				if p.ReadOnly {
@@ -485,11 +485,11 @@ func governanceSelectRow(p kafka.ClusterProfile, selection *ui.Signal[map[string
 func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string]bool], selFilter *ui.Signal[string]) {
 	ui.Column().Style(
 		s.Width(300), s.MinWidth(250), s.MaxWidth(360), s.NoShrink(true), s.Height(s.Fill),
-		s.Background(s.Palette.Surface), s.Padding(10), s.Gap(8),
+		s.Background(s.Palette.Surface), s.Padding(space3), s.Gap(space2),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border),
 	).Children(func() {
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(tr("连接列表")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
+			ui.Text(tr("连接列表")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold))
 			ui.Spacer()
 			ui.Text(func() string {
 				return fmt.Sprintf(tr("已选 %d / %d"), len(selection.Get()), len(st.Profiles.Get()))
@@ -497,7 +497,7 @@ func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string
 		})
 		ui.TextInput(selFilter).Placeholder(tr("过滤连接名称 / 文件夹 / 地址")).Label(tr("过滤待选连接")).
 			Style(s.Width(s.Fill), s.MinHeight(26))
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Button(tr("全选")).Style(smallBtn).Label(tr("全选当前过滤结果")).OnClick(func() {
 				q := strings.ToLower(strings.TrimSpace(selFilter.Peek()))
 				selection.Update(func(m map[string]bool) map[string]bool {
@@ -524,7 +524,7 @@ func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Radius(radiusMd), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 		).Children(func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(1), s.Padding(4)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space0), s.Padding(space1)).Children(func() {
 				ui.Dynamic(func() {
 					q := strings.ToLower(strings.TrimSpace(selFilter.Get()))
 					profiles := st.Profiles.Get()
@@ -538,7 +538,7 @@ func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string
 						governanceSelectRow(p, selection)
 					}
 					if matched == 0 {
-						ui.Text(tr("没有匹配的连接")).Style(hintStyle, s.Padding(4, 6))
+						ui.Text(tr("没有匹配的连接")).Style(hintStyle, s.Padding(space1, space2))
 					}
 				})
 			})
@@ -645,15 +645,15 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 
 	ui.Column().Style(
 		s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Padding(16, 18), s.Gap(10),
+		s.Padding(space4), s.Gap(space3),
 	).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("批量修改属性")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("批量修改属性")).Style(cardTitle).
 				Tooltip(tr("环境标签支持 开发 / 测试 / 预发 / 生产；强制设为“生产”或切换为“可写”会要求二次确认。ZooKeeper 超时 1000–600000 毫秒。"))
 		})
-		ui.Column().Style(cardCol, s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(10)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(space3)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 					ui.Text(tr("环境标签")).Style(fieldLabelStyle)
 					ui.SelectNamed(envChoice, envOpts, func(v string) string {
 						if v == "keep" {
@@ -662,7 +662,7 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 						return fmt.Sprintf(tr("设为%s"), envLabel(v))
 					}).Label(tr("批量设置环境标签")).Style(s.Width(s.Fill))
 				})
-				ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 					ui.Text(tr("只读开关")).Style(fieldLabelStyle)
 					ui.SelectNamed(roChoice, []string{"keep", "ro", "rw"}, func(v string) string {
 						switch v {
@@ -675,12 +675,12 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 						}
 					}).Label(tr("批量设置只读开关")).Style(s.Width(s.Fill))
 				})
-				ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
 					ui.Text("ZooKeeper 超时（毫秒）").Style(fieldLabelStyle)
 					ui.TextInput(zkText).Placeholder(tr("保持不变（1000–600000）")).Label(tr("批量设置 ZooKeeper 超时")).Style(s.Width(s.Fill))
 				})
 			})
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 				ui.Button(tr("预览受影响连接…")).Style(smallBtn).Label(tr("预览受影响连接")).OnClick(preview)
 				ui.Text(func() string {
 					return fmt.Sprintf(tr("当前已选 %d 个连接"), len(selection.Get()))
@@ -694,7 +694,7 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 						return
 					}
 					ui.Column().Style(
-						s.Width(s.Fill), s.Padding(8, 10), s.Gap(6), s.Radius(radiusMd), s.BorderWidth(1),
+						s.Width(s.Fill), s.Padding(space2, space3), s.Gap(space2), s.Radius(radiusMd), s.BorderWidth(1),
 						s.Background(s.Palette.Surface),
 						s.When(cur.Risky, s.Of(s.BorderColor(s.Palette.Warning), s.Background(s.Palette.Warning.Alpha(0.08)))),
 					).Children(func() {
@@ -702,9 +702,9 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 						ui.Text(summarizeProfileNames(cur.Affected, 12)).Style(hintStyle, s.LineHeight(1.45), s.Wrap(true))
 						if cur.Risky {
 							ui.Text(tr("高风险变更：")+strings.Join(cur.Reasons, tr("、"))+tr("。请核对后再次点击下方确认按钮。")).
-								Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
+								Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
 						}
-						ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 							ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { pending.Set(nil) })
 							apply := func() {
 								cur := pending.Peek()
@@ -731,11 +731,14 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 				})
 			})
 		})
+		// Content-hugging overview card: it never stretches to the page
+		// height, so a short selection leaves canvas instead of a large
+		// bordered empty box.
 		ui.Column().Style(
-			s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(10), s.Gap(6),
+			s.Width(s.Fill), s.Padding(space2, space3), s.Gap(space1),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusLg), s.Background(s.Palette.Surface),
 			s.Overflow(s.Clip),
-		).Children(func() {
+		).Label("card:governance-overview").Children(func() {
 			ui.Text(tr("已选连接概览")).Style(sectionTitle)
 			ui.Dynamic(func() {
 				sel := selection.Get()
@@ -748,14 +751,14 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 				}
 				if len(chosen) == 0 {
 					ui.Column().Style(
-						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4),
+						s.Width(s.Fill), s.Padding(space3, space2), s.Align(s.Center), s.Justify(s.Center), s.Gap(space1),
 					).Children(func() {
 						ui.Text(tr("未选择连接")).Style(small, s.FontWeight(s.Medium)).
 							Tooltip(tr("在左侧勾选连接后，这里会列出其当前环境、只读状态与 ZooKeeper 超时。"))
 					})
 					return
 				}
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(2, 4)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space0, space1)).Children(func() {
 					ui.Text(tr("名称")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(140))
 					ui.Text(tr("环境")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(64), s.NoShrink(true))
 					ui.Text(tr("只读")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(64), s.NoShrink(true))
@@ -763,14 +766,14 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 					ui.Text(tr("文件夹")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(130), s.NoShrink(true))
 				})
 				ui.Box().Style(
-					s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
+					s.Width(s.Fill), s.Height(fitRowsHeight(len(chosen), 1, 8, 26, 34, 60)),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusMd),
 					s.Background(s.Palette.Background), s.Overflow(s.Clip),
 				).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(4), s.Gap(2)).Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space1), s.Gap(space0)).Children(func() {
 						for _, p := range chosen {
 							p := p
-							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(4, 6)).Children(func() {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space0, space1)).Children(func() {
 								ui.Text(p.Name).Style(small, s.Grow(1), s.MinWidth(140), s.SingleLine(true)).Tooltip(p.Name)
 								envBadge(p)
 								if p.ReadOnly {
@@ -840,15 +843,15 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 		return st.PreviewBatchRename(ids, rule)
 	}
 
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 18), s.Gap(10)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("批量重命名连接")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("批量重命名连接")).Style(cardTitle).
 				Tooltip(tr("设置命名规则后实时预览；存在重名或非法名称时会阻止整批应用。"))
 		})
 
-		ui.Column().Style(cardCol, s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(10), s.Wrap(true)).Children(func() {
-				ui.Column().Style(s.Width(180), s.Gap(3)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(space3), s.Wrap(true)).Children(func() {
+				ui.Column().Style(s.Width(180), s.Gap(space1)).Children(func() {
 					ui.Text(tr("重命名方式")).Style(fieldLabelStyle)
 					ui.SelectNamed(mode, []string{
 						state.RenameModeReplace, state.RenameModePrefix, state.RenameModeSuffix, state.RenameModeSequence,
@@ -868,38 +871,38 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 				ui.Dynamic(func() {
 					switch mode.Get() {
 					case state.RenameModePrefix:
-						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(space1)).Children(func() {
 							ui.Text(tr("前缀")).Style(fieldLabelStyle)
 							ui.TextInput(prefix).Placeholder(tr("例如 cn-")).Label(tr("前缀输入框")).Style(s.Width(s.Fill))
 						})
 					case state.RenameModeSuffix:
-						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(space1)).Children(func() {
 							ui.Text(tr("后缀")).Style(fieldLabelStyle)
 							ui.TextInput(suffix).Placeholder(tr("例如 -dev")).Label(tr("后缀输入框")).Style(s.Width(s.Fill))
 						})
 					case state.RenameModeSequence:
-						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(space1)).Children(func() {
 							ui.Text(tr("名称模板")).Style(fieldLabelStyle)
 							ui.TextInput(pattern).Placeholder(tr("使用 {n} 表示序号，例如 集群-{n}")).Label(tr("名称模板输入框")).Style(s.Width(s.Fill))
 						})
-						ui.Column().Style(s.Width(110), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Width(110), s.Gap(space1)).Children(func() {
 							ui.Text(tr("起始序号")).Style(fieldLabelStyle)
 							ui.TextInput(start).Label(tr("起始序号输入框")).Style(s.Width(s.Fill))
 						})
-						ui.Column().Style(s.Width(110), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Width(110), s.Gap(space1)).Children(func() {
 							ui.Text(tr("序号位数")).Style(fieldLabelStyle)
 							ui.TextInput(digits).Label(tr("序号位数输入框")).Style(s.Width(s.Fill))
 						})
 					default:
-						ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 							ui.Text(tr("查找内容")).Style(fieldLabelStyle)
 							ui.TextInput(findText).Placeholder(tr("要替换的文本片段")).Label(tr("查找内容输入框")).Style(s.Width(s.Fill))
 						})
-						ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 							ui.Text(tr("替换为")).Style(fieldLabelStyle)
 							ui.TextInput(replaceText).Placeholder(tr("留空表示删除匹配文本")).Label(tr("替换内容输入框")).Style(s.Width(s.Fill))
 						})
-						ui.Column().Style(s.Width(120), s.Gap(3)).Children(func() {
+						ui.Column().Style(s.Width(120), s.Gap(space1)).Children(func() {
 							ui.Text(tr("大小写")).Style(fieldLabelStyle)
 							ui.Switch(caseSensitive, tr("区分大小写"))
 						})
@@ -929,7 +932,7 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 			}
 			rows, err := previewRows()
 			if err != nil {
-				ui.Text(err.Error()).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+				ui.Text(err.Error()).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 				return
 			}
 			changed, conflicts := 0, 0
@@ -941,7 +944,7 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 					conflicts++
 				}
 			}
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				pill(fmt.Sprintf(tr("已选 %d 个连接"), len(ids)), "accent")
 				pill(fmt.Sprintf(tr("将重命名 %d 个"), changed), toneForRename(changed))
 				if conflicts > 0 {
@@ -967,7 +970,7 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 					c.Toast(fmt.Sprintf(tr("已重命名 %d 个连接"), n))
 				})
 				if conflicts > 0 {
-					ui.Text(tr("存在重名或无效名称，请调整规则后重试。")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+					ui.Text(tr("存在重名或无效名称，请调整规则后重试。")).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 				}
 			})
 		})
@@ -977,7 +980,7 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Radius(radiusMd), s.Background(s.Palette.Surface), s.Overflow(s.Clip),
 		).Children(func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(4), s.Gap(2)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space1), s.Gap(space0)).Children(func() {
 				ui.Dynamic(func() {
 					_ = st.Profiles.Get()
 					sel := selection.Get()
@@ -992,28 +995,28 @@ func governanceRenamePanel(st *state.AppState, c *ui.Context, selection *ui.Sign
 					_ = mode.Get()
 					ids := idsForSelection(st, sel)
 					if len(ids) == 0 {
-						ui.Text(tr("选择左侧连接")).Style(hintStyle, s.Padding(8, 10)).Tooltip(tr("勾选左侧连接后，这里会实时列出原名称与重命名结果。"))
+						ui.Text(tr("选择左侧连接")).Style(hintStyle, s.Padding(space2, space3)).Tooltip(tr("勾选左侧连接后，这里会实时列出原名称与重命名结果。"))
 						return
 					}
 					rows, err := previewRows()
 					if err != nil {
-						ui.Text(err.Error()).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger), s.Padding(8, 10))
+						ui.Text(err.Error()).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Padding(space2, space3))
 						return
 					}
 					if len(rows) == 0 {
-						ui.Text(tr("没有可重命名的连接")).Style(hintStyle, s.Padding(8, 10))
+						ui.Text(tr("没有可重命名的连接")).Style(hintStyle, s.Padding(space2, space3))
 						return
 					}
 					for _, r := range rows {
 						r := r
 						ui.Row().Style(
-							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(6, 8), s.Radius(radiusSm),
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space3), s.Padding(space2, space2), s.Radius(radiusSm),
 							s.Width(s.Fill),
 							s.When(r.Conflict != "", s.Of(s.Background(s.Palette.Danger.Alpha(0.06)))),
 						).Children(func() {
 							ui.Text(r.OldName).Style(small, s.SingleLine(true), s.Width(200), s.NoShrink(true), muted).Tooltip(r.OldName)
 							ui.Text("→").Style(tiny, muted, s.NoShrink(true))
-							ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(1)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(space0)).Children(func() {
 								nameStyle := s.Of(small, s.FontWeight(s.Medium), s.SingleLine(true))
 								if r.Changed && r.Conflict == "" {
 									nameStyle = s.Of(nameStyle, s.TextColor(s.Palette.Accent))
@@ -1065,18 +1068,18 @@ func toneForRename(changed int) string {
 // notices also go to the notification center (wired in shellState.init).
 func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bool], selectedIDs func() []string) {
 	checkErr := ui.NewSignal("")
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 18), s.Gap(10)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("批量连通性检测")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("批量连通性检测")).Style(cardTitle).
 				Tooltip(tr("受控并发 6 · 单个超时 20 秒 · 可随时取消"))
 		})
-		ui.Column().Style(cardCol, s.Gap(10)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
 			ui.Dynamic(func() {
 				p := st.BatchCheck.Progress.Get()
 				idsCount := len(selection.Get())
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					if p.Running {
-						ui.Spinner().Style(s.Width(13), s.Height(13))
+						ui.Spinner().Style(s.Width(iconMd), s.Height(iconMd))
 						ui.Text(fmt.Sprintf(tr("检测中：已完成 %d / %d · 正常 %d · 失败 %d"), p.Completed, p.Total, p.OKCount, p.Failed)).Style(small)
 						ui.Button(tr("取消检测")).Style(smallBtn).Label(tr("取消批量连通性检测")).OnClick(func() {
 							st.CancelBatchConnectionCheck()
@@ -1099,10 +1102,10 @@ func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bo
 						if p.Total > 0 {
 							if p.Canceled {
 								ui.Text(fmt.Sprintf(tr("已取消：完成 %d / %d · 正常 %d · 失败 %d"), p.Completed, p.Total, p.OKCount, p.Failed)).
-									Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning))
+									Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Warning))
 							} else {
 								ui.Text(fmt.Sprintf(tr("检测完成：共 %d 个 · 正常 %d · 失败 %d"), p.Total, p.OKCount, p.Failed)).
-									Style(s.FontSize(fs(12)), s.FontWeight(s.Medium),
+									Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium),
 										s.When(p.Failed > 0, s.TextColor(s.Palette.Danger)),
 										s.When(p.Failed == 0, s.TextColor(s.Palette.Success)))
 							}
@@ -1114,7 +1117,7 @@ func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bo
 			errorBanner(func() string { return checkErr.Get() })
 		})
 		ui.Column().Style(
-			s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8),
+			s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(space3), s.Gap(space2),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusLg), s.Background(s.Palette.Surface),
 			s.Overflow(s.Clip),
 		).Children(func() {
@@ -1123,13 +1126,13 @@ func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bo
 				p := st.BatchCheck.Progress.Get()
 				if len(results) == 0 {
 					ui.Column().Style(
-						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
+						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(space2),
 					).Children(func() {
 						if p.Running {
 							ui.Spinner().Style(s.Width(16), s.Height(16))
 							ui.Text(tr("检测中…")).Style(hintStyle)
 						} else {
-							ui.Text(tr("等待检测")).Style(s.FontSize(fs(13)), s.FontWeight(s.Medium)).Tooltip(tr("选择连接并点击“开始检测”后，这里会显示结果与失败明细。"))
+							ui.Text(tr("等待检测")).Style(s.FontSize(fs(fontSection)), s.FontWeight(s.Medium)).Tooltip(tr("选择连接并点击“开始检测”后，这里会显示结果与失败明细。"))
 						}
 					})
 					return
@@ -1142,28 +1145,28 @@ func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bo
 				}
 				if failed == 0 {
 					ui.Column().Style(
-						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
+						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(space2),
 					).Children(func() {
 						ui.Text(fmt.Sprintf(tr("全部 %d 个连接检测通过"), len(results))).
-							Style(s.FontSize(fs(13)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Success))
+							Style(s.FontSize(fs(fontSection)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Success))
 						ui.Text(tr("所有选中连接均已完成元数据握手，无需处理。")).Style(hintStyle)
 					})
 					return
 				}
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Gap(space2)).Children(func() {
 					ui.Text(fmt.Sprintf(tr("失败明细（%d）"), failed)).Style(sectionTitle)
 					ui.Box().Style(
 						s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 						s.Radius(radiusMd), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 					).Children(func() {
-						ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(2), s.Padding(6)).Children(func() {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space0), s.Padding(space2)).Children(func() {
 							for _, r := range results {
 								if r.OK {
 									continue
 								}
 								r := r
-								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(8), s.Padding(4, 5)).Children(func() {
+								ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space2), s.Padding(space1, space1)).Children(func() {
 									toneDot("danger")
 									ui.Text(r.Name).Style(small, s.FontWeight(s.Medium), s.NoShrink(true))
 									ui.Text(r.Error).Style(tiny, s.TextColor(s.Palette.Danger), s.Grow(1), s.Wrap(true))
@@ -1194,16 +1197,16 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 
 	ui.Column().Style(
 		s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Padding(16, 18), s.Gap(10),
+		s.Padding(space4), s.Gap(space3),
 	).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("连接模板导入导出")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("连接模板导入导出")).Style(cardTitle).
 				Tooltip(tr("导出严格剔除密码、Token、认证头与 JAAS 等凭据；导入时再次清洗并校验 3 层文件夹深度、2000 连接/200 文件夹上限与循环引用。"))
 		})
 
-		ui.Column().Style(cardCol, s.Gap(8)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 			ui.Text(tr("导出所选连接模板（严格剔除密码、Token 与认证头）")).Style(small, s.FontWeight(s.Medium))
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Button(tr("导出所选连接模板…")).Style(smallBtn).Label(tr("导出所选连接模板")).
 					Disabled(func() bool { return len(selection.Get()) == 0 }).
 					OnClick(func() {
@@ -1227,8 +1230,8 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 			ui.Text(tr("不含凭据 · 可按连接 / 文件夹导出")).Style(hintStyle, s.Wrap(true))
 		})
 
-		ui.Column().Style(cardCol, s.Gap(8), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space2), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("导入连接模板")).Style(small, s.FontWeight(s.Medium))
 				ui.Button(tr("导入连接模板…")).Style(smallBtn).Label(tr("导入连接模板文件")).OnClick(func() {
 					tplErr.Set("")
@@ -1239,7 +1242,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 					if bf == "" {
 						return
 					}
-					ui.Text(fmt.Sprintf(tr("导入到文件夹：%s"), bf)).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Accent))
+					ui.Text(fmt.Sprintf(tr("导入到文件夹：%s"), bf)).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Accent))
 				})
 			})
 			errorBanner(func() string { return tplErr.Get() })
@@ -1248,7 +1251,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 				req := sh.importTpl.Get()
 				if req == nil {
 					ui.Column().Style(
-						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Padding(12),
+						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(space1), s.Padding(space3),
 					).Children(func() {
 						ui.Text(tr("未选择模板文件")).Style(small, s.FontWeight(s.Medium)).
 							Tooltip(tr("选择 JSON 模板文件后，会在此处显示导入预览、同名冲突与处理策略。"))
@@ -1260,7 +1263,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 				bundle, perr := state.ParseTemplateBundle(req.Raw)
 				if perr != nil {
 					ui.Column().Style(
-						s.Width(s.Fill), s.Padding(8, 10), s.Gap(6), s.Radius(radiusMd),
+						s.Width(s.Fill), s.Padding(space2, space3), s.Gap(space2), s.Radius(radiusMd),
 						s.Background(s.Palette.Danger.Alpha(0.08)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35)),
 					).Children(func() {
 						ui.Text(tr("连接模板无效")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
@@ -1275,10 +1278,10 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 				}
 				preview, pverr := st.PreviewTemplateImport(bundle, req.BaseFolder)
 				if req.BaseFolder != "" {
-					ui.Text(fmt.Sprintf(tr("导入到文件夹：%s"), req.BaseFolder)).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Accent))
+					ui.Text(fmt.Sprintf(tr("导入到文件夹：%s"), req.BaseFolder)).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Accent))
 				}
 				if preview != nil {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 						pill(fmt.Sprintf(tr("共 %d 个连接"), preview.Total), "accent")
 						if preview.Conflicts > 0 {
 							pill(fmt.Sprintf(tr("%d 个同名冲突"), preview.Conflicts), "warning")
@@ -1311,7 +1314,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 				}
 				errorBanner(func() string { return importErr.Get() })
 				ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 					ui.Button(tr("清除待导入模板")).Style(smallBtn).Label(tr("清除待导入模板")).OnClick(func() {
 						sh.importTpl.Set(nil)
 					})
@@ -1368,9 +1371,9 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 		return out
 	}
 
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(16, 18), s.Gap(10)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("无效连接清理")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("无效连接清理")).Style(cardTitle).
 				Tooltip(tr("扫描配置校验失败、文件夹路径非法或同文件夹重名的连接；清理会一并删除其隔离凭据、快照与标签页，在线连接需先断开。"))
 		})
 
@@ -1388,7 +1391,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 					selectable++
 				}
 			}
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				pill(fmt.Sprintf(tr("共 %d 个连接"), len(st.Profiles.Peek())), "")
 				if len(invalid) == 0 {
 					pill(tr("未发现无效连接"), "success")
@@ -1411,27 +1414,27 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 			invalid := st.ScanInvalidProfiles()
 			if len(invalid) == 0 {
 				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(14, 16), s.Gap(6), s.Radius(radiusLg),
+					s.Width(s.Fill), s.Padding(space3, space4), s.Gap(space2), s.Radius(radiusLg),
 					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				).Children(func() {
-					ui.Text(tr("未发现无效连接")).Style(s.FontSize(fs(13)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Success)).
+					ui.Text(tr("未发现无效连接")).Style(s.FontSize(fs(fontSection)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Success)).
 						Tooltip(tr("扫描范围：连接名称 / 地址 / 发现方式 / 安全协议与 SASL 配置 / 扩展属性 / ksqlDB URL / 文件夹路径 / 同文件夹重名。"))
 				})
 				return
 			}
-			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(space3)).Children(func() {
 				ui.Box().Style(
 					s.Grow(1), s.MinHeight(0), s.Width(s.Fill),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 					s.Radius(radiusMd), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 				).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(6), s.Gap(4)).Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space2), s.Gap(space1)).Children(func() {
 						for _, item := range invalid {
 							item := item
 							selected := func() bool { return !item.Busy && cleanupSel.Get()[item.ProfileID] }
 							rowStyle := make([]s.Attr, 0, 8)
 							rowStyle = append(rowStyle,
-								s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(8), s.Padding(6, 8), s.Radius(radiusSm),
+								s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space2), s.Padding(space2, space2), s.Radius(radiusSm),
 								s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 								s.Background(s.Palette.Surface),
 							)
@@ -1462,17 +1465,17 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 								})
 							}).Children(func() {
 								ui.Box().Style(
-									s.Width(14), s.Height(14), s.MinHeight(14), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.Radius(3),
+									s.Width(14), s.Height(14), s.MinHeight(14), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.Radius(radiusSm),
 									s.BorderWidth(1), s.BorderColor(s.Palette.BorderStrong), s.Align(s.Center), s.Justify(s.Center),
 									s.When(selected, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent))),
 									s.When(item.Busy, s.Of(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Border))),
 								).Children(func() {
 									ui.Show(func() bool { return selected() }, func() {
-										ui.Text("✓").Style(s.FontSize(fs(10)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Background))
+										ui.Text("✓").Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Background))
 									})
 								})
-								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(space0)).Children(func() {
+									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 										ui.Text(item.Name).Style(small, s.FontWeight(s.Medium), s.SingleLine(true))
 										if item.Env != "" {
 											pill(envLabel(item.Env), envTone(item.Env))
@@ -1488,7 +1491,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 										}
 									})
 									for _, issue := range item.Issues {
-										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(5)).Children(func() {
+										ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space1)).Children(func() {
 											toneDot("danger")
 											ui.Text(issue.Message).Style(tiny, s.TextColor(s.Palette.Danger), s.Grow(1), s.Wrap(true))
 										})
@@ -1502,10 +1505,10 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 					})
 				})
 
-				ui.Column().Style(s.Width(310), s.NoShrink(true), s.Gap(8)).Children(func() {
-					ui.Column().Style(cardCol, s.Gap(8)).Children(func() {
-						ui.Text(tr("清理操作")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
-						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Column().Style(s.Width(310), s.NoShrink(true), s.Gap(space2)).Children(func() {
+					ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+						ui.Text(tr("清理操作")).Style(cardTitle)
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 							ui.Button(tr("全选可清理连接")).Style(smallBtn).Label(tr("全选可清理连接")).OnClick(func() {
 								cleanupErr.Set("")
 								cleanupSel.Set(func() map[string]bool {
@@ -1570,7 +1573,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 								return
 							}
 							ui.Column().Style(
-								s.Width(s.Fill), s.Padding(10), s.Gap(6), s.Radius(radiusMd), s.BorderWidth(1),
+								s.Width(s.Fill), s.Padding(space3), s.Gap(space2), s.Radius(radiusMd), s.BorderWidth(1),
 								s.Background(s.Palette.Surface),
 								s.When(cur.Risky, s.Of(s.BorderColor(s.Palette.Warning), s.Background(s.Palette.Warning.Alpha(0.08)))),
 							).Children(func() {
@@ -1586,9 +1589,9 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 								}
 								if cur.Risky {
 									ui.Text(tr("高风险清理：")+strings.Join(cur.Reasons, tr("、"))+tr("。请核对后再次点击下方确认按钮。")).
-										Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
+										Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
 								}
-								ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+								ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 									ui.Button(tr("取消清理")).Style(smallBtn).Label(tr("取消清理")).OnClick(func() { pending.Set(nil) })
 									apply := func() {
 										cur := pending.Peek()
@@ -1670,8 +1673,8 @@ func dashValue(v string) string {
 func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targetID *ui.Signal[string]) {
 	profiles := st.Profiles.Peek()
 	if len(profiles) < 2 {
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(16, 18)).Children(func() {
-			ui.Text(tr("至少需要两个连接才能进行 Topic 配置对比。")).Style(hintStyle, s.Padding(8, 4))
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(space4)).Children(func() {
+			ui.Text(tr("至少需要两个连接才能进行 Topic 配置对比。")).Style(hintStyle, s.Padding(space2, space1))
 		})
 		return
 	}
@@ -1736,32 +1739,32 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 		}()
 	}
 
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 18), s.Gap(10)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			ui.Text(tr("Topic 配置对比")).Style(s.FontSize(fs(14)), s.FontWeight(s.Bold)).
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+			ui.Text(tr("Topic 配置对比")).Style(cardTitle).
 				Tooltip(tr("只读对比两个连接的 Topic 元数据与配置描述，不修改任何集群配置；单元格上方为基线值、下方为目标值，差异项以警示色高亮。"))
 		})
 
-		ui.Column().Style(cardCol, s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(10), s.Wrap(true)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
+		ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(space3), s.Wrap(true)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 					ui.Text(tr("基准连接")).Style(fieldLabelStyle)
 					ui.SelectNamed(baselineID, opts, labelOf).Label(tr("基准连接")).Style(s.Width(s.Fill))
 				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 					ui.Text(tr("目标连接")).Style(fieldLabelStyle)
 					ui.SelectNamed(targetID, opts, labelOf).Label(tr("目标连接")).Style(s.Width(s.Fill))
 				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 					ui.Text(tr("Topic 过滤（可选）")).Style(fieldLabelStyle)
 					ui.TextInput(filter).Placeholder(tr("包含的关键词，留空对比全部")).Label(tr("Topic 过滤")).Style(s.Width(s.Fill))
 				})
 			})
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 				ui.Dynamic(func() {
 					busy := running.Get()
 					if busy {
-						ui.Spinner().Style(s.Width(13), s.Height(13))
+						ui.Spinner().Style(s.Width(iconMd), s.Height(iconMd))
 					}
 					btn := ui.PrimaryButton(func() string {
 						if busy {
@@ -1788,7 +1791,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 			if res == nil {
 				return
 			}
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				pill(fmt.Sprintf(tr("共同 %d"), res.Common), "accent")
 				if res.Diffs > 0 {
 					pill(fmt.Sprintf(tr("差异 %d"), res.Diffs), "warning")
@@ -1800,15 +1803,15 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 				ui.Text(fmt.Sprintf(tr("耗时 %d ms"), res.ElapsedMs)).Style(tiny, muted)
 			})
 			for _, w := range res.Warnings {
-				ui.Text(w).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Warning))
+				ui.Text(w).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Warning))
 			}
 			if res.Diffs == 0 && res.OnlyBaseline == 0 && res.OnlyTarget == 0 {
-				ui.Text(tr("无差异")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success)).Tooltip(tr("两侧 Topic 配置完全一致，未发现参数漂移。"))
+				ui.Text(tr("无差异")).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success)).Tooltip(tr("两侧 Topic 配置完全一致，未发现参数漂移。"))
 			}
 		})
 
 		ui.Column().Style(
-			s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Gap(6),
+			s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Height(s.Fill), s.Padding(space3), s.Gap(space2),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusLg), s.Background(s.Palette.Surface),
 			s.Overflow(s.Clip),
 		).Children(func() {
@@ -1816,10 +1819,10 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 				res := result.Get()
 				if res == nil || len(res.Rows) == 0 {
 					ui.Column().Style(
-						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(20),
+						s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(space2), s.Padding(space4),
 					).Children(func() {
 						ui.Text(tr("选择基准与目标连接后开始对比")).Style(hintStyle, s.Wrap(true))
-						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Wrap(true), s.Justify(s.Center)).Children(func() {
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true), s.Justify(s.Center)).Children(func() {
 							for _, label := range []string{
 								tr("分区数"), tr("副本数"), "ISR", "min.insync.replicas",
 								"compression.type", "cleanup.policy", "retention.ms",
@@ -1836,7 +1839,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 					"compression.type", "cleanup.policy", "retention.ms",
 				}
 				fieldWidths := []float32{44, 40, 34, 78, 76, 94, 92}
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.Padding(3, 4)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.Padding(space0, space1)).Children(func() {
 					ui.Text(tr("Topic")).Style(small, s.FontWeight(s.Semibold), s.Grow(1), s.MinWidth(140))
 					for i, label := range fieldLabels {
 						ui.Text(label).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(fieldWidths[i]), s.NoShrink(true), s.SingleLine(true)).Tooltip(label)
@@ -1847,7 +1850,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 					s.Radius(radiusMd), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 				).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(2), s.Padding(4)).Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space0), s.Padding(space1)).Children(func() {
 						ui.For(func() []state.TopicDiffRow {
 							r := result.Get()
 							if r == nil {
@@ -1866,12 +1869,12 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 							} else if r.OnlyIn == "target" {
 								baseVals = make([]string, len(fieldLabels))
 							}
-							ui.Column().Style(s.Width(s.Fill), s.Gap(1)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Gap(space0)).Children(func() {
 								ui.Row().Style(
-									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.Padding(3, 2), s.Radius(radiusSm),
+									s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.Padding(space0, space1), s.Radius(radiusSm),
 									s.When(r.Diff || r.OnlyIn != "", s.Background(s.Palette.SurfaceHover)),
 								).Children(func() {
-									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.Grow(1), s.MinWidth(140)).Children(func() {
+									ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(140)).Children(func() {
 										ui.Text(r.Topic).Style(small, s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1)).Tooltip(r.Topic)
 									})
 									if r.OnlyIn == "baseline" {
@@ -1881,7 +1884,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 									}
 									for i, label := range fieldLabels {
 										differs := diffSet[label]
-										cellAttr := s.Of(s.Padding(2, 3), s.Radius(radiusSm), s.Gap(1), s.Width(fieldWidths[i]), s.NoShrink(true))
+										cellAttr := s.Of(s.Padding(space0, space1), s.Radius(radiusSm), s.Gap(space0), s.Width(fieldWidths[i]), s.NoShrink(true))
 										if differs {
 											cellAttr = s.Of(cellAttr, s.Background(s.Palette.Warning.Alpha(0.14)))
 										}
@@ -1901,7 +1904,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 									}
 								})
 								if len(r.Errors) > 0 {
-									ui.Text(strings.Join(r.Errors, "；")).Style(tiny, s.TextColor(s.Palette.Danger), s.Wrap(true), s.Padding(0, 6))
+									ui.Text(strings.Join(r.Errors, "；")).Style(tiny, s.TextColor(s.Palette.Danger), s.Wrap(true), s.Padding(0, space2))
 								}
 							})
 						})

@@ -71,8 +71,8 @@ npx wrangler pages deploy public --project-name kafkaduo
 
 - **站点域名**：`index.html` 与 `zh/index.html` 中的 `<link rel="canonical">`、`hreflang`、`og:url`、`og:image`、`twitter:image`，以及 `sitemap.xml`、`robots.txt` 目前使用 `https://kafkaduo.pages.dev/`；绑定自定义域名后请全局替换为正式域名。
 - **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
-- **版本与下载链接**：页面当前标注 `v0.1.6`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
-- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.6，1440×900：GitHub Light Flat 默认主题、动态高度收敛后的概览页、批量连接治理页、连接配置弹窗、合并顶栏、工作区顶部环境警戒线、侧栏底部内联新建文件夹、带 RSS / CPU 与四个锚点的状态栏），两页分别引用对应语言版本；界面调整后同步替换这 14 张 PNG 与 `og:image`。
+- **版本与下载链接**：页面当前标注 `v0.1.7`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
+- **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.7，1440×900：GitHub Light Flat 默认主题、动态高度收敛后的概览页、批量连接治理页、连接配置弹窗、合并顶栏、工作区顶部环境警戒线、侧栏底部内联新建文件夹、带 RSS / CPU 与四个锚点的状态栏），两页分别引用对应语言版本；界面调整后同步替换这 14 张 PNG 与 `og:image`。
 - **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性

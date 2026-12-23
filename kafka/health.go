@@ -97,7 +97,11 @@ type ClusterHealth struct {
 	UnderReplicated   int `json:"under_replicated"`
 	OfflinePartitions int `json:"offline_partitions"`
 	OfflineReplicas   int `json:"offline_replicas"`
+	LeaderSkew        int `json:"leader_skew"`
 	TopicErrors       int `json:"topic_errors"`
+	// TopicHealth classifies every topic's partitions into offline,
+	// under-replicated and leader-skew anomalies (read-only).
+	TopicHealth []TopicHealth `json:"topic_health,omitempty"`
 
 	UnderReplicatedSamples []string `json:"under_replicated_samples,omitempty"`
 	OfflineSamples         []string `json:"offline_samples,omitempty"`
@@ -111,6 +115,11 @@ type ClusterHealth struct {
 	Disk       DiskSummary `json:"disk"`
 	Dirs       []DiskDir   `json:"dirs,omitempty"`
 	LogDirsErr string      `json:"log_dirs_error,omitempty"`
+	// LogDirsPartial is true when some brokers failed DescribeLogDirs while
+	// other brokers still returned usable directory data. FailedLogDirBrokers
+	// lists the node IDs that failed so the UI can report partial results.
+	LogDirsPartial      bool    `json:"log_dirs_partial,omitempty"`
+	FailedLogDirBrokers []int32 `json:"failed_log_dir_brokers,omitempty"`
 	// LogDirsUnsupported is true when DescribeLogDirs failed because the
 	// cluster's Kafka version predates the API (Kafka < 1.0). It is an
 	// expected limitation of old clusters, not a fault of the cluster.
@@ -211,7 +220,8 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 		if td.Err != nil {
 			h.TopicErrors++
 		}
-		for _, pd := range td.Partitions.Sorted() {
+		parts := td.Partitions.Sorted()
+		for _, pd := range parts {
 			h.Partitions++
 			if pd.Leader >= 0 {
 				h.LeaderPartitions++
@@ -238,6 +248,7 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 				}
 			}
 		}
+		h.recordTopicHealth(BuildTopicHealth(name, td.IsInternal, parts, len(meta.Brokers)))
 	}
 
 	// Log dirs: partition sizes and (Kafka 3.3+) volume capacity.
@@ -253,6 +264,9 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 			debugf("health", "DescribeLogDirs unsupported by broker version: %v", dirErr)
 		} else {
 			h.LogDirsErr = FriendlyError(dirErr)
+			h.FailedLogDirBrokers = logDirFailedBrokers(dirErr)
+			h.LogDirsPartial = len(h.FailedLogDirBrokers) > 0 && len(dirs) > 0
+			debugf("health", "DescribeLogDirs partial failure: brokers=%v err=%v", h.FailedLogDirBrokers, dirErr)
 		}
 	}
 	for _, d := range dirs.Sorted() {
@@ -389,6 +403,11 @@ func evaluateClusterHealth(h *ClusterHealth) {
 		score -= 5
 		add("warning", "部分 Topic 元数据异常", fmt.Sprintf("%d 个 Topic 返回错误，可能正在删除或分区不可用", h.TopicErrors))
 	}
+	if h.LeaderSkew > 0 {
+		score -= 5
+		add("warning", "Leader 分布不均",
+			fmt.Sprintf("%d 个分区的 Leader 集中在少数 Broker 上，可能造成热点与负载倾斜", h.LeaderSkew))
+	}
 
 	// Disk usage: report the worst directories (capacity reported by Kafka 3.3+).
 	maxUsage := -1.0
@@ -430,7 +449,10 @@ func evaluateClusterHealth(h *ClusterHealth) {
 	case maxUsage >= 0.7:
 		score -= 4
 	}
-	if h.LogDirsErr != "" {
+	if h.LogDirsPartial && len(h.FailedLogDirBrokers) > 0 {
+		add("warning", "部分 Broker 日志目录采集失败",
+			fmt.Sprintf("Broker %s 的 DescribeLogDirs 失败，其余节点数据正常：%s", joinInt32(h.FailedLogDirBrokers), h.LogDirsErr))
+	} else if h.LogDirsErr != "" {
 		if h.LogDirsUnsupported {
 			add("info", "日志目录信息不可用",
 				h.LogDirsErr+"；Broker、Topic、分区与消费组信息不受影响")
@@ -462,7 +484,7 @@ func evaluateClusterHealth(h *ClusterHealth) {
 	case h.OfflinePartitions > 0 || len(h.OfflineBrokerIDs) > 0 || !h.ControllerOnline || maxUsage >= 0.9 || score < 60:
 		h.Status = HealthCritical
 		h.StatusLabel = "严重"
-	case h.UnderReplicated > 0 || h.TopicErrors > 0 || maxUsage >= 0.8 || score < 85:
+	case h.UnderReplicated > 0 || h.TopicErrors > 0 || h.LeaderSkew > 0 || maxUsage >= 0.8 || score < 85:
 		h.Status = HealthWarning
 		h.StatusLabel = "警告"
 	default:

@@ -51,7 +51,7 @@ func TestTopicPartitionsTableShowsAllPartitionsFlat(t *testing.T) {
 	if !ok {
 		t.Fatalf("partition table missing; texts=%q", tt.Texts())
 	}
-	wantMax := float32(49 + detailTableMaxRows*30 + 2)
+	wantMax := tableFitChrome + float32(detailTableMaxRows)*30 + 2
 	if tbl.H > wantMax {
 		t.Fatalf("partition table should cap at %d rows: rect=%+v want H<=%v", detailTableMaxRows, tbl, wantMax)
 	}

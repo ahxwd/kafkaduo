@@ -1,0 +1,231 @@
+// Copyright (C) 2026 KafkaDuo Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of KafkaDuo, licensed under the GNU Affero General
+// Public License v3.0 (or any later version). See LICENSE for details.
+
+package uiapp
+
+import (
+	"fmt"
+	"strconv"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/kafka"
+	"mygo-kafkatool/state"
+)
+
+// logDirSortName returns the localized display name of a LogDirs sort key.
+func logDirSortName(v string) string {
+	switch v {
+	case kafka.LogDirSortLogBytes:
+		return tr("日志大小")
+	case kafka.LogDirSortPartitions:
+		return tr("分区数")
+	case kafka.LogDirSortBroker:
+		return tr("Broker")
+	default:
+		return tr("使用率")
+	}
+}
+
+// logDirBrokerName renders the "all brokers" option and individual broker IDs
+// of the Broker filter.
+func logDirBrokerName(v string) string {
+	if v == "" {
+		return tr("全部 Broker")
+	}
+	return "Broker " + v
+}
+
+// LogDirsView renders the standalone LogDirs drill-down tab: summary tiles,
+// failure notices and a dynamically sized table that can be filtered by
+// broker, searched by directory path and sorted by usage. Every profile owns
+// its own filter/snapshot state, and a partial node failure still shows the
+// directories collected from the healthy brokers.
+func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
+	p, ok := st.Profile(tab.ProfileID)
+	if !ok {
+		ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(tr("连接配置已被删除")).Style(hintStyle)
+		})
+		return
+	}
+	ld := st.Runtime(tab.ProfileID).LogDirs
+
+	ui.Column().Style(fillCol).Children(func() {
+		ui.Row().Style(topBar).Children(func() {
+			ui.Text(tr("日志目录分析")).Style(pageTitle, s.NoShrink(true)).Tooltip(tr("DescribeLogDirs · 按 Broker / 路径过滤并按占用排序"))
+			ui.Text(profileTopTitle(st, p)).Style(small, muted, s.SingleLine(true), s.MaxWidth(220)).Tooltip(profileTooltipText(p))
+			envBadge(p)
+			if p.ReadOnly {
+				readOnlyBadge()
+			}
+			ui.Spacer()
+			ui.Dynamic(func() {
+				snap := ld.Snapshot.Get()
+				if snap == nil {
+					return
+				}
+				ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(snap.Dirs), formatBytes(snap.Disk.LogBytes))).Style(hintStyle)
+			})
+			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool { return ld.Loading.Get() }).OnClick(func() {
+				st.LoadLogDirsFor(ui.Current(), tab.ProfileID)
+			})
+			ui.Button(tr("返回概览")).Style(smallBtn).OnClick(func() {
+				if p, ok := st.Profile(tab.ProfileID); ok {
+					st.SetActiveProfile(ui.Current(), p.ID)
+				}
+				st.OpenBrokersTab(ui.Current())
+			})
+		})
+
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(0, space4, space3, space4), s.Gap(space3)).Children(func() {
+			// Keep stale directories visible when a refresh fails, but never
+			// hide the failure itself: the error banner sits above the table.
+			errorBanner(func() string { return ld.Err.Get() })
+
+			// Filter toolbar. The broker options follow the collected snapshot so
+			// a partially failed cluster only offers the brokers it reports.
+			ui.Column().Style(cardCol).Children(func() {
+				ui.Row().Style(s.Align(s.End), s.Gap(space2), s.Wrap(true)).Children(func() {
+					ui.Dynamic(func() {
+						snap := ld.Snapshot.Get()
+						opts := []string{""}
+						if snap != nil {
+							for _, id := range snap.Brokers {
+								opts = append(opts, strconv.Itoa(int(id)))
+							}
+						}
+						ui.Column().Style(s.Width(170), s.Gap(space1)).Children(func() {
+							ui.Text(tr("Broker")).Style(fieldLabelStyle)
+							ui.SelectNamed(ld.BrokerFilter, opts, logDirBrokerName).Label(tr("按 Broker 过滤")).Style(s.Width(s.Fill))
+						})
+					})
+					ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
+						ui.Text(tr("路径搜索")).Style(fieldLabelStyle)
+						ui.SearchField(ld.Query).Placeholder(tr("搜索目录路径…")).Label(tr("搜索日志目录路径")).Style(s.Width(s.Fill))
+					})
+					ui.Column().Style(s.Width(150), s.Gap(space1)).Children(func() {
+						ui.Text(tr("排序")).Style(fieldLabelStyle)
+						ui.SelectNamed(ld.Sort, kafka.LogDirSortOptions, logDirSortName).Label(tr("排序字段")).Style(s.Width(s.Fill))
+					})
+					ui.Button(func() string {
+						if ld.SortDesc.Get() {
+							return tr("降序 ↓")
+						}
+						return tr("升序 ↑")
+					}).Label(tr("切换排序方向")).Tooltip(tr("切换升序 / 降序")).Style(smallBtn).OnClick(func() {
+						ld.SortDesc.Set(!ld.SortDesc.Peek())
+					})
+				})
+			})
+
+			ui.Dynamic(func() {
+				snap := ld.Snapshot.Get()
+				if snap == nil {
+					if ld.Loading.Get() {
+						ui.Row().Style(s.Gap(space2), s.Align(s.Center), s.Padding(space2)).Children(func() {
+							ui.Spinner().Style(s.Width(14), s.Height(14))
+							ui.Text(tr("正在采集日志目录…")).Style(hintStyle)
+						})
+						return
+					}
+					if ld.Err.Get() == "" {
+						ui.Text(tr("暂无日志目录")).Style(hintStyle)
+					}
+					return
+				}
+
+				// Failure and compatibility notices. A partial failure keeps the
+				// healthy brokers' directories visible below the warning.
+				if snap.Unsupported {
+					infoBanner(tr("当前集群不支持 DescribeLogDirs（Kafka 版本过低或未启用该接口）"), "info")
+				} else if snap.Partial {
+					infoBanner(fmt.Sprintf(tr("部分 Broker 日志目录采集失败：%s（其余目录仍可查看）"), joinInts(snap.Failed)), "warning")
+				} else if snap.Err != "" && len(snap.Dirs) == 0 {
+					infoBanner(snap.Err, "danger")
+				}
+
+				ui.Row().Style(s.Gap(space2), s.Wrap(true)).Children(func() {
+					usageVal, usageSub, usageToneName := "-", tr("容量未知（Kafka < 3.3 或远程存储）"), ""
+					usableVal, usableSub := "-", tr("容量未知（Kafka < 3.3 或远程存储）")
+					if snap.Disk.CapacityKnown {
+						usageVal = fmt.Sprintf("%.1f%%", snap.Disk.Usage*100)
+						usageSub = fmt.Sprintf(tr("已用 %s / %s"), formatBytes(snap.Disk.UsedBytes), formatBytes(snap.Disk.TotalBytes))
+						usageToneName = usageTone(snap.Disk.Usage)
+						usableVal = formatBytes(snap.Disk.UsableBytes)
+						usableSub = fmt.Sprintf(tr("卷容量 %s"), formatBytes(snap.Disk.TotalBytes))
+					}
+					statTile(tr("日志总大小"), formatBytes(snap.Disk.LogBytes),
+						fmt.Sprintf(tr("%d 个目录"), len(snap.Dirs)), "")
+					statTile(tr("磁盘使用率"), usageVal, usageSub, usageToneName)
+					statTile(tr("可用容量"), usableVal, usableSub, "")
+					statTile(tr("Broker"), fmt.Sprintf("%d", len(snap.Brokers)),
+						fmt.Sprintf(tr("采集失败 %d"), len(snap.Failed)), "")
+				})
+
+				rows := kafka.FilterAndSortLogDirs(snap.Dirs, ld.BrokerFilter.Get(), ld.Query.Get(), ld.Sort.Get(), ld.SortDesc.Get())
+				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+					ui.Text(tr("日志目录")).Style(cardTitle)
+					ui.Text(fmt.Sprintf(tr("显示 %d / %d 个目录"), len(rows), len(snap.Dirs))).Style(hintStyle)
+				})
+				if len(rows) == 0 {
+					ui.Text(tr("没有匹配的日志目录")).Style(hintStyle)
+					return
+				}
+				height := fitTableHeight(len(rows), 30, 1, fitCap(detailTableMaxRows, detailTableMaxRowsNarrow))
+				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
+					cols := []ui.TableColumn{
+						{Title: "Broker", Width: 58, Align: s.End},
+						{Title: tr("目录"), Width: 0},
+						{Title: tr("日志大小"), Width: 92, Align: s.End},
+						{Title: tr("卷容量"), Width: 92, Align: s.End},
+						{Title: tr("可用"), Width: 92, Align: s.End},
+						{Title: tr("使用率"), Width: 72, Align: s.End},
+						{Title: tr("分区"), Width: 54, Align: s.End},
+						{Title: tr("状态"), Width: 66},
+					}
+					tbl := ui.Table(func() []kafka.DiskDir { return rows }, func(d kafka.DiskDir) string {
+						return fmt.Sprintf("%d|%s", d.Broker, d.Dir)
+					}, cols, func(d kafka.DiskDir, col int) {
+						switch col {
+						case 0:
+							ui.Textf("%d", d.Broker).Style(small, s.NoWrap(true))
+						case 1:
+							ui.Text(d.Dir).Style(small, s.SingleLine(true), s.MinWidth(140)).Tooltip(d.Dir)
+						case 2:
+							ui.Text(formatBytes(d.LogBytes)).Style(small, s.NoWrap(true))
+						case 3:
+							ui.Text(optBytes(d.TotalBytes)).Style(small, s.NoWrap(true))
+						case 4:
+							ui.Text(optBytes(d.UsableBytes)).Style(small, s.NoWrap(true))
+						case 5:
+							usage := "-"
+							tone := ""
+							if d.Usage >= 0 {
+								usage = fmt.Sprintf("%.1f%%", d.Usage*100)
+								tone = usageTone(d.Usage)
+							}
+							ui.Text(usage).Style(small, s.NoWrap(true), s.TextColor(toneColor(tone)))
+						case 6:
+							ui.Textf("%d", d.Partitions).Style(small, s.NoWrap(true))
+						case 7:
+							switch {
+							case d.Err != "":
+								ui.Text(tr("错误")).Style(tiny, s.TextColor(s.Palette.Danger), s.NoWrap(true)).Tooltip(d.Err)
+							case d.IsCordoned:
+								ui.Text(tr("已隔离")).Style(tiny, s.TextColor(s.Palette.Warning), s.NoWrap(true))
+							default:
+								ui.Text(tr("正常")).Style(tiny, s.TextColor(s.Palette.Success), s.NoWrap(true))
+							}
+						}
+					}).RowHeight(30).Label(tr("日志目录列表")).Style(s.Grow(1), s.MinHeight(0))
+					tbl.Rows.Selectable()
+				})
+			})
+		})
+	})
+}

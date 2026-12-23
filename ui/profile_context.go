@@ -134,8 +134,8 @@ func connectionContext(st *state.AppState, p kafka.ClusterProfile) {
 	}
 	title := profileTopTitle(st, p)
 	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
-		s.Padding(1, 8), s.Radius(radiusSm),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(space0, space2), s.Radius(radiusSm),
 		s.Background(s.Palette.SurfaceHover), s.NoShrink(true),
 	).Tooltip(profileTooltipText(p)).Children(func() {
 		ui.Text(title).Style(tiny, muted, s.SingleLine(true), s.MaxWidth(220))

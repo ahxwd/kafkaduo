@@ -14,10 +14,10 @@ import (
 )
 
 var (
-	modKernel32            = syscall.NewLazyDLL("kernel32.dll")
-	procGetCurrentProcess  = modKernel32.NewProc("GetCurrentProcess")
-	procGetProcessTimes    = modKernel32.NewProc("GetProcessTimes")
-	modPsapi               = syscall.NewLazyDLL("psapi.dll")
+	modKernel32              = syscall.NewLazyDLL("kernel32.dll")
+	procGetCurrentProcess    = modKernel32.NewProc("GetCurrentProcess")
+	procGetProcessTimes      = modKernel32.NewProc("GetProcessTimes")
+	modPsapi                 = syscall.NewLazyDLL("psapi.dll")
 	procGetProcessMemoryInfo = modPsapi.NewProc("GetProcessMemoryInfo")
 )
 

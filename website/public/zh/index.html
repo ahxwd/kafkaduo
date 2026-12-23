@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.6">
-  <script src="/assets/js/theme.js?v=0.1.6"></script>
-  <script src="/assets/js/main.js?v=0.1.6" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7">
+  <script src="/assets/js/theme.js?v=0.1.7"></script>
+  <script src="/assets/js/main.js?v=0.1.7" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,8 +49,8 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.6",
-    "datePublished": "2026-12-23",
+    "softwareVersion": "0.1.7",
+    "datePublished": "2026-12-24",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["zh-CN", "en"],
@@ -141,9 +141,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.6 已发布</span>
+            <span class="pill-strong">v0.1.7 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">批量治理 · 动态高度</span>
+            <span class="pill-extra">健康检查 · LogDirs · 副本重分配</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -216,7 +216,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-activity"/></svg>
             </div>
             <h3>集群与分区洞察</h3>
-            <p>健康评分、磁盘与日志目录、分区水位、Broker × Partition 分布与倾斜诊断一屏看清；可选 Prometheus 指标源展示逐 Broker 资源使用。</p>
+            <p>健康评分、只读的 Topic / 分区健康检查（离线、副本不足、Leader 倾斜，联动筛选与徽标）、Brokers Controller 标记与变更提示、磁盘卡下钻 LogDirs 分析页、分区水位、Broker × Partition 分布与倾斜诊断一屏看清；可选 Prometheus 指标源展示逐 Broker 资源使用。</p>
           </article>
 
           <article class="feature-card">
@@ -469,7 +469,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.6 已发布：按内容动态计算高度与精简文案、全新批量连接治理页（属性修改、批量重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板）、pprof 剖析导出与全面测试——安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.7 已发布：只读 Topic / 分区健康检查、Brokers Controller 标记与通知、LogDirs 磁盘目录分析，以及独立的副本重分配工作区（草稿预览、进度轮询、确认取消、只读与 prod 护栏）；同步带来 Windows 原地更新、界面修复、QA 回归覆盖与全新截图。安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -525,7 +525,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.6</span>
+            <span>当前版本 v0.1.7</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -548,17 +548,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.6</span>
-            <span class="release-date">2026-12-23</span>
-            <span class="release-tag">最新</span>
+            <span class="release-ver">v0.1.7</span>
+            <span class="release-date">2026-12-24</span>
+            <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>按内容动态计算高度与精简文案</strong>：概览卡片、分区水位、消费组成员 / 积压 / 快照表与倾斜诊断表改为按行数动态计算高度——空态与单行自动收缩、宽屏概览卡片顶部对齐、长列表封顶为概览 8 行 / 详情 12 行（小于 1180px 窄窗降为 5 / 7 行）并在表内滚动。副标题、空态与进度只保留「动作 + 状态 + 数字」，解释收进 Tooltip，中英文目录同步并由测试守卫。</li>
-            <li><strong>批量连接治理页</strong>：新增独立工作区页面与六个工具——批量修改环境 / 只读 / ZooKeeper 超时（带受影响预览与高风险二次确认）；批量重命名（前后缀、序号模板、查找替换）并实时检查重名冲突；受控并发 6、20 秒超时、仅元数据握手的连通性检测并回写通知中心；两个连接间的只读 Topic 配置对比与差异高亮。</li>
-            <li><strong>无凭据模板与无效连接清理</strong>：按所选 / 全部 / 文件夹 / 单个连接导出 JSON 模板，严格剔除密码、Token、认证头与 JAAS；导入时内联预览并支持跳过 / 重命名 / 合并冲突策略，校验 16 MiB、3 层文件夹深度与 2000 连接 / 200 文件夹上限；扫描并清理无效连接，在线连接自动跳过，包含生产或只读连接时要求高风险确认。</li>
-            <li><strong>pprof 剖析诊断</strong>：调试模式新增 CPU 采样（1–60 秒）以及堆、Goroutine 剖析导出，均带文件校验并写入调试日志。</li>
-            <li><strong>平台与安全基础</strong>：合并顶栏、工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放及固定 <code>[全部标签][通知中心][设置][锁定]</code> 锚点、三层嵌套文件夹与批量连接 / 一键断连、WSClock 内存调度器、按 <code>SHA256SUMS.txt</code> 校验且仅允许 HTTPS 镜像的应用内更新，以及 AGPL-3.0-or-later 许可与第三方声明。</li>
-            <li><strong>质量门禁</strong>：新增测试覆盖动态高度的空态 / 上限 / 窄窗折叠、0 / 1 / 200 / 2000 / 2001 容量边界矩阵、损坏备份恢复、一键内存释放与堆回落、i18n 字面量 key 覆盖率以及治理页护栏矩阵；中英文共 14 张截图（每种语言 7 张）以 1440×900 重新生成。</li>
+            <li><strong>Topic / 分区健康检查（只读）</strong>：按离线、副本不足与 Leader 倾斜分类，概览健康卡的异常计数与异常 Topic 捷径联动 Topics 筛选与侧栏徽标；无异常时自动隐藏并保持卡片紧凑。</li>
+            <li><strong>Broker Controller 与 LogDirs</strong>：Brokers 表显示 Controller 标记，变更会通知中心提示；磁盘卡片可下钻独立 LogDirs 页，支持 Broker 过滤、路径搜索、占用排序与部分失败容错。</li>
+            <li><strong>分区副本重分配（高危写操作）</strong>：独立 Tab 提供分布矩阵、变更预览、确认执行与取消、进度轮询；只读连接在界面、状态层与协议层拦截，<code>prod</code> 要求输入 Topic 名，进行中锁定上下文并隔离各连接状态。</li>
+            <li><strong>界面、Windows 更新与修复</strong>：新增排版与间距令牌、紧凑折叠卡片、锚点注册表与消息详情「另存为…」；Windows 更新助手改用环境变量传递路径并定向当前安装目录。</li>
+            <li><strong>质量与文档</strong>：按测试规则执行 236 条用例（P0 89 / P1 126 / P2 21），修复 7 项缺陷并补回归；<code>./scripts/qa-gate.sh</code> 全绿，14 张中英文截图（1440×900）与官网文案、JSON-LD、CSP 哈希同步更新。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -602,7 +601,7 @@
             <summary>只读模式和生产环境确认是怎么工作的？</summary>
             <div class="faq-a">
               <p>开启只读后，界面会禁用所有写操作，状态层与 Kafka 协议层也会同步兜底拦截，即使绕过界面也无法写入。</p>
-              <p>连接标记为 prod 时，编辑配置、增加分区、删除记录、修改 Offset、编辑 ACL 等高危操作需要输入 Topic 名或消费组 ID 才能执行；删除 Topic 与消费组始终需要手动输入「确认」。</p>
+              <p>连接标记为 prod 时，编辑配置、增加分区、删除记录、修改 Offset、编辑 ACL、执行或取消副本重分配等高危操作需要输入 Topic 名或消费组 ID 才能执行；删除 Topic 与消费组始终需要手动输入「确认」。</p>
               <p>批量连接治理沿用同一套护栏：关闭只读或强制设为生产需要二次确认，模板合并保留现有凭据与护栏标记，无效连接清理会自动跳过在线连接。</p>
             </div>
           </details>
@@ -644,7 +643,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
           <div class="footer-badges">
-            <span>v0.1.6</span>
+            <span>v0.1.7</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

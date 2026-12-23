@@ -199,7 +199,7 @@ func Root(st *state.AppState) {
 				topChromeRow(st, sidebarCollapsed)
 				ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
-						ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+						ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 					})
 				})
 				ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
@@ -242,7 +242,7 @@ const windowTitleBarHeight float32 = 38
 // app's own title bar and follow the same red / yellow / green layout.
 func macWindowControls() {
 	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(0, space2, 0, 0),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(0, space2, 0, 0),
 	).Children(func() {
 		windowDot(tr("关闭窗口"), "×", s.Hex("#ff5f57"), func(w *mygo.Window) { w.Close() })
 		windowDot(tr("最小化窗口"), "−", s.Hex("#febc2e"), func(w *mygo.Window) { w.Minimize() })
@@ -257,7 +257,7 @@ func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
 	hover := ui.NewSignal(false)
 	ui.Button("").Label(label).Tooltip(label).Style(
 		s.Width(12), s.Height(12), s.MinWidth(12), s.MinHeight(12), s.Padding(0),
-		s.Radius(6), s.BorderWidth(0), s.Background(color), s.NoShrink(true),
+		s.Radius(radiusMd), s.BorderWidth(0), s.Background(color), s.NoShrink(true),
 		s.Align(s.Center), s.Justify(s.Center),
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Shadow(s.BoxShadow{Blur: 6, Spread: 1, Color: color.Alpha(0.55)})),
@@ -268,7 +268,7 @@ func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
 	}).Children(func() {
 		ui.Show(hover, func() {
 			ui.Text(glyph).Style(
-				s.FontSize(fs(10)), s.FontWeight(s.Bold), s.LineHeight(1),
+				s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.LineHeight(1),
 				s.TextColor(s.RGBA(0, 0, 0, 0.62)),
 			)
 		})
@@ -328,6 +328,10 @@ func workspaceContent(st *state.AppState) {
 				KSQLDBView(st, tab)
 			case state.TabACL:
 				ACLView(st, tab)
+			case state.TabReassign:
+				ReassignView(st, tab)
+			case state.TabLogDirs:
+				LogDirsView(st, tab)
 			default:
 				emptyWorkspace(st)
 			}
@@ -348,6 +352,10 @@ func tabKindLabel(kind string) string {
 		return "ksqlDB"
 	case state.TabACL:
 		return "ACL"
+	case state.TabReassign:
+		return tr("重分配")
+	case state.TabLogDirs:
+		return tr("LogDirs")
 	default:
 		return kind
 	}
@@ -371,7 +379,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 				return
 			}
 			ui.Row().Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(5), s.MinWidth(0), s.NoShrink(false),
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.MinWidth(0), s.NoShrink(false),
 			).Children(func() {
 				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
 				ui.Text(profileTopTitle(st, p)).Style(hintStyle, s.SingleLine(true), s.MaxWidth(180)).
@@ -396,7 +404,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 			})
 		})
 		ui.Show(st.TopicsLoading, func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Gap(space2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Spinner().Style(s.Width(12), s.Height(12))
 				ui.Text(tr("正在刷新 Topics…")).Style(hintStyle)
 			})
@@ -465,7 +473,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 			}
 			return tr("释放")
 		}).Label(tr("一键释放内存")).Tooltip(tr("清理非活跃连接缓存并调用 debug.FreeOSMemory 归还空闲内存")).
-			Style(s.Of(ghostBtn, s.Padding(2, 8), s.MinHeight(22), s.NoShrink(true))).
+			Style(s.Of(ghostBtn, s.Padding(space0, space2), s.MinHeight(22), s.NoShrink(true))).
 			Disabled(func() bool { return st.MemoryReleaseBusy.Get() }).OnClick(func() {
 			st.ReleaseMemory(ui.Current())
 		})
@@ -473,7 +481,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 		// ---- Fixed rightmost anchor group: [🔍] [🔔 N] [⚙] [🔒] ----
 		ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.NoShrink(true))
 		ui.Row().Style(
-			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.NoShrink(true),
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.NoShrink(true),
 		).Children(func() {
 			ui.Button("").Label(tr("全部标签")).Tooltip(tr("按连接 / 环境 / 类型 / 名称搜索并一键切换到已打开的标签")).
 				Style(statusAnchorBtn).OnClick(func() {
@@ -491,7 +499,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 					shell.notif.markAllRead()
 					shell.notif.open.Set(true)
 				}).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(1)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(space0)).Children(func() {
 					ui.Icon(iconBell).Style(s.Width(14), s.Height(14))
 					ui.Dynamic(func() {
 						n := shell.notif.unread()
@@ -502,7 +510,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 						if n > 99 {
 							label = "99+"
 						}
-						ui.Text(label).Style(s.FontSize(fs(9)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.NoWrap(true))
+						ui.Text(label).Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.NoWrap(true))
 					})
 				})
 			})
@@ -546,6 +554,14 @@ func statusTabInfo(st *state.AppState) string {
 		return tr("ksqlDB")
 	case state.TabACL:
 		return tr("ACL 权限")
+	case state.TabReassign:
+		rd := st.Reassigns()
+		if t := rd.Topic.Get(); t != "" {
+			return tr("副本重分配 · ") + t
+		}
+		return tr("副本重分配")
+	case state.TabLogDirs:
+		return tr("日志目录分析")
 	}
 	return ""
 }
@@ -588,9 +604,9 @@ func itoa(n int) string {
 }
 
 func emptyWorkspace(st *state.AppState) {
-	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+	ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(space5)).Children(func() {
 		ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
-			ui.Text("KafkaDuo").Style(s.FontSize(fs(22)), s.FontWeight(s.Bold))
+			ui.Text("KafkaDuo").Style(heroTitle)
 			ui.Text(tr("原生 Kafka 桌面客户端")).Style(hintStyle).
 				Tooltip(tr("原生 GPU 渲染的跨平台 Kafka 客户端 · 支持直连与 ZooKeeper(chroot) 发现"))
 			ui.Show(func() bool { return st.ActiveProfileID.Get() == "" }, func() {

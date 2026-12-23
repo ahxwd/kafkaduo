@@ -1,0 +1,3 @@
+interface:
+  display_name: "QA Test Case Generator"
+  short_description: "Generate and update versioned test cases before releases"

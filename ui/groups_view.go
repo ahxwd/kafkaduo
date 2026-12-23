@@ -275,17 +275,17 @@ func GroupsView(st *state.AppState) {
 func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, typed *ui.Signal[string]) {
 	appDialogFor(confirmDelete, st, func(group string, panel ui.Element) {
 		panel.Label(tr("删除消费组"))
-		panel.Style(s.Width(460), s.Padding(18), s.Gap(12))
+		panel.Style(s.Width(460), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
-		ui.Text(tr("删除消费组")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		ui.Text(tr("删除消费组")).Style(pageTitle)
 		ui.Text(fmt.Sprintf(tr("删除消费组 “%s”？"), group)).
-			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger)).
+			Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
 			Tooltip(tr("仅非活跃的空消费组可以删除，删除后其已提交的 Offset 记录将被清除且不可恢复。"))
 		if detail := gd.Detail.Peek(); detail != nil && detail.Group == group {
 			kvRow(tr("当前状态"), fmt.Sprintf(tr("%s · %d 个成员"), detail.State, len(detail.Members)))
 		}
 		deleteConfirmField(typed)
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return !deleteConfirmOK(typed)
@@ -305,15 +305,15 @@ func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, 
 func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], typed *ui.Signal[string]) {
 	appDialogFor(confirmReset, st, func(cf *resetConfirm, panel ui.Element) {
 		panel.Label(tr("确认修改 Offset"))
-		panel.Style(s.Width(560), s.Padding(18), s.Gap(12))
+		panel.Style(s.Width(560), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
 		req := &cf.Req
 		detail := gd.Detail.Peek() // snapshot when the confirmation opens
 		p, _ := st.ActiveProfileSnapshot()
 		needTyped := p.RequiresTypedConfirm(kafka.WriteResetGroupOffsets)
-		ui.Text(tr("确认修改消费组 Offset")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
-		ui.Column().Style(s.Gap(4), s.Padding(10), s.Radius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-			ui.Text(tr("高风险：将改写已提交位点")).Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger)).
+		ui.Text(tr("确认修改消费组 Offset")).Style(pageTitle)
+		ui.Column().Style(s.Gap(space1), s.Padding(space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
+			ui.Text(tr("高风险：将改写已提交位点")).Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
 				Tooltip(tr("此操作会直接修改消费组的已提交位点：请先停止该消费组的所有消费者，否则可能被重新提交的位点覆盖或触发重平衡失败；修改后消费者将按新位点继续消费，可能造成消息重复消费或漏消费。"))
 		})
 		kvRow(tr("消费组"), req.Group)
@@ -323,15 +323,15 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 
 		ui.Text(tr("受影响分区与目标位点")).Style(s.FontWeight(s.Bold))
 		ui.Box().Style(s.Width(s.Fill), s.MaxHeight(220), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			s.Radius(6), s.Overflow(s.Clip)).Children(func() {
-			ui.ScrollView().Style(s.Gap(2), s.Padding(4)).Children(func() {
+			s.Radius(radiusMd), s.Overflow(s.Clip)).Children(func() {
+			ui.ScrollView().Style(s.Gap(space0), s.Padding(space1)).Children(func() {
 				for _, part := range cf.Parts {
 					pl, _ := partitionLagOf(detail, req.Topic, part)
 					current := tr("未提交")
 					if pl.Current >= 0 {
 						current = fmt.Sprintf("%d", pl.Current)
 					}
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(space1, space2)).Children(func() {
 						ui.Text(fmt.Sprintf(tr("分区 %d"), part)).Style(s.Width(80), s.NoShrink(true), small, s.FontWeight(s.Medium))
 						ui.Text("Current "+current).Style(s.Width(120), small)
 						ui.Text(fmt.Sprintf("Log End %d", pl.LogEnd)).Style(s.Width(110), small)
@@ -344,7 +344,7 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 		if needTyped {
 			prodConfirmField(typed, tr("消费组"), req.Group)
 		}
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmReset.Set(nil) })
 			ui.Button(tr("确认修改")).Style(primaryDanger).Disabled(func() bool {
 				return needTyped && !typedConfirmOK(typed, req.Group)
@@ -385,7 +385,7 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 				}
 				ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 					s.Background(s.Palette.Danger.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35))).Children(func() {
-					ui.Text(errText).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Danger))
+					ui.Text(errText).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 				})
 			}
 			if detail == nil {
@@ -435,7 +435,7 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 	}
 	ui.Column().Style(cardCol, s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(d.Group).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
+			ui.Text(d.Group).Style(pageTitle, s.SingleLine(true)).Selectable()
 			connectionContext(st, p)
 			ui.Button("↻").Label(tr("刷新当前消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 				Disabled(func() bool { return gd.DetailLoading.Get() }).
@@ -466,9 +466,9 @@ func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail
 }
 
 func statBlock(label, value string) {
-	ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Gap(space0), s.Grow(1), s.MinWidth(96), s.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(hintStyle, s.NoWrap(true))
-		ui.Text(value).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.NoWrap(true))
+		ui.Text(value).Style(pageTitle, s.NoWrap(true))
 	})
 }
 
@@ -500,26 +500,19 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 	if len(d.Members) == 0 {
 		// Empty state collapses into a single compact line so the height goes
 		// back to the partition lag table.
-		ui.Row().Style(cardCol, s.Padding(space2, space3), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("成员（%d）"), 0)).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
+		ui.Row().Style(cardCol, s.Padding(space2, space3), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Label("card:members").Children(func() {
+			ui.Text(fmt.Sprintf(tr("成员（%d）"), 0)).Style(cardTitle, s.NoWrap(true))
 			ui.Text(tr("无活跃成员")).Style(hintStyle).Tooltip(tr("当前没有活跃成员（消费组可能处于 Empty 状态）。"))
 		})
 		return
 	}
-	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
+	// Collapsing keeps the header row only and trims the card padding so the
+	// folded section stays a slim line instead of a tall empty card.
+	ui.Column().Style(cardCol, s.Gap(space2),
+		s.When(func() bool { return !open.Get() }, s.Gap(0), s.Padding(space2, space3))).Label("card:members").Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("成员（%d）"), len(d.Members))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
-			ui.Button(func() string {
-				if open.Get() {
-					return "▾"
-				}
-				return "▸"
-			}).Label(tr("展开或收起成员")).Tooltip(tr("展开或收起成员")).Style(sidebarIconBtn).OnClick(func() {
-				open.Set(!open.Peek())
-			})
-			ui.Show(func() bool { return !open.Get() }, func() {
-				ui.Text(tr("已收起，点击箭头展开成员列表")).Style(hintStyle, s.NoWrap(true))
-			})
+			ui.Text(fmt.Sprintf(tr("成员（%d）"), len(d.Members))).Style(cardTitle, s.NoWrap(true))
+			collapseToggle(open, tr("展开或收起成员"), tr("展开或收起成员"))
 		})
 		ui.Show(open, func() {
 			ui.Dynamic(func() {
@@ -568,9 +561,9 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 		return out
 	}, nil)
 	ui.Column().Style(cardStyle).Children(func() {
-		barBtn := s.Of(smallBtn, s.Height(28), s.MinHeight(28), s.Padding(0, 10))
+		barBtn := smallBtn
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.NoWrap(true))
+			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(cardTitle, s.NoWrap(true))
 			ui.Text(tr("分区积压明细")).Style(hintStyle, s.Grow(1), s.MinWidth(60)).Tooltip(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间"))
 			// Actions stay grouped so a narrow window or long English labels
 			// wrap the whole action bar onto a second line instead of
@@ -593,7 +586,7 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 					})
 				})
 				ui.TextInput(gd.LagFilter).Placeholder(tr("模糊搜索 Topic / 分区 / Offset / 成员…")).Label(tr("模糊过滤分区积压")).
-					Style(s.Width(230), s.Height(28), s.MinHeight(28), s.FontSize(fs(12)))
+					Style(s.Width(230), s.MinHeight(26), s.FontSize(fs(fontBody)))
 				ui.Button(tr("导出 JSON")).Style(barBtn).Disabled(func() bool { return len(d.Partitions) == 0 }).OnClick(func() {
 					exportGroupLag(ui.Current(), d.Group, d, "json")
 				})
@@ -608,7 +601,7 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 				return
 			}
 			delta := snap.TotalDelta(d.TotalLag)
-			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space0)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					pill(tr("Lag 基线"), "accent")
 					ui.Text(fmt.Sprintf(tr("保存于 %s · 基线总 Lag %d · 当前 %d"), formatTime(snap.SavedAt), snap.TotalLag, d.TotalLag)).Style(hintStyle)
@@ -750,7 +743,7 @@ func detailResetPanel(st *state.AppState, gd *state.GroupsData, group string, co
 	readOnly := p.ReadOnly
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("修改消费组 Offset")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text(tr("修改消费组 Offset")).Style(cardTitle)
 			pill(tr("高风险操作"), "danger")
 			ui.Dynamic(func() { pill(resetModeLabel(gd.ResetMode.Get()), "accent") })
 		})
@@ -819,7 +812,7 @@ func detailResetPanel(st *state.AppState, gd *state.GroupsData, group string, co
 					}
 				}
 				ui.Box().Style(insetBox).Children(func() {
-					ui.Column().Style(s.Gap(3)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 							ui.Text(tr("逐分区目标 Offset")).Style(small, s.FontWeight(s.Medium))
 							ui.Text(tr("留空或保持当前值表示不修改该分区")).Style(hintStyle)
@@ -899,7 +892,7 @@ func fillPartitionTargets(gd *state.GroupsData, topic string, toEnd bool) {
 func detailResetResults(gd *state.GroupsData) {
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-			ui.Text(tr("最近一次修改结果")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text(tr("最近一次修改结果")).Style(cardTitle)
 			ui.Dynamic(func() { pill(resetModeLabel(gd.ResetMode.Get()), "accent") })
 			ui.Text(func() string {
 				results := gd.ResetResult.Get()
@@ -1012,7 +1005,7 @@ func buildSnapshotRows(snap *kafka.GroupLagSnapshot, detail *kafka.GroupDetail) 
 func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 	appDialog(gd.SnapshotOpen, st, func(panel ui.Element) {
 		panel.Label(tr("Lag 快照对比"))
-		panel.Style(s.Width(780), s.MaxWidth(900), s.MaxHeight(720), s.Padding(18), s.Gap(12))
+		panel.Style(s.Width(780), s.MaxWidth(900), s.MaxHeight(720), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
 		ui.Dynamic(func() {
 			group := gd.SelectedGroup.Get()
@@ -1022,11 +1015,11 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 				history = gd.LagHistory.Get()[group]
 			}
 			detail := gd.Detail.Get()
-			ui.Text(tr("Lag 快照对比")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+			ui.Text(tr("Lag 快照对比")).Style(pageTitle)
 			if snap == nil {
 				ui.Text(tr("暂无 Lag 快照")).Style(hintStyle).
 					Tooltip(tr("关闭此窗口后点击“保存 Lag 快照”，即可把当前各分区积压记录为基线，之后可在此对比 Lag 变化。"))
-				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 					ui.Button(tr("关闭")).Style(smallBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })
 				})
 				return
@@ -1049,10 +1042,10 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 			// snapshots of this group.
 			keep := st.Prefs.Get().EffectiveLagSnapshotKeep()
 			rate := kafka.AnalyzeGroupSnapshots(history, curTotal)
-			ui.Column().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Gap(4), s.Radius(radiusMd),
+			ui.Column().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Gap(space1), s.Radius(radiusMd),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-					ui.Text(tr("写入 / 消费速率与追平估算")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold), s.NoWrap(true))
+					ui.Text(tr("写入 / 消费速率与追平估算")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
 					pill(fmt.Sprintf(tr("快照 %d / %d 份"), len(history), keep), "")
 				})
 				if rate.Samples < 2 || !rate.CatchUpKnown {
@@ -1067,7 +1060,7 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 					case rate.ETASeconds >= 0:
 						etaText = fmt.Sprintf(tr("预计追平时间：%s（当前 Lag %d）"), formatDurationSeconds(rate.ETASeconds), rate.CurrentLag)
 					}
-					ui.Text(etaText).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.NoWrap(true))
+					ui.Text(etaText).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.NoWrap(true))
 				}
 				ui.Text(tr("快照历史（最早 → 最新）")).Style(tiny, muted, s.NoWrap(true))
 				rowsShown := 0
@@ -1092,8 +1085,8 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 			ui.Dynamic(func() {
 				snapHeight := fitRowsHeight(len(rows), 1, fitCap(8, 5), 28, 40, 80)
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(snapHeight)).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(6)).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(4, 6)).Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space2)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(space1, space2)).Children(func() {
 							gridCell("Topic", 0, true)
 							gridCell("Partition", 74, true)
 							gridCell(tr("基线 Lag"), 100, true)
@@ -1102,10 +1095,10 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 							gridCell(tr("状态"), 96, true)
 						})
 						if len(rows) == 0 {
-							ui.Text(tr("快照中没有分区记录")).Style(hintStyle, s.Padding(6))
+							ui.Text(tr("快照中没有分区记录")).Style(hintStyle, s.Padding(space2))
 						}
 						for _, row := range rows {
-							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(4, 6)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(space1, space2)).Children(func() {
 								gridCell(row.Topic, 0, false)
 								gridCell(fmt.Sprintf("%d", row.Partition), 74, false)
 								base := "—"
@@ -1149,7 +1142,7 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 					})
 				})
 			})
-			ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Justify(s.End), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Button(tr("导出快照 JSON")).Style(smallBtn).Tooltip(tr("导出该快照的基线与当前对比明细（JSON）")).OnClick(func() {
 					exportLagSnapshot(c, snap, curTotal, rows)
 				})

@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.1.6-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.7-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -21,6 +21,8 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 - **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等；Tab 支持关闭左侧 / 右侧与可过滤的「全部标签」切换器。
 - **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 10,000,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲。
 - **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
+- **健康检查、Controller 与 LogDirs 洞察** — 只读的 Topic / 分区健康检查按离线、副本不足与 Leader 倾斜分类，联动概览诊断计数、Topics 筛选、侧栏徽标与行内异常明细；Brokers 表标记当前 Controller 并将变更写入通知中心；概览磁盘卡可下钻到独立 LogDirs 页，支持 Broker 过滤、路径搜索、占用排序与部分失败容错。
+- **分区副本重分配工作区** — 独立的高危写操作 Tab，可从 Topic 分区面板、侧栏右键菜单或健康条打开：通过 Broker × 分区矩阵调整目标副本、实时预览变更、确认执行并轮询进度、确认取消；只读连接在界面、状态层与协议层三重拦截，`prod` 连接要求输入 Topic 名称，执行期间锁定 Topic 上下文，关闭 Tab、重置或 WSClock 驱逐会丢弃迟到回调。
 - **消费组尽在掌控** — Lag / TPS 心跳趋势、Lag 快照与追平时间估算、逐分区 Offset 修改与空消费组清理。
 - **默认安全** — 环境标识、只读连接、高危操作确认、凭据在 Unix 上隔离保存在 `0600` 文件中、在 Windows 上使用 DPAPI 加密，可选后量子加密备份（ML-KEM-768 + AES-256-GCM，Argon2id 派生密钥），以及支持 Touch ID / Windows Hello 的应用锁。应用内更新使用官方 SHA-256 校验值验证每个安装包，且仅接受 HTTPS 镜像。
 - **个性化外观** — 按浅色 / 深色分组展示的多套主题、内置与自定义应用图标、字体、字号、界面缩放、窗口透明度，以及完整的中文 / English 界面切换。
@@ -42,10 +44,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 | 平台 | 安装包（需安装） | 免安装版（解压即用） | 说明 |
 | --- | --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-0.1.6-arm64.dmg` | `kafkaduo-0.1.6-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| macOS（Intel） | `kafkaduo-0.1.6-amd64.dmg` | `kafkaduo-0.1.6-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.6-amd64.exe` | `kafkaduo-0.1.6-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.6_amd64.deb`、`kafkaduo-0.1.6-1.x86_64.rpm` | `kafkaduo-0.1.6-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
+| macOS（Apple Silicon） | `kafkaduo-0.1.7-arm64.dmg` | `kafkaduo-0.1.7-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| macOS（Intel） | `kafkaduo-0.1.7-amd64.dmg` | `kafkaduo-0.1.7-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.7-amd64.exe` | `kafkaduo-0.1.7-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.7_amd64.deb`、`kafkaduo-0.1.7-1.x86_64.rpm` | `kafkaduo-0.1.7-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
 
 历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
@@ -86,6 +88,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明。
 - [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、护栏防绕过门禁与发布阻断红线。
+- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.1.7 测试用例](docs/test-cases-v0.1.7.md) 与 [v0.1.7 测试报告](docs/test-report-v0.1.7.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
 

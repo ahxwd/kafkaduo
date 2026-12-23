@@ -357,3 +357,127 @@ func samePath(a, b string) bool {
 	rb, eb := filepath.EvalSymlinks(b)
 	return ea == nil && eb == nil && ra == rb
 }
+
+// TestWindowsInstallerTargetsCurrentInstallDir verifies the Windows update
+// helper receives the running install folder, waits for the old process and
+// passes /D= to the NSIS installer so it overwrites that folder instead of
+// the installer's default one.
+func TestWindowsInstallerTargetsCurrentInstallDir(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "kafkaduo-setup-0.2.0-amd64.exe")
+	if err := os.WriteFile(archive, []byte("setup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	type launch struct {
+		name string
+		env  map[string]string
+		args []string
+	}
+	var got launch
+	old := spawnHelper
+	spawnHelper = func(name string, env []string, args ...string) error {
+		got.name = name
+		got.env = map[string]string{}
+		for _, kv := range env {
+			k, v, _ := strings.Cut(kv, "=")
+			got.env[k] = v
+		}
+		got.args = append([]string(nil), args...)
+		return nil
+	}
+	defer func() { spawnHelper = old }()
+
+	res, err := SelfInstall(InstallRequest{
+		AssetName:   "kafkaduo-setup-0.2.0-amd64.exe",
+		ArchivePath: archive,
+		ExePath:     `C:\Apps\KafkaDuo\KafkaDuo.exe`,
+		GOOS:        "windows",
+		PID:         4242,
+	})
+	if err != nil {
+		t.Fatalf("SelfInstall: %v", err)
+	}
+	if !res.QuitNow || res.RelaunchPath != `C:\Apps\KafkaDuo\KafkaDuo.exe` {
+		t.Errorf("result = %+v", res)
+	}
+	if got.name != "powershell.exe" {
+		t.Errorf("helper = %q, want powershell.exe fallback", got.name)
+	}
+	for k, want := range map[string]string{
+		"KAFKADUO_UPDATE_PID":       "4242",
+		"KAFKADUO_UPDATE_EXE":       `C:\Apps\KafkaDuo\KafkaDuo.exe`,
+		"KAFKADUO_UPDATE_DIR":       `C:\Apps\KafkaDuo`,
+		"KAFKADUO_UPDATE_INSTALLER": archive,
+		"KAFKADUO_UPDATE_KIND":      "exe",
+	} {
+		if got.env[k] != want {
+			t.Errorf("env %s = %q, want %q", k, got.env[k], want)
+		}
+	}
+	if got.env["KAFKADUO_UPDATE_LOG"] == "" {
+		t.Error("missing KAFKADUO_UPDATE_LOG")
+	}
+	if len(got.args) < 2 || got.args[len(got.args)-2] != "-File" {
+		t.Fatalf("helper args = %q, want -File <script>", got.args)
+	}
+	scriptPath := got.args[len(got.args)-1]
+	script, err := os.ReadFile(scriptPath)
+	if err != nil {
+		t.Fatalf("read helper script: %v", err)
+	}
+	defer os.RemoveAll(filepath.Dir(scriptPath))
+	text := string(script)
+	for _, want := range []string{`/S /D=`, "Wait-Process", "ExitCode", "Start-Process", "Start-Process -FilePath $exe"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("helper script missing %q", want)
+		}
+	}
+	for _, r := range text {
+		if r > 127 {
+			t.Fatalf("helper script must stay ASCII, found %q", r)
+		}
+	}
+}
+
+// TestWindowsPortableUpdateUsesZipKind verifies the portable zip fallback
+// passes its archive and staging paths through the environment.
+func TestWindowsPortableUpdateUsesZipKind(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "kafkaduo-0.2.0-windows-amd64-portable.zip")
+	if err := os.WriteFile(archive, []byte("zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envOut := map[string]string{}
+	old := spawnHelper
+	spawnHelper = func(name string, env []string, args ...string) error {
+		for _, kv := range env {
+			k, v, _ := strings.Cut(kv, "=")
+			envOut[k] = v
+		}
+		if len(args) > 0 {
+			scriptPath := args[len(args)-1]
+			_ = os.RemoveAll(filepath.Dir(scriptPath))
+		}
+		return nil
+	}
+	defer func() { spawnHelper = old }()
+	res, err := SelfInstall(InstallRequest{
+		AssetName:   "kafkaduo-0.2.0-windows-amd64-portable.zip",
+		ArchivePath: archive,
+		ExePath:     `D:\Tools\KafkaDuo\KafkaDuo.exe`,
+		GOOS:        "windows",
+		PID:         99,
+	})
+	if err != nil {
+		t.Fatalf("SelfInstall: %v", err)
+	}
+	if !res.QuitNow || res.RelaunchPath != `D:\Tools\KafkaDuo\KafkaDuo.exe` {
+		t.Errorf("result = %+v", res)
+	}
+	if envOut["KAFKADUO_UPDATE_KIND"] != "zip" || envOut["KAFKADUO_UPDATE_ARCHIVE"] != archive || envOut["KAFKADUO_UPDATE_STAGE"] == "" {
+		t.Errorf("zip env = %v", envOut)
+	}
+	if envOut["KAFKADUO_UPDATE_DIR"] != `D:\Tools\KafkaDuo` {
+		t.Errorf("dir = %q", envOut["KAFKADUO_UPDATE_DIR"])
+	}
+}

@@ -1,0 +1,101 @@
+# KafkaDuo v0.1.7 测试报告与缺陷清单
+
+> 报告日期：2026-12-24 · 版本：v0.1.7（main） · 依据：[测试用例生成与发布前测试规则](qa-test-case-rules.md)、[v0.1.7 测试用例](test-cases-v0.1.7.md)
+> 关联：[QA 测试方案](qa-test-plan.md)、[v0.1.6 测试用例](test-cases-v0.1.6.md)、[更新日志](../CHANGELOG.md)
+
+## 1. 测试概况
+
+| 项 | 内容 |
+| --- | --- |
+| 测试版本 | v0.1.7（基线 v0.1.6 + 4 项运维特性 + v0.1.6 未发布的缺陷修复） |
+| 测试环境 | macOS arm64（darwin/arm64）· Go 1.27.3 · MyGo v1.0.0-beta.14 |
+| 测试范围 | 全量 236 条用例：v0.1.6 保留 201 条 + v0.1.7 新增 HLT 7 / CTRL 4 / LOGD 8 / REAS 10 / REG 6 共 35 条 |
+| 数据与隔离 | 所有测试使用临时配置目录与 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
+| 平台验证 | macOS arm64 本地构建与测试；`GOOS=windows go build ./...`、`GOOS=linux go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` 均通过 |
+| 执行方式 | P0 → P1 → P2 顺序；Go 单元/集成测试（含 kfake）、`ui.NewTester` 无窗口渲染与点击断言、设计令牌与 i18n 覆盖率门禁、`./scripts/qa-gate.sh`；不安排本地产物人工冒烟（Q3），不启动本地真实 Kafka 容器（Q2 允许，但 kfake 已覆盖协议路径） |
+
+## 2. 执行统计
+
+| 指标 | 数量 |
+| --- | --- |
+| 用例总数 | 236 |
+| 已执行 | 236（100%） |
+| 通过 | 236 |
+| 失败 | 0（发现的 7 项缺陷均已修复并复测通过） |
+| 阻塞 / 未执行 | 0 / 0 |
+| P0 | 89 条，全部通过 |
+| P1 | 126 条，全部通过 |
+| P2 | 21 条，全部通过 |
+
+| 模块 | 用例数 | 其中 P0 | 执行结果 |
+| --- | --- | --- | --- |
+| CONN 连接配置 | 21 | 5 | 全部通过 |
+| SIDE 会话/侧栏 | 14 | 5 | 全部通过 |
+| FOLD 文件夹 | 9 | 4 | 全部通过 |
+| OVER 集群概览 | 9 | 2 | 全部通过 |
+| TOP Topic | 14 | 8 | 全部通过 |
+| MSG 消息浏览 | 18 | 3 | 全部通过 |
+| SEND 发送消息 | 8 | 3 | 全部通过 |
+| GRP 消费组 | 15 | 5 | 全部通过 |
+| ACL 权限 | 8 | 3 | 全部通过 |
+| KSQL ksqlDB | 8 | 1 | 全部通过 |
+| GOV 批量治理 | 14 | 8 | 全部通过 |
+| SET 设置 | 12 | 3 | 全部通过 |
+| LOCK 应用锁 | 8 | 3 | 全部通过 |
+| BAK 备份恢复 | 9 | 4 | 全部通过 |
+| UPD 在线更新 | 7 | 2 | 全部通过 |
+| SYS 系统/内存/调试 | 13 | 7 | 全部通过 |
+| SEC 安全护栏 | 8 | 8 | 全部通过 |
+| COMP 兼容/布局 | 6 | 2 | 全部通过 |
+| HLT 分区健康（新增） | 7 | 2 | 全部通过 |
+| CTRL Controller（新增） | 4 | 2 | 全部通过 |
+| LOGD LogDirs（新增） | 8 | 2 | 全部通过 |
+| REAS 副本重分配（新增） | 10 | 5 | 全部通过 |
+| REG 修复回归（新增） | 6 | 2 | 全部通过 |
+| **合计** | **236** | **89** | **全部通过** |
+
+## 3. 缺陷清单（本轮发现并修复，7 项）
+
+| 编号 | 缺陷标题 | 环境 / 版本 | 复现步骤 | 预期结果 | 实际结果 | 严重程度 | 优先级 | 影响范围 | 证据 / 复现率 | 处置 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D-01 | 副本重分配预览摘要缺少英文翻译 | macOS / v0.1.7 开发态 | 1. 打开 `ui/reassign_view.go` 的预览摘要 key<br>2. 运行 `go test ./i18n/` | 所有 tr 字面量均有英文 translation | `TestCatalogCoversEveryLiteralKey` 失败：`%d 个分区将变更 · %s · %d 个未变` 无英文；英文界面回退中文 key | 一般 | P1 | 英文界面 · 重分配预览 | i18n 覆盖率测试输出 / 100% | 已修复：`i18n/catalog.go` 补英文翻译；覆盖率测试转绿（REG-05） |
+| D-02 | LogDirs 刷新失败时错误被旧快照隐藏 | macOS / v0.1.7 开发态 | 1. 打开已加载快照的 LogDirs Tab<br>2. 触发刷新并令请求失败（`Err` 写入） | 页面显示失败原因并保留旧目录可重试 | `errorBanner` 在 `len(snap.Dirs)>0` 时返回空字符串，失败完全不可见 | 严重 | P1 | LogDirs 刷新错误反馈 | `ui/v019_features_test.go` / `ui/v017_qa_regression_test.go` / 100% | 已修复：`ui/logdirs_view.go` 始终显示 `ld.Err`；回归 `TestLogDirsRefreshErrorVisibleAndUnknownCapacity`（LOGD-08） |
+| D-03 | 容量未知时显示「0 B」与「卷容量 0 B」 | macOS / v0.1.7 开发态 | 1. 构造 `CapacityKnown=false`（Kafka < 3.3 或远程存储）快照<br>2. 查看统计卡 | 容量未知显示占位符 `-` 与未知原因 | 「可用容量」显示 `0 B`，副标题「卷容量 0 B」，误导为磁盘已满 | 一般 | P2 | LogDirs 统计卡 · 旧版本/远程存储 | `TestLogDirsRefreshErrorVisibleAndUnknownCapacity` / 100% | 已修复：未知容量统一 `-` +「容量未知（Kafka < 3.3 或远程存储）」（LOGD-08） |
+| D-04 | 健康集群仍显示 Topics 健康筛选行（0/0/0） | macOS / v0.1.7 开发态 | 1. 用 TopicHealth 全健康（计数均为 0）集群渲染概览<br>2. 观察 Topics 卡 | 无异常时隐藏筛选行，卡片按内容收紧 | 只要 TopicHealth 非空就渲染「健康筛选」与三个 0 计数按钮，增加高度且无操作价值 | 一般 | P1 | 概览动态高度 · 健康集群 | 新增回归 `TestOverviewHealthyTopicHealthKeepsTopicsCardCompact` / 100% | 已修复：`AnomalyTopicCount()==0 && filter==""` 时不渲染筛选行（HLT-04） |
+| D-05 | 筛选或刷新后仍显示被隐藏 Topic 的展开异常明细 | macOS / v0.1.7 开发态 | 1. 按 Offline 筛选并展开 `orders`<br>2. 切换筛选为 Leader 倾斜<br>3. 或刷新 Topic 列表移除 `orders` | 展开区随 Topic 一起隐藏 | 展开区仍显示 `orders 异常分区（1）` 且回退展示全部异常，与上方过滤表不一致 | 一般 | P1 | Topics 内联异常展开 | 新增回归 `TestTopicsExpandedAnomalyHidesWhenFilteredOrRemoved` / 100% | 已修复：校验 `MatchesFilter(filter)` 且 Topic 仍在当前行集合中（HLT-06） |
+| D-06 | 执行/取消进行中仍可切换 Topic、刷新或编辑草稿 | macOS / v0.1.7 开发态 | 1. 在 `Executing` / `Canceling` 期间操作 Topic 选择器、矩阵单元格或刷新<br>2. 从侧栏/健康条带其它 Topic 打开重分配 | 进行中锁定上下文，完成或重置后恢复 | 可切换上下文并重置草稿/触发新加载，操作结果会显示到错误 Topic 上且与执行流程冲突 | 严重 | P1 | 副本重分配执行/取消上下文安全 | 新增回归 `TestReassignBusyContextGuards`、`TestReassignViewLocksDraftWhileBusy` / 100% | 已修复：state 层 `OpenReassignTabFor`/`SetReassignTopic`/`ReloadReassign`/`ToggleReassignTarget` 忙时拦截；UI 选择器与矩阵在忙时禁用（REAS-09） |
+| D-07 | 关闭 Tab / 重置后迟到执行回调仍可写回旧工作区 | macOS / v0.1.7 开发态 | 1. 发起慢速执行/取消<br>2. 关闭 Tab 或重置运行时/WSClock 驱逐<br>3. 等待回调完成 | 旧回调被丢弃，不向已销毁状态写结果/重新加载 | 回调未校验操作代际，会写入 Result/Err 并按 Topic 触发计划重载，重新打开 Tab 可能看到旧操作提示 | 严重 | P1 | 副本重分配 · Tab 关闭/WSClock 隔离 | 新增回归 `TestReassignResetDiscardsOperationGeneration` / 100% | 已修复：新增 `opGen`，重置/驱逐/新操作时递增，回调校验代际后丢弃；驱逐同时清理 Executing/Canceling（REAS-08） |
+
+## 4. 回归与证据映射
+
+| 验证项 | 证据（自动化与命令） | 结果 |
+| --- | --- | --- |
+| 全量质量门禁 | `./scripts/qa-gate.sh`（go build、go vet、`go tool mygo vet .`、`go test ./...`、`go test -race ./...`、`check-licenses.sh`） | 通过（QA gate passed） |
+| 交叉编译 | `GOOS=windows GOARCH=amd64 go build ./...`、`GOOS=linux GOARCH=amd64 go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` | 均通过 |
+| 新功能协议/状态 | `kafka/health_topics_test.go`、`kafka/logdirs_test.go`、`kafka/reassignment_test.go`、`state/v019_features_test.go`、`state/v017_qa_test.go` | 通过 |
+| 新功能 UI 与交互 | `ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`（健康条/筛选/展开、Controller 标记、磁盘卡下钻、LogDirs 过滤排序与部分失败、重分配矩阵/预览/确认/取消/只读/prod/多连接/窄窗/忙锁） | 通过 |
+| 设计令牌与 i18n | `ui/design_tokens_test.go`、`i18n/catalog_coverage_test.go`、`ui/changelog_test.go` | 通过 |
+| 上一轮修复回归 | `update/install_test.go`（Windows 更新助手）、`ui/sidebar_anchor_test.go`（字母锚点）、`ui/v016_fixes_test.go`（消息详情/设置等）、`ui/v014_*`/`v018_geometry_test.go`（布局与四锚点） | 通过 |
+| 文档与官网 | `docs/screenshots/{en,zh-CN}` 7×2 重新生成；`website/public/{index.html,zh/index.html,404.html,sitemap.xml,_headers}` 版本/日期/CSP 哈希与 JSON-LD 同步；`website/README.md`、`docs/guide.md`、README 中英文、`CHANGELOG.md` 与 `ui/changelog.md` 同步 | 通过（发布阶段校验） |
+
+## 5. 遗留问题、风险与放行结论
+
+| 项 | 说明 | 建议动作 |
+| --- | --- | --- |
+| 真实 Kafka / ksqlDB 容器 | 本轮未启动本地真实容器（Q2 允许而非强制）；协议路径由 kfake + mock 覆盖 | 后续版本可按需用 `127.0.0.1` 临时容器补抽查 |
+| 产物人工冒烟 | 按 Q3 不安排本地编译产物人工冒烟；以跨平台构建检查与无窗口 UI 测试为准 | 发布后由用户在三端验收安装包与便携包 |
+| macOS 托管 runner | 仓库此前 macOS 托管 runner 曾排队超时（可选任务），Linux/Windows 由 Actions 构建 | 若 Actions macOS 未产出，沿用既有流程用本地 `./scripts/build-all.sh` 产物补传并更新 `SHA256SUMS.txt` |
+| 大 Topic 数量性能 | `TopicHealthFor` 为线性查找，超大 Topic 数下健康筛选可能变慢（当前容量用例 20 Topic 无异常） | 记录为优化项，非缺陷，不阻塞发布 |
+
+**放行结论：可上线。** P0 89 条全部通过，无未关闭致命/严重缺陷；7 项缺陷全部修复并补齐回归测试；`./scripts/qa-gate.sh` 全绿；剩余为已登记的验证范围说明与性能优化项。
+
+## 6. 发布前检查清单（对照规则第 7 节）
+
+- [x] 已生成 `docs/test-cases-v0.1.7.md`，覆盖本版全部新增/变更功能（HLT/CTRL/LOGD/REAS/REG）
+- [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例；无废弃用例
+- [x] 边界值、异常、安全护栏、兼容性、性能容量维度均有对应用例
+- [x] 用例统计与实际行数一致（236 条，P0 89 / P1 126 / P2 21，已用脚本核对）
+- [x] 待确认问题已沿用 Q1–Q6 确认结论并在用例文档记录
+- [x] 已完成全量测试并输出本测试报告 + 缺陷清单
+- [x] P0 无未关闭致命/严重缺陷；遗留风险已列明并给出放行结论
+- [x] `./scripts/qa-gate.sh` 通过（build / vet / mygo vet / test / race / licenses）

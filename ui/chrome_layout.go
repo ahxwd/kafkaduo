@@ -128,7 +128,7 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 		if chromeGOOS() == "darwin" {
 			ui.Box().Style(
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start),
-				s.Padding(0, 0, 0, 10), s.NoShrink(true),
+				s.Padding(0, 0, 0, space2), s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					slots := chromeLayoutSlotsFor(chromeGOOS(), bar.Get())
 					return s.Of(s.Width(slots.Leading), s.MinWidth(slots.Leading), s.Height(slots.Height))
@@ -156,8 +156,8 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 // the top of the sidebar (no duplicated magnifier button here).
 func sidebarChromeActions(st *state.AppState, sidebarCollapsed *ui.Signal[bool], shell *shellState) {
 	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2),
-		s.Padding(0, 6, 0, 4), s.NoShrink(true),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0),
+		s.Padding(0, space2, 0, space1), s.NoShrink(true),
 	).Children(func() {
 		ui.Button("").Label(tr("新建连接")).Tooltip(tr("新建连接")).Style(sidebarIconBtn).OnClick(func() {
 			p := kafka.NewProfile()
@@ -187,7 +187,7 @@ func chromeTabStrip(st *state.AppState) {
 	ui.Row().Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 		s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0),
-		s.Padding(0, 4, 0, 4), s.Overflow(s.Clip),
+		s.Padding(0, space1, 0, space1), s.Overflow(s.Clip),
 	).Children(func() {
 		ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
 			tab := t
@@ -208,9 +208,9 @@ func chromeTabStrip(st *state.AppState) {
 				m.Item(tr("关闭左侧全部")).Disabled(idx <= 0).OnClick(func() { st.CloseTabsToLeft(tab.ID) })
 				m.Item(tr("关闭右侧全部")).Disabled(idx < 0 || idx >= len(tabs)-1).OnClick(func() { st.CloseTabsToRight(tab.ID) })
 			}).OnClick(func() { st.SelectTab(ui.Current(), tab.ID) }).Children(func() {
-				ui.Text(tab.Title).Style(s.FontSize(fs(12)), s.SingleLine(true), s.MaxWidth(180))
+				ui.Text(tab.Title).Style(s.FontSize(fs(fontBody)), s.SingleLine(true), s.MaxWidth(180))
 				ui.Button("×").Label(tr("关闭 ")+tab.Title).Tooltip(tr("关闭标签")).Style(
-					s.Padding(0, 5), s.FontSize(fs(12)), s.MinWidth(0), s.Radius(radiusSm),
+					s.Padding(0, space1), s.FontSize(fs(fontBody)), s.MinWidth(0), s.Radius(radiusSm),
 					s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
 					s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 				).OnClick(func() { st.CloseTab(tab.ID) })
@@ -273,12 +273,12 @@ func allTabsOverlay(st *state.AppState) {
 				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(56), s.Align(s.Center),
 			).Children(func() {
 				ui.Column().Style(
-					s.Width(480), s.MaxWidth(480), s.Padding(12), s.Gap(8), s.Radius(radiusLg),
+					s.Width(480), s.MaxWidth(480), s.Padding(space3), s.Gap(space2), s.Radius(radiusLg),
 					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 					s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.24)}),
 				).OnClick(func() {}).Children(func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
-						ui.Text(tr("全部标签")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+						ui.Text(tr("全部标签")).Style(cardTitle)
 						ui.Text(func() string {
 							return fmt.Sprintf(tr("共 %d 个"), len(st.Tabs.Get()))
 						}).Style(tiny, muted)
@@ -290,12 +290,12 @@ func allTabsOverlay(st *state.AppState) {
 					ui.SearchField(shell.allTabsQuery).Placeholder(tr("过滤：连接名 / 环境 / Topic / 消费组 / 类型…")).Label(tr("搜索全部标签")).AutoFocus().
 						Style(s.Width(s.Fill), s.MinHeight(28))
 					ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
-						ui.Text(tr("没有匹配的标签")).Style(hintStyle, s.Padding(4, 2))
+						ui.Text(tr("没有匹配的标签")).Style(hintStyle, s.Padding(space1, space0))
 					})
-					ui.Column().Style(s.MaxHeight(320), s.Gap(2)).Children(func() {
+					ui.Column().Style(s.MaxHeight(320), s.Gap(space0)).Children(func() {
 						ui.For(filtered, func(t state.WorkspaceTab) string { return "alltab:" + t.ID }, func(t state.WorkspaceTab) {
 							tab := t
-							ui.Row().Style(clickRow, s.Padding(5, 8), s.Gap(6), s.Align(s.Center)).
+							ui.Row().Style(clickRow, s.Padding(space1, space2), s.Gap(space2), s.Align(s.Center)).
 								Label(tr("切换到标签 ") + tab.Title).OnClick(func() {
 								st.SelectTab(ui.Current(), tab.ID)
 								shell.allTabsOpen.Set(false)

@@ -639,8 +639,8 @@ func TestProdTypedConfirmDeleteTopicE2E(t *testing.T) {
 	checkClean(t, tt)
 }
 
-// TestCloneMessageAndOversizedDetail checks the inspector's clone / resend
-// actions and the collapse / expand / save controls for oversized bodies.
+// TestCloneMessageAndOversizedDetail checks the inspector's clone, copy and
+// save-as actions plus the collapse / expand controls for oversized bodies.
 func TestCloneMessageAndOversizedDetail(t *testing.T) {
 	p := sampleProfile()
 	st := newTestState(t, p)
@@ -705,25 +705,33 @@ func TestCloneMessageAndOversizedDetail(t *testing.T) {
 		}
 	}
 
-	// Back to messages and resend to the original partition.
+	// Back to messages: the duplicate resend entry is gone, while the copy
+	// action still works and save-as sits next to it as the single save entry.
 	if err := tt.Click("浏览消息"); err != nil {
 		t.Fatalf("back to messages: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("重发到原分区"); err != nil {
-		t.Fatalf("click resend: %v (texts=%q)", err, tt.Texts())
+	if tt.HasExactText("重发到原分区") {
+		t.Errorf("duplicate resend entry should be removed; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("复制"); err != nil {
+		t.Fatalf("click copy: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if got := d.SubTab.Peek(); got != subTabSend {
-		t.Fatalf("SubTab after resend = %d, want send", got)
+	if got, want := tt.Clipboard(), kafka.DecodeBytes(normal.Value, kafka.DecodeJSON); got != want {
+		t.Errorf("copied content = %q, want %q", got, want)
 	}
-	if got := d.SendPartition.Peek(); got != "2" {
-		t.Errorf("resend partition = %q, want 2", got)
+	if !tt.HasText("已复制当前内容") {
+		t.Errorf("copy toast missing; texts=%q", tt.Texts())
 	}
-	for _, want := range []string{"已重发到原分区", "目标：分区 2"} {
-		if !tt.HasText(want) {
-			t.Errorf("resend toast missing %q; texts=%q", want, tt.Texts())
+	saveButtons := 0
+	for _, text := range tt.Texts() {
+		if text == "另存为…" {
+			saveButtons++
 		}
+	}
+	if saveButtons != 1 {
+		t.Errorf("save-as entries = %d, want 1 (header only); texts=%q", saveButtons, tt.Texts())
 	}
 
 	// Oversized detail collapses with expand / collapse and save controls.

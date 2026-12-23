@@ -211,7 +211,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 	ui.Column().Style(fillCol).Children(func() {
 		// Header.
 		ui.Row().Style(topBar).Children(func() {
-			ui.Text(tab.Topic).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold), s.SingleLine(true)).Selectable()
+			ui.Text(tab.Topic).Style(pageTitle, s.SingleLine(true)).Selectable()
 			connectionContext(st, p)
 			ui.Text(func() string {
 				return fmt.Sprintf(tr("%d 分区 · %s 条消息"), len(d.Partitions.Get()), formatExact(topicTotal(d)))
@@ -258,13 +258,13 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 	// Delete confirmation: every environment must type the confirmation word.
 	appDialog(confirmDelete, st, func(panel ui.Element) {
 		panel.Label(tr("删除 Topic"))
-		panel.Style(s.Width(440), s.Padding(18), s.Gap(12))
-		ui.Text(tr("删除 Topic")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		panel.Style(s.Width(440), s.Padding(space4), s.Gap(space3))
+		ui.Text(tr("删除 Topic")).Style(pageTitle)
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？"), tab.Topic)).
-			Style(s.FontSize(fs(13)), s.TextColor(s.Palette.Danger)).
+			Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
 			Tooltip(tr("该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"))
 		deleteConfirmField(deleteTyped)
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return !deleteConfirmOK(deleteTyped)
@@ -282,17 +282,17 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 	needConfigTyped := p.RequiresTypedConfirm(kafka.WriteAlterTopicConfig)
 	appDialogFor(confirmConfig, st, func(diff *configDiff, panel ui.Element) {
 		panel.Label(tr("确认修改 Topic 配置"))
-		panel.Style(s.Width(560), s.Padding(18), s.Gap(12))
-		ui.Text(tr("确认保存配置变更")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		panel.Style(s.Width(560), s.Padding(space4), s.Gap(space3))
+		ui.Text(tr("确认保存配置变更")).Style(pageTitle)
 		ui.Text(tr("以下变更会立即写入 Broker；请确认目标值与来源后再继续。")).Style(hintStyle)
 		kvRow("Topic", diff.Topic)
-		ui.Box().Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.Background)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Background)).Children(func() {
 			ui.For(func() []kafka.TopicConfigChange { return diff.Changes }, func(ch kafka.TopicConfigChange) string {
 				return ch.Name
 			}, func(ch kafka.TopicConfigChange) {
-				ui.Column().Style(s.Gap(2), s.Padding(4, 0)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Text(ch.Name).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.Width(220), s.NoShrink(true))
+				ui.Column().Style(s.Gap(space0), s.Padding(4, 0)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+						ui.Text(ch.Name).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.Width(220), s.NoShrink(true))
 						pill(ch.OldSource, "")
 						if ch.Remove {
 							pill(tr("移除自定义覆盖"), "warning")
@@ -319,7 +319,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		if needConfigTyped {
 			prodConfirmField(configTyped, "Topic", diff.Topic)
 		}
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmConfig.Set(nil) })
 			ui.PrimaryButton(tr("确认保存")).Label(tr("确认保存配置变更")).Style(smallBtn).Disabled(func() bool {
 				return needConfigTyped && !typedConfirmOK(configTyped, diff.Topic)
@@ -338,12 +338,12 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 	needAddPartTyped := p.RequiresTypedConfirm(kafka.WriteAddPartitions)
 	appDialog(addPartOpen, st, func(panel ui.Element) {
 		panel.Label(tr("增加分区"))
-		panel.Style(s.Width(460), s.Padding(18), s.Gap(12))
-		ui.Text(tr("增加分区")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		panel.Style(s.Width(460), s.Padding(space4), s.Gap(space3))
+		ui.Text(tr("增加分区")).Style(pageTitle)
 		ui.Text(func() string {
 			return fmt.Sprintf(tr("当前分区数：%d；新分区数必须大于当前值，Kafka 不支持减少分区。"), len(d.Partitions.Get()))
 		}).Style(hintStyle)
-		ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Gap(space1)).Children(func() {
 			ui.Text(tr("新的分区总数")).Style(fieldLabelStyle)
 			ui.TextInput(addPartInput).Placeholder(tr("例如 6")).Label(tr("新的分区总数")).Style(s.Width(s.Fill))
 		})
@@ -351,7 +351,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 			prodConfirmField(addPartTyped, "Topic", tab.Topic)
 		}
 		errorBanner(func() string { return addPartErr.Get() })
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { addPartOpen.Set(false) })
 			ui.Button(tr("确认增加")).Style(smallBtn).Disabled(func() bool {
 				return needAddPartTyped && !typedConfirmOK(addPartTyped, tab.Topic)
@@ -378,16 +378,16 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 	needDelRecTyped := p.RequiresTypedConfirm(kafka.WriteDeleteRecords)
 	appDialog(deleteRecordsOpen, st, func(panel ui.Element) {
 		panel.Label(tr("删除记录"))
-		panel.Style(s.Width(500), s.Padding(18), s.Gap(12))
-		ui.Text(tr("删除记录")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+		panel.Style(s.Width(500), s.Padding(space4), s.Gap(space3))
+		ui.Text(tr("删除记录")).Style(pageTitle)
 		ui.Text(tr("推进 Log Start Offset · 不可恢复")).Style(hintStyle).
 			Tooltip(tr("删除 Offset 小于指定位点的记录，删除后的消息无法再被消费。"))
-		ui.Row().Style(s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
-			ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Gap(space3), s.Align(s.End), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Gap(space1)).Children(func() {
 				ui.Text(tr("目标分区")).Style(fieldLabelStyle)
 				ui.SelectNamed(deleteRecordsPart, partitionOptions(d), partitionLabel(tr("全部分区"))).Label(tr("删除记录分区")).Style(s.Width(150))
 			})
-			ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(4)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(space1)).Children(func() {
 				ui.Text(tr("删除 Offset 小于")).Style(fieldLabelStyle)
 				ui.TextInput(deleteRecordsBefore).Placeholder(tr("非负整数，例如 1000")).Label(tr("删除位点")).Style(s.Width(s.Fill))
 			})
@@ -398,7 +398,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 			prodConfirmField(deleteRecordsTyped, "Topic", tab.Topic)
 		}
 		errorBanner(func() string { return deleteRecordsErr.Get() })
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { deleteRecordsOpen.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return needDelRecTyped && !typedConfirmOK(deleteRecordsTyped, tab.Topic)
@@ -474,6 +474,10 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 	if readOnly {
 		delRecTip = tr("只读模式已开启，禁止删除记录")
 	}
+	reassignTip := tr("打开该 Topic 的分区副本重分配工作区")
+	if readOnly {
+		reassignTip = tr("只读模式已开启，禁止重分配副本")
+	}
 	// Flat page layout: the visualization, skew report and full partition
 	// table stack at their natural heights and the page scrolls, so the
 	// partition table is never squeezed or clipped when the skew report
@@ -481,7 +485,7 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
 		s.Padding(0, space4, space3, space4), s.Gap(space3)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("分区（Partitions）")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text(tr("分区（Partitions）")).Style(cardTitle)
 			ui.Text(func() string {
 				if len(d.Partitions.Get()) == 0 {
 					return tr("暂无分区")
@@ -504,10 +508,16 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 			ui.Button(tr("删除记录…")).Style(ghostBtn).Disabled(readOnly).Tooltip(delRecTip).OnClick(func() {
 				deleteRecordsOpen.Set(true)
 			})
+			ui.Button(tr("重分配副本…")).Label(tr("重分配副本")).Style(ghostBtn).Disabled(readOnly).Tooltip(reassignTip).OnClick(func() {
+				if readOnly {
+					return
+				}
+				st.OpenReassignTabFor(ui.Current(), tab.ProfileID, tab.Topic)
+			})
 			ui.Button(tr("倾斜诊断")).Style(ghostBtn).Tooltip(tr("统计各分区消息条数与磁盘大小分布，发现数据倾斜并提示可能的 Key 分布问题")).Disabled(func() bool { return d.SkewLoading.Get() }).OnClick(func() {
 				st.DiagnoseTopicSkew(ui.Current(), tab.ID)
 			})
-			ui.Show(d.SkewLoading, func() { ui.Spinner().Style(s.Width(13), s.Height(13)) })
+			ui.Show(d.SkewLoading, func() { ui.Spinner().Style(s.Width(iconMd), s.Height(iconMd)) })
 		})
 		topicVizCard(st, tab, d)
 		errorBanner(func() string { return d.SkewErr.Get() })
@@ -581,7 +591,7 @@ func skewReportCard(d *state.TopicData) {
 		}
 		ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Text(tr("分区倾斜诊断")).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
+				ui.Text(tr("分区倾斜诊断")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold))
 				pill(label, tone)
 				ui.Text(fmt.Sprintf(tr("总消息 %s · 总大小 %s · 阈值 %.1f×"),
 					formatExact(rep.TotalCount), formatBytes(rep.TotalBytes), rep.Threshold)).Style(hintStyle)
@@ -610,7 +620,7 @@ func skewReportCard(d *state.TopicData) {
 				case kafka.SkewHintMixed:
 					short = tr("Key 与大消息叠加")
 				}
-				ui.Text(short).Style(s.Width(s.Fill), s.FontSize(fs(12)), s.TextColor(s.Palette.Warning)).Tooltip(hint)
+				ui.Text(short).Style(s.Width(s.Fill), s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Warning)).Tooltip(hint)
 			}
 			if rep.BytesError != "" {
 				ui.Text(tr("未能获取分区磁盘大小，以下仅按消息条数诊断：") + rep.BytesError).Style(hintStyle)
@@ -700,13 +710,13 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(space2), s.Padding(0, space4, space4, space4)).Children(func() {
 		ui.Column().Style(cardCol).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Text(tr("配置（Configs）")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+				ui.Text(tr("配置（Configs）")).Style(cardTitle)
 				ui.Text(func() string {
 					return fmt.Sprintf(tr("共 %d 项配置"), len(d.Configs.Get()))
 				}).Style(hintStyle)
 				ui.Spacer()
 				ui.Show(d.ConfigLoading, func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(tr("加载中…")).Style(hintStyle)
 					})
@@ -748,15 +758,15 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					ui.Text(tr("没有匹配的配置项")).Style(hintStyle)
 				})
 			})
-			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(2), s.Padding(6)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(space0), s.Padding(space2)).Children(func() {
 				ui.For(filtered, func(cfg kafka.TopicConfig) string { return cfg.Name }, func(cfg kafka.TopicConfig) {
 					input, ok := d.ConfigInputs[cfg.Name]
 					if !ok {
 						return
 					}
-					ui.Column().Style(s.Gap(2), s.Padding(space2, 10), s.Radius(radiusMd), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-							ui.Text(cfg.Name).Style(s.Width(240), s.NoShrink(true), s.FontSize(fs(12)), s.FontWeight(s.Medium))
+					ui.Column().Style(s.Gap(space0), s.Padding(space2, 10), s.Radius(radiusMd), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+							ui.Text(cfg.Name).Style(s.Width(240), s.NoShrink(true), s.FontSize(fs(fontBody)), s.FontWeight(s.Medium))
 							pill(cfg.SourceLabel, configSourceTone(cfg))
 							if cfg.ReadOnly {
 								pill("ReadOnly", "warning")
@@ -790,7 +800,7 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 							})
 						})
 						ui.Show(func() bool { return d.ConfigEdit.Get() == cfg.Name }, func() {
-							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 								ui.TextInput(input).Placeholder(tr("输入新值")).Label(tr("配置值 ") + cfg.Name).Style(s.Width(420))
 								ui.Text(func() string {
 									if fb := state.TopicConfigFallback(cfg); fb != "" {
@@ -824,7 +834,7 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 									return tr("（空）")
 								}
 								return val
-							}).Style(s.FontSize(fs(12)), s.Width(s.Fill), s.BreakAll(true))
+							}).Style(s.FontSize(fs(fontBody)), s.Width(s.Fill), s.BreakAll(true))
 						})
 						if cfg.Documentation != "" {
 							ui.Text(cfg.Documentation).Style(tiny, muted, s.BreakAll(true))
@@ -886,7 +896,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
 				ui.Show(d.ScanRunning, func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(func() string {
 							pr := d.ScanProgress.Get()
@@ -905,7 +915,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					})
 				})
 				ui.Show(d.TailRunning, func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						pill(tr("实时消费中"), "success")
 						ui.Button(tr("停止")).Style(dangerBtn).OnClick(func() { st.StopTail(tab.ID) })
@@ -1107,6 +1117,27 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		}
 		return kafka.DecodeBytes(m.Value, msgMode.Get())
 	}, nil)
+	// detailContent returns the filename and text of the currently viewed
+	// detail tab, shared by the copy and save-as actions.
+	detailContent := func() (string, string) {
+		m := selMsg.Peek()
+		if m == nil {
+			return "", ""
+		}
+		base := fmt.Sprintf("%s-p%d-o%d", sanitizeFilename(d.Topic), m.Partition, m.Offset)
+		switch d.DetailTab.Peek() {
+		case state.DetailTabKey:
+			return base + "-key.txt", keyText.Peek()
+		case state.DetailTabHeaders:
+			var b strings.Builder
+			for _, h := range m.Headers {
+				fmt.Fprintf(&b, "%s=%s\n", h.Key, kafka.DecodeBytes(h.Value, kafka.DecodeText))
+			}
+			return base + "-headers.txt", b.String()
+		default:
+			return base + "-value" + detailSaveExt(msgMode.Peek()), msgText.Peek()
+		}
+	}
 
 	c := ui.Current()
 	// Find-in-detail state: every visible body text (Key / Headers / Message)
@@ -1162,7 +1193,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		// only) and copy action on the right.
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(6, space3),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-			ui.Text(tr("消息详情")).Style(s.FontSize(fs(12)), s.FontWeight(s.Semibold), muted)
+			ui.Text(tr("消息详情")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Semibold), muted)
 			ui.Segmented(d.DetailTab, "Key", "Headers", "Message").Label(tr("详情分区"))
 			ui.Spacer()
 			// The format selector is only meaningful for the message body.
@@ -1176,33 +1207,20 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 				}
 				st.CloneMessageToComposer(c, tab.ID, *m, false)
 			})
-			ui.Button(tr("重发到原分区")).Style(ghostBtn).Tooltip(tr("带入消息并固定原分区后进入发送区")).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
-				m := selMsg.Peek()
-				if m == nil {
-					return
-				}
-				st.CloneMessageToComposer(c, tab.ID, *m, true)
-			})
 			ui.Button(tr("复制")).Style(ghostBtn).Tooltip(tr("复制当前内容")).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
-				m := selMsg.Peek()
-				if m == nil {
+				if selMsg.Peek() == nil {
 					return
 				}
-				var text string
-				switch d.DetailTab.Peek() {
-				case state.DetailTabKey:
-					text = keyText.Peek()
-				case state.DetailTabHeaders:
-					var b strings.Builder
-					for _, h := range m.Headers {
-						fmt.Fprintf(&b, "%s=%s\n", h.Key, kafka.DecodeBytes(h.Value, kafka.DecodeText))
-					}
-					text = b.String()
-				default:
-					text = msgText.Peek()
-				}
+				_, text := detailContent()
 				c.WriteClipboard(text)
 				c.Toast(tr("已复制当前内容"))
+			})
+			ui.Button(tr("另存为…")).Tooltip(tr("将当前查看的内容保存为文件")).Style(ghostBtn).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
+				if selMsg.Peek() == nil {
+					return
+				}
+				name, text := detailContent()
+				saveDetailText(c, name, text)
 			})
 		})
 		ui.Dynamic(func() {
@@ -1234,7 +1252,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 					s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 					ui.Text(tr("搜索")).Style(fieldLabelStyle)
 					ui.TextInput(d.DetailFindQuery).Placeholder(tr("在消息详情中搜索定位…")).OnSubmit(func() { stepFind(1) }).
-						Label(tr("搜索消息详情")).Style(s.Width(220), s.FontSize(fs(12)))
+						Label(tr("搜索消息详情")).Style(s.Width(220), s.FontSize(fs(fontBody)))
 					ui.Button(tr("上一个")).Label(tr("上一个匹配")).Tooltip(tr("上一个匹配")).Style(ghostBtn).
 						Disabled(func() bool { return findCount.Get() == 0 }).
 						OnClick(func() { stepFind(-1) })
@@ -1263,7 +1281,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabKey }, func() {
 						detailText("Key", "accent", func() string { return fmt.Sprintf("%d B · Text", m.KeySize) }, func() string {
 							return keyText.Get()
-						}, tr("（空 Key）"), expanded, c, fmt.Sprintf("%s-p%d-o%d-key.txt", sanitizeFilename(d.Topic), m.Partition, m.Offset))
+						}, tr("（空 Key）"), expanded)
 					})
 					ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabHeaders }, func() {
 						detailHeaders(m)
@@ -1273,7 +1291,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 							return fmt.Sprintf("%d B · %s", m.ValueSize, decodeModeLabel(msgMode.Get()))
 						}, func() string {
 							return msgText.Get()
-						}, tr("（空 / tombstone）"), expanded, c, fmt.Sprintf("%s-p%d-o%d-value%s", sanitizeFilename(d.Topic), m.Partition, m.Offset, detailSaveExt(msgMode.Peek())))
+						}, tr("（空 / tombstone）"), expanded)
 					})
 				})
 				body.HighlightText(highlight)
@@ -1290,14 +1308,14 @@ const (
 
 // detailText renders one labelled, read-only text block. Bodies larger than
 // detailCollapseThreshold start collapsed and can be expanded inline or saved
-// to a file in full.
+// to a file in full from the inspector header.
 func detailText(title, tone string, summary func() string, text func() string, empty string,
-	expanded *ui.Signal[bool], c *ui.Context, saveName string) {
+	expanded *ui.Signal[bool]) {
 	ui.Column().Style(s.Width(s.Fill), s.Radius(radiusMd), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(6, space3), s.Wrap(true)).Children(func() {
 			toneDot(tone)
-			ui.Text(title).Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
+			ui.Text(title).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold))
 			ui.Show(func() bool { return len(text()) > detailCollapseThreshold }, func() {
 				ui.Button(func() string {
 					if expanded.Get() {
@@ -1307,12 +1325,6 @@ func detailText(title, tone string, summary func() string, text func() string, e
 				}).Label(tr("展开或折叠全文")).Style(ghostBtn).OnClick(func() {
 					expanded.Set(!expanded.Peek())
 				})
-			})
-			ui.Button(tr("另存为…")).Label(tr("另存为文件")).Tooltip(tr("将完整内容保存为文件")).Style(ghostBtn).
-				Disabled(func() bool { return text() == "" }).OnClick(func() {
-				if v := text(); v != "" {
-					saveDetailText(c, saveName, v)
-				}
 			})
 			ui.Spacer()
 			ui.Text(summary).Style(hintStyle)
@@ -1386,7 +1398,7 @@ func detailHeaders(m *kafka.MessageRecord) {
 		s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(6, space3)).Children(func() {
 			toneDot("warning")
-			ui.Text("Headers").Style(s.FontSize(fs(12)), s.FontWeight(s.Bold))
+			ui.Text("Headers").Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold))
 			ui.Spacer()
 			ui.Text(fmt.Sprintf(tr("%d 项 · Text"), len(m.Headers))).Style(hintStyle)
 		})
@@ -1400,9 +1412,9 @@ func detailHeaders(m *kafka.MessageRecord) {
 				if hv == "" {
 					hv = tr("(空)")
 				}
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space2), s.Padding(3, 0)).Children(func() {
-					ui.Text(h.Key).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.Width(160), s.NoShrink(true))
-					ui.Text(hv).Style(s.FontSize(fs(12)), muted, s.Grow(1), s.BreakAll(true), s.LineHeight(1.5))
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(space2), s.Padding(space1, 0)).Children(func() {
+					ui.Text(h.Key).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.Width(160), s.NoShrink(true))
+					ui.Text(hv).Style(s.FontSize(fs(fontBody)), muted, s.Grow(1), s.BreakAll(true), s.LineHeight(1.5))
 				})
 			}
 		})
@@ -1502,7 +1514,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Direction(s.Vertical), s.Padding(space4)).Children(func() {
 		ui.Column().Style(cardCol, s.Grow(1), s.MinHeight(0), s.Gap(space3)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Text(tr("发送消息")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+				ui.Text(tr("发送消息")).Style(cardTitle)
 				ui.Text(tr("目标 Topic：") + tab.Topic).Style(hintStyle)
 				if readOnly {
 					readOnlyBadge()
@@ -1512,7 +1524,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 				ui.Text(tr("只读模式已开启：发送已禁用，仍可查看或克隆消息内容")).Style(hintStyle)
 			})
 
-			ui.Row().Style(s.Gap(10), s.Align(s.End), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Gap(space3), s.Align(s.End), s.Wrap(true)).Children(func() {
 				ui.Column().Style(s.Gap(space1)).Children(func() {
 					ui.Text(tr("目标分区")).Style(fieldLabelStyle)
 					ui.SelectNamed(d.SendPartition, partitionOptions(d), partitionLabel(tr("自动分区"))).Label(tr("目标分区")).Style(s.Width(150))
@@ -1526,7 +1538,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 			ui.Column().Style(s.Gap(space1)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Key").Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendKeyEnc, keyEncodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(100), s.FontSize(fs(12)))
+					ui.SelectNamed(d.SendKeyEnc, keyEncodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(100), s.FontSize(fs(fontBody)))
 				})
 				ui.TextInput(d.SendKey).Placeholder(tr("Key（可空）；Hex 形如 0xdeadbeef；Base64 形如 aGVsbG8=")).Label("Key").Style(s.Width(s.Fill))
 			})
@@ -1536,7 +1548,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 			ui.Column().Style(s.Gap(space1), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Value").Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(100), s.FontSize(fs(12)))
+					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(100), s.FontSize(fs(fontBody)))
 					ui.Show(func() bool { return d.SendValueEnc.Get() == string(kafka.EncodingJSON) }, func() {
 						ui.Button(tr("格式化 JSON")).Label(tr("格式化 JSON")).Tooltip(tr("校验并按 2 空格缩进格式化 Value JSON")).Style(ghostBtn).OnClick(func() {
 							pretty, err := kafka.FormatJSONInput(d.SendValue.Peek())
@@ -1575,7 +1587,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 					ui.Text(tr("暂无 Header")).Style(hintStyle)
 				})
 				ui.For(d.SendHeaders, func(h state.HeaderRow) int { return h.ID }, func(h state.HeaderRow) {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 						ui.TextInput(h.Key).Placeholder("Header Key").Label("Header Key").Style(s.Width(200))
 						ui.TextInput(h.Value).Placeholder("Header Value").Label("Header Value").Style(s.Grow(1))
 						ui.Button(tr("删除")).Label(tr("删除 Header")).Style(dangerBtn).OnClick(func() {
@@ -1603,13 +1615,13 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 			hDivider()
 
 			// Batch count + send.
-			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(space3), s.Wrap(true)).Children(func() {
 				ui.Text(tr("发送条数")).Style(fieldLabelStyle)
 				ui.TextInput(d.SendCount).Label(tr("发送条数")).Style(s.Width(80))
 				ui.Text(tr("1–1000；批量时 Key / Value / Header 中的 {i} 会替换为 1..N 序号，便于造数。")).Style(hintStyle)
 				ui.Spacer()
 				ui.Show(d.Sending, func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(tr("发送中…")).Style(hintStyle)
 					})
@@ -1621,7 +1633,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 
 			// Result.
 			ui.Show(func() bool { return d.SendResult.Get() != "" }, func() {
-				ui.Text(func() string { return d.SendResult.Get() }).Style(s.FontSize(fs(12)), s.FontWeight(s.Medium), s.LineHeight(1.5))
+				ui.Text(func() string { return d.SendResult.Get() }).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.LineHeight(1.5))
 			})
 		})
 	})

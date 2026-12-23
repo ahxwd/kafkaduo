@@ -22,9 +22,9 @@ const (
 	// Throttling thresholds: write the status bar signals only when the CPU
 	// changed noticeably, memory moved by at least 256 KiB, or 10 seconds
 	// passed, so a steady idle process does not trigger reactive updates.
-	processCPUEmitDelta  = 0.5
-	processMemEmitDelta  = 256 << 10
-	processEmitMaxPeriod = 10 * time.Second
+	processCPUEmitDelta   = 0.5
+	processMemEmitDelta   = 256 << 10
+	processEmitMaxPeriod  = 10 * time.Second
 	memoryReleaseCooldown = 500 * time.Millisecond
 )
 

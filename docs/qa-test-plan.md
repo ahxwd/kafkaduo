@@ -1,6 +1,8 @@
-# KafkaDuo v0.1.6 QA 测试方案与执行清单
+# KafkaDuo v0.1.7 QA 测试方案与执行清单
 
 > 红线：所有自动化测试只使用 `kfake`、`127.0.0.1` 临时端口或 mock transport，严禁连接或写入任何真实 / 生产 Kafka 集群；测试不读取真实凭据文件。任何需要真实集群的用例一律不进入门禁。
+
+> 测试用例生成与执行规则见 [测试用例生成与发布前测试规则](qa-test-case-rules.md)：**每次发布/更新前必须按规则生成或更新 `docs/test-cases-vX.Y.Z.md` 并完成确认范围内的测试与报告**；用户也可随时触发用例生成/执行。当前版本用例文档见 [v0.1.7 测试用例](test-cases-v0.1.7.md) 与 [v0.1.7 测试报告](test-report-v0.1.7.md)。
 
 ## 1. 测试矩阵
 
@@ -25,6 +27,11 @@
 | 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改、损坏 / 截断 / 空备份恢复、空工作区与单连接恢复 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件与损坏备份回退 / 报错且不破坏现有工作区（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`、`TestRestoreRejectsCorruptedBackupPreservesState`、`TestRestoreBackupZeroAndOneConnection`） | P0 |
 | 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、全环境删除输入「确认」、prod 资源名确认、取消/断开后不写、多连接隔离、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestMultiConnectionRuntimesAreIsolated`、`TestReadOnlyBlocksKSQLWriteStatements`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
 | 性能与三端 UI | UI 渲染 + pprof | 2000 连接静态状态；平台注入 | 2000 级连接树交互；宽屏 1380 网格 1.35fr:1fr；窄屏 1040 无溢出；macOS/Windows/Linux 合并顶栏 | 顶栏与 Tab 同行；macOS 左留 64–72px、Windows/Linux 右留 138px；4px 顶边贯穿；右下四锚点不挤出（`TestSidebarRendersAtConnectionCap`、`TestGuardBorderSpansFullWindow`、`TestMergedChromeRowMacLayout`、`TestMergedChromeRowWindowsLinuxLayout`、`TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow`） | P0 |
+| Topic/分区健康检查（只读） | 白盒（kafka/state）+ UI | 临时 state / kfake；静态健康快照 | Offline / Under-replicated / Leader skew 分类与阈值边界；跨概览筛选芯片、Topics 表、侧栏徽标共享 `TopicHealthFilter`；行内展开与筛选切换隐藏 | 分类与计数一致；健康集群隐藏诊断条与筛选行；筛选联动并动态收紧高度（`kafka/health_topics_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`） | P0 |
+| Broker Controller 标记 | 白盒（kafka/state）+ UI | 临时 state；通知中心 | Controller 标记；首次基线不误报；刷新变更按 Seq 去重并写通知中心；断开重连重置基线 | 标记准确；仅变更产生一条通知；多连接基线隔离（`state/v019_features_test.go`、`ui/v019_features_test.go`） | P0 |
+| LogDirs 磁盘目录分析（只读） | 白盒（kafka/state）+ UI | kfake；shard 失败注入；临时 state | 健康/旧版本合集；部分 Broker 失败保留其余目录；Broker 过滤、路径搜索、使用率/大小/分区/Broker 排序；动态高度与窄窗上限；刷新失败提示与容量未知占位 | 部分失败有警告且数据可用；未知 Usage 恒排最后；失败提示不隐藏旧数据；容量未知显示 `-`（`kafka/logdirs_test.go`、`state/v019_features_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`） | P0 |
+| 分区副本重分配（高危写） | 白盒（kafka/state）+ UI + kfake 集成 | kfake 3 Broker；临时 state；UI 点击确认框 | 矩阵草稿与 RF 固定校验；预览/重置；只读 UI+state+GuardWrite 三重拦截；prod 输入 Topic 名；轮询与取消确认；执行中锁定上下文；关闭/驱逐丢弃迟到回调；多连接隔离 | 非法目标被拒；只读无写请求；prod 未输入不可执行；回调按 opGen 丢弃；状态按连接隔离（`kafka/reassignment_test.go`、`state/v019_features_test.go`、`state/v017_qa_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`） | P0 |
+| v0.1.7 修复回归 | 自动化 + UI | 临时 store / 模拟 host | 缺失英文 key；I18n 覆盖率；Windows 更新脚本环境变量与 `/D` 参数；侧栏锚点注册表；消息详情另存为；令牌与折叠高度；1040/1440 布局 | 全部回归通过（`ui/v017_qa_regression_test.go`、`i18n/catalog_coverage_test.go`、`update/install_test.go`、`ui/sidebar_anchor_test.go`、`ui/design_tokens_test.go`） | P0 |
 
 ## 2. 护栏防绕过矩阵
 
@@ -35,8 +42,17 @@
 | `prod` 资源名确认 | 非 prod 或 prod 未输入精确资源名；不同写操作类别 | 仅 prod 且删除 Topic/改配置/加分区/删记录/重置 Offset/删组/改 ACL 需精确资源名；dev 不要求 | `kafka/v014_test.go: TestEnvAndReadOnlyGuards`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
 | 批量治理高风险确认 | 批量关闭只读 / 强制设为 prod 只点预览不点二次确认；清理只读或 prod 连接；模板合并试图改写凭据 / 护栏标记 | 预览后必须再次点击「确认高风险修改 / 确认高风险清理」才持久化；模板合并保留现有 ID、名称、文件夹、环境 / 只读标记与已保存凭据；模板导出 / 导入剔除全部凭据 | `ui/governance_test.go: TestGovernanceBatchEditRequiresProdAndUnlockConfirmation`、`TestGovernanceInvalidCleanupFlow`；`state/batch_governance_test.go`；`state/templates_governance_test.go: TestExportTemplateStripsEveryCredential`、`TestTemplateImportStripsEmbeddedCredentials` |
 | 取消 / 断开 / 切连接后的延迟写 | 取消批量连接后旧回调回写；断开后调用删除；重连后旧请求回包 | 旧回调按 context generation 丢弃；断开后写方法直接返回；只读/断开状态不触达 broker | `state/folder_connect_test.go: TestConnectFolderCancelStopsQueuedAndInFlight`；`state/fetch_state_test.go: TestFetchMessagesCancelResetsStateAndGoroutines`；`state/audit_test.go: TestReconnectResetsInFlightFlags`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 副本重分配护栏 | 只读直接调用执行/取消；prod 未输入 Topic 名称；执行中切换 Topic / 关闭 Tab / 驱逐 | UI 禁用且在 state 与 kafka `GuardWrite` 再次拦截；prod 要求精确输入 Topic 名；进行中锁定上下文并按代际丢弃迟到回调 | `state/v019_features_test.go`、`state/v017_qa_test.go`、`kafka/reassignment_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go` |
 
 ## 3. 新增 / 更新测试文件清单
+
+**新增（v0.1.7）**
+
+- `kafka/health_topics.go`、`kafka/logdirs.go`、`kafka/reassignment.go` 及对应 `*_test.go`：Topic 健康分类、LogDirs 采集/过滤/排序、副本重分配计划/预览/执行/取消/轮询。
+- `state/health_extras.go`、`state/logdirs.go`、`state/reassign.go`、`state/v019_features_test.go`、`state/v017_qa_test.go`：按连接隔离的 Controller 变更检测、LogDirs 状态、重分配工作区状态与护栏/忙锁/代际测试。
+- `ui/logdirs_view.go`、`ui/reassign_view.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`：LogDirs 分析页、副本重分配工作区、健康诊断条/筛选/侧栏徽标/Controller 标记/磁盘卡下钻及修复回归测试。
+- `ui/design_tokens_test.go`：设计令牌与折叠卡片高度门禁。
+- `docs/test-cases-v0.1.7.md`、`docs/test-report-v0.1.7.md`：本版用例与测试报告/缺陷清单。
 
 **新增（v0.1.6 阶段三 / 四）**
 
@@ -130,3 +146,4 @@ go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms
 4. `TestSidebarRendersAtConnectionCap` 首帧 >10s 或稳态帧均 >500ms；`pprof` 显示单帧内新增无界分配或 2000 连接下内存持续增长。
 5. 任何测试连接真实 / 生产 Kafka、写入真实凭据，或护栏矩阵（只读、删除确认、prod 确认、断开/取消不写）出现绕过。
 6. 状态栏最右四锚点在 1040px 窄窗或模态弹窗下被挤出视口 / 不可点击；窗口控制按钮、新建连接与折叠图标未对齐；4px 警戒线未位于右侧工作区顶部或与窗口按钮重叠；侧栏收起仍可新建文件夹。
+7. 发布（打 tag / 发布更新）前未按《测试用例生成与发布前测试规则》生成或更新 `docs/test-cases-vX.Y.Z.md`、未完成确认范围内测试与测试报告/缺陷清单（用户明确豁免的除外）。

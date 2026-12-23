@@ -20,12 +20,14 @@ import (
 // rows fold away before the workspace or status anchors get squeezed.
 
 const (
-	// tableFitChrome is the header row plus divider and table box border that
-	// sits above the data rows (matches the 49px frame used by the partition
-	// watermarks table with 30px rows).
-	tableFitChrome float32 = 49
-	// tableFitMin is the smallest comfortable table box (header + one row).
-	tableFitMin float32 = 82
+	// tableFitChrome is the frame above the data rows: MyGo's 32 DIP table
+	// header + its 1 DIP divider + the 1 DIP top/bottom box border. Keeping
+	// this exact means a short table ends right after its last row instead of
+	// leaving a blank strip inside the box.
+	tableFitChrome float32 = 32 + 1 + 2
+	// tableFitMin is the smallest comfortable table box (header + one 30 DIP
+	// row).
+	tableFitMin float32 = tableFitChrome + 30
 	// narrowWindowWidth is the width below which secondary rows fold sooner.
 	narrowWindowWidth float32 = 1180
 	// overviewCardMaxRows caps the overview tables on wide windows.

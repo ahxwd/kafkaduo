@@ -64,29 +64,31 @@ func NormalizeEnv(v string) string {
 type WriteOp string
 
 const (
-	WriteCreateTopic       WriteOp = "create_topic"
-	WriteDeleteTopic       WriteOp = "delete_topic"
-	WriteAlterTopicConfig  WriteOp = "alter_topic_config"
-	WriteAddPartitions     WriteOp = "add_partitions"
-	WriteDeleteRecords     WriteOp = "delete_records"
-	WriteSendMessage       WriteOp = "send_message"
-	WriteResetGroupOffsets WriteOp = "reset_group_offsets"
-	WriteDeleteGroup       WriteOp = "delete_group"
-	WriteModifyACL         WriteOp = "modify_acl"
-	WriteKSQL              WriteOp = "ksql_write"
+	WriteCreateTopic        WriteOp = "create_topic"
+	WriteDeleteTopic        WriteOp = "delete_topic"
+	WriteAlterTopicConfig   WriteOp = "alter_topic_config"
+	WriteAddPartitions      WriteOp = "add_partitions"
+	WriteDeleteRecords      WriteOp = "delete_records"
+	WriteSendMessage        WriteOp = "send_message"
+	WriteResetGroupOffsets  WriteOp = "reset_group_offsets"
+	WriteDeleteGroup        WriteOp = "delete_group"
+	WriteModifyACL          WriteOp = "modify_acl"
+	WriteKSQL               WriteOp = "ksql_write"
+	WriteReassignPartitions WriteOp = "reassign_partitions"
 )
 
 var writeOpLabels = map[WriteOp]string{
-	WriteCreateTopic:       "创建 Topic",
-	WriteDeleteTopic:       "删除 Topic",
-	WriteAlterTopicConfig:  "修改 Topic 配置",
-	WriteAddPartitions:     "增加分区",
-	WriteDeleteRecords:     "删除记录",
-	WriteSendMessage:       "发送消息",
-	WriteResetGroupOffsets: "修改消费组 Offset",
-	WriteDeleteGroup:       "删除消费组",
-	WriteModifyACL:         "修改 ACL 权限",
-	WriteKSQL:              "执行 ksqlDB 写命令",
+	WriteCreateTopic:        "创建 Topic",
+	WriteDeleteTopic:        "删除 Topic",
+	WriteAlterTopicConfig:   "修改 Topic 配置",
+	WriteAddPartitions:      "增加分区",
+	WriteDeleteRecords:      "删除记录",
+	WriteSendMessage:        "发送消息",
+	WriteResetGroupOffsets:  "修改消费组 Offset",
+	WriteDeleteGroup:        "删除消费组",
+	WriteModifyACL:          "修改 ACL 权限",
+	WriteKSQL:               "执行 ksqlDB 写命令",
+	WriteReassignPartitions: "重分配副本",
 }
 
 // WriteOpLabel returns the short Chinese label of a write operation.
@@ -121,7 +123,7 @@ func (p ClusterProfile) RequiresTypedConfirm(op WriteOp) bool {
 	switch op {
 	case WriteDeleteTopic, WriteAlterTopicConfig, WriteAddPartitions,
 		WriteDeleteRecords, WriteResetGroupOffsets, WriteDeleteGroup,
-		WriteModifyACL:
+		WriteModifyACL, WriteReassignPartitions:
 		return true
 	}
 	return false

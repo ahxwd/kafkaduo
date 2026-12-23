@@ -32,7 +32,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 
 	ui.Column().Style(fillCol).Children(func() {
 		ui.Row().Style(topBar).Children(func() {
-			ui.Text(tr("集群概览")).Style(s.FontSize(fs(16)), s.FontWeight(s.Bold))
+			ui.Text(tr("集群概览")).Style(pageTitle)
 			ui.Text(profileTopTitle(st, p)).Style(small, muted, s.SingleLine(true), s.MaxWidth(260)).Tooltip(profileTooltipText(p))
 			envBadge(p)
 			ui.Dynamic(func() {
@@ -53,16 +53,16 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 		})
 
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
-			healthCard(st)
+			healthCard(st, tab.ProfileID)
 			resourceCard(st)
 			// Disk/log directories and the Brokers table share a responsive
 			// 1.35fr : 1fr grid on wide windows and stack on narrow ones.
-			overviewGrid(st)
+			overviewGrid(st, tab.ProfileID)
 			topicsCard(st, tab)
 
 			// Connection summary.
 			ui.Column().Style(cardCol).Children(func() {
-				ui.Text(tr("连接信息")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+				ui.Text(tr("连接信息")).Style(cardTitle)
 				kvRow(tr("连接名称"), p.Name)
 				kvRow("client.id", p.ClientID)
 				kvRow(tr("Kafka 版本"), p.EffectiveKafkaVersion())
@@ -101,7 +101,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			// Effective config preview.
 			ui.Column().Style(cardCol).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-					ui.Text(tr("生效配置预览")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+					ui.Text(tr("生效配置预览")).Style(cardTitle)
 					ui.Text(tr("密码已脱敏")).Style(hintStyle).Tooltip(tr("优先级：默认基线 → 扩展属性 → 表单字段 → 显式 client.id"))
 					ui.Spacer()
 					ui.Button(tr("复制 JSON")).Style(smallBtn).OnClick(func() {
@@ -110,7 +110,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 					})
 				})
 				ui.Box().Style(insetBox).Children(func() {
-					ui.Column().Style(s.Gap(3)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
 						for _, e := range eff.Entries {
 							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 								ui.Text(e.Key).Style(s.Width(210), s.NoShrink(true), small)
@@ -133,10 +133,10 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 }
 
 // healthCard shows the protocol-derived cluster health summary and issues.
-func healthCard(st *state.AppState) {
+func healthCard(st *state.AppState, profileID string) {
 	ui.Column().Style(cardCol).Label("card:health").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("集群健康")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集"))
+			ui.Text(tr("集群健康")).Style(cardTitle).Tooltip(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -167,7 +167,7 @@ func healthCard(st *state.AppState) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				pill(h.StatusLabel, clusterHealthTone(h.Status))
 				ui.Text(fmt.Sprintf(tr("健康评分 %d / 100"), h.Score)).
-					Style(s.FontSize(fs(13)), s.FontWeight(s.Bold), s.TextColor(toneColor(clusterHealthTone(h.Status))))
+					Style(cardTitle, s.TextColor(toneColor(clusterHealthTone(h.Status))))
 				ui.Text(tr("采集于 ")+h.CheckedAt.Local().Format("15:04:05")).Style(tiny, muted)
 				if h.ClusterID != "" {
 					ui.Text("Cluster "+h.ClusterID).Style(tiny, muted, s.SingleLine(true))
@@ -224,9 +224,144 @@ func healthCard(st *state.AppState) {
 					}
 				})
 			} else {
-				ui.Text(tr("无异常")).Style(s.FontSize(fs(12)), s.TextColor(s.Palette.Success)).Tooltip(tr("所有分区均有 Leader 且 ISR 完整，未发现异常。"))
+				ui.Text(tr("无异常")).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success)).Tooltip(tr("所有分区均有 Leader 且 ISR 完整，未发现异常。"))
+			}
+
+			// Topic / partition health diagnostic strip: only rendered once a
+			// health snapshot classified topics and at least one anomaly exists,
+			// so healthy or sparse data keeps the card compact.
+			if len(h.TopicHealth) > 0 && (h.AnomalyTopicCount() > 0 || h.AnomalyPartitionCount() > 0) {
+				topicHealthStrip(st, profileID, h)
 			}
 		})
+	})
+}
+
+// healthForProfile returns the health snapshot of one profile. The active
+// profile falls back to the mirrored view signal so direct writes to the
+// legacy signal (tests, restored state) stay visible.
+func healthForProfile(st *state.AppState, profileID string) *kafka.ClusterHealth {
+	if rt := st.Runtime(profileID); rt != nil {
+		if h := rt.Health.Get(); h != nil {
+			return h
+		}
+	}
+	if st.ActiveProfileID.Get() == profileID {
+		return st.Health.Get()
+	}
+	return nil
+}
+
+// topicAnomalyKindLabel is the short localized label of one anomaly category.
+func topicAnomalyKindLabel(kind string) string {
+	switch kind {
+	case kafka.TopicAnomalyOffline:
+		return tr("离线")
+	case kafka.TopicAnomalyUnderReplicated:
+		return tr("副本不足")
+	case kafka.TopicAnomalyLeaderSkew:
+		return tr("Leader 倾斜")
+	default:
+		return kind
+	}
+}
+
+// topicHealthTooltip summarizes the anomaly counters of one topic.
+func topicHealthTooltip(th kafka.TopicHealth) string {
+	parts := make([]string, 0, 3)
+	if th.Offline > 0 {
+		parts = append(parts, fmt.Sprintf(tr("Offline %d"), th.Offline))
+	}
+	if th.UnderReplicated > 0 {
+		parts = append(parts, fmt.Sprintf(tr("Under-replicated %d"), th.UnderReplicated))
+	}
+	if th.LeaderSkew > 0 {
+		parts = append(parts, fmt.Sprintf(tr("Leader skew %d"), th.LeaderSkew))
+	}
+	if len(parts) == 0 {
+		return tr("无异常")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// topicHealthTone picks the semantic tone of a topic's anomaly summary.
+func topicHealthTone(th kafka.TopicHealth) string {
+	switch {
+	case th.Offline > 0:
+		return "danger"
+	case th.UnderReplicated > 0 || th.LeaderSkew > 0:
+		return "warning"
+	default:
+		return ""
+	}
+}
+
+// filteredTopicSummaries applies the shared health filter to the topic list.
+// An empty filter (or an unloaded health snapshot) keeps every topic.
+func filteredTopicSummaries(all []kafka.TopicSummary, h *kafka.ClusterHealth, filter string) []kafka.TopicSummary {
+	if filter == "" || h == nil {
+		return all
+	}
+	out := make([]kafka.TopicSummary, 0, len(all))
+	for _, t := range all {
+		if th, ok := h.TopicHealthFor(t.Name); ok && th.MatchesFilter(filter) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// topicHealthStrip renders the diagnostic strip inside the health card:
+// clickable anomaly counters that drive the shared Topics filter plus the
+// anomalous topic shortcuts that open the reassignment workspace with context.
+func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHealth) {
+	filter := st.TopicHealthFilterFor(profileID)
+	cur := filter.Get()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(space1), s.Padding(space1, 0)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Wrap(true)).Children(func() {
+			ui.Text(tr("Topic 健康")).Style(small, s.FontWeight(s.Medium), s.NoShrink(true)).Tooltip(tr("统计 Offline / Under-replicated / Leader skew，点击筛选下方 Topics 列表"))
+			for _, kind := range []string{kafka.TopicAnomalyOffline, kafka.TopicAnomalyUnderReplicated, kafka.TopicAnomalyLeaderSkew} {
+				n := h.AnomalyCount(kind)
+				label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), n)
+				btnStyle := ghostBtn
+				if cur == kind {
+					btnStyle = smallBtn
+				}
+				k := kind
+				ui.Button(label).Label(label).Style(btnStyle).Tooltip(tr("点击按该异常筛选下方 Topics（再次点击清除）")).OnClick(func() {
+					if filter.Peek() == k {
+						filter.Set("")
+					} else {
+						filter.Set(k)
+					}
+				})
+			}
+			if cur != "" {
+				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(ghostBtn).OnClick(func() {
+					filter.Set("")
+				})
+			}
+		})
+		topics := h.AnomalousTopics("")
+		shown := topics
+		if len(shown) > 6 {
+			shown = shown[:6]
+		}
+		if len(shown) > 0 {
+			ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Wrap(true)).Children(func() {
+				ui.Text(tr("异常 Topic")).Style(tiny, muted, s.NoShrink(true))
+				for _, th := range shown {
+					th := th
+					ui.Button(th.Topic).Label(tr("打开该 Topic 的副本重分配：") + th.Topic).Style(ghostBtn).
+						Tooltip(topicHealthTooltip(th) + " · " + tr("点击打开副本重分配")).OnClick(func() {
+						st.OpenReassignTabFor(ui.Current(), profileID, th.Topic)
+					})
+				}
+				if rest := len(topics) - len(shown); rest > 0 {
+					ui.Text(fmt.Sprintf(tr("共 %d 个异常 Topic"), len(topics))).Style(tiny, muted)
+				}
+			})
+		}
 	})
 }
 
@@ -248,7 +383,7 @@ func resourceCard(st *state.AppState) {
 func resourceCardBody(st *state.AppState) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("资源监控")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("CPU · 内存 · 磁盘 IO · 网络"))
+			ui.Text(tr("资源监控")).Style(cardTitle).Tooltip(tr("CPU · 内存 · 磁盘 IO · 网络"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -350,7 +485,7 @@ func resourceCardBody(st *state.AppState) {
 
 			if m.PerBroker && len(m.Brokers) > 0 {
 				ui.Box().Style(insetBox).Children(func() {
-					ui.Column().Style(s.Gap(3)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
 						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
 							gridCell("Broker", 56, true)
 							gridCell("CPU", 90, true)
@@ -386,12 +521,12 @@ func resourceCardBody(st *state.AppState) {
 
 // overviewGrid lays out the disk/log-directory card and the Brokers table
 // side by side on wide windows (1.35fr : 1fr) and stacks them when narrow.
-func overviewGrid(st *state.AppState) {
+func overviewGrid(st *state.AppState, profileID string) {
 	ui.Dynamic(func() {
 		width := ui.Current().Size().Get().Width
 		if width < 1340 {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(space3), s.MinWidth(0)).Children(func() {
-				diskCard(st, false)
+				diskCard(st, profileID, false)
 				brokerListCard(st, false)
 			})
 			return
@@ -400,7 +535,7 @@ func overviewGrid(st *state.AppState) {
 			s.Width(s.Fill), s.MinWidth(0), s.Gap(space3),
 			s.Columns(s.Tracks(s.Fr(1.35).Min(300), s.Fr(1).Min(240))),
 		).Children(func() {
-			diskCard(st, true)
+			diskCard(st, profileID, true)
 			brokerListCard(st, true)
 		})
 	})
@@ -416,7 +551,7 @@ func brokerListCard(st *state.AppState, compact bool) {
 	}
 	ui.Column().Style(style).Label("card:brokers").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-			ui.Text("Brokers").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text("Brokers").Style(cardTitle)
 			ui.Text(func() string {
 				return fmt.Sprintf("(%d)", len(st.Brokers.Get()))
 			}).Style(hintStyle)
@@ -464,7 +599,7 @@ func brokerListCard(st *state.AppState, compact bool) {
 							}
 						case 4:
 							if b.IsController {
-								ui.Text("Controller").Style(small, s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
+								pill("Controller", "accent")
 							} else {
 								ui.Text("-").Style(small, muted)
 							}
@@ -503,14 +638,14 @@ func brokerListCard(st *state.AppState, compact bool) {
 }
 
 // diskCard shows log directory sizes and volume capacity per broker.
-func diskCard(st *state.AppState, compact bool) {
+func diskCard(st *state.AppState, profileID string, compact bool) {
 	style := cardCol
 	if compact {
 		style = s.Of(style, s.MinWidth(0), s.AlignSelf(s.Start))
 	}
 	ui.Column().Style(style).Label("card:disk").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("磁盘与日志目录")).Style(s.FontSize(fs(13)), s.FontWeight(s.Bold)).Tooltip(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+"))
+			ui.Text(tr("磁盘与日志目录")).Style(cardTitle).Tooltip(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+"))
 			ui.Spacer()
 			ui.Dynamic(func() {
 				h := st.Health.Get()
@@ -519,6 +654,9 @@ func diskCard(st *state.AppState, compact bool) {
 				}
 				ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(h.Dirs), formatBytes(h.Disk.LogBytes))).Style(hintStyle)
 			})
+			ui.Button(tr("查看全部目录")).Label(tr("打开日志目录分析")).Tooltip(tr("下钻查看全部日志目录，支持按 Broker 过滤、路径搜索与占用排序")).Style(ghostBtn).OnClick(func() {
+				st.OpenLogDirsTabFor(ui.Current(), profileID)
+			})
 		})
 		ui.Dynamic(func() {
 			h := st.Health.Get()
@@ -526,7 +664,9 @@ func diskCard(st *state.AppState, compact bool) {
 				ui.Text(tr("暂无数据")).Style(hintStyle)
 				return
 			}
-			if h.LogDirsErr != "" {
+			if h.LogDirsPartial && len(h.FailedLogDirBrokers) > 0 {
+				infoBanner(fmt.Sprintf(tr("部分 Broker 日志目录采集失败：%s（其余目录仍可查看）"), joinInts(h.FailedLogDirBrokers)), "warning")
+			} else if h.LogDirsErr != "" {
 				if h.LogDirsUnsupported {
 					infoBanner(h.LogDirsErr, "info")
 				} else {
@@ -576,7 +716,7 @@ func diskCard(st *state.AppState, compact bool) {
 				dirMin = 96
 			}
 			ui.Box().Style(insetBox).Children(func() {
-				ui.Column().Style(s.Gap(3)).Children(func() {
+				ui.Column().Style(s.Gap(space1)).Children(func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(gap)).Children(func() {
 						gridCell("Broker", brokerW, true)
 						gridCell(tr("目录"), 0, true)
@@ -587,7 +727,13 @@ func diskCard(st *state.AppState, compact bool) {
 						gridCell(tr("分区"), partsW, true)
 						gridCell(tr("状态"), stateW, true)
 					})
-					for _, d := range h.Dirs {
+					// The overview card is a dynamic-height summary: long directory
+					// lists are capped and the full table lives in the drill-down tab.
+					dirs := h.Dirs
+					if maxDirs := fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow); len(dirs) > maxDirs {
+						dirs = dirs[:maxDirs]
+					}
+					for _, d := range dirs {
 						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(gap)).Children(func() {
 							gridCell(fmt.Sprintf("%d", d.Broker), brokerW, false)
 							ui.Text(d.Dir).Style(small, s.Grow(1), s.MinWidth(dirMin), s.SingleLine(true)).Tooltip(d.Dir)
@@ -612,6 +758,9 @@ func diskCard(st *state.AppState, compact bool) {
 							}
 						})
 					}
+					if len(h.Dirs) > len(dirs) {
+						ui.Text(fmt.Sprintf(tr("仅显示前 %d 个目录，共 %d 个 · 点击“查看全部目录”下钻"), len(dirs), len(h.Dirs))).Style(hintStyle)
+					}
 				})
 			})
 		})
@@ -622,9 +771,12 @@ func diskCard(st *state.AppState, compact bool) {
 // lives right of the refresh button so it is discoverable in one place, while
 // the dialog prefills the configured cluster default parameters.
 func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
+	profileID := tab.ProfileID
+	filterSig := st.TopicHealthFilterFor(profileID)
+	expandedTopic := ui.NewSignal("")
 	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:topics").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text("Topics").Style(s.FontSize(fs(13)), s.FontWeight(s.Bold))
+			ui.Text("Topics").Style(cardTitle)
 			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle).
 				Tooltip(tr("点击行可打开 Topic 详情"))
 			ui.Spacer()
@@ -641,21 +793,70 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				}
 			})
 		})
+		// Anomaly filter chips only appear when the health snapshot classified
+		// topics, so healthy or sparse data keeps the card height unchanged.
+		ui.Dynamic(func() {
+			h := healthForProfile(st, profileID)
+			if h == nil || len(h.TopicHealth) == 0 {
+				return
+			}
+			filter := filterSig.Get()
+			// Healthy clusters keep the card compact: the filter row appears
+			// only with anomalies (or while clearing a stale active filter).
+			if h.AnomalyTopicCount() == 0 && filter == "" {
+				return
+			}
+			ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Wrap(true)).Children(func() {
+				ui.Text(tr("健康筛选")).Style(tiny, muted, s.NoShrink(true))
+				for _, kind := range []string{kafka.TopicAnomalyOffline, kafka.TopicAnomalyUnderReplicated, kafka.TopicAnomalyLeaderSkew} {
+					label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), h.AnomalyCount(kind))
+					btnStyle := ghostBtn
+					if filter == kind {
+						btnStyle = smallBtn
+					}
+					k := kind
+					ui.Button(label).Label(tr("按异常筛选 Topics：") + label).Style(btnStyle).
+						Tooltip(tr("只显示该异常的 Topic（再次点击清除）")).OnClick(func() {
+						if filterSig.Peek() == k {
+							filterSig.Set("")
+						} else {
+							filterSig.Set(k)
+						}
+					})
+				}
+				if filter != "" {
+					ui.Text(tr("已按 ")+topicAnomalyKindLabel(filter)+tr(" 过滤")).Style(tiny, muted)
+					ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(ghostBtn).OnClick(func() {
+						filterSig.Set("")
+					})
+				}
+			})
+		})
 		errorBanner(func() string { return st.TopicsError.Get() })
 		ui.Show(func() bool { return len(st.Topics.Get()) == 0 }, func() {
 			ui.Text(tr("暂无 Topic")).Style(hintStyle)
 		})
 		ui.Show(func() bool { return len(st.Topics.Get()) > 0 }, func() {
 			ui.Dynamic(func() {
-				height := fitTableHeight(len(st.Topics.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
+				all := st.Topics.Get()
+				h := healthForProfile(st, profileID)
+				filter := filterSig.Get()
+				rows := filteredTopicSummaries(all, h, filter)
+				if len(rows) == 0 {
+					ui.Text(tr("没有匹配的 Topic")).Style(hintStyle).Tooltip(tr("清除异常筛选后可查看全部 Topic"))
+					return
+				}
+				expanded := expandedTopic.Get()
+				height := fitTableHeight(len(rows), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 					cols := []ui.TableColumn{
 						{Title: "Topic", Width: 0},
-						{Title: tr("分区"), Width: 84, Align: s.End},
-						{Title: tr("消息数"), Width: 120, Align: s.End},
-						{Title: tr("类型"), Width: 84},
+						{Title: tr("分区"), Width: 64, Align: s.End},
+						{Title: tr("消息数"), Width: 104, Align: s.End},
+						{Title: tr("类型"), Width: 72},
+						{Title: tr("健康"), Width: 92},
 					}
-					tbl := ui.Table(st.Topics, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
+					tbl := ui.Table(func() []kafka.TopicSummary { return rows }, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
 						switch col {
 						case 0:
 							ui.Text(t.Name).Style(small, s.SingleLine(true))
@@ -669,6 +870,25 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 							} else {
 								ui.Text(tr("普通")).Style(small, muted, s.NoWrap(true))
 							}
+						case 4:
+							var th kafka.TopicHealth
+							var has bool
+							if h != nil {
+								th, has = h.TopicHealthFor(t.Name)
+							}
+							if !has || !th.HasAnomaly() {
+								ui.Text("-").Style(small, muted)
+								return
+							}
+							label := fmt.Sprintf(tr("%d 异常"), th.AnomalyCount())
+							ui.Button(label).Label(tr("展开或收起异常分区 ") + t.Name).Style(ghostBtn).
+								Tooltip(topicHealthTooltip(th) + " · " + tr("点击展开或收起异常分区")).OnClick(func() {
+								if expandedTopic.Peek() == t.Name {
+									expandedTopic.Set("")
+								} else {
+									expandedTopic.Set(t.Name)
+								}
+							})
 						}
 					}).RowHeight(30).Label(tr("Topic 列表")).Style(s.Grow(1), s.MinHeight(0))
 					tbl.Rows.Selectable()
@@ -677,6 +897,61 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 							st.SetActiveProfile(ui.Current(), p.ID)
 						}
 						st.OpenTopicTab(ui.Current(), t.Name)
+					})
+				})
+				// Inline anomaly detail of the expanded topic (only anomalies
+				// matching the active health filter are listed).
+				if expanded == "" || h == nil {
+					return
+				}
+				th, ok := h.TopicHealthFor(expanded)
+				if !ok || !th.HasAnomaly() {
+					return
+				}
+				// Never keep an inline detail of a topic that the active
+				// filter (or a refresh) hid from the table above.
+				if !th.MatchesFilter(filter) {
+					return
+				}
+				visible := false
+				for _, t := range rows {
+					if t.Name == expanded {
+						visible = true
+						break
+					}
+				}
+				if !visible {
+					return
+				}
+				list := th.AnomaliesFor(filter)
+				if len(list) == 0 {
+					list = th.AnomaliesFor("")
+				}
+				ui.Box().Style(insetBox, s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Gap(space1)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+							ui.Text(fmt.Sprintf(tr("%s 异常分区（%d）"), expanded, len(list))).Style(small, s.FontWeight(s.Medium))
+							ui.Spacer()
+							ui.Button(tr("重分配副本…")).Label(tr("重分配副本")).Style(ghostBtn).Tooltip(tr("打开该 Topic 的副本重分配")).OnClick(func() {
+								st.OpenReassignTabFor(ui.Current(), profileID, expanded)
+							})
+						})
+						for _, a := range list {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+								ui.Text(fmt.Sprintf("P%d", a.Partition)).Style(small, s.FontWeight(s.Medium), s.Width(44), s.NoShrink(true))
+								ui.Text(fmt.Sprintf(tr("Leader %d · 副本 %s · ISR %s"), a.Leader, joinInts(a.Replicas), joinInts(a.ISR))).Style(hintStyle)
+								if a.Offline {
+									pill(tr("离线"), "danger")
+								}
+								if a.UnderReplicated {
+									pill(tr("副本不足"), "warning")
+								}
+								if a.LeaderSkew {
+									pill(tr("Leader 倾斜"), "warning")
+								}
+								ui.Text(a.Detail).Style(hintStyle, s.Grow(1), s.MinWidth(140))
+							})
+						}
 					})
 				})
 			})
@@ -692,11 +967,11 @@ func statTile(label, value, sub, tone string) {
 		valueColor = toneColor(tone)
 	}
 	ui.Column().Style(
-		s.Grow(1), s.MinWidth(150), s.Padding(space2, space3), s.Gap(2), s.Radius(radiusMd),
+		s.Grow(1), s.MinWidth(150), s.Padding(space2, space3), s.Gap(space0), s.Radius(radiusMd),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	).Children(func() {
 		ui.Text(label).Style(tiny, muted, s.NoWrap(true))
-		ui.Text(value).Style(s.FontSize(fs(18)), s.FontWeight(s.Bold), s.TextColor(valueColor), s.NoWrap(true))
+		ui.Text(value).Style(pageTitle, s.TextColor(valueColor), s.NoWrap(true))
 		if sub != "" {
 			ui.Text(sub).Style(tiny, muted, s.NoWrap(true))
 		}
@@ -722,7 +997,7 @@ func infoBanner(text, tone string) {
 		s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 		s.Background(color.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.35)),
 	).Children(func() {
-		ui.Text(text).Style(s.FontSize(fs(12)), s.TextColor(color), s.LineHeight(1.5), s.BreakAll(true))
+		ui.Text(text).Style(s.FontSize(fs(fontBody)), s.TextColor(color), s.LineHeight(1.5), s.BreakAll(true))
 	})
 }
 
