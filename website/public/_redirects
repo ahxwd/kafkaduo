@@ -2,7 +2,5 @@
 /download  https://github.com/ahxwd/kafkaduo/releases/latest  302
 /releases  https://github.com/ahxwd/kafkaduo/releases         302
 /github    https://github.com/ahxwd/kafkaduo                 302
-/guide     https://kafkaduo.pages.dev/zh/docs.html                   302
-/docs      /docs.html                                             301
-/zh/docs   /zh/docs.html                                         301
+/guide     https://kafkaduo.pages.dev/zh/docs                            302
 /cn        /zh/                                                302

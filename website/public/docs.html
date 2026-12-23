@@ -14,12 +14,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="KafkaDuo User Guide — Connections, Health Checks, LogDirs and Partition Reassignment">
   <meta property="og:description" content="Step-by-step KafkaDuo user guide: connections, cluster overview and health checks, Topic partitions, messages, consumer groups, ACLs, ksqlDB, batch governance, settings, backups, LogDirs analysis and partition reassignment.">
-  <meta property="og:url" content="https://kafkaduo.pages.dev/docs.html">
+  <meta property="og:url" content="https://kafkaduo.pages.dev/docs">
   <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
-  <link rel="canonical" href="https://kafkaduo.pages.dev/docs.html">
-  <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs.html">
-  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs.html">
+  <link rel="canonical" href="https://kafkaduo.pages.dev/docs">
+  <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs">
+  <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs">
+  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -33,8 +33,8 @@
   "headline": "KafkaDuo User Guide — Connections, Health Checks, LogDirs and Partition Reassignment",
   "description": "Step-by-step KafkaDuo user guide: connections, cluster overview and health checks, Topic partitions, messages, consumer groups, ACLs, ksqlDB, batch governance, settings, backups, LogDirs analysis and partition reassignment.",
   "inLanguage": "en",
-  "url": "https://kafkaduo.pages.dev/docs.html",
-  "mainEntityOfPage": "https://kafkaduo.pages.dev/docs.html",
+  "url": "https://kafkaduo.pages.dev/docs",
+  "mainEntityOfPage": "https://kafkaduo.pages.dev/docs",
   "datePublished": "2026-12-24",
   "dateModified": "2026-12-24",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png",
@@ -72,10 +72,10 @@
         <a href="/#gallery">Screenshots</a>
         <a href="/#download">Download</a>
         <a href="/#changelog">Changelog</a>
-        <a href="/docs.html" class="active" aria-current="page">Docs</a>
+        <a href="/docs" class="active" aria-current="page">Docs</a>
       </nav>
       <div class="header-actions">
-        <a class="lang-switch" href="/zh/docs.html" hreflang="zh-CN" lang="zh-CN" aria-label="中文">中文</a>
+        <a class="lang-switch" href="/zh/docs" hreflang="zh-CN" lang="zh-CN" aria-label="中文">中文</a>
         <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
           <svg class="icon icon-sun" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sun"/></svg>
           <svg class="icon icon-moon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -96,7 +96,7 @@
         <h1>KafkaDuo User Guide</h1>
         <div class="doc-hero-lead"><p>This guide walks through KafkaDuo in everyday order: from creating your first connection to checking cluster health, browsing and sending messages, managing consumer lag, batch connection governance, ksqlDB, ACLs, settings and backup/restore. For the full feature list and implementation details see the <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md">README</a> and <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
 <blockquote class="doc-callout">
-<p>Screenshots were captured from v0.1.7 (2026-12-24) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs.html">kafkaduo.pages.dev/docs.html</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs.html">kafkaduo.pages.dev/zh/docs.html</a>).</p>
+<p>Screenshots were captured from v0.1.7 (2026-12-24) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -114,7 +114,7 @@
         <h2>On this page</h2>
         <ol><li><a href="#chapter-1">Interface overview</a></li><li><a href="#chapter-2">1. Connect to a Kafka cluster</a></li><li><a href="#chapter-3">2. Cluster overview and health monitoring</a></li><li><a href="#chapter-4">3. Topics and partition watermarks</a></li><li><a href="#chapter-5">4. Browsing, searching and sending messages</a></li><li><a href="#chapter-6">5. Consumer groups and offset management</a></li><li><a href="#chapter-7">6. ACL management</a></li><li><a href="#chapter-8">7. ksqlDB integration</a></li><li><a href="#chapter-9">8. Batch connection governance</a></li><li><a href="#chapter-10">9. Settings, language and in-app updates</a></li><li><a href="#chapter-11">10. Backup, restore and credential security</a></li><li><a href="#chapter-12">11. Debugging and troubleshooting</a></li><li><a href="#chapter-13">12. Partition reassignment and LogDirs analysis</a></li></ol>
         <div class="doc-toc-links">
-          <a href="/zh/docs.html">中文文档</a>
+          <a href="/zh/docs">中文文档</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">Markdown source</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">QA test report</a>
@@ -372,7 +372,7 @@
           </div>
         </div>
         <div class="footer-col"><h4>Product</h4><a href="/#features">Core features</a><a href="/#gallery">Screenshots</a><a href="/#download">Download</a></div>
-        <div class="footer-col"><h4>Resources</h4><a href="/docs.html">User guide</a><a href="/zh/docs.html">中文文档</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a><a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></div>
+        <div class="footer-col"><h4>Resources</h4><a href="/docs">User guide</a><a href="/zh/docs">中文文档</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a><a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></div>
         <div class="footer-col"><h4>Project</h4><a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">Source repository</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a></div>
       </div>
       <div class="footer-bottom">

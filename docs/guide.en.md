@@ -2,7 +2,7 @@
 
 This guide walks through KafkaDuo in everyday order: from creating your first connection to checking cluster health, browsing and sending messages, managing consumer lag, batch connection governance, ksqlDB, ACLs, settings and backup/restore. For the full feature list and implementation details see the [README](../README.md) and [CHANGELOG](../CHANGELOG.md).
 
-> Screenshots were captured from v0.1.7 (2026-12-24) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at [kafkaduo.pages.dev/docs.html](https://kafkaduo.pages.dev/docs.html) (Chinese: [kafkaduo.pages.dev/zh/docs.html](https://kafkaduo.pages.dev/zh/docs.html)).
+> Screenshots were captured from v0.1.7 (2026-12-24) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at [kafkaduo.pages.dev/docs](https://kafkaduo.pages.dev/docs) (Chinese: [kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs)).
 
 ## Interface overview
 

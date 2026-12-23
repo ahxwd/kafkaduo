@@ -10,8 +10,8 @@ website/
 │   ├── index.html           # 英文官网（默认，/）
 │   ├── zh/index.html        # 中文官网（/zh/）
 │   ├── 404.html             # 自定义 404 页面（英文，含中文入口）
-│   ├── docs.html            # 英文独立文档页（由 docs/guide.en.md 生成，/docs.html）
-│   ├── zh/docs.html         # 中文独立文档页（由 docs/guide.md 生成，/zh/docs.html）
+│   ├── docs.html            # 英文独立文档页（由 docs/guide.en.md 生成，路由 /docs）
+│   ├── zh/docs.html         # 中文独立文档页（由 docs/guide.md 生成，路由 /zh/docs）
 │   ├── _headers             # Cloudflare Pages 响应头（安全头 + 缓存策略 + CSP）
 │   ├── _redirects           # 便捷短链（/download、/releases、/github、/guide、/docs、/zh/docs、/cn）
 │   ├── robots.txt           # 允许抓取并指向 sitemap.xml
@@ -75,7 +75,7 @@ npx wrangler pages deploy public --project-name kafkaduo
 - **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
 - **版本与下载链接**：页面当前标注 `v0.1.7`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板格式、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
 - **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.7，1440×900，中英文各 10 张：概览、Topic、消息、消费组、设置、批量治理、连接配置、LogDirs 分析、分区副本重分配与健康检查），两页分别引用对应语言版本；界面调整后同步替换这 20 张 PNG 与 `og:image`。
-- **独立文档页**：`/docs.html`（英文）与 `/zh/docs.html`（中文）由 `scripts/build-site-docs.py` 从 `docs/guide.en.md` / `docs/guide.md` 生成为静态页面（含侧栏目录、10 张截图与网站导航 / 页脚）。更新指南或截图后运行：
+- **独立文档页**：`/docs`（`docs.html`，英文）与 `/zh/docs`（`zh/docs.html`，中文）由 `scripts/build-site-docs.py` 从 `docs/guide.en.md` / `docs/guide.md` 生成为静态页面（含侧栏目录、10 张截图与网站导航 / 页脚）。更新指南或截图后运行：
 
   ```bash
   python3 scripts/build-site-docs.py
@@ -83,7 +83,7 @@ npx wrangler pages deploy public --project-name kafkaduo
   ```
 
   四个页面（`index.html`、`zh/index.html`、`docs.html`、`zh/docs.html`）的 JSON-LD 哈希均列在 `_headers` 的 `script-src` 中，改动任一处 JSON-LD 后都需同步更新。刷新截图运行 `KAFKADUO_SCREENSHOTS=1 go test ./ui -run TestGenerateScreenshots -count=1`。
-- **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`，`docs.html` / `zh/docs.html` 与首页一样禁用缓存；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
+- **缓存策略**：静态资源未做文件名哈希，`_headers` 采用按天 / 按周的缓存并配合 `stale-while-revalidate`，`/docs` / `/zh/docs` 与首页一样禁用缓存；替换图片后如需立即生效，可在 Cloudflare 控制台 Purge Cache。
 
 ## 页面特性
 

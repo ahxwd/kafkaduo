@@ -192,16 +192,16 @@ LANGS = {
         "title": "KafkaDuo User Guide — Connections, Health Checks, LogDirs and Partition Reassignment",
         "desc": "Step-by-step KafkaDuo user guide: connections, cluster overview and health checks, Topic partitions, messages, consumer groups, ACLs, ksqlDB, batch governance, settings, backups, LogDirs analysis and partition reassignment.",
         "home": "/",
-        "canonical": "https://kafkaduo.pages.dev/docs.html",
+        "canonical": "https://kafkaduo.pages.dev/docs",
         "og_locale": "en_US",
-        "alt_href": "/zh/docs.html",
+        "alt_href": "/zh/docs",
         "alt_hreflang": "zh-CN",
         "alt_label": "中文",
         "alt_lang": "zh-CN",
         "eyebrow": "Documentation · v0.1.7",
         "toc_title": "On this page",
-        "toc_extra": [("中文文档", "/zh/docs.html", ""), ("Markdown source", GITHUB + "/blob/main/docs/guide.en.md", "_blank"), ("README", GITHUB + "/blob/main/README.md", "_blank"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.7.md", "_blank")],
-        "nav": [("Features", "/#features"), ("Screenshots", "/#gallery"), ("Download", "/#download"), ("Changelog", "/#changelog"), ("Docs", "/docs.html")],
+        "toc_extra": [("中文文档", "/zh/docs", ""), ("Markdown source", GITHUB + "/blob/main/docs/guide.en.md", "_blank"), ("README", GITHUB + "/blob/main/README.md", "_blank"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.7.md", "_blank")],
+        "nav": [("Features", "/#features"), ("Screenshots", "/#gallery"), ("Download", "/#download"), ("Changelog", "/#changelog"), ("Docs", "/docs")],
         "download": "Download",
         "download_href": "/#download",
         "cta_download": "Download latest",
@@ -210,7 +210,7 @@ LANGS = {
         "footer_blurb": "A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo.",
         "footer_cols": [
             ("Product", [("Core features", "/#features"), ("Screenshots", "/#gallery"), ("Download", "/#download")]),
-            ("Resources", [("User guide", "/docs.html"), ("中文文档", "/zh/docs.html"), ("Changelog", GITHUB + "/blob/main/CHANGELOG.md"), ("GitHub Releases", GITHUB + "/releases")]),
+            ("Resources", [("User guide", "/docs"), ("中文文档", "/zh/docs"), ("Changelog", GITHUB + "/blob/main/CHANGELOG.md"), ("GitHub Releases", GITHUB + "/releases")]),
             ("Project", [("Source repository", GITHUB), ("README", GITHUB + "/blob/main/README.md"), ("AGPL-3.0 license", GITHUB + "/blob/main/LICENSE")]),
         ],
         "footer_bottom": ("© 2026 KafkaDuo · Built with Go and MyGo Native UI", "Static site · No tracking scripts · Hosted on Cloudflare Pages"),
@@ -221,16 +221,16 @@ LANGS = {
         "title": "KafkaDuo 使用指南 — 连接、健康检查、LogDirs 与分区副本重分配",
         "desc": "KafkaDuo 使用指南：连接配置、集群概览与 Topic 健康检查、分区水位、消息浏览与发送、消费组积压、ACL、ksqlDB、批量治理、设置、备份恢复、LogDirs 分析与分区副本重分配。",
         "home": "/zh/",
-        "canonical": "https://kafkaduo.pages.dev/zh/docs.html",
+        "canonical": "https://kafkaduo.pages.dev/zh/docs",
         "og_locale": "zh_CN",
-        "alt_href": "/docs.html",
+        "alt_href": "/docs",
         "alt_hreflang": "en",
         "alt_label": "EN",
         "alt_lang": "en",
         "eyebrow": "使用文档 · v0.1.7",
         "toc_title": "本页目录",
-        "toc_extra": [("English docs", "/docs.html", ""), ("Markdown 原文", GITHUB + "/blob/main/docs/guide.md", "_blank"), ("README", GITHUB + "/blob/main/README.zh-CN.md", "_blank"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.7.md", "_blank")],
-        "nav": [("特性", "/zh/#features"), ("界面", "/zh/#gallery"), ("下载", "/zh/#download"), ("更新", "/zh/#changelog"), ("文档", "/zh/docs.html")],
+        "toc_extra": [("English docs", "/docs", ""), ("Markdown 原文", GITHUB + "/blob/main/docs/guide.md", "_blank"), ("README", GITHUB + "/blob/main/README.zh-CN.md", "_blank"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.7.md", "_blank")],
+        "nav": [("特性", "/zh/#features"), ("界面", "/zh/#gallery"), ("下载", "/zh/#download"), ("更新", "/zh/#changelog"), ("文档", "/zh/docs")],
         "download": "下载",
         "download_href": "/zh/#download",
         "cta_download": "下载最新版",
@@ -239,7 +239,7 @@ LANGS = {
         "footer_blurb": "基于 Go 与 MyGo Native UI 构建的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo。",
         "footer_cols": [
             ("产品", [("核心特性", "/zh/#features"), ("界面预览", "/zh/#gallery"), ("下载安装", "/zh/#download")]),
-            ("资源", [("使用文档", "/zh/docs.html"), ("English docs", "/docs.html"), ("更新日志", GITHUB + "/blob/main/CHANGELOG.md"), ("GitHub Releases", GITHUB + "/releases")]),
+            ("资源", [("使用文档", "/zh/docs"), ("English docs", "/docs"), ("更新日志", GITHUB + "/blob/main/CHANGELOG.md"), ("GitHub Releases", GITHUB + "/releases")]),
             ("项目", [("源码仓库", GITHUB), ("README", GITHUB + "/blob/main/README.zh-CN.md"), ("AGPL-3.0 许可证", GITHUB + "/blob/main/LICENSE")]),
         ],
         "footer_bottom": ("© 2026 KafkaDuo · 基于 Go 与 MyGo Native UI 构建", "纯静态站点 · 无追踪脚本 · 托管于 Cloudflare Pages"),
@@ -290,7 +290,7 @@ PAGE = """<!DOCTYPE html>
   <link rel="canonical" href="__CANONICAL__">
   <link rel="alternate" hreflang="en" href="__EN_HREF__">
   <link rel="alternate" hreflang="zh-CN" href="__ZH_HREF__">
-  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs.html">
+  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -427,8 +427,8 @@ def render_page(cfg, heading, hero, toc, body):
         "__DESC__": esc(cfg["desc"]),
         "__OG_LOCALE__": cfg["og_locale"],
         "__CANONICAL__": cfg["canonical"],
-        "__EN_HREF__": "https://kafkaduo.pages.dev/docs.html",
-        "__ZH_HREF__": "https://kafkaduo.pages.dev/zh/docs.html",
+        "__EN_HREF__": "https://kafkaduo.pages.dev/docs",
+        "__ZH_HREF__": "https://kafkaduo.pages.dev/zh/docs",
         "__OG_IMAGE__": "https://kafkaduo.pages.dev/assets/img/screenshots/%s/01-overview.png" % cfg["shot_lang"],
         "__VERSION__": VERSION,
         "__JSONLD__": jsonld,

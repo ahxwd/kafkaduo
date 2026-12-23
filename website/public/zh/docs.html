@@ -14,12 +14,12 @@
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="KafkaDuo 使用指南 — 连接、健康检查、LogDirs 与分区副本重分配">
   <meta property="og:description" content="KafkaDuo 使用指南：连接配置、集群概览与 Topic 健康检查、分区水位、消息浏览与发送、消费组积压、ACL、ksqlDB、批量治理、设置、备份恢复、LogDirs 分析与分区副本重分配。">
-  <meta property="og:url" content="https://kafkaduo.pages.dev/zh/docs.html">
+  <meta property="og:url" content="https://kafkaduo.pages.dev/zh/docs">
   <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/01-overview.png">
-  <link rel="canonical" href="https://kafkaduo.pages.dev/zh/docs.html">
-  <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs.html">
-  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs.html">
+  <link rel="canonical" href="https://kafkaduo.pages.dev/zh/docs">
+  <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs">
+  <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs">
+  <link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -33,8 +33,8 @@
   "headline": "KafkaDuo 使用指南 — 连接、健康检查、LogDirs 与分区副本重分配",
   "description": "KafkaDuo 使用指南：连接配置、集群概览与 Topic 健康检查、分区水位、消息浏览与发送、消费组积压、ACL、ksqlDB、批量治理、设置、备份恢复、LogDirs 分析与分区副本重分配。",
   "inLanguage": "zh-CN",
-  "url": "https://kafkaduo.pages.dev/zh/docs.html",
-  "mainEntityOfPage": "https://kafkaduo.pages.dev/zh/docs.html",
+  "url": "https://kafkaduo.pages.dev/zh/docs",
+  "mainEntityOfPage": "https://kafkaduo.pages.dev/zh/docs",
   "datePublished": "2026-12-24",
   "dateModified": "2026-12-24",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/01-overview.png",
@@ -72,10 +72,10 @@
         <a href="/zh/#gallery">界面</a>
         <a href="/zh/#download">下载</a>
         <a href="/zh/#changelog">更新</a>
-        <a href="/zh/docs.html" class="active" aria-current="page">文档</a>
+        <a href="/zh/docs" class="active" aria-current="page">文档</a>
       </nav>
       <div class="header-actions">
-        <a class="lang-switch" href="/docs.html" hreflang="en" lang="en" aria-label="EN">EN</a>
+        <a class="lang-switch" href="/docs" hreflang="en" lang="en" aria-label="EN">EN</a>
         <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
           <svg class="icon icon-sun" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sun"/></svg>
           <svg class="icon icon-moon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -96,7 +96,7 @@
         <h1>KafkaDuo 使用指南</h1>
         <div class="doc-hero-lead"><p>本指南配合界面截图，按日常使用顺序介绍 KafkaDuo 的主要功能：从创建第一个连接，到查看集群健康、浏览与发送消息、管理消费组积压，再到批量连接治理、ksqlDB、ACL、设置与备份恢复。功能清单与实现细节见 <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md">README</a> 与 <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>。</p>
 <blockquote class="doc-callout">
-<p>截图取自 v0.1.7（2026-12-24）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 <a href="https://kafkaduo.pages.dev/zh/docs.html">kafkaduo.pages.dev/zh/docs.html</a> 提供同样内容的在线版本。</p>
+<p>截图取自 v0.1.7（2026-12-24）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a> 提供同样内容的在线版本。</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -114,7 +114,7 @@
         <h2>本页目录</h2>
         <ol><li><a href="#chapter-1">界面总览</a></li><li><a href="#chapter-2">1. 连接 Kafka 集群</a></li><li><a href="#chapter-3">2. 集群概览与健康监控</a></li><li><a href="#chapter-4">3. Topic 与分区水位</a></li><li><a href="#chapter-5">4. 消息浏览、检索与发送</a></li><li><a href="#chapter-6">5. 消费组与 Offset 管理</a></li><li><a href="#chapter-7">6. ACL 权限管理</a></li><li><a href="#chapter-8">7. ksqlDB 集成</a></li><li><a href="#chapter-9">8. 批量连接治理</a></li><li><a href="#chapter-10">9. 设置、语言与在线更新</a></li><li><a href="#chapter-11">10. 备份、恢复与凭据安全</a></li><li><a href="#chapter-12">11. 调试与故障排查</a></li><li><a href="#chapter-13">12. 分区副本重分配与 LogDirs 分析</a></li></ol>
         <div class="doc-toc-links">
-          <a href="/docs.html">English docs</a>
+          <a href="/docs">English docs</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">Markdown 原文</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">README</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">测试报告</a>
@@ -375,7 +375,7 @@
           </div>
         </div>
         <div class="footer-col"><h4>产品</h4><a href="/zh/#features">核心特性</a><a href="/zh/#gallery">界面预览</a><a href="/zh/#download">下载安装</a></div>
-        <div class="footer-col"><h4>资源</h4><a href="/zh/docs.html">使用文档</a><a href="/docs.html">English docs</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">更新日志</a><a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></div>
+        <div class="footer-col"><h4>资源</h4><a href="/zh/docs">使用文档</a><a href="/docs">English docs</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">更新日志</a><a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></div>
         <div class="footer-col"><h4>项目</h4><a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">源码仓库</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">README</a><a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 许可证</a></div>
       </div>
       <div class="footer-bottom">

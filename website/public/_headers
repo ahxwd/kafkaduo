@@ -4,7 +4,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-4cmOWXifDmluNkem+wVu/B4945giGfwkW/S9p40ktaI=' 'sha256-fLTzoCAjLFlj5EPSsxCoAPLo4g4G34d9ue9mqm30WIU=' 'sha256-N1ZU22FGiV5ipNz1qtZEL09dt2dcznnsJoZViXrEHU0=' 'sha256-/zEJVBFC2e+5r1br4kyUUbmsmua6QJO8CwAx0HRnBcs='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-4cmOWXifDmluNkem+wVu/B4945giGfwkW/S9p40ktaI=' 'sha256-fLTzoCAjLFlj5EPSsxCoAPLo4g4G34d9ue9mqm30WIU=' 'sha256-fASi5O5JdzsC6aKq4UlU8RAiu1O6ndBf6BvIX8H1uYc=' 'sha256-PLUuIc9gVxvPm/f1xHltGSOgtYWzLIMYLsmw/yzsRMM='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 
 /
   Cache-Control: no-cache, no-store, must-revalidate
@@ -18,10 +18,10 @@
 /zh/index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
-/docs.html
+/docs
   Cache-Control: no-cache, no-store, must-revalidate
 
-/zh/docs.html
+/zh/docs
   Cache-Control: no-cache, no-store, must-revalidate
 
 /sitemap.xml

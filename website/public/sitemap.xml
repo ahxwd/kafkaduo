@@ -20,21 +20,21 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/"/>
   </url>
   <url>
-    <loc>https://kafkaduo.pages.dev/docs.html</loc>
+    <loc>https://kafkaduo.pages.dev/docs</loc>
     <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs.html"/>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs"/>
   </url>
   <url>
-    <loc>https://kafkaduo.pages.dev/zh/docs.html</loc>
+    <loc>https://kafkaduo.pages.dev/zh/docs</loc>
     <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
-    <xhtml:link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs.html"/>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/docs"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/docs"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kafkaduo.pages.dev/docs"/>
   </url>
 </urlset>

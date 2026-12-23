@@ -2,7 +2,7 @@
 
 本指南配合界面截图，按日常使用顺序介绍 KafkaDuo 的主要功能：从创建第一个连接，到查看集群健康、浏览与发送消息、管理消费组积压，再到批量连接治理、ksqlDB、ACL、设置与备份恢复。功能清单与实现细节见 [README](../README.zh-CN.md) 与 [CHANGELOG](../CHANGELOG.md)。
 
-> 截图取自 v0.1.7（2026-12-24）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 [kafkaduo.pages.dev/zh/docs.html](https://kafkaduo.pages.dev/zh/docs.html) 提供同样内容的在线版本。
+> 截图取自 v0.1.7（2026-12-24）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 [kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs) 提供同样内容的在线版本。
 
 ## 目录
 
