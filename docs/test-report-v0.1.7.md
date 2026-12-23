@@ -9,7 +9,7 @@
 | --- | --- |
 | 测试版本 | v0.1.7（基线 v0.1.6 + 4 项运维特性 + v0.1.6 未发布的缺陷修复） |
 | 测试环境 | macOS arm64（darwin/arm64）· Go 1.27.3 · MyGo v1.0.0-beta.14 |
-| 测试范围 | 全量 236 条用例：v0.1.6 保留 201 条 + v0.1.7 新增 HLT 7 / CTRL 4 / LOGD 8 / REAS 10 / REG 6 共 35 条 |
+| 测试范围 | 全量 237 条用例：v0.1.6 保留 201 条 + v0.1.7 新增 HLT 7 / CTRL 4 / LOGD 8 / REAS 10 / REG 7 共 36 条 |
 | 数据与隔离 | 所有测试使用临时配置目录与 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
 | 平台验证 | macOS arm64 本地构建与测试；`GOOS=windows go build ./...`、`GOOS=linux go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` 均通过 |
 | 执行方式 | P0 → P1 → P2 顺序；Go 单元/集成测试（含 kfake）、`ui.NewTester` 无窗口渲染与点击断言、设计令牌与 i18n 覆盖率门禁、`./scripts/qa-gate.sh`；不安排本地产物人工冒烟（Q3），不启动本地真实 Kafka 容器（Q2 允许，但 kfake 已覆盖协议路径） |
@@ -18,13 +18,13 @@
 
 | 指标 | 数量 |
 | --- | --- |
-| 用例总数 | 236 |
-| 已执行 | 236（100%） |
-| 通过 | 236 |
-| 失败 | 0（发现的 7 项缺陷均已修复并复测通过） |
+| 用例总数 | 237 |
+| 已执行 | 237（100%） |
+| 通过 | 237 |
+| 失败 | 0（发现的 8 项缺陷均已修复并复测通过） |
 | 阻塞 / 未执行 | 0 / 0 |
 | P0 | 89 条，全部通过 |
-| P1 | 126 条，全部通过 |
+| P1 | 127 条，全部通过 |
 | P2 | 21 条，全部通过 |
 
 | 模块 | 用例数 | 其中 P0 | 执行结果 |
@@ -51,10 +51,10 @@
 | CTRL Controller（新增） | 4 | 2 | 全部通过 |
 | LOGD LogDirs（新增） | 8 | 2 | 全部通过 |
 | REAS 副本重分配（新增） | 10 | 5 | 全部通过 |
-| REG 修复回归（新增） | 6 | 2 | 全部通过 |
-| **合计** | **236** | **89** | **全部通过** |
+| REG 修复回归（新增） | 7 | 2 | 全部通过 |
+| **合计** | **237** | **89** | **全部通过** |
 
-## 3. 缺陷清单（本轮发现并修复，7 项）
+## 3. 缺陷清单（本轮发现并修复，8 项）
 
 | 编号 | 缺陷标题 | 环境 / 版本 | 复现步骤 | 预期结果 | 实际结果 | 严重程度 | 优先级 | 影响范围 | 证据 / 复现率 | 处置 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -65,6 +65,8 @@
 | D-05 | 筛选或刷新后仍显示被隐藏 Topic 的展开异常明细 | macOS / v0.1.7 开发态 | 1. 按 Offline 筛选并展开 `orders`<br>2. 切换筛选为 Leader 倾斜<br>3. 或刷新 Topic 列表移除 `orders` | 展开区随 Topic 一起隐藏 | 展开区仍显示 `orders 异常分区（1）` 且回退展示全部异常，与上方过滤表不一致 | 一般 | P1 | Topics 内联异常展开 | 新增回归 `TestTopicsExpandedAnomalyHidesWhenFilteredOrRemoved` / 100% | 已修复：校验 `MatchesFilter(filter)` 且 Topic 仍在当前行集合中（HLT-06） |
 | D-06 | 执行/取消进行中仍可切换 Topic、刷新或编辑草稿 | macOS / v0.1.7 开发态 | 1. 在 `Executing` / `Canceling` 期间操作 Topic 选择器、矩阵单元格或刷新<br>2. 从侧栏/健康条带其它 Topic 打开重分配 | 进行中锁定上下文，完成或重置后恢复 | 可切换上下文并重置草稿/触发新加载，操作结果会显示到错误 Topic 上且与执行流程冲突 | 严重 | P1 | 副本重分配执行/取消上下文安全 | 新增回归 `TestReassignBusyContextGuards`、`TestReassignViewLocksDraftWhileBusy` / 100% | 已修复：state 层 `OpenReassignTabFor`/`SetReassignTopic`/`ReloadReassign`/`ToggleReassignTarget` 忙时拦截；UI 选择器与矩阵在忙时禁用（REAS-09） |
 | D-07 | 关闭 Tab / 重置后迟到执行回调仍可写回旧工作区 | macOS / v0.1.7 开发态 | 1. 发起慢速执行/取消<br>2. 关闭 Tab 或重置运行时/WSClock 驱逐<br>3. 等待回调完成 | 旧回调被丢弃，不向已销毁状态写结果/重新加载 | 回调未校验操作代际，会写入 Result/Err 并按 Topic 触发计划重载，重新打开 Tab 可能看到旧操作提示 | 严重 | P1 | 副本重分配 · Tab 关闭/WSClock 隔离 | 新增回归 `TestReassignResetDiscardsOperationGeneration` / 100% | 已修复：新增 `opGen`，重置/驱逐/新操作时递增，回调校验代际后丢弃；驱逐同时清理 Executing/Canceling（REAS-08） |
+
+| D-08 | 多层子文件夹内连接展开后子分组左偏 | macOS / v0.1.7 开发态 | 1. 建 A/B/C 三级文件夹并移入连接<br>2. 展开连接查看 Topics/消费组等分组 | 子分组与连接行按文件夹深度对齐 | 展开子列仅固定 `treeIndent`，未计入连接所在深度，三级文件夹下子分组 X=37 小于连接行 X=57 | 一般 | P1 | 侧栏多层文件夹展开对齐 | 新增回归 `TestSidebarExpandedSectionsStayIndentedInsideNestedFolders`（修复前失败/修复后通过）/ 100% | 已修复：`ui/sidebar.go` 展开子列缩进纳入 `depth*treeIndent`；统计更新为 237 用例（REG-07） |
 
 ## 4. 回归与证据映射
 
@@ -87,14 +89,14 @@
 | macOS 托管 runner | 仓库此前 macOS 托管 runner 曾排队超时（可选任务），Linux/Windows 由 Actions 构建 | 若 Actions macOS 未产出，沿用既有流程用本地 `./scripts/build-all.sh` 产物补传并更新 `SHA256SUMS.txt` |
 | 大 Topic 数量性能 | `TopicHealthFor` 为线性查找，超大 Topic 数下健康筛选可能变慢（当前容量用例 20 Topic 无异常） | 记录为优化项，非缺陷，不阻塞发布 |
 
-**放行结论：可上线。** P0 89 条全部通过，无未关闭致命/严重缺陷；7 项缺陷全部修复并补齐回归测试；`./scripts/qa-gate.sh` 全绿；剩余为已登记的验证范围说明与性能优化项。
+**放行结论：可上线。** P0 89 条全部通过，无未关闭致命/严重缺陷；8 项缺陷全部修复并补齐回归测试；`./scripts/qa-gate.sh` 全绿；剩余为已登记的验证范围说明与性能优化项。
 
 ## 6. 发布前检查清单（对照规则第 7 节）
 
 - [x] 已生成 `docs/test-cases-v0.1.7.md`，覆盖本版全部新增/变更功能（HLT/CTRL/LOGD/REAS/REG）
 - [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例；无废弃用例
 - [x] 边界值、异常、安全护栏、兼容性、性能容量维度均有对应用例
-- [x] 用例统计与实际行数一致（236 条，P0 89 / P1 126 / P2 21，已用脚本核对）
+- [x] 用例统计与实际行数一致（237 条，P0 89 / P1 127 / P2 21，已用脚本核对）
 - [x] 待确认问题已沿用 Q1–Q6 确认结论并在用例文档记录
 - [x] 已完成全量测试并输出本测试报告 + 缺陷清单
 - [x] P0 无未关闭致命/严重缺陷；遗留风险已列明并给出放行结论

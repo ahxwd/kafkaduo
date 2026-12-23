@@ -18,10 +18,10 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### UI, fixes and quality
 - **Typography and spacing tokens**: views now use five semantic font sizes and 4-point spacing tokens, with a guard test rejecting raw font sizes and numeric gaps; collapsible cards use a compact 22px chevron and tight padding, removing blank areas and duplicate collapse hints. Overview, partition, consumer-group and governance cards keep content-driven heights.
-- **Message detail and sidebar**: the message detail pane removes the duplicate "resend to original partition" action, keeps "Clone to send", and saves each section's full content from a single "Save as..." action beside Copy. Sidebar Topics and consumer-group letter anchors use a registered anchor table so jumps still work after lists refresh and rebuild rows.
+- **Message detail and sidebar**: the message detail pane removes the duplicate "resend to original partition" action, keeps "Clone to send", and saves each section's full content from a single "Save as..." action beside Copy. Sidebar Topics and consumer-group letter anchors use a registered anchor table so jumps still work after lists refresh and rebuild rows, and expanded sections inside nested folders now inherit the connection folder-depth indent instead of drifting left.
 - **Windows in-place update**: the update helper is written as a plain-ASCII PowerShell script with all paths passed through environment variables (safe for non-ASCII user names and spaces), waits for the running process, targets the current executable's directory for NSIS `/S /D=...` (validating the exit code), stages portable zips before copying, logs outcomes and relaunches the new executable.
 - **Fixes found in QA**: added the missing English catalog entry for the reassignment preview summary; kept LogDirs refresh errors visible; replaced misleading `0 B` capacity with a dash placeholder; hid the Topics health filter row on healthy clusters; hid stale inline anomaly details when the active filter or a topic refresh removes that topic; locked reassignment context and editing during in-flight requests; discarded late execute / cancel callbacks after tab close or reset.
-- **Quality**: 236 test cases executed under the QA rules (P0 89 / P1 126 / P2 21); 7 defects fixed with regression tests; `./scripts/qa-gate.sh` (build, vet, mygo vet, tests, race, licenses) passed; all 7x2 English / Chinese documentation screenshots were regenerated and website copy, version, JSON-LD and CSP hashes were updated to v0.1.7.
+- **Quality**: 237 test cases executed under the QA rules (P0 89 / P1 127 / P2 21); 8 defects fixed with regression tests; `./scripts/qa-gate.sh` (build, vet, mygo vet, tests, race, licenses) passed; all 7x2 English / Chinese documentation screenshots were regenerated and website copy, version, JSON-LD and CSP hashes were updated to v0.1.7.
 
 ### 中文
 
@@ -36,9 +36,9 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### 界面、修复与质量
 - **排版与间距令牌**：视图统一使用 5 档语义字号与 4 点间距令牌，并新增门禁测试拒绝裸字号与裸正整数间距；折叠卡片使用 22px 紧凑箭头与紧凑内边距，移除大片空白与重复收起提示。概览、分区、消费组与治理卡片保持按内容动态高度。
-- **消息详情与侧栏**：消息详情移除重复的「重发到原分区」按钮，保留「克隆到发送区」，并在右上角「复制」旁新增「另存为…」按当前分栏保存完整内容。侧栏 Topics 与消费组字母锚点改用注册表，列表刷新重建行后跳转仍有效。
+- **消息详情与侧栏**：消息详情移除重复的「重发到原分区」按钮，保留「克隆到发送区」，并在右上角「复制」旁新增「另存为…」按当前分栏保存完整内容。侧栏 Topics 与消费组字母锚点改用注册表，列表刷新重建行后跳转仍有效；多层子文件夹内的连接展开后，子分组继承文件夹深度缩进，不再左偏。
 - **Windows 原地更新**：更新助手改为纯 ASCII PowerShell 脚本并通过环境变量传递所有路径（兼容非 ASCII 用户名与空格），等待当前进程退出后以 NSIS `/S /D=…` 定向当前程序目录并校验退出码，便携 zip 先解压再覆盖，记录日志并重启新程序。
 - **QA 发现并修复**：补齐副本重分配预览摘要缺失的英文翻译；LogDirs 刷新失败不再被旧快照隐藏；容量未知使用 `-` 占位而非误导性的 `0 B`；健康集群隐藏 Topics 健康筛选行以保持紧凑；筛选切换或 Topic 刷新后自动隐藏被过滤 Topic 的展开异常明细；执行 / 取消进行中锁定重分配上下文与草稿编辑；关闭 Tab 或重置后丢弃迟到的执行 / 取消回调。
-- **质量验证**：按 [测试规则](docs/qa-test-case-rules.md) 执行 236 条用例（P0 89 / P1 126 / P2 21），修复 7 项缺陷并补回归测试，`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿；重新生成中英文 7×2 文档截图，官网文案、版本、JSON-LD 与 CSP 哈希同步至 v0.1.7。
+- **质量验证**：按 [测试规则](docs/qa-test-case-rules.md) 执行 237 条用例（P0 89 / P1 127 / P2 21），修复 8 项缺陷并补回归测试，`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿；重新生成中英文 7×2 文档截图，官网文案、版本、JSON-LD 与 CSP 哈希同步至 v0.1.7。
 
 ---

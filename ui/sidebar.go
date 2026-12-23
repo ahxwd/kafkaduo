@@ -824,8 +824,15 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		// on keepTree as well, so an idle connection (or one still connecting
 		// without loaded topics) leaves no empty bordered gap behind.
 		ui.Show(func() bool { return isExpanded() && keepTree() }, func() {
+			// Children inherit the connection's folder depth indent so sections
+			// (cluster / Topics / consumer groups) never drift left of their
+			// parent connection inside nested folders.
+			childIndent := float32(treeIndent)
+			if inFolder {
+				childIndent += float32(depth) * float32(treeIndent)
+			}
 			ui.Column().Style(
-				s.Padding(space0, 0, space0, treeIndent),
+				s.Padding(space0, 0, space0, childIndent),
 				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
 			).Children(func() {
 				ui.Show(keepTree, func() {
