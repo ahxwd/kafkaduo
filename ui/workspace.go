@@ -381,7 +381,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 			ui.Row().Style(
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.MinWidth(0), s.NoShrink(false),
 			).Children(func() {
-				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
+				statusDot(func() string { return st.ConnStateOf(p.ID).Status }, p.EffectiveEnvColorHex())
 				ui.Text(profileTopTitle(st, p)).Style(hintStyle, s.SingleLine(true), s.MaxWidth(180)).
 					Tooltip(profileTooltipText(p))
 				envBadge(p)

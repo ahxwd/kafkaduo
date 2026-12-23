@@ -805,9 +805,8 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Icon(iconChevronRight).Style(s.Width(iconSm), s.Height(iconSm))
 					})
 				})
-				statusDot(func() string { return st.ConnStateOf(p.ID).Status })
+				statusDot(func() string { return st.ConnStateOf(p.ID).Status }, p.EffectiveEnvColorHex())
 				ui.Text(p.Name).Style(s.FontSize(fs(fontSection)), s.FontWeight(s.Semibold), s.Grow(1), s.SingleLine(true))
-				envColorDot(p)
 				envBadge(p)
 				if p.ReadOnly {
 					readOnlyBadge()

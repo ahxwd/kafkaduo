@@ -419,23 +419,47 @@ func toneDot(tone string) {
 	)
 }
 
-// statusDot renders a colored dot following a profile's connection state.
-func statusDot(status func() string) {
+// connectionDotColor picks the single merged dot color for a sidebar
+// connection: the environment swatch wins once connected (so test / prod
+// colors are not repeated by a second dot), while transitional and error
+// states keep their status color so failures stay visible.
+func connectionDotColor(status, envHex string) string {
+	switch status {
+	case "connected":
+		if envHex != "" {
+			return envHex
+		}
+		return "success"
+	case "connecting":
+		return "warning"
+	case "error":
+		return "danger"
+	default:
+		return "muted"
+	}
+}
+
+// statusDot renders a colored dot following a profile's connection state and
+// optional environment color.
+func statusDot(status func() string, envHex string) {
 	ui.Box().Style(
 		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(radiusSm),
 		s.Dynamic(func() s.Attr {
-			switch status() {
-			case "connected":
+			tone := connectionDotColor(status(), envHex)
+			switch tone {
+			case "success":
 				return s.Background(s.Palette.Success)
-			case "connecting":
+			case "warning":
 				return s.Background(s.Palette.Warning)
-			case "error":
+			case "danger":
 				return s.Background(s.Palette.Danger)
-			default:
+			case "muted":
 				return s.Background(s.Palette.BorderStrong)
+			default:
+				return s.Background(s.Hex(tone))
 			}
 		}),
-	)
+	).Label(tr("连接状态"))
 }
 
 // pill renders a small rounded tag.
@@ -508,19 +532,6 @@ func envColorLabel(v string) string {
 	default:
 		return tr("跟随环境默认")
 	}
-}
-
-// envColorDot renders a small swatch of the connection's effective top-border
-// color (or nothing when no color applies).
-func envColorDot(p kafka.ClusterProfile) {
-	hex := p.EffectiveEnvColorHex()
-	if hex == "" {
-		return
-	}
-	ui.Box().Style(
-		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(radiusSm),
-		s.Background(s.Hex(hex)),
-	)
 }
 
 // readOnlyBadge renders the read-only lock pill.
