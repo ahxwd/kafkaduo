@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.1.7"
+ASSET_VERSION = "0.1.7b"
 UPDATED = "2026-12-24"
 GITHUB = "https://github.com/ahxwd/kafkaduo"
 
@@ -294,9 +295,9 @@ PAGE = """<!DOCTYPE html>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=__VERSION__">
-  <script src="/assets/js/theme.js?v=__VERSION__"></script>
-  <script src="/assets/js/main.js?v=__VERSION__" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=__ASSET_VERSION__">
+  <script src="/assets/js/theme.js?v=__ASSET_VERSION__"></script>
+  <script src="/assets/js/main.js?v=__ASSET_VERSION__" defer></script>
   <script type="application/ld+json">
 __JSONLD__
   </script>
@@ -431,6 +432,7 @@ def render_page(cfg, heading, hero, toc, body):
         "__ZH_HREF__": "https://kafkaduo.pages.dev/zh/docs",
         "__OG_IMAGE__": "https://kafkaduo.pages.dev/assets/img/screenshots/%s/01-overview.png" % cfg["shot_lang"],
         "__VERSION__": VERSION,
+        "__ASSET_VERSION__": ASSET_VERSION,
         "__JSONLD__": jsonld,
         "__SKIP__": "跳到正文" if zh else "Skip to main content",
         "__SPRITE__": SPRITE,

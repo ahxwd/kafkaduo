@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KafkaDuo — Native Cross-Platform Apache Kafka Desktop Client</title>
-  <meta name="description" content="KafkaDuo is a native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux. Browse messages, monitor consumer lag, manage ACLs and ksqlDB in one window — pure Go, no WebView, no telemetry.">
-  <meta name="keywords" content="KafkaDuo, Apache Kafka client, Kafka desktop client, Kafka GUI, Kafka monitor, consumer lag, ksqlDB, Kafka ACL, ZooKeeper, Go, MyGo, cross-platform, open source">
+  <title>KafkaDuo — GPU-Native Apache Kafka Desktop Client</title>
+  <meta name="description" content="KafkaDuo is a GPU-native Apache Kafka desktop client for macOS, Windows and Linux. Built with Go and MyGo Native UI: no Electron, no WebView, low memory, and a complete Kafka toolkit in one app.">
+  <meta name="keywords" content="KafkaDuo, Apache Kafka client, Kafka desktop client, Kafka tool, GPU-native, low memory, Kafka GUI, Kafka monitor, consumer lag, ksqlDB, Kafka ACL, ZooKeeper, Go, MyGo, cross-platform, open source">
   <meta name="author" content="KafkaDuo">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kafkaduo.pages.dev/">
   <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/">
   <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/">
@@ -19,25 +19,25 @@
   <meta property="og:site_name" content="KafkaDuo">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="zh_CN">
-  <meta property="og:title" content="KafkaDuo — Put Kafka operations in one native window">
-  <meta property="og:description" content="A native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux — pure Go, no WebView, no cgo. Connections and authentication, cluster insights, message browsing, consumer lag, ksqlDB and ACLs in one window.">
+  <meta property="og:title" content="KafkaDuo — The GPU-native Kafka desktop tool">
+  <meta property="og:description" content="GPU-rendered, low-memory Kafka desktop client in pure Go. Connections, cluster health, messages, consumer lag, ACLs, ksqlDB, LogDirs and partition reassignment — all built in.">
   <meta property="og:url" content="https://kafkaduo.pages.dev/">
   <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="KafkaDuo cluster overview with health score, broker details and connection tree">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="KafkaDuo — Native Apache Kafka Desktop Client">
-  <meta name="twitter:description" content="Native GPU rendering, zero WebView, pure Go without cgo. A cross-platform Kafka desktop client for macOS, Windows and Linux.">
+  <meta name="twitter:title" content="KafkaDuo — GPU-native Apache Kafka Desktop Client">
+  <meta name="twitter:description" content="Native GPU rendering, zero WebView, low memory, pure Go without cgo. A complete cross-platform Kafka desktop tool for macOS, Windows and Linux.">
   <meta name="twitter:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
 
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7">
-  <script src="/assets/js/theme.js?v=0.1.7"></script>
-  <script src="/assets/js/main.js?v=0.1.7" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
+  <script src="/assets/js/theme.js?v=0.1.7b"></script>
+  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
 
   <script type="application/ld+json">
   {
@@ -45,7 +45,7 @@
     "@type": "SoftwareApplication",
     "name": "KafkaDuo",
     "url": "https://kafkaduo.pages.dev/",
-    "description": "A native, GPU-rendered Apache Kafka desktop client for macOS, Windows and Linux. Browse messages, monitor consumer lag, manage ACLs and ksqlDB in one window — pure Go, no WebView, no telemetry.",
+    "description": "A GPU-native Apache Kafka desktop client for macOS, Windows and Linux. Built with Go and MyGo Native UI: no Electron, no WebView, low memory, and a complete Kafka toolkit in one app.",
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
@@ -151,9 +151,9 @@
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
-          <h1 id="hero-title">Put Kafka operations<br>in one <span class="grad-text">native window</span></h1>
+          <h1 id="hero-title">The GPU-native<br><span class="grad-text">Kafka desktop tool</span></h1>
 
-          <p class="hero-lead">KafkaDuo is a cross-platform Apache Kafka desktop client built with Go and MyGo Native UI — natively GPU-rendered, with zero WebView and pure Go without cgo. Connections and authentication, cluster and partition insights, message browsing and publishing, consumer groups and lag, ksqlDB and ACL management all live in one window.</p>
+          <p class="hero-lead">KafkaDuo is a fast, low-memory Apache Kafka client built with Go and MyGo Native UI. GPU rendering with no Electron or WebView keeps it lightweight; connections, cluster health, message browsing, consumer lag, ACLs, ksqlDB and reassignment cover daily operations in one app.</p>
 
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -178,6 +178,25 @@
         <figure class="preview">
           <img src="/assets/img/screenshots/en/01-overview.png" width="1440" height="900" alt="KafkaDuo cluster overview: sidebar connection tree, cluster health, disk capacity and broker details" fetchpriority="high" decoding="async">
         </figure>
+
+        <ul class="stats" aria-label="Key facts">
+          <li>
+            <strong>0</strong>
+            <span>Electron / WebView dependencies</span>
+          </li>
+          <li>
+            <strong>~6 MB</strong>
+            <span>Go heap at idle (≈80 MB working set)</span>
+          </li>
+          <li>
+            <strong>100,000</strong>
+            <span>records per low-memory streaming scan</span>
+          </li>
+          <li>
+            <strong>2,000</strong>
+            <span>connections per workspace</span>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -185,9 +204,9 @@
     <section class="section" id="features">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">Core features</span>
-          <h2>Built for real-world cluster troubleshooting</h2>
-          <p>Not a thin skin over command-line tools. From native rendering and protocol compatibility to read-only guards, every part is tuned to be used every day — and trusted against production.</p>
+          <span class="eyebrow">Features</span>
+          <h2>Everything you need for Kafka, without the weight</h2>
+          <p>A complete toolkit with native performance: GPU-rendered UI, a low-memory engine and production-safe write paths.</p>
         </div>
 
         <div class="feature-grid">
@@ -195,48 +214,48 @@
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
-            <h3>Native rendering, lightweight and fast</h3>
-            <p>Go drives MyGo Native UI directly, with no Electron bundle and no embedded browser engine. One executable, ready at launch — with a merged chrome row and aligned icon actions, a 4px environment guard line at the workspace top, live RSS / CPU status bar and one-click memory release. Cards and tables size to their content: empty states collapse, long lists cap and scroll, narrow windows fold secondary rows first, and explanations live in tooltips.</p>
+            <h3>Native and memory-efficient</h3>
+            <p>Go drives MyGo Native UI straight on the GPU: one executable, no Chromium bundle. Byte-budgeted fetches and a low-memory streaming scanner keep memory flat; WSClock hands idle connections back, idle cleanup returns heap to the OS, and the status bar can release memory in one click.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
-            <h3>Connections, governance and authentication</h3>
-            <p>Combine broker bootstrap with ZooKeeper discovery; supports PLAINTEXT / SASL_PLAINTEXT / SASL_SSL, PLAIN, SCRAM-SHA-256 / 512, JAAS import and Kafka 0.10.0–3.7. Batch governance edits attributes, renames, checks connectivity, compares Topic configs, cleans invalid entries and imports credential-free templates — across up to 2000 connections and 200 folders nested three levels.</p>
+            <h3>One complete toolkit</h3>
+            <p>Broker and ZooKeeper discovery, PLAINTEXT / SASL / TLS with JAAS import, Kafka 0.10–3.7. Cluster overview, topic partitions, messages, consumer groups, ACLs, ksqlDB, health checks, LogDirs, reassignment and batch governance are all built in.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-message"/></svg>
             </div>
-            <h3>Message browsing and smart decoding</h3>
-            <p>Read-only preview, live consumption, keyword filtering and clone-and-republish; Auto decoding supports JSON, XML, Protobuf, MsgPack, Avro OCF, Gzip and more, with low-memory streaming scans up to 10 million records and tab management with close-left / close-right.</p>
+            <h3>Fast on huge topics</h3>
+            <p>Read-only preview, live consumption, filter scans, send and clone-republish. Auto decoding for JSON, XML, Protobuf, MsgPack, Avro OCF and Gzip; streaming scans handle up to 100,000 records while keeping only matches within a fixed memory budget.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-activity"/></svg>
             </div>
-            <h3>Cluster and partition insights</h3>
-            <p>Health score, read-only Topic / partition health checks (Offline, Under-replicated, Leader skew) with linked filters and badges, Brokers Controller marker with change notices, disk card drill-down into a LogDirs analysis tab, partition watermarks, Broker × Partition distribution and skew diagnostics; an optional Prometheus metrics source shows per-broker resource usage.</p>
+            <h3>See cluster issues instantly</h3>
+            <p>Health score, offline / under-replicated / leader-skew checks, controller marker and change notices, disk and LogDirs drill-down, Broker × Partition distribution, skew diagnostics and optional Prometheus metrics.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-users"/></svg>
             </div>
-            <h3>Consumer groups and lag management</h3>
-            <p>Lag and TPS trends, lag snapshot comparisons and catch-up estimates, per-partition offset editing and cleanup of idle empty groups make backlog obvious.</p>
+            <h3>Control lag and reassignment</h3>
+            <p>Lag and TPS trends, snapshot comparison and catch-up estimates, per-partition offset edits and idle group cleanup. Partition reassignment offers a draft matrix, change preview, live progress and confirmed cancellation.</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg>
             </div>
-            <h3>Security and access control</h3>
-            <p>Credentials live in a 0600 file; read-only connections block writes at the UI, state and protocol layers; ACL management, post-quantum encrypted backups and app lock are all built in.</p>
+            <h3>Safe by default</h3>
+            <p>Read-only is enforced in the UI, state layer and protocol layer; prod actions require typing the resource name. Credentials live in 0600 files or Windows DPAPI, with optional post-quantum encrypted backups, app lock and biometrics. No accounts, no telemetry.</p>
           </article>
         </div>
 
@@ -380,7 +399,7 @@
           <div class="split-copy">
             <span class="eyebrow">Privacy &amp; security</span>
             <h2>Your cluster credentials stay on your machine</h2>
-            <p>KafkaDuo has no accounts, no telemetry, and never uploads connection settings or message contents. All settings, credentials and backups are written to the local config directory with least-privilege storage.</p>
+            <p>No accounts, no telemetry, no cloud sync. Connection settings, credentials and backups are stored locally with least-privilege permissions, and the app only contacts GitHub Releases when you enable update checks.</p>
 
             <div>
               <div class="sec-item">
@@ -389,7 +408,7 @@
                 </div>
                 <div>
                   <h3>Separated credentials and configuration</h3>
-                  <p>Passwords, JAAS, ksqlDB credentials and backup keys are written only to 0600 credentials.json; exports and effective-config previews never expose plaintext passwords.</p>
+                  <p>Passwords, JAAS, ksqlDB credentials and backup keys are written only to 0600 credentials.json (DPAPI on Windows); exports and effective-config previews never expose plaintext passwords.</p>
                 </div>
               </div>
 
@@ -472,8 +491,8 @@
       <div class="container">
         <div class="download-panel">
           <span class="eyebrow">Download</span>
-          <h2>Pick your platform and start troubleshooting</h2>
-          <p class="download-lead">v0.1.7 is out: read-only Topic / partition health checks, Brokers Controller marker and notifications, LogDirs disk directory analysis, and a dedicated partition reassignment workspace with draft preview, progress polling, confirmed cancellation, read-only and prod guards — plus multi-tab Topic workspaces, sidebar quick navigation and scrollbar shortcuts, theme contrast fixes, Windows in-place update, UI fixes, QA regression coverage and refreshed screenshots. Installers and no-install portable packages are built on each OS by GitHub Actions and published together on GitHub Releases.</p>
+          <h2>Download KafkaDuo</h2>
+          <p class="download-lead">v0.1.7 adds read-only topic and partition health checks, controller tracking, LogDirs analysis and a dedicated partition reassignment workspace, plus multi-tab Topic workspaces, sidebar quick navigation and theme fixes. Installers and portable builds for all three platforms are published on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -534,7 +553,8 @@
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="/docs">User guide</a>
-          <a href="/zh/docs" hreflang="zh-CN" lang="zh-CN">中文文档</a>
+            <span class="sep" aria-hidden="true">·</span>
+            <a href="/zh/docs" hreflang="zh-CN" lang="zh-CN">中文文档</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Current release notes</a>
           </div>
@@ -548,7 +568,7 @@
         <div class="section-head">
           <span class="eyebrow">Changelog</span>
           <h2>Continuously refined, with a tangible improvement in every release</h2>
-          <p>Versioning follows Semantic Versioning. Only the current release is shown here; older release notes are available on GitHub Releases. English notes come first, followed by Chinese.</p>
+          <p>Versioning follows Semantic Versioning. Only the current release is shown here; older release notes are available on GitHub Releases.</p>
         </div>
 
         <article class="release">
@@ -558,7 +578,7 @@
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Topic / partition health checks (read-only)</strong>: classify partitions as Offline, Under-replicated or Leader-skewed with a bounded skew heuristic. The overview health card shows clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds badge counts and per-topic badges. Healthy clusters and sparse data hide these rows and stay compact.</li>
+            <li><strong>Topic / partition health checks (read-only)</strong>: classify partitions as Offline, Under-replicated or Leader-skewed with a bounded skew heuristic. The overview health card shows clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds badge counts and per-topic badges.</li>
             <li><strong>Broker Controller marker &amp; LogDirs analysis</strong>: the overview Brokers table marks the current Controller and posts changes to the notification center once per change. The disk card stays a capped summary with a "View all directories" drill-down into a standalone LogDirs tab that filters by Broker, searches paths, sorts by usage / log size / partitions / Broker and keeps healthy brokers' directories when some shards fail.</li>
             <li><strong>Partition reassignment workspace (high-risk writes)</strong>: a dedicated per-connection tab from the Topic partitions pane, sidebar context menu or health strip, with a Broker × partition matrix, validated change preview (fixed replication factor), confirmation dialogs, per-second progress polling and confirmed cancellation. Read-only connections are blocked in UI, state and kafka layers; <code>prod</code> requires typing the Topic name; in-flight requests lock context and editing, and late callbacks are discarded on tab close, reset or WSClock eviction.</li>
             <li><strong>UI, Windows update and fixes</strong>: semantic typography and 4-point spacing tokens with a guard test, compact collapsible cards, registered sidebar letter anchors (including correctly indented expanded sections under nested folders), a single sidebar status dot that stays green when connected plus red Writable badges for writable connections, message detail "Save as…" without the duplicate resend action, and a plain-ASCII PowerShell update helper passing paths via environment variables with NSIS <code>/S /D=...</code> targeting the current install directory. QA fixes covered missing English catalogs, visible LogDirs refresh errors, unknown-capacity placeholders, compact healthy Topics cards, stale inline anomaly details and reassignment context locking.</li>
@@ -647,7 +667,7 @@
             <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
             <span class="brand-name">Kafka<span>Duo</span></span>
           </a>
-          <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo bring Kafka troubleshooting back into one window.</p>
+          <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
           <div class="footer-badges">
             <span>v0.1.7</span>
             <span>Go 1.27.3</span>

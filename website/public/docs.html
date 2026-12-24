@@ -23,9 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7">
-  <script src="/assets/js/theme.js?v=0.1.7"></script>
-  <script src="/assets/js/main.js?v=0.1.7" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
+  <script src="/assets/js/theme.js?v=0.1.7b"></script>
+  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -209,7 +209,7 @@
 <li><strong>Partition</strong>: all partitions or one partition.</li>
 <li><strong>Start position</strong>: <code>Latest</code> (latest N), <code>Earliest</code>, an explicit <code>Offset</code> or a <code>Timestamp</code> (milliseconds or <code>2026-01-02 15:04:05</code> / RFC3339).</li>
 <li><strong>Count</strong>: up to 100000 records per fetch, further limited by a 48 MiB raw payload budget. <code>Latest</code> keeps the newest records when over budget; other positions keep earliest records and stop, always retaining at least one.</li>
-<li><strong>Streaming scan</strong>: entering more than 100000 switches the action to a streaming scan supporting up to 10,000,000 rows. It keeps only matches (default cap 2000 records / 32 MiB) and streams progress (scanned, matched, kept, bytes read) with a Stop scan button. Every 8192 records it checks Go heap usage and stops early past a 200 MiB budget. The summary tags whether the scan cap, retention cap, memory budget or manual stop ended it.</li>
+<li><strong>Streaming scan</strong>: a bounded scan path supports up to 100,000 records. It keeps only matches (default cap 2000 records / 32 MiB) and streams progress (scanned, matched, kept, bytes read) with a Stop scan button. Every 8192 records it checks Go heap usage and stops early past a 200 MiB budget. The summary tags whether the scan cap, retention cap, memory budget or manual stop ended it.</li>
 <li><strong>Live consume</strong>: starts at each partition&#x27;s current Log End Offset without rewinding or committing. On start it clears the previous snapshot, keeps the latest records within the chosen count (default 100) and 48 MiB budget, merges background fetches into a fixed refresh cadence, appends and trims dropped payloads in place and follows the tail (scrolling up pauses follow, scrolling back resumes). Received and retained counts are shown separately.</li>
 </ul>
 <h3>Memory budget and idle reclamation</h3>

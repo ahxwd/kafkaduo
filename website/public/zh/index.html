@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KafkaDuo — 原生跨平台 Apache Kafka 桌面客户端</title>
-  <meta name="description" content="KafkaDuo 是基于 Go 与 MyGo Native UI 的跨平台 Apache Kafka 桌面客户端：原生 GPU 渲染、零 WebView、纯 Go 无 cgo。在一个窗口内完成消息浏览、消费组 Lag 监控、ACL 与 ksqlDB 管理。">
-  <meta name="keywords" content="KafkaDuo, Kafka 客户端, Apache Kafka, Kafka 桌面客户端, Kafka GUI, Kafka 运维, 消费组 Lag, ksqlDB, Kafka ACL, ZooKeeper, Go, MyGo, 跨平台, 开源">
+  <title>KafkaDuo — GPU 原生渲染的 Apache Kafka 桌面客户端</title>
+  <meta name="description" content="KafkaDuo 是用 Go 与 MyGo Native UI 构建的 GPU 原生渲染 Apache Kafka 桌面客户端：无 Electron、无 WebView、内存占用低。连接管理、集群健康、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs 与副本重分配全部内置。">
+  <meta name="keywords" content="KafkaDuo, Kafka 工具, Kafka 客户端, Apache Kafka, Kafka 桌面客户端, GPU 原生渲染, 低内存, Kafka GUI, 消费组 Lag, ksqlDB, Kafka ACL, ZooKeeper, Go, MyGo, 跨平台, 开源">
   <meta name="author" content="KafkaDuo">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://kafkaduo.pages.dev/zh/">
   <link rel="alternate" hreflang="en" href="https://kafkaduo.pages.dev/">
   <link rel="alternate" hreflang="zh-CN" href="https://kafkaduo.pages.dev/zh/">
@@ -19,25 +19,25 @@
   <meta property="og:site_name" content="KafkaDuo">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:locale:alternate" content="en_US">
-  <meta property="og:title" content="KafkaDuo — 把 Kafka 运维收进一个原生窗口">
-  <meta property="og:description" content="原生 GPU 渲染、零 WebView、纯 Go 无 cgo 的跨平台 Kafka 桌面客户端。连接与鉴权、集群与分区洞察、消息浏览与发送、消费组与 Lag、ksqlDB 与 ACL 都在同一个窗口完成。">
+  <meta property="og:title" content="KafkaDuo — GPU 原生渲染的 Kafka 桌面工具">
+  <meta property="og:description" content="GPU 原生渲染、低内存的 Go 跨平台 Kafka 桌面客户端。连接管理、集群健康、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs 与副本重分配全部内置。">
   <meta property="og:url" content="https://kafkaduo.pages.dev/zh/">
   <meta property="og:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/01-overview.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="KafkaDuo 集群概览：健康评分、Broker 详情与连接树">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="KafkaDuo — 原生跨平台 Apache Kafka 桌面客户端">
-  <meta name="twitter:description" content="原生 GPU 渲染、零 WebView、纯 Go 无 cgo 的跨平台 Kafka 桌面客户端。">
+  <meta name="twitter:title" content="KafkaDuo — GPU 原生渲染的 Apache Kafka 桌面客户端">
+  <meta name="twitter:description" content="原生 GPU 渲染、零 WebView、低内存占用、纯 Go 无 cgo，功能齐全的跨平台 Kafka 桌面工具。">
   <meta name="twitter:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/01-overview.png">
 
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7">
-  <script src="/assets/js/theme.js?v=0.1.7"></script>
-  <script src="/assets/js/main.js?v=0.1.7" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
+  <script src="/assets/js/theme.js?v=0.1.7b"></script>
+  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
 
   <script type="application/ld+json">
   {
@@ -45,7 +45,7 @@
     "@type": "SoftwareApplication",
     "name": "KafkaDuo",
     "url": "https://kafkaduo.pages.dev/zh/",
-    "description": "基于 Go 与 MyGo Native UI 的跨平台 Apache Kafka 桌面客户端：原生 GPU 渲染、零 WebView、纯 Go 无 cgo。在一个窗口内完成消息浏览、消费组 Lag 监控、ACL 与 ksqlDB 管理。",
+    "description": "用 Go 与 MyGo Native UI 构建的 GPU 原生渲染 Apache Kafka 桌面客户端：无 Electron、无 WebView、内存占用低，连接管理、集群健康、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs 与副本重分配全部内置。",
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
@@ -151,9 +151,9 @@
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
-          <h1 id="hero-title">把 Kafka 运维，<br>收进一个<span class="grad-text">原生窗口</span></h1>
+          <h1 id="hero-title">GPU 原生渲染的<br><span class="grad-text">Kafka 桌面工具</span></h1>
 
-          <p class="hero-lead">KafkaDuo 是基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端——原生 GPU 渲染、零 WebView、纯 Go 无 cgo。连接与鉴权、集群与分区洞察、消息浏览与发送、消费组与 Lag、ksqlDB 与 ACL 管理，都在同一个窗口里完成。</p>
+          <p class="hero-lead">KafkaDuo 是一个用 Go 与 MyGo Native UI 构建的跨平台 Kafka 客户端。GPU 直接绘制界面，没有 Electron 与 WebView，启动快、占用低；连接管理、集群巡检、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs 与副本重分配，日常运维功能一次装齐。</p>
 
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -178,6 +178,25 @@
         <figure class="preview">
           <img src="/assets/img/screenshots/zh-CN/01-overview.png" width="1440" height="900" alt="KafkaDuo 集群概览界面：侧边栏连接树与集群健康、磁盘容量、Broker 信息" fetchpriority="high" decoding="async">
         </figure>
+
+        <ul class="stats" aria-label="关键数据">
+          <li>
+            <strong>0</strong>
+            <span>WebView / Electron 依赖</span>
+          </li>
+          <li>
+            <strong>~6 MB</strong>
+            <span>空载 Go 堆（含图形栈约 80 MB）</span>
+          </li>
+          <li>
+            <strong>10 万</strong>
+            <span>单次流式扫描记录数</span>
+          </li>
+          <li>
+            <strong>2,000</strong>
+            <span>可管理连接数</span>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -186,8 +205,8 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">核心特性</span>
-          <h2>为真实集群排查而生</h2>
-          <p>不只是把命令行包一层界面。从原生渲染、协议兼容到只读守卫，每一处都围绕「每天都要用、并且敢在 prod 上用」来打磨。</p>
+          <h2>功能齐全，还很轻</h2>
+          <p>原生性能加上完整工具箱：GPU 渲染界面、低内存引擎，以及敢在 prod 上用的写入防护。</p>
         </div>
 
         <div class="feature-grid">
@@ -195,48 +214,48 @@
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg>
             </div>
-            <h3>原生渲染，轻而快</h3>
-            <p>Go 直接驱动 MyGo Native UI 绘制界面，不打包 Electron，也不内嵌浏览器内核。单个可执行文件，启动即用——合并顶栏与对齐的图标动作、右侧工作区顶部 4px 环境警戒线、实时 RSS / CPU 状态栏与一键内存释放。卡片与表格按内容动态计算高度：空态自动收缩、长列表封顶后在表内滚动、窄窗优先折叠次要行，解释说明收进 Tooltip。</p>
+            <h3>原生渲染，轻量省内存</h3>
+            <p>Go 直接驱动 MyGo Native UI 在 GPU 上绘制，单个可执行文件，不打包 Chromium。按字节预算拉取消息、低内存流式扫描，WSClock 按需换出空闲连接状态，空闲自动归还内存，状态栏还可一键释放。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
-            <h3>接入、认证与批量治理</h3>
-            <p>Broker 直连与 ZooKeeper 发现可组合；支持 PLAINTEXT / SASL_PLAINTEXT / SASL_SSL、PLAIN、SCRAM-SHA-256 / 512、JAAS 导入与 Kafka 0.10.0–3.7。批量治理页支持属性修改、批量重命名、连通性检测、Topic 配置对比、无效连接清理与无凭据模板导入导出；最多 2000 连接 / 200 文件夹、三层嵌套。</p>
+            <h3>功能齐全，一个就够</h3>
+            <p>Broker / ZooKeeper 发现、PLAINTEXT / SASL / TLS 与 JAAS 导入，兼容 Kafka 0.10–3.7。集群概览、Topic 分区、消息浏览、消费组、ACL、ksqlDB、健康检查、LogDirs、副本重分配与批量治理全部内置。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-message"/></svg>
             </div>
-            <h3>消息浏览与智能解码</h3>
-            <p>只读预览、实时消费、关键字过滤与克隆重发；Auto 解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Gzip 等，低内存流式扫描最高 1,000 万条记录，并支持关闭左侧 / 右侧的 Tab 管理。</p>
+            <h3>海量 Topic 照样流畅</h3>
+            <p>只读预览、实时消费、过滤拉取、发送与克隆重发；Auto 解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Gzip 等。流式扫描最高 10 万条，只保留匹配结果，内存占用有固定预算。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-activity"/></svg>
             </div>
-            <h3>集群与分区洞察</h3>
-            <p>健康评分、只读的 Topic / 分区健康检查（离线、副本不足、Leader 倾斜，联动筛选与徽标）、Brokers Controller 标记与变更提示、磁盘卡下钻 LogDirs 分析页、分区水位、Broker × Partition 分布与倾斜诊断一屏看清；可选 Prometheus 指标源展示逐 Broker 资源使用。</p>
+            <h3>集群问题一眼看清</h3>
+            <p>健康评分、离线 / 副本不足 / Leader 倾斜检查、Controller 标记与变更提示、磁盘卡下钻 LogDirs、Broker × Partition 分布、倾斜诊断，以及可选的 Prometheus 指标源。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-users"/></svg>
             </div>
-            <h3>消费组与 Lag 管理</h3>
-            <p>积压与 TPS 趋势、Lag 快照对比与追平预估、逐分区修改 Offset、非活跃空组清理，积压情况一目了然。</p>
+            <h3>积压与重分配可控</h3>
+            <p>Lag / TPS 趋势、快照对比与追平预估、逐分区修改 Offset、空消费组清理；副本重分配提供分布矩阵草稿、变更预览、进度轮询与确认取消。</p>
           </article>
 
           <article class="feature-card">
             <div class="card-icon" aria-hidden="true">
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg>
             </div>
-            <h3>安全与访问控制</h3>
-            <p>凭据隔离保存在 0600 文件；只读连接在界面、状态层与协议层三重拦截写操作；ACL 权限管理、后量子加密备份与应用锁一应俱全。</p>
+            <h3>默认安全，敢在 prod 用</h3>
+            <p>只读在界面、状态层与协议层三重拦截，prod 高危操作需输入资源名确认；凭据隔离在 0600 文件或 Windows DPAPI，可选后量子加密备份、应用锁与生物识别；无账号、无遥测。</p>
           </article>
         </div>
 
@@ -380,7 +399,7 @@
           <div class="split-copy">
             <span class="eyebrow">隐私与安全</span>
             <h2>集群凭据，只留在你的机器上</h2>
-            <p>KafkaDuo 没有账号体系、没有遥测，也不会上传任何连接配置或消息内容。所有配置、凭据与备份都写入本机配置目录，并按最小权限隔离保存。</p>
+            <p>没有账号体系、没有遥测、没有云同步。连接配置、凭据与备份都按最小权限保存在本机，只有你手动开启更新检查后，应用才会访问 GitHub Releases。</p>
 
             <div>
               <div class="sec-item">
@@ -389,7 +408,7 @@
                 </div>
                 <div>
                   <h3>凭据与配置分离</h3>
-                  <p>密码、JAAS、ksqlDB 凭据与备份密钥只写入 0600 的 credentials.json；导出内容与生效配置预览不会出现明文密码。</p>
+                  <p>密码、JAAS、ksqlDB 凭据与备份密钥只写入 0600 的 credentials.json（Windows 使用 DPAPI）；导出内容与生效配置预览不会出现明文密码。</p>
                 </div>
               </div>
 
@@ -472,8 +491,8 @@
       <div class="container">
         <div class="download-panel">
           <span class="eyebrow">下载</span>
-          <h2>选择你的平台，开始排查</h2>
-          <p class="download-lead">v0.1.7 已发布：只读 Topic / 分区健康检查、Brokers Controller 标记与通知、LogDirs 磁盘目录分析，以及独立的副本重分配工作区（草稿预览、进度轮询、确认取消、只读与 prod 护栏）；同步带来 Topic 多标签工作区、侧边栏快捷定位与滚动条右键菜单、主题对比度修复、Windows 原地更新、界面修复、QA 回归覆盖与全新截图。安装包与免安装版本由 GitHub Actions 三端构建，统一发布在 GitHub Releases。</p>
+          <h2>下载 KafkaDuo</h2>
+          <p class="download-lead">v0.1.7 新增只读 Topic / 分区健康检查、Controller 追踪、LogDirs 磁盘目录分析，以及独立的副本重分配工作区，并带来 Topic 多标签工作区、侧边栏快捷定位与主题修复。三端安装包与免安装版本统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -534,7 +553,8 @@
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="/zh/docs">使用指南</a>
-          <a href="/docs" hreflang="en" lang="en">English docs</a>
+            <span class="sep" aria-hidden="true">·</span>
+            <a href="/docs" hreflang="en" lang="en">English docs</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">本次更新日志</a>
           </div>
@@ -548,7 +568,7 @@
         <div class="section-head">
           <span class="eyebrow">更新日志</span>
           <h2>持续打磨，每个版本都有明确的手感提升</h2>
-          <p>版本号遵循语义化版本。仅展示本次发布的更新内容，历史更新日志可在 GitHub Releases 中查看；英文说明在前、中文在后。</p>
+          <p>版本号遵循语义化版本。仅展示本次发布的更新内容，历史更新日志可在 GitHub Releases 中查看。</p>
         </div>
 
         <article class="release">
@@ -647,7 +667,7 @@
             <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
             <span class="brand-name">Kafka<span>Duo</span></span>
           </a>
-          <p>基于 Go 与 MyGo Native UI 的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo，让 Kafka 排查回到一个窗口里。</p>
+          <p>基于 Go 与 MyGo Native UI 的 GPU 原生 Kafka 桌面客户端。无 Electron、无 WebView、低内存占用，把完整 Kafka 工具箱装进一个快速的可执行文件。</p>
           <div class="footer-badges">
             <span>v0.1.7</span>
             <span>Go 1.27.3</span>

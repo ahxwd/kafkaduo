@@ -4,7 +4,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-4cmOWXifDmluNkem+wVu/B4945giGfwkW/S9p40ktaI=' 'sha256-fLTzoCAjLFlj5EPSsxCoAPLo4g4G34d9ue9mqm30WIU=' 'sha256-fASi5O5JdzsC6aKq4UlU8RAiu1O6ndBf6BvIX8H1uYc=' 'sha256-PLUuIc9gVxvPm/f1xHltGSOgtYWzLIMYLsmw/yzsRMM='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-bKHYaLbzQtYjWfFKSFYsDUV0CDyqPzj8SJP2wJmI86A=' 'sha256-OBGaUr96YbUAj3ABWY4Hmit6g8Gs2XSiU+HJqo8Xz68=' 'sha256-fASi5O5JdzsC6aKq4UlU8RAiu1O6ndBf6BvIX8H1uYc=' 'sha256-PLUuIc9gVxvPm/f1xHltGSOgtYWzLIMYLsmw/yzsRMM='; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 
 /
   Cache-Control: no-cache, no-store, must-revalidate
