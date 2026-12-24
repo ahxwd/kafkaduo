@@ -215,8 +215,9 @@ func (s *AppState) ReleaseMemory(c *ui.Context) {
 	cleared := s.clearInactiveCaches()
 	// Update scheduler footprint estimates after clearing inactive caches.
 	sched := s.MemoryScheduler()
+	footprints := s.allProfileFootprints()
 	for _, p := range s.Profiles.Peek() {
-		sched.SetFootprint(p.ID, s.profileMemoryFootprint(p.ID))
+		sched.SetFootprint(p.ID, footprints[p.ID])
 	}
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)

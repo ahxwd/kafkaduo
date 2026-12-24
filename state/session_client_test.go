@@ -65,3 +65,45 @@ func TestSessionClientPoolReuseAndGeneration(t *testing.T) {
 	pool.put(cl, gen)
 	pool.endSession()
 }
+
+func TestSessionClientPoolSharedBorrowDuringFetchAndRetire(t *testing.T) {
+	var pool sessionClientPool
+	first := newIdleTestClient(t)
+	pool.seedSession(first)
+
+	// An exclusive fetch borrow still lets metadata/admin calls borrow the
+	// same client concurrently.
+	fetchCl, fetchGen := pool.take()
+	if fetchCl != first {
+		t.Fatalf("take = %p, want %p", fetchCl, first)
+	}
+	sharedCl, release, ok := pool.borrowShared()
+	if !ok || sharedCl != first {
+		t.Fatalf("borrowShared = %p ok=%v, want shared access to %p", sharedCl, ok, first)
+	}
+	// A second fetch scan stays blocked while the first holds the client.
+	if other, _ := pool.take(); other != nil {
+		t.Fatalf("second exclusive fetch got %p, want nil", other)
+	}
+
+	// Ending the session retires the lease; it must not be handed out again,
+	// and the in-flight borrowers can still release cleanly (the client is
+	// closed when the last borrow is returned).
+	pool.endSession()
+	if _, release2, ok2 := pool.borrowShared(); ok2 {
+		release2()
+		t.Fatalf("closed pool handed out a shared client")
+	}
+	release()
+	release() // idempotent
+	pool.put(fetchCl, fetchGen)
+
+	second := newIdleTestClient(t)
+	pool.seedSession(second)
+	got, gen := pool.take()
+	if got != second {
+		t.Fatalf("new session take = %p, want %p", got, second)
+	}
+	pool.put(got, gen)
+	pool.endSession()
+}

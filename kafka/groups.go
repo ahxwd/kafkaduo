@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // GroupSummary is one consumer group in the list view.
@@ -86,6 +87,15 @@ func ListGroups(ctx context.Context, p ClusterProfile) ([]GroupSummary, error) {
 		return nil, err
 	}
 	defer cl.Close()
+	return ListGroupsWithClient(ctx, cl)
+}
+
+// ListGroupsWithClient lists consumer groups over an already connected session
+// client. It never closes cl.
+func ListGroupsWithClient(ctx context.Context, cl *kgo.Client) ([]GroupSummary, error) {
+	if cl == nil {
+		return nil, errors.New("Kafka 客户端未连接")
+	}
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -170,6 +180,19 @@ func GetGroupDetail(ctx context.Context, p ClusterProfile, group string) (*Group
 		return nil, err
 	}
 	defer cl.Close()
+	return GetGroupDetailWithClient(ctx, cl, group)
+}
+
+// GetGroupDetailWithClient loads one consumer group's detail over an already
+// connected session client. It never closes cl.
+func GetGroupDetailWithClient(ctx context.Context, cl *kgo.Client, group string) (*GroupDetail, error) {
+	group = strings.TrimSpace(group)
+	if group == "" {
+		return nil, errors.New("消费组 ID 不能为空")
+	}
+	if cl == nil {
+		return nil, errors.New("Kafka 客户端未连接")
+	}
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
 

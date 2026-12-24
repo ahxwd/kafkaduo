@@ -255,7 +255,17 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		})
 	})
 
-	// Delete confirmation: every environment must type the confirmation word.
+	// Delete confirmation: non-production connections require typing the
+	// confirmation word; production connections require the exact Topic name.
+	// The target profile is bound to the tab, never re-resolved from whichever
+	// connection happens to be active when the dialog closes.
+	needDeleteTyped := p.RequiresTypedConfirm(kafka.WriteDeleteTopic)
+	deleteAllowed := func() bool {
+		if needDeleteTyped {
+			return typedConfirmOK(deleteTyped, tab.Topic)
+		}
+		return deleteConfirmOK(deleteTyped)
+	}
 	appDialog(confirmDelete, st, func(panel ui.Element) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(space4), s.Gap(space3))
@@ -263,17 +273,21 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？"), tab.Topic)).
 			Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
 			Tooltip(tr("该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"))
-		deleteConfirmField(deleteTyped)
+		if needDeleteTyped {
+			prodConfirmField(deleteTyped, "Topic", tab.Topic)
+		} else {
+			deleteConfirmField(deleteTyped, "Topic", tab.Topic)
+		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmDelete.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
-				return !deleteConfirmOK(deleteTyped)
+				return !deleteAllowed()
 			}).OnClick(func() {
-				if !deleteConfirmOK(deleteTyped) {
+				if !deleteAllowed() {
 					return
 				}
 				confirmDelete.Set(false)
-				st.DeleteTopic(c, tab.Topic)
+				st.DeleteTopicFor(c, tab.ProfileID, tab.Topic)
 			})
 		})
 	})
@@ -1381,7 +1395,7 @@ func saveDetailText(c *ui.Context, defaultName, content string) {
 		if derr != nil || path == "" {
 			return
 		}
-		werr := os.WriteFile(path, []byte(content), 0o644)
+		werr := writePrivateFile(path, []byte(content))
 		c.Post(func() {
 			state.MaybeScheduleMemoryTrim(int64(len(content)))
 			if werr != nil {
@@ -1478,7 +1492,7 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 // writeMessagesFile streams the export to path through a buffered writer and
 // removes the partial file when encoding or flushing fails.
 func writeMessagesFile(path string, msgs []kafka.MessageRecord, format string, mode kafka.DecodeMode) error {
-	f, err := os.Create(path)
+	f, err := openPrivateFile(path)
 	if err != nil {
 		return err
 	}

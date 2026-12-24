@@ -785,9 +785,12 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				OnClick(func() { st.RefreshTopics(ui.Current()) })
 			ui.Button(tr("新建 Topic")).Label(tr("新建 Topic")).Tooltip(tr("创建 Topic（带出集群默认参数）")).Style(secondaryBtn).
 				Disabled(func() bool {
-					p, ok := st.ActiveProfileSnapshot()
+					p, ok := st.Profile(profileID)
 					return !ok || p.ReadOnly
 				}).OnClick(func() {
+				// Bind the create dialog to this tab's connection before it
+				// opens, so an overview tab for A can never create on B.
+				st.ActivateProfile(ui.Current(), profileID)
 				if st.CreateTopicOpen != nil {
 					st.CreateTopicOpen.Set(true)
 				}

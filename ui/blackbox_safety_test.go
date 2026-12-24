@@ -92,13 +92,13 @@ func TestBlackboxDeleteTopicRefusalKeepsBrokerIntact(t *testing.T) {
 	if !tt.HasText("确定要删除 Topic “orders” 吗？") {
 		t.Fatalf("delete dialog missing; texts=%q", tt.Texts())
 	}
-	if err := tt.Click("输入确认以删除"); err != nil {
+	if err := tt.Click("输入资源名确认"); err != nil {
 		t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
 	}
-	tt.Type("确")
+	tt.Type("确认")
 	tt.Frame()
 	if err := tt.Click("确认删除"); err != nil {
-		t.Fatalf("click confirm with wrong word: %v", err)
+		t.Fatalf("click confirm with wrong generic word: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("确定要删除 Topic “orders” 吗？") {
@@ -112,12 +112,12 @@ func TestBlackboxDeleteTopicRefusalKeepsBrokerIntact(t *testing.T) {
 	}
 
 	// 2) Typing the word but cancelling also leaves the broker untouched.
-	if err := tt.Click("输入确认以删除"); err != nil {
+	if err := tt.Click("输入资源名确认"); err != nil {
 		t.Fatalf("refocus typed confirm: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyDelete)
-	tt.Type("确认")
+	tt.Type("orders")
 	tt.Frame()
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("cancel delete: %v (texts=%q)", err, tt.Texts())
@@ -160,10 +160,10 @@ func TestBlackboxDeleteTopicRefusalKeepsBrokerIntact(t *testing.T) {
 		t.Fatalf("open delete dialog for real delete: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("输入确认以删除"); err != nil {
+	if err := tt.Click("输入资源名确认"); err != nil {
 		t.Fatalf("focus typed confirm for real delete: %v (texts=%q)", err, tt.Texts())
 	}
-	tt.Type("确认")
+	tt.Type("orders")
 	tt.Frame()
 	if err := tt.Click("确认删除"); err != nil {
 		t.Fatalf("click enabled confirm: %v (texts=%q)", err, tt.Texts())

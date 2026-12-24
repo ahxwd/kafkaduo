@@ -35,6 +35,10 @@ type InstallRequest struct {
 	GOOS string
 	// PID is the process the Windows helper must wait for; 0 means os.Getpid().
 	PID int
+	// CleanupDir is an optional private staging directory the detached
+	// Windows helper removes after installing; other platforms let the caller
+	// remove it once SelfInstall returns.
+	CleanupDir string
 }
 
 // InstallResult reports how to start the newly installed version.
@@ -274,6 +278,9 @@ func unzipGo(archive, dest string) error {
 		if err != nil {
 			return err
 		}
+		if err := ensureExtractPath(dest, target); err != nil {
+			return err
+		}
 		mode := f.Mode()
 		if mode&os.ModeSymlink != 0 {
 			rc, err := f.Open()
@@ -285,8 +292,17 @@ func unzipGo(archive, dest string) error {
 			if rerr != nil {
 				return rerr
 			}
+			if err := safeLinkTarget(dest, target, string(link)); err != nil {
+				return err
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
+			}
+			if info, lerr := os.Lstat(target); lerr == nil {
+				if info.IsDir() {
+					return fmt.Errorf("更新包符号链接路径与目录冲突：%s", f.Name)
+				}
+				_ = os.Remove(target)
 			}
 			if err := os.Symlink(string(link), target); err != nil {
 				return err
@@ -294,6 +310,9 @@ func unzipGo(archive, dest string) error {
 			continue
 		}
 		if f.FileInfo().IsDir() {
+			if info, lerr := os.Lstat(target); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("更新包目录路径与符号链接冲突：%s", f.Name)
+			}
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return err
 			}
@@ -309,6 +328,12 @@ func unzipGo(archive, dest string) error {
 		perm := mode.Perm()
 		if perm == 0 {
 			perm = 0o644
+		}
+		if info, lerr := os.Lstat(target); lerr == nil {
+			if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				_ = rc.Close()
+				return fmt.Errorf("更新包文件路径与已有目录或符号链接冲突：%s", f.Name)
+			}
 		}
 		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
 		if err != nil {
@@ -364,6 +389,56 @@ func safeJoin(root, name string) (string, error) {
 	return target, nil
 }
 
+// safeLinkTarget rejects symlink entries whose target escapes root when
+// resolved relative to the link's directory. Absolute targets and volume
+// paths are always rejected so an archive cannot redirect writes outside the
+// fresh extraction directory.
+func safeLinkTarget(root, linkPath, linkName string) error {
+	if linkName == "" || strings.ContainsRune(linkName, 0) {
+		return fmt.Errorf("更新包包含非法符号链接：%s", filepath.Base(linkPath))
+	}
+	name := filepath.FromSlash(linkName)
+	if filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return fmt.Errorf("更新包符号链接目标必须位于解压目录内：%s -> %s", filepath.Base(linkPath), linkName)
+	}
+	resolved := filepath.Clean(filepath.Join(filepath.Dir(linkPath), name))
+	rel, err := filepath.Rel(root, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf("更新包符号链接目标越界：%s -> %s", filepath.Base(linkPath), linkName)
+	}
+	return nil
+}
+
+// ensureExtractPath rejects extraction paths whose existing ancestor inside
+// root is a symlink, preventing a later archive entry from writing through a
+// symlink created by an earlier entry.
+func ensureExtractPath(root, target string) error {
+	rel, err := filepath.Rel(root, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return fmt.Errorf("更新包路径越界：%s", target)
+	}
+	if rel == "." || rel == "" {
+		return nil
+	}
+	cur := root
+	parts := strings.Split(rel, string(os.PathSeparator))
+	for i, part := range parts {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		// The final component is handled by the caller (a symlink entry is
+		// allowed to replace an existing file, but regular entries must not
+		// write through a symlink).
+		if i < len(parts)-1 {
+			if info, lerr := os.Lstat(cur); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("更新包路径经过符号链接：%s", rel)
+			}
+		}
+	}
+	return nil
+}
+
 func installLinux(req InstallRequest) (*InstallResult, error) {
 	name := strings.ToLower(req.AssetName)
 	if !strings.HasSuffix(name, ".tar.gz") {
@@ -403,6 +478,9 @@ func installLinux(req InstallRequest) (*InstallResult, error) {
 			link, lerr := os.Readlink(path)
 			if lerr != nil {
 				return lerr
+			}
+			if err := safeLinkTarget(srcRoot, path, link); err != nil {
+				return err
 			}
 			_ = os.Remove(dst)
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -456,23 +534,42 @@ func extractTarGz(archive, dest string) error {
 		if err != nil {
 			return err
 		}
+		if err := ensureExtractPath(dest, target); err != nil {
+			return err
+		}
 		mode := os.FileMode(hdr.Mode).Perm()
 		switch hdr.Typeflag {
 		case tar.TypeDir:
+			if info, lerr := os.Lstat(target); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("更新包目录路径与符号链接冲突：%s", hdr.Name)
+			}
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				return err
 			}
 		case tar.TypeSymlink:
+			if err := safeLinkTarget(dest, target, hdr.Linkname); err != nil {
+				return err
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
-			_ = os.Remove(target)
+			if info, lerr := os.Lstat(target); lerr == nil {
+				if info.IsDir() {
+					return fmt.Errorf("更新包符号链接路径与目录冲突：%s", hdr.Name)
+				}
+				_ = os.Remove(target)
+			}
 			if err := os.Symlink(hdr.Linkname, target); err != nil {
 				return err
 			}
 		case tar.TypeReg, tar.TypeRegA:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
+			}
+			if info, lerr := os.Lstat(target); lerr == nil {
+				if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+					return fmt.Errorf("更新包文件路径与已有目录或符号链接冲突：%s", hdr.Name)
+				}
 			}
 			if mode == 0 {
 				mode = 0o644
@@ -587,6 +684,8 @@ try {
   if (-not (Test-Path -LiteralPath $exe)) { throw ("executable missing after install: " + $exe) }
   Start-Process -FilePath $exe
   Write-UpdateLog 'relaunched'
+  $cleanup = $env:KAFKADUO_UPDATE_CLEANUP_DIR
+  if ($cleanup -and (Test-Path -LiteralPath $cleanup)) { Remove-Item -LiteralPath $cleanup -Recurse -Force -ErrorAction SilentlyContinue }
   exit 0
 } catch {
   Write-UpdateLog ("failed: " + $_.Exception.Message)
@@ -594,6 +693,8 @@ try {
     $exe = $env:KAFKADUO_UPDATE_EXE
     if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe }
   } catch {}
+  $cleanup = $env:KAFKADUO_UPDATE_CLEANUP_DIR
+  if ($cleanup -and (Test-Path -LiteralPath $cleanup)) { Remove-Item -LiteralPath $cleanup -Recurse -Force -ErrorAction SilentlyContinue }
   exit 1
 }
 `
@@ -686,6 +787,7 @@ func installWindows(req InstallRequest) (*InstallResult, error) {
 		"KAFKADUO_UPDATE_LOG=" + filepath.Join(helperDir, "update.log"),
 		"KAFKADUO_UPDATE_INSTALLER=" + req.ArchivePath,
 		"KAFKADUO_UPDATE_KIND=" + kind,
+		"KAFKADUO_UPDATE_CLEANUP_DIR=" + req.CleanupDir,
 	}
 	env = append(env, extra...)
 	args := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", scriptPath}

@@ -17,7 +17,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -205,15 +207,22 @@ func httpGet(ctx context.Context, opts Options, url string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("更新地址无效：%w", err)
 	}
+	if scheme := strings.ToLower(req.URL.Scheme); scheme != "http" && scheme != "https" {
+		return nil, fmt.Errorf("更新地址仅支持 http / https 协议，收到 %q", req.URL.Scheme)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("User-Agent", "KafkaDuo-Updater")
 	if token := strings.TrimSpace(opts.Token); token != "" {
+		// Never send the update token over plaintext HTTP to a remote host.
+		if !strings.EqualFold(req.URL.Scheme, "https") && !isLoopbackURL(req.URL) {
+			return nil, errors.New("更新 Token 只能发送到 HTTPS 更新源（本机回环地址除外）")
+		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	client := opts.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second, CheckRedirect: secureRedirectPolicy}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -243,6 +252,26 @@ func httpGet(ctx context.Context, opts Options, url string) ([]byte, error) {
 		}
 	}
 	return body, nil
+}
+
+// isGitHubAPIURL reports whether u targets GitHub's API host exactly (never a
+// substring match that a crafted URL such as https://evil.com/api.github.com
+// could satisfy to steal the bearer token).
+func isGitHubAPIURL(u *url.URL) bool {
+	return u != nil && strings.EqualFold(u.Hostname(), "api.github.com")
+}
+
+// isLoopbackURL reports whether u points at localhost or a loopback literal.
+func isLoopbackURL(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	host := strings.Trim(strings.ToLower(u.Hostname()), "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // wireRelease accepts both GitHub's release JSON and KafkaDuo's compact feed

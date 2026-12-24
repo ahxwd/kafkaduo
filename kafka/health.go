@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // Cluster health status values.
@@ -140,11 +141,22 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 		return nil, prev, err
 	}
 	defer cl.Close()
+	return CollectHealthWithClient(ctx, cl, p, target, metricsURL, prev)
+}
+
+// CollectHealthWithClient collects cluster health using an already connected
+// session client. It never closes cl. target may be nil for callers that only
+// have a client; the loopback rewrite and ZK offline checks then degrade
+// gracefully.
+func CollectHealthWithClient(ctx context.Context, cl *kgo.Client, p ClusterProfile, target *ResolvedTarget, metricsURL string, prev *MetricsPrev) (*ClusterHealth, *MetricsPrev, error) {
+	if cl == nil {
+		return CollectHealth(ctx, p, metricsURL, prev)
+	}
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	adm := kadm.NewClient(cl)
-	meta, err := adm.Metadata(cctx)
+	meta, err := freshMetadata(cctx, cl, false)
 	if err != nil {
 		debugf("health", "CollectHealth metadata error: %v", err)
 		return nil, prev, errors.New(FriendlyError(err))
@@ -161,7 +173,10 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 	}
 
 	// Brokers from metadata.
-	rewriteHost := loopbackRewriteHost(target.Bootstrap)
+	rewriteHost := ""
+	if target != nil {
+		rewriteHost = loopbackRewriteHost(target.Bootstrap)
+	}
 	brokers := make([]BrokerInfo, 0, len(meta.Brokers))
 	index := make(map[int32]int, len(meta.Brokers))
 	for _, b := range meta.Brokers {
@@ -194,7 +209,7 @@ func CollectHealth(ctx context.Context, p ClusterProfile, metricsURL string, pre
 	_, h.ControllerOnline = index[meta.Controller]
 
 	// Offline brokers detectable through ZooKeeper discovery.
-	if target.Discovery != nil {
+	if target != nil && target.Discovery != nil {
 		h.ExpectedBrokers = len(target.Discovery.Brokers)
 		for _, zb := range target.Discovery.Brokers {
 			id, err := strconv.Atoi(strings.TrimSpace(zb.ID))

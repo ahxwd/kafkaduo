@@ -133,6 +133,9 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	if err != nil {
 		return fmt.Errorf("下载地址无效：%w", err)
 	}
+	if scheme := strings.ToLower(req.URL.Scheme); scheme != "http" && scheme != "https" {
+		return fmt.Errorf("下载地址仅支持 http / https 协议，收到 %q", req.URL.Scheme)
+	}
 	req.Header.Set("User-Agent", "KafkaDuo-Updater")
 	req.Header.Set("Accept", "*/*")
 	// The browser download URL is public; only the GitHub API asset endpoint
@@ -144,7 +147,7 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	}
 	client := opts.Client
 	if client == nil {
-		client = &http.Client{}
+		client = &http.Client{CheckRedirect: secureRedirectPolicy}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -171,13 +174,24 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	if total > maxBytes {
 		return fmt.Errorf("更新包大小异常：声明 %d 字节，超过允许上限 %d 字节", total, maxBytes)
 	}
-	if err := os.MkdirAll(filepath.Dir(opts.Dest), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(opts.Dest), 0o700); err != nil {
 		return fmt.Errorf("无法创建下载目录：%w", err)
 	}
-	part := opts.Dest + ".part"
-	f, err := os.Create(part)
+	// Use an unpredictable O_EXCL temp file in the destination directory.
+	// A fixed "<dest>.part" name in a shared temp directory lets a local
+	// attacker pre-create a symlink and turn the download into an arbitrary
+	// file write.
+	destDir := filepath.Dir(opts.Dest)
+	tmp, err := os.CreateTemp(destDir, "."+filepath.Base(opts.Dest)+".*.part")
 	if err != nil {
 		return fmt.Errorf("无法创建下载文件：%w", err)
+	}
+	part := tmp.Name()
+	f := tmp
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(part)
+		return fmt.Errorf("无法设置下载文件权限：%w", err)
 	}
 	cleanup := func() {
 		_ = f.Close()
@@ -232,6 +246,30 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	if err := os.Rename(part, opts.Dest); err != nil {
 		_ = os.Remove(part)
 		return fmt.Errorf("保存下载文件失败：%w", err)
+	}
+	return nil
+}
+
+// secureRedirectPolicy refuses HTTPS→HTTP downgrades and caps redirect depth
+// for update downloads and release-feed requests. Cross-host Authorization
+// stripping is handled by net/http itself.
+func secureRedirectPolicy(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("重定向次数过多")
+	}
+	if len(via) > 0 {
+		orig := via[0].URL
+		if strings.EqualFold(orig.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+			return errors.New("拒绝从 HTTPS 降级到 HTTP 的重定向")
+		}
+		if scheme := strings.ToLower(req.URL.Scheme); scheme != "http" && scheme != "https" {
+			return fmt.Errorf("拒绝重定向到不受支持的协议 %q", req.URL.Scheme)
+		}
+		// Never forward credentials on a cross-host redirect (Go's default
+		// policy still copies Authorization to subdomains of the origin).
+		if !strings.EqualFold(req.URL.Host, orig.Host) {
+			req.Header.Del("Authorization")
+		}
 	}
 	return nil
 }

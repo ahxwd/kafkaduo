@@ -62,18 +62,31 @@ func (s *AppState) profileMemoryFootprint(id string) int64 {
 	if s == nil || id == "" {
 		return 0
 	}
-	var total int64
+	return s.allProfileFootprints()[id]
+}
+
+// allProfileFootprints estimates retained bytes for every connection in one
+// pass over tabs, runtimes and cached visualization bytes. The scheduler and
+// the one-click memory release both need all connections at once; scanning
+// every tab/scope once per profile would be O(connections × tabs/scopes).
+func (s *AppState) allProfileFootprints() map[string]int64 {
+	out := map[string]int64{}
+	if s == nil {
+		return out
+	}
+	for id, bytes := range s.VizStore().BytesByCluster() {
+		out[id] += bytes
+	}
 	for _, t := range s.Tabs.Peek() {
-		if t.ProfileID != id || t.Kind != TabTopic {
+		if t.Kind != TabTopic || t.ProfileID == "" {
 			continue
 		}
 		d, ok := s.topicData[t.ID]
 		if !ok || d == nil {
 			continue
 		}
-		if d.Messages != nil {
-			total += messagesRetainedBytes(d.Messages.Peek())
-		}
+		var total int64
+		total += topicRetainedBytes(d)
 		if d.ScanSummary != nil && d.ScanSummary.Peek() != nil {
 			total += 512
 		}
@@ -83,9 +96,13 @@ func (s *AppState) profileMemoryFootprint(id string) int64 {
 		if d.Configs != nil {
 			total += int64(len(d.Configs.Peek())) * 256
 		}
+		out[t.ProfileID] += total
 	}
-	total += s.VizStore().ClusterBytes(id)
-	if rt, ok := s.runtimes[id]; ok && rt != nil {
+	for id, rt := range s.runtimes {
+		if rt == nil {
+			continue
+		}
+		var total int64
 		total += int64(len(rt.Topics.Peek())) * 256
 		total += int64(len(rt.Brokers.Peek())) * 64
 		if rt.Groups != nil {
@@ -110,8 +127,9 @@ func (s *AppState) profileMemoryFootprint(id string) int64 {
 				total += int64(len(pv.Changes)) * 128
 			}
 		}
+		out[id] += total
 	}
-	return total
+	return out
 }
 
 // rehydrateProfileMemory promotes a connection back to Active and rebuilds
@@ -192,17 +210,23 @@ func (s *AppState) TickMemoryScheduler(now time.Time) []MemoryEviction {
 		return nil
 	}
 	sched := s.MemoryScheduler()
+	footprints := s.allProfileFootprints()
 	for _, p := range s.Profiles.Peek() {
 		sched.Ensure(p.ID)
-		sched.SetFootprint(p.ID, s.profileMemoryFootprint(p.ID))
+		sched.SetFootprint(p.ID, footprints[p.ID])
 	}
 	evictions := sched.Tick(now)
 	var released int64
 	for _, ev := range evictions {
 		released += s.applyMemoryEviction(ev)
-		sched.SetFootprint(ev.ProfileID, s.profileMemoryFootprint(ev.ProfileID))
 		s.Debugf("memory", tr("内存调度：连接 %s %s → %s（释放 %s，约 %d 字节）"),
 			ev.ProfileID, ev.From.String(), ev.To.String(), ev.Release, ev.Bytes)
+	}
+	if len(evictions) > 0 {
+		footprints = s.allProfileFootprints()
+		for _, ev := range evictions {
+			sched.SetFootprint(ev.ProfileID, footprints[ev.ProfileID])
+		}
 	}
 	if released > 0 {
 		MaybeScheduleMemoryTrim(released)
@@ -238,8 +262,8 @@ func (s *AppState) applyMemoryEviction(ev MemoryEviction) int64 {
 			if len(msgs) == 0 {
 				continue
 			}
-			released += messagesRetainedBytes(msgs)
-			d.Messages.Set(nil)
+			released += topicRetainedBytes(d)
+			setTopicMessagesKnown(d, nil, 0)
 			d.SelectedKey.Set("")
 		}
 		return released
@@ -260,8 +284,8 @@ func (s *AppState) releaseIdleProfileCaches(id string) int64 {
 		}
 		if t.ID != s.ActiveTabID.Peek() {
 			if msgs := d.Messages.Peek(); len(msgs) > 0 {
-				released += messagesRetainedBytes(msgs)
-				d.Messages.Set(nil)
+				released += topicRetainedBytes(d)
+				setTopicMessagesKnown(d, nil, 0)
 			}
 			d.SelectedKey.Set("")
 		}

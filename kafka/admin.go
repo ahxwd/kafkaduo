@@ -128,11 +128,30 @@ func FriendlyError(err error) string {
 	return raw
 }
 
+// connectionProbe is the internal outcome of a connection handshake. When the
+// probe succeeds it carries the live client, resolved target and metadata so
+// the caller can reuse the same connection for the initial broker/topic load
+// instead of opening several short-lived clients.
+type connectionProbe struct {
+	Result   *ConnectionTestResult
+	Client   *kgo.Client
+	Target   *ResolvedTarget
+	Metadata kadm.Metadata
+}
+
 // TestConnection validates the profile, resolves brokers (directly or through
 // ZooKeeper) and performs a Kafka handshake with metadata requests. Each
 // stage is reported as a step so ZK/chroot issues can be told apart from
 // Kafka authentication or network issues.
 func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult {
+	probe := probeConnection(ctx, p)
+	if probe.Client != nil {
+		probe.Client.Close()
+	}
+	return probe.Result
+}
+
+func probeConnection(ctx context.Context, p ClusterProfile) *connectionProbe {
 	start := time.Now()
 	p.Normalize()
 	res := &ConnectionTestResult{Effective: p.Effective(""), ControllerID: -1}
@@ -156,7 +175,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 			Detail: strings.Join(blocking, "；"), DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = "配置校验未通过"
-		return res
+		return &connectionProbe{Result: res}
 	}
 	res.Steps = append(res.Steps, TestStep{
 		Name: "配置校验", Status: "ok", Detail: "基础字段完整", DurationMs: time.Since(t0).Milliseconds(),
@@ -184,7 +203,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 				Name: "Broker 地址解析", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
 			})
 			res.Error = err.Error()
-			return res
+			return &connectionProbe{Result: res}
 		}
 		addAddrs(hosts)
 		res.Steps = append(res.Steps, TestStep{
@@ -204,7 +223,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 					Detail: msg, DurationMs: time.Since(zt0).Milliseconds(),
 				})
 				res.Error = msg
-				return res
+				return &connectionProbe{Result: res}
 			}
 			res.Steps = append(res.Steps, TestStep{
 				Name: "ZooKeeper 连通与 chroot 节点发现", Status: "warning",
@@ -238,7 +257,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 			Name: "Broker 地址解析", Status: "error", Detail: msg, DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = msg
-		return res
+		return &connectionProbe{Result: res}
 	}
 	res.Bootstrap = bootstrap
 	res.Effective = p.Effective(strings.Join(bootstrap, ","))
@@ -253,7 +272,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: msg, DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = msg
-		return res
+		return &connectionProbe{Result: res}
 	}
 	target := &ResolvedTarget{Bootstrap: bootstrap, Discovery: res.ZK, Effective: res.Effective}
 	opts, err := clientOpts(p, target)
@@ -262,7 +281,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = err.Error()
-		return res
+		return &connectionProbe{Result: res}
 	}
 	cl, err := kgo.NewClient(opts...)
 	if err != nil {
@@ -270,22 +289,22 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: err.Error(), DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = err.Error()
-		return res
+		return &connectionProbe{Result: res}
 	}
-	defer cl.Close()
 
 	handshakeCtx, cancel := withTimeout(ctx, 15*time.Second)
 	defer cancel()
 	adm := kadm.NewClient(cl)
 	meta, err := adm.Metadata(handshakeCtx)
 	if err != nil {
+		cl.Close()
 		debugf("test", "TestConnection metadata error: %v", err)
 		msg := FriendlyError(err)
 		res.Steps = append(res.Steps, TestStep{
 			Name: "Kafka Broker 握手与元数据", Status: "error", Detail: msg, DurationMs: time.Since(t0).Milliseconds(),
 		})
 		res.Error = msg
-		return res
+		return &connectionProbe{Result: res}
 	}
 	logMetadataBrokers("test", "TestConnection", meta)
 	res.Brokers = len(meta.Brokers)
@@ -320,7 +339,7 @@ func TestConnection(ctx context.Context, p ClusterProfile) *ConnectionTestResult
 		Name: "Kafka Broker 握手与元数据", Status: "ok", Detail: detail, DurationMs: time.Since(t0).Milliseconds(),
 	})
 	res.OK = true
-	return res
+	return &connectionProbe{Result: res, Client: cl, Target: target, Metadata: meta}
 }
 
 // preflightTCP dials every address concurrently and succeeds if any of them
@@ -397,23 +416,41 @@ func Brokers(ctx context.Context, p ClusterProfile) ([]BrokerInfo, error) {
 		return nil, err
 	}
 	defer cl.Close()
+	return BrokersWithClient(ctx, cl, p, target)
+}
+
+// BrokersWithClient lists brokers using an already connected session client.
+// It never closes cl; the per-profile session pool owns its lifecycle.
+func BrokersWithClient(ctx context.Context, cl *kgo.Client, p ClusterProfile, target *ResolvedTarget) ([]BrokerInfo, error) {
+	if cl == nil {
+		return Brokers(ctx, p)
+	}
 	cctx, cancel := withTimeout(ctx, 20*time.Second)
 	defer cancel()
-	meta, err := kadm.NewClient(cl).Metadata(cctx)
+	// Broker-only metadata request: no topic list is needed here, and a
+	// fresh direct request avoids cached stale broker/controller data.
+	meta, err := freshMetadata(cctx, cl, true)
 	if err != nil {
 		debugf("brokers", "Brokers metadata error: %v", err)
 		return nil, errors.New(FriendlyError(err))
 	}
 	logMetadataBrokers("brokers", "Brokers", meta)
+	return brokerInfosFromMetadata(meta, target, p), nil
+}
+
+func brokerInfosFromMetadata(meta kadm.Metadata, target *ResolvedTarget, p ClusterProfile) []BrokerInfo {
 	byAddr := map[string]ZKBroker{}
 	chroot := ""
-	if target.Discovery != nil {
+	if target != nil && target.Discovery != nil {
 		chroot = target.Discovery.ChrootDisplay
 		for _, b := range target.Discovery.Brokers {
 			byAddr[net.JoinHostPort(b.Host, fmt.Sprintf("%d", b.Port))] = b
 		}
 	}
-	rewriteHost := loopbackRewriteHost(target.Bootstrap)
+	rewriteHost := ""
+	if target != nil {
+		rewriteHost = loopbackRewriteHost(target.Bootstrap)
+	}
 	out := make([]BrokerInfo, 0, len(meta.Brokers))
 	for _, b := range meta.Brokers {
 		origHost := b.Host
@@ -425,7 +462,7 @@ func Brokers(ctx context.Context, p ClusterProfile) ([]BrokerInfo, error) {
 		if b.Rack != nil {
 			info.Rack = *b.Rack
 		}
-		if target.Discovery != nil {
+		if target != nil && target.Discovery != nil {
 			info.Source = "zookeeper"
 			info.Chroot = chroot
 			if zb, ok := byAddr[net.JoinHostPort(origHost, fmt.Sprintf("%d", b.Port))]; ok {
@@ -442,7 +479,7 @@ func Brokers(ctx context.Context, p ClusterProfile) ([]BrokerInfo, error) {
 		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
+	return out
 }
 
 // PartitionWatermark is a partition with its range of offsets.
@@ -509,6 +546,15 @@ func ListTopics(ctx context.Context, p ClusterProfile) ([]TopicSummary, error) {
 		return nil, err
 	}
 	defer cl.Close()
+	return ListTopicsWithClient(ctx, cl)
+}
+
+// ListTopicsWithClient lists topics and watermarks using an already connected
+// session client. It never closes cl.
+func ListTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, error) {
+	if cl == nil {
+		return nil, errors.New("Kafka 客户端未连接")
+	}
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out, err := listTopicsWithClient(cctx, cl)
@@ -521,11 +567,13 @@ func ListTopics(ctx context.Context, p ClusterProfile) ([]TopicSummary, error) {
 }
 
 func listTopicsWithClient(ctx context.Context, cl *kgo.Client) ([]TopicSummary, error) {
-	adm := kadm.NewClient(cl)
-	details, err := adm.ListTopicsWithInternal(ctx)
+	// Bypass franz-go's cached metadata so topic create/delete/partition
+	// changes are visible immediately on the reused session client.
+	meta, err := freshMetadata(ctx, cl, false)
 	if err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
+	details := meta.Topics
 	starts, startErr := listOffsetsCompat(ctx, cl, -2)
 	ends, endErr := listOffsetsCompat(ctx, cl, -1)
 	if startErr != nil {

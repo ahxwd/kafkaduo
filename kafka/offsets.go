@@ -29,11 +29,11 @@ import (
 // error. This helper sends the request itself and understands both response
 // shapes.
 func listOffsetsCompat(ctx context.Context, cl *kgo.Client, timestamp int64, topics ...string) (kadm.ListedOffsets, error) {
-	adm := kadm.NewClient(cl)
-	tds, err := adm.ListTopicsWithInternal(ctx, topics...)
+	meta, err := freshMetadata(ctx, cl, false, topics...)
 	if err != nil {
 		return nil, err
 	}
+	tds := meta.Topics
 	list := make(kadm.ListedOffsets)
 	req := kmsg.NewPtrListOffsetsRequest()
 	req.ReplicaID = -1

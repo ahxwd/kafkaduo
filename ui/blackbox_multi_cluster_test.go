@@ -233,10 +233,10 @@ func TestBlackboxSameNameTopicsAcrossClustersStayIsolated(t *testing.T) {
 		t.Fatalf("open delete dialog: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("输入确认以删除"); err != nil {
+	if err := tt.Click("输入资源名确认"); err != nil {
 		t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
 	}
-	tt.Type("确认")
+	tt.Type("orders")
 	tt.Frame()
 	if err := tt.Click("确认删除"); err != nil {
 		t.Fatalf("confirm delete: %v (texts=%q)", err, tt.Texts())
@@ -337,10 +337,10 @@ func TestBlackboxSameNameGroupsAcrossClustersStayIsolated(t *testing.T) {
 		t.Fatalf("open delete dialog: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.Click("输入确认以删除"); err != nil {
+	if err := tt.Click("输入资源名确认"); err != nil {
 		t.Fatalf("focus typed confirm: %v (texts=%q)", err, tt.Texts())
 	}
-	tt.Type("确认")
+	tt.Type("shared-group")
 	tt.Frame()
 	if err := tt.Click("确认删除"); err != nil {
 		t.Fatalf("confirm delete: %v (texts=%q)", err, tt.Texts())

@@ -130,6 +130,10 @@ func (s *AppState) LoadLogDirsFor(c *ui.Context, profileID string) {
 	ld.Err.Set("")
 	s.Debugf("logdirs", tr("采集日志目录 %s"), p.Name)
 	s.RunProfileAsync(c, profileID, 40*time.Second, func(ctx context.Context) (*kafka.LogDirSnapshot, error) {
+		if cl, release, ok := rt.clientPool.borrowShared(); ok {
+			defer release()
+			return kafka.CollectLogDirsWithClient(ctx, cl)
+		}
 		return kafka.CollectLogDirs(ctx, p)
 	}, func(snap *kafka.LogDirSnapshot, err error) {
 		if ld.gen != gen {

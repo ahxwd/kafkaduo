@@ -501,6 +501,10 @@ func (s *MemoryScheduler) Tick(now time.Time) []MemoryEviction {
 		budget = DefaultMemorySoftBudgetBytes
 	}
 	var out []MemoryEviction
+	// Sum once and decrement as slots release their footprint; calling
+	// totalLocked inside the loop is O(connections²) at large connection
+	// counts.
+	total := s.totalLocked()
 	for i := 0; i < len(s.order); i++ {
 		id := s.order[s.hand%len(s.order)]
 		sl := s.slots[id]
@@ -512,7 +516,7 @@ func (s *MemoryScheduler) Tick(now time.Time) []MemoryEviction {
 			s.hand = (s.hand + 1) % len(s.order)
 			continue
 		}
-		over := s.totalLocked() > budget
+		over := total > budget
 		expired := s.expiredLocked(sl, now)
 		if !over && !expired {
 			s.hand = (s.hand + 1) % len(s.order)
@@ -545,6 +549,11 @@ func (s *MemoryScheduler) Tick(now time.Time) []MemoryEviction {
 		// zero it here so the budget check does not keep firing on already
 		// released bytes.
 		sl.footprint = 0
+		if total >= bytes {
+			total -= bytes
+		} else {
+			total = 0
+		}
 		out = append(out, MemoryEviction{
 			ProfileID: id,
 			From:      from,

@@ -25,7 +25,8 @@
 | 状态栏 RSS/CPU 与释放 | 黑盒 UI + state | 注入 `ProcessCPU/ProcessMem`；`ReleaseMemory` | 宽窗 `RSS 88MB · CPU 12%`；窄窗 `88MB · 12%`；重复点击防重入；采样节流 | 窄窗文案精简；按钮可点击；释放完成后写 note 并生成通知（`TestStatusBarResourceFormatAndRelease`、`TestProcessSamplerAndThrottle`） | P1 |
 | 锁屏 / 重连恢复 | 黑盒 UI | `lockTestState` 临时 store | 密码锁、无操作自动锁定、设置弹窗下锁定、重连保留标签 | 锁定后无业务文案与锚点；状态栏最右四锚点固定顺序 `[🔍][🔔][⚙][🔒]` 且弹窗下可点击（`TestStatusBarLockButtonLocksAndUnlocks`、`TestStatusBarLockFixedAcrossPagesAndDialogs`、`TestStatusBarAnchorOrderAndReachability`、`TestReconnectResetsInFlightFlags`） | P0 |
 | 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改、损坏 / 截断 / 空备份恢复、空工作区与单连接恢复 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件与损坏备份回退 / 报错且不破坏现有工作区（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`、`TestRestoreRejectsCorruptedBackupPreservesState`、`TestRestoreBackupZeroAndOneConnection`） | P0 |
-| 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、全环境删除输入「确认」、prod 资源名确认、取消/断开后不写、多连接隔离、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestMultiConnectionRuntimesAreIsolated`、`TestReadOnlyBlocksKSQLWriteStatements`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
+| 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、非生产删除「确认」、prod 删除/修改资源名确认、资源名可复制、取消/断开后不写、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestReadOnlyBlocksKSQLWriteStatements`、`TestProdConfirmFieldCopyAndPaste`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
+| 多集群同名资源隔离（2/5/10/100 集群） | 白盒（state）+ UI 黑盒 + kfake 多集群 | 每集群独立 kfake；同名 Topic `orders` 与消费组 `shared-group` | 状态层逐集群 Offset 重置/删组/删 Topic；UI 打开 A 确认框后切换激活连接 B；只读 A + 可写激活 B；5/10/100 集群逐个操作 | 只影响显式目标连接；其它集群 Broker Topic/消息水位/消费组/Offset 完全不变；旧弹窗不因激活连接切换而改目标；只读目标全部被拦截（`state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`、`ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go`） | P0 |
 | 性能与三端 UI | UI 渲染 + pprof | 2000 连接静态状态；平台注入 | 2000 级连接树交互；宽屏 1380 网格 1.35fr:1fr；窄屏 1040 无溢出；macOS/Windows/Linux 合并顶栏 | 顶栏与 Tab 同行；macOS 左留 64–72px、Windows/Linux 右留 138px；4px 顶边贯穿；右下四锚点不挤出（`TestSidebarRendersAtConnectionCap`、`TestGuardBorderSpansFullWindow`、`TestMergedChromeRowMacLayout`、`TestMergedChromeRowWindowsLinuxLayout`、`TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow`） | P0 |
 | Topic/分区健康检查（只读） | 白盒（kafka/state）+ UI | 临时 state / kfake；静态健康快照 | Offline / Under-replicated / Leader skew 分类与阈值边界；跨概览筛选芯片、Topics 表、侧栏徽标共享 `TopicHealthFilter`；行内展开与筛选切换隐藏 | 分类与计数一致；健康集群隐藏诊断条与筛选行；筛选联动并动态收紧高度（`kafka/health_topics_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`） | P0 |
 | Broker Controller 标记 | 白盒（kafka/state）+ UI | 临时 state；通知中心 | Controller 标记；首次基线不误报；刷新变更按 Seq 去重并写通知中心；断开重连重置基线 | 标记准确；仅变更产生一条通知；多连接基线隔离（`state/v019_features_test.go`、`ui/v019_features_test.go`） | P0 |
@@ -38,8 +39,10 @@
 | 护栏 | 绕过尝试 | 预期 | 自动化验证 |
 | --- | --- | --- | --- |
 | `read_only` | 直接调用 state 写方法（发送/创建/删除/改配置/加分区/删记录/重置 Offset/删消费组）绕过 UI | 全部在发请求前拦截并提示只读，界面数据不变 | `state/v014_test.go: TestReadOnlyBlocksMutatingStateOperations`；`kafka/acl_test.go: TestACLReadOnlyGuard`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
-| 全环境删除确认 | 删除 Topic / 空消费组只点按钮不输入「确认」 | 按钮禁用，确认词不匹配不执行；每个 Dialog 打开时清空旧输入 | `ui/delete_confirm_test.go`；`ui/groups_view.go`/`ui/sidebar.go` 确认字段 |
-| `prod` 资源名确认 | 非 prod 或 prod 未输入精确资源名；不同写操作类别 | 仅 prod 且删除 Topic/改配置/加分区/删记录/重置 Offset/删组/改 ACL 需精确资源名；dev 不要求 | `kafka/v014_test.go: TestEnvAndReadOnlyGuards`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 全环境删除确认 | 删除 Topic / 空消费组只点按钮不输入「确认」；非生产环境不输入「确认」 | 按钮禁用，确认词不匹配不执行；每个 Dialog 打开时清空旧输入；非生产环境必须输入「确认」 | `ui/delete_confirm_test.go`；`ui/groups_view.go`/`ui/sidebar.go` 确认字段 |
+| `prod` 资源名确认 | 非 prod 或 prod 未输入精确资源名；prod 删除 Topic/空消费组只输入通用「确认」；不同写操作类别 | 仅 prod 且删除 Topic/删空消费组/改配置/加分区/删记录/重置 Offset/改 ACL/重分配需精确资源名；通用「确认」或错误资源名不可执行；dev 删除需「确认」 | `kafka/v014_test.go: TestEnvAndReadOnlyGuards`；`ui/delete_confirm_test.go`；`ui/blackbox_safety_test.go`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
+| 对话框资源名复制 | 打开删除 Topic/消费组、重置 Offset、改配置、ACL、重分配等确认弹窗 | 资源名文本可选中；点击「复制资源名」后剪贴板等于精确目标名并显示复制反馈；粘贴可满足 prod 确认输入 | `ui/v014_test.go: TestProdConfirmFieldCopyAndPaste`；`ui/delete_confirm_test.go` |
+| 多集群同名资源隔离 / 旧弹窗串集群 | 2/5/10/100 个集群使用同名 Topic/消费组；打开 A 的确认弹窗后切换激活连接为 B；只读 A + 可写激活 B | 所有修改/删除只作用于显式目标集群；其它集群 Broker 数据、消费组与 Offset 不变；旧弹窗保持来源连接；只读 A 全部被拦截且 B 不变 | `state/mutation_isolation_test.go`；`state/multi_cluster_scale_test.go`；`ui/blackbox_mutation_isolation_test.go`；`ui/blackbox_multi_cluster_test.go` |
 | 批量治理高风险确认 | 批量关闭只读 / 强制设为 prod 只点预览不点二次确认；清理只读或 prod 连接；模板合并试图改写凭据 / 护栏标记 | 预览后必须再次点击「确认高风险修改 / 确认高风险清理」才持久化；模板合并保留现有 ID、名称、文件夹、环境 / 只读标记与已保存凭据；模板导出 / 导入剔除全部凭据 | `ui/governance_test.go: TestGovernanceBatchEditRequiresProdAndUnlockConfirmation`、`TestGovernanceInvalidCleanupFlow`；`state/batch_governance_test.go`；`state/templates_governance_test.go: TestExportTemplateStripsEveryCredential`、`TestTemplateImportStripsEmbeddedCredentials` |
 | 取消 / 断开 / 切连接后的延迟写 | 取消批量连接后旧回调回写；断开后调用删除；重连后旧请求回包 | 旧回调按 context generation 丢弃；断开后写方法直接返回；只读/断开状态不触达 broker | `state/folder_connect_test.go: TestConnectFolderCancelStopsQueuedAndInFlight`；`state/fetch_state_test.go: TestFetchMessagesCancelResetsStateAndGoroutines`；`state/audit_test.go: TestReconnectResetsInFlightFlags`；`state/v018_qa_test.go: TestGuardMatrixKeepsTopicIntact` |
 | 副本重分配护栏 | 只读直接调用执行/取消；prod 未输入 Topic 名称；执行中切换 Topic / 关闭 Tab / 驱逐 | UI 禁用且在 state 与 kafka `GuardWrite` 再次拦截；prod 要求精确输入 Topic 名；进行中锁定上下文并按代际丢弃迟到回调 | `state/v019_features_test.go`、`state/v017_qa_test.go`、`kafka/reassignment_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go` |
@@ -53,6 +56,13 @@
 - `ui/logdirs_view.go`、`ui/reassign_view.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`：LogDirs 分析页、副本重分配工作区、健康诊断条/筛选/侧栏徽标/Controller 标记/磁盘卡下钻及修复回归测试。
 - `ui/design_tokens_test.go`：设计令牌与折叠卡片高度门禁。
 - `docs/test-cases-v0.1.7.md`、`docs/test-report-v0.1.7.md`：本版用例与测试报告/缺陷清单。
+
+**新增（多集群独立性与误删防护）**
+
+- `state/mutation_isolation_test.go`：显式 profile 写操作不串集群、只读目标 + 可写激活连接矩阵、ACL 授权跨集群隔离。
+- `state/multi_cluster_scale_test.go`：5/10/100 集群同名 Topic 与消费组逐集群重置/删除隔离。
+- `ui/blackbox_mutation_isolation_test.go`：删除 Topic / 删除消费组 / 重置 Offset 确认弹窗在激活连接切换后仍绑定来源集群。
+- `ui/delete_confirm_test.go`、`ui/blackbox_safety_test.go`、`ui/blackbox_multi_cluster_test.go`：更新 prod 删除必须输入资源名、非生产确认词与资源名复制门禁。
 
 **新增（v0.1.6 阶段三 / 四）**
 

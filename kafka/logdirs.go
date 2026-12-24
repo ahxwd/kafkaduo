@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // LogDirSnapshot is the read-only LogDirs drill-down snapshot: every log
@@ -92,6 +93,15 @@ func CollectLogDirs(ctx context.Context, p ClusterProfile) (*LogDirSnapshot, err
 		return nil, errors.New(FriendlyError(err))
 	}
 	defer cl.Close()
+	return CollectLogDirsWithClient(ctx, cl)
+}
+
+// CollectLogDirsWithClient collects log directories over an already connected
+// session client. It never closes cl.
+func CollectLogDirsWithClient(ctx context.Context, cl *kgo.Client) (*LogDirSnapshot, error) {
+	if cl == nil {
+		return nil, errors.New("Kafka 客户端未连接")
+	}
 	cctx, cancel := withTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -100,7 +110,8 @@ func CollectLogDirs(ctx context.Context, p ClusterProfile) (*LogDirSnapshot, err
 		Disk:        DiskSummary{Usage: -1},
 		CollectedAt: time.Now(),
 	}
-	if meta, merr := adm.Metadata(cctx); merr == nil {
+	// LogDirs only needs cluster ID and broker IDs, not the full topic list.
+	if meta, merr := freshMetadata(cctx, cl, true); merr == nil {
 		snap.ClusterID = meta.Cluster
 		for _, b := range meta.Brokers {
 			snap.Brokers = append(snap.Brokers, b.NodeID)

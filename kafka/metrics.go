@@ -7,6 +7,7 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -389,26 +390,33 @@ func scrapePrometheus(ctx context.Context, url string) ([]promSample, error) {
 	if err != nil {
 		return nil, err
 	}
+	if scheme := strings.ToLower(req.URL.Scheme); scheme != "http" && scheme != "https" {
+		return nil, fmt.Errorf("指标源仅支持 http / https 协议，收到 %q", req.URL.Scheme)
+	}
 	req.Header.Set("Accept", "text/plain; version=0.0.4")
 	req.Header.Set("User-Agent", "KafkaDuo-Metrics/1.0")
 	// Each scrape owns its HTTP transport and connection pool: clusters
 	// checked concurrently must not share goroutines or keep-alive sockets.
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	defer tr.CloseIdleConnections()
-	client := &http.Client{Timeout: 8 * time.Second, Transport: tr}
+	client := &http.Client{Timeout: 8 * time.Second, Transport: tr, CheckRedirect: safeHTTPRedirectPolicy}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return nil, err
-	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("指标源返回 HTTP %d", resp.StatusCode)
 	}
-	samples := parsePrometheus(string(body))
+	const maxMetricsBody = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxMetricsBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxMetricsBody {
+		return nil, fmt.Errorf("指标源响应超过 %d MiB 上限", maxMetricsBody>>20)
+	}
+	samples := parsePrometheusBytes(body)
 	if len(samples) == 0 {
 		return nil, errors.New("指标源响应中没有可解析的 Prometheus 指标")
 	}
@@ -419,12 +427,43 @@ func scrapePrometheus(ctx context.Context, url string) ([]promSample, error) {
 // blank lines and malformed lines are skipped.
 func parsePrometheus(text string) []promSample {
 	var out []promSample
-	for _, line := range strings.Split(text, "\n") {
+	for len(text) > 0 {
+		line := text
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			line, text = text[:i], text[i+1:]
+		} else {
+			text = ""
+		}
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		s, ok := parsePromLine(line)
+		if !ok {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// parsePrometheusBytes parses the exposition format directly from bytes,
+// converting one line at a time to a string. This avoids holding a copy of the
+// whole (up to 8 MiB) response body and a full line-slice tree alongside it.
+func parsePrometheusBytes(data []byte) []promSample {
+	var out []promSample
+	for len(data) > 0 {
+		var line []byte
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			line, data = data[:i], data[i+1:]
+		} else {
+			line, data = data, nil
+		}
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		s, ok := parsePromLine(string(line))
 		if !ok {
 			continue
 		}
@@ -621,15 +660,35 @@ func skipLoopback(s promSample) bool {
 
 // computeMetrics turns raw Prometheus samples into CPU / memory / disk IO /
 // network values, using prev to derive rates from cumulative counters.
+// metricNeededForRate reports whether a Prometheus metric family is read by
+// rateOf. MetricsPrev only needs these counter series; retaining every sample
+// of an 8 MiB scrape would otherwise keep tens of thousands of label strings
+// alive per connected cluster between health refreshes.
+func metricNeededForRate(name string) bool {
+	switch name {
+	case "node_cpu_seconds_total",
+		"process_cpu_seconds_total", "cpu_seconds_total",
+		"node_disk_read_bytes_total", "process_io_read_bytes_total", "io_read_bytes_total",
+		"node_disk_written_bytes_total", "process_io_write_bytes_total", "io_write_bytes_total",
+		"node_disk_io_time_seconds_total",
+		"node_network_receive_bytes_total", "process_network_receive_bytes_total",
+		"node_network_transmit_bytes_total", "process_network_transmit_bytes_total":
+		return true
+	}
+	return false
+}
+
 func computeMetrics(samples []promSample, prev *seriesPrev, at time.Time) metricValues {
 	v := metricValues{
 		CPUPercent: -1,
 		MemPercent: -1,
 		DiskIOUtil: -1,
-		Series:     make(map[string]float64, len(samples)),
+		Series:     make(map[string]float64, 64),
 	}
 	for _, s := range samples {
-		v.Series[s.key] = s.value
+		if metricNeededForRate(s.name) {
+			v.Series[s.key] = s.value
+		}
 	}
 	if cores, ok := firstGauge(samples, "system_cpu_count", "machine_cpu_cores", "cpu_count"); ok && cores >= 1 {
 		v.CPUCores = cores

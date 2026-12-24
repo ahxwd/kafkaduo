@@ -24,7 +24,7 @@ const (
 // writeFeedbackBundle writes a zip holding the debug log and a system-info
 // file, ready to be attached to a GitHub issue.
 func writeFeedbackBundle(path, debugLog, systemInfo string) error {
-	f, err := os.Create(path)
+	f, err := openPrivateFile(path)
 	if err != nil {
 		return err
 	}
@@ -60,13 +60,16 @@ func writeFeedbackBundle(path, debugLog, systemInfo string) error {
 // createFeedbackZip creates a timestamped feedback bundle under the system
 // temporary directory and returns its path.
 func createFeedbackZip(debugLog, systemInfo string) (string, error) {
-	dir := filepath.Join(os.TempDir(), "kafkaduo-feedback")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// Use a fresh private directory instead of a fixed name under the shared
+	// temp directory so a pre-created symlink cannot redirect the archive.
+	dir, err := os.MkdirTemp("", "kafkaduo-feedback-*")
+	if err != nil {
 		return "", err
 	}
 	name := fmt.Sprintf("kafkaduo-debug-%s.zip", time.Now().Format("20060102-150405"))
 	path := filepath.Join(dir, name)
 	if err := writeFeedbackBundle(path, debugLog, systemInfo); err != nil {
+		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	return path, nil

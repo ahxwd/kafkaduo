@@ -46,17 +46,20 @@ func newSampleRing(capacity int) *sampleRing {
 	return &sampleRing{buf: make([]kafka.SamplePoint, capacity)}
 }
 
-func (r *sampleRing) add(p kafka.SamplePoint) {
+// add inserts one sample and reports whether the ring grew (as opposed to
+// overwriting its oldest slot).
+func (r *sampleRing) add(p kafka.SamplePoint) bool {
 	if len(r.buf) == 0 {
-		return
+		return false
 	}
 	if r.size < len(r.buf) {
 		r.buf[(r.head+r.size)%len(r.buf)] = p
 		r.size++
-		return
+		return true
 	}
 	r.buf[r.head] = p
 	r.head = (r.head + 1) % len(r.buf)
+	return false
 }
 
 // snapshot copies the samples out oldest first, newest last.
@@ -81,6 +84,10 @@ type VizStore struct {
 	rings         map[string]*sampleRing
 	prevTotals    map[string]int64
 	prevCommitted map[string]int64
+	// clusterBytes caches the estimated retained bytes per connection so the
+	// memory scheduler can read one profile's footprint in O(1) instead of
+	// scanning every connection's scopes on each tick.
+	clusterBytes map[string]int64
 }
 
 // NewVizStore builds a store whose rings hold at most capacity samples each.
@@ -93,6 +100,7 @@ func NewVizStore(capacity int) *VizStore {
 		rings:         map[string]*sampleRing{},
 		prevTotals:    map[string]int64{},
 		prevCommitted: map[string]int64{},
+		clusterBytes:  map[string]int64{},
 	}
 }
 
@@ -123,8 +131,17 @@ func (v *VizStore) Append(clusterID, scopeKey string, p kafka.SamplePoint) []kaf
 		ring = newSampleRing(v.capacity)
 		v.rings[key] = ring
 	}
-	ring.add(p)
+	if ring.add(p) {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] += 32
+	}
 	return ring.snapshot()
+}
+
+func (v *VizStore) ensureClusterBytesLocked() {
+	if v.clusterBytes == nil {
+		v.clusterBytes = map[string]int64{}
+	}
 }
 
 // Samples returns the current bounded samples of one scope (oldest first).
@@ -162,9 +179,24 @@ func (v *VizStore) ClearScope(clusterID, scopeKey string) {
 	key := vizKey(clusterID, scopeKey)
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	delete(v.rings, key)
-	delete(v.prevTotals, key)
-	delete(v.prevCommitted, key)
+	if ring := v.rings[key]; ring != nil {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] -= int64(ring.size) * 32
+		delete(v.rings, key)
+	}
+	if _, ok := v.prevTotals[key]; ok {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] -= 8
+		delete(v.prevTotals, key)
+	}
+	if _, ok := v.prevCommitted[key]; ok {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] -= 8
+		delete(v.prevCommitted, key)
+	}
+	if v.clusterBytes[clusterID] <= 0 {
+		delete(v.clusterBytes, clusterID)
+	}
 }
 
 // ClearCluster drops every ring and baseline of one connection. Called when
@@ -191,6 +223,7 @@ func (v *VizStore) ClearCluster(clusterID string) {
 			delete(v.prevCommitted, key)
 		}
 	}
+	delete(v.clusterBytes, clusterID)
 }
 
 // ClusterBytes estimates the memory retained by one connection's sample
@@ -199,26 +232,30 @@ func (v *VizStore) ClusterBytes(clusterID string) int64 {
 	if v == nil || clusterID == "" {
 		return 0
 	}
-	prefix := clusterID + "\x00"
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	var total int64
-	for key, ring := range v.rings {
-		if strings.HasPrefix(key, prefix) {
-			total += int64(ring.size) * 32
+	return v.clusterBytes[clusterID]
+}
+
+// BytesByCluster returns a copy of every connection's cached retained bytes.
+// It lets the scheduler refresh all footprints from one O(connections) pass
+// instead of calling ClusterBytes once per profile while scanning all scopes.
+func (v *VizStore) BytesByCluster() map[string]int64 {
+	if v == nil {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(v.clusterBytes) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(v.clusterBytes))
+	for id, bytes := range v.clusterBytes {
+		if bytes > 0 {
+			out[id] = bytes
 		}
 	}
-	for key := range v.prevTotals {
-		if strings.HasPrefix(key, prefix) {
-			total += 8
-		}
-	}
-	for key := range v.prevCommitted {
-		if strings.HasPrefix(key, prefix) {
-			total += 8
-		}
-	}
-	return total
+	return out
 }
 
 // ClearAll drops every ring and baseline of every connection.
@@ -231,6 +268,7 @@ func (v *VizStore) ClearAll() {
 	v.rings = map[string]*sampleRing{}
 	v.prevTotals = map[string]int64{}
 	v.prevCommitted = map[string]int64{}
+	v.clusterBytes = map[string]int64{}
 }
 
 // SwapTopicTotal records the total message count of a topic refresh and
@@ -244,6 +282,10 @@ func (v *VizStore) SwapTopicTotal(clusterID, scopeKey string, total int64) (prev
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	prev, hasPrev = v.prevTotals[key]
+	if !hasPrev {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] += 8
+	}
 	v.prevTotals[key] = total
 	return prev, hasPrev
 }
@@ -258,6 +300,10 @@ func (v *VizStore) SwapCommitted(clusterID, scopeKey string, total int64) (prev 
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	prev, hasPrev = v.prevCommitted[key]
+	if !hasPrev {
+		v.ensureClusterBytesLocked()
+		v.clusterBytes[clusterID] += 8
+	}
 	v.prevCommitted[key] = total
 	return prev, hasPrev
 }

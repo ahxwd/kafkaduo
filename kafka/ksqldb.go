@@ -71,6 +71,9 @@ func ValidateKSQLDBURL(raw string) error {
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return errors.New("需要以 http:// 或 https:// 开头的完整地址，例如 http://localhost:8088")
 	}
+	if u.User != nil {
+		return errors.New("ksqlDB 地址不应包含用户名或密码，请使用独立的用户名/密码字段")
+	}
 	switch strings.ToLower(u.Scheme) {
 	case "http", "https":
 	default:
@@ -185,7 +188,7 @@ func NewKSQLDBClient(cfg KSQLDBConfig) (*KSQLDBClient, error) {
 		baseURL:  strings.TrimRight(strings.TrimSpace(cfg.URL), "/"),
 		username: strings.TrimSpace(cfg.Username),
 		password: cfg.Password,
-		http:     &http.Client{Transport: tr},
+		http:     &http.Client{Transport: tr, CheckRedirect: sameOriginRedirectPolicy},
 		readOnly: cfg.ReadOnly,
 	}, nil
 }

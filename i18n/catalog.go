@@ -643,6 +643,7 @@ var Catalog = map[string]string{
 	"%s 剖析导出失败：%v":  "%s profile export failed: %v",
 	"%s 剖析已导出到 %s":  "%s profile exported to %s",
 	"无法创建剖析文件":      "Cannot create profile file",
+	"无法创建更新临时目录：":   "Cannot create update staging directory: ",
 	"CPU 采样启动失败":    "Failed to start CPU sampling",
 	"未知的剖析类型":       "Unknown profile kind",
 	"剖析文件为空":        "Profile file is empty",
@@ -2314,7 +2315,6 @@ var Catalog = map[string]string{
 	"降序 ↓":    "Descending ↓",
 	"需要二次确认":  "Additional confirmation required",
 }
-
 
 func init() {
 	Catalog["标签页"] = "Tabs"

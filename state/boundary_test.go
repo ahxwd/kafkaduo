@@ -149,10 +149,13 @@ func TestNormalizeClampsHostileProfile(t *testing.T) {
 	p.BootstrapServers = strings.Repeat("a:9092,", 500_000)
 	p.SASLUsername = strings.Repeat("u", 1_000_000)
 	p.ExtraProperties = make([]kafka.ExtraPropItem, 0, 100_000)
+	// Reuse one large value instead of allocating 100k × 100KB (10 GB) just
+	// to verify Normalize truncates the list and each value.
+	hugeValue := strings.Repeat("v", 100_000)
 	for i := 0; i < 100_000; i++ {
 		p.ExtraProperties = append(p.ExtraProperties, kafka.ExtraPropItem{
 			Key:     fmt.Sprintf("key%d", i),
-			Value:   strings.Repeat("v", 100_000),
+			Value:   hugeValue,
 			Enabled: true,
 		})
 	}

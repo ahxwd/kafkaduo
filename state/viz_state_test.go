@@ -123,6 +123,44 @@ func TestVizStoreMultiConnectionIsolation(t *testing.T) {
 	}
 }
 
+func TestVizStoreClusterBytesTracking(t *testing.T) {
+	store := NewVizStore(3)
+	// Only the first 3 appends grow the ring by 32 bytes each; overwrite
+	// cycles keep the footprint flat.
+	for i := 0; i < 5; i++ {
+		store.Append("a", TopicVizScope("orders"), kafka.SamplePoint{AtMs: int64(i)})
+	}
+	store.Append("b", TopicVizScope("orders"), kafka.SamplePoint{AtMs: 1})
+	store.SwapTopicTotal("a", TopicVizScope("orders"), 10) // +8
+	store.SwapCommitted("a", GroupVizScope("g1"), 5)       // +8
+	store.SwapTopicTotal("a", TopicVizScope("orders"), 20) // existing, +0
+	if got := store.ClusterBytes("a"); got != 3*32+8+8 {
+		t.Fatalf("ClusterBytes(a) = %d, want %d", got, 3*32+8+8)
+	}
+	if got := store.ClusterBytes("b"); got != 32 {
+		t.Fatalf("ClusterBytes(b) = %d, want 32", got)
+	}
+	all := store.BytesByCluster()
+	if all["a"] != 3*32+8+8 || all["b"] != 32 {
+		t.Fatalf("BytesByCluster = %v", all)
+	}
+	store.ClearScope("a", TopicVizScope("orders"))
+	if got := store.ClusterBytes("a"); got != 8 { // group committed baseline remains
+		t.Fatalf("ClusterBytes(a) after ClearScope = %d, want 8", got)
+	}
+	store.ClearCluster("a")
+	if got := store.ClusterBytes("a"); got != 0 {
+		t.Fatalf("ClusterBytes(a) after ClearCluster = %d, want 0", got)
+	}
+	if got := store.ClusterBytes("b"); got != 32 {
+		t.Fatalf("ClusterBytes(b) after clearing a = %d, want 32", got)
+	}
+	store.ClearAll()
+	if len(store.BytesByCluster()) != 0 {
+		t.Fatalf("BytesByCluster after ClearAll = %v", store.BytesByCluster())
+	}
+}
+
 func TestVizStateDisconnectClearsCluster(t *testing.T) {
 	st := newStateWithStore(t)
 	a := kafka.NewProfile()

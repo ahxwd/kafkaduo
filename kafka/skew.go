@@ -92,11 +92,11 @@ func DiagnosePartitionSkew(ctx context.Context, p ClusterProfile, topic string) 
 	defer cancel()
 	adm := kadm.NewClient(cl)
 
-	details, err := adm.ListTopics(cctx, topic)
+	meta, err := freshMetadata(cctx, cl, false, topic)
 	if err != nil {
 		return nil, errors.New(FriendlyError(err))
 	}
-	td, ok := details[topic]
+	td, ok := meta.Topics[topic]
 	if !ok {
 		return nil, fmt.Errorf("Topic %q 不存在", topic)
 	}

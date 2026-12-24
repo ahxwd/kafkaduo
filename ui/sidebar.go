@@ -1953,6 +1953,21 @@ func confirmDeleteFolderDialog(st *state.AppState, folder *ui.Signal[string]) {
 }
 
 func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
+	// Bind the dialog to the connection that opened it. Switching the active
+	// connection while the dialog is open must never create the Topic on
+	// another cluster.
+	targetProfileID := ui.NewSignal("")
+	ui.Watch(open.Get, func(isOpen, prev bool) {
+		if isOpen && !prev {
+			targetProfileID.Set(st.ActiveProfileID.Peek())
+		}
+	})
+	targetProfile := func() (kafka.ClusterProfile, bool) {
+		if id := targetProfileID.Peek(); id != "" {
+			return st.Profile(id)
+		}
+		return st.ActiveProfileSnapshot()
+	}
 	appDialog(open, st, func(panel ui.Element) {
 		panel.Label(tr("创建 Topic"))
 		panel.Style(s.Width(520), s.Padding(space4), s.Gap(space3))
@@ -1979,15 +1994,18 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 				errSig.Set(tr("请填写 Topic 名称"))
 				return
 			}
-			if prof, ok := st.ActiveProfileSnapshot(); ok {
-				if prof.ReadOnly {
-					errSig.Set(tr("只读模式已开启，禁止创建 Topic"))
-					return
-				}
-				if prof.IsProd() && !typedConfirmOK(typedConfirm, n) {
-					errSig.Set(tr("生产环境创建 Topic 需输入 Topic 名称确认"))
-					return
-				}
+			prof, ok := targetProfile()
+			if !ok {
+				errSig.Set(tr("请先连接集群"))
+				return
+			}
+			if prof.ReadOnly {
+				errSig.Set(tr("只读模式已开启，禁止创建 Topic"))
+				return
+			}
+			if prof.IsProd() && !typedConfirmOK(typedConfirm, n) {
+				errSig.Set(tr("生产环境创建 Topic 需输入 Topic 名称确认"))
+				return
 			}
 			pv, err := strconv.Atoi(strings.TrimSpace(parts.Peek()))
 			if err != nil || pv < 1 || pv > 4096 {
@@ -2022,8 +2040,9 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 				configs["min.insync.replicas"] = strconv.Itoa(mv)
 			}
 			// The state layer enforces read_only again and the prod typed
-			// confirmation has been checked above.
-			st.CreateTopicWithConfig(c, n, pv, rv, configs)
+			// confirmation has been checked above. Pass the captured profile
+			// so an active-profile switch cannot redirect the write.
+			st.CreateTopicWithConfigFor(c, prof.ID, n, pv, rv, configs)
 			open.Set(false)
 		}
 
@@ -2071,7 +2090,7 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 			})
 		})
 		ui.Show(func() bool {
-			p, ok := st.ActiveProfileSnapshot()
+			p, ok := targetProfile()
 			return ok && p.IsProd()
 		}, func() {
 			ui.DynamicOn(name.Get, func(want string) {
@@ -2082,7 +2101,7 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
 			ui.Button(tr("创建")).Style(secondaryBtn).Disabled(func() bool {
-				p, ok := st.ActiveProfileSnapshot()
+				p, ok := targetProfile()
 				if !ok || !p.IsProd() {
 					return false
 				}
@@ -2093,34 +2112,46 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 }
 
 func confirmDeleteTopicDialog(st *state.AppState, topic, typed *ui.Signal[string]) {
-	// A stale confirmation word from an earlier attempt must never enable a
-	// later delete: clear the input each time the dialog opens.
+	targetProfileID := ui.NewSignal("")
+	// A stale confirmation from an earlier attempt must never enable a later
+	// delete, and the target connection is captured when the dialog opens so
+	// a profile switch cannot redirect the delete to another cluster.
 	ui.Watch(topic.Get, func(name, _ string) {
 		if name != "" {
 			typed.Set("")
+			targetProfileID.Set(st.ActiveProfileID.Peek())
 		}
 	})
 	appDialogFor(topic, st, func(name string, panel ui.Element) {
 		panel.Label(tr("删除 Topic"))
 		panel.Style(s.Width(440), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
+		p, _ := groupsProfile(st, targetProfileID.Peek())
+		needTyped := p.RequiresTypedConfirm(kafka.WriteDeleteTopic)
+		confirmOK := func() bool {
+			if needTyped {
+				return typedConfirmOK(typed, name)
+			}
+			return deleteConfirmOK(typed)
+		}
 		ui.Text(tr("删除 Topic")).Style(pageTitle)
 		ui.Text(fmt.Sprintf(tr("确定要删除 Topic “%s” 吗？"), name)).
 			Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
 			Tooltip(tr("该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"))
-		// Deleting is irreversible, so every environment must type the
-		// confirmation word — the sidebar path uses the same gate as the
-		// in-topic delete dialog.
-		deleteConfirmField(typed)
+		if needTyped {
+			prodConfirmField(typed, "Topic", name)
+		} else {
+			deleteConfirmField(typed, "Topic", name)
+		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { topic.Set(""); typed.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
-				return !deleteConfirmOK(typed)
+				return !confirmOK()
 			}).OnClick(func() {
-				if !deleteConfirmOK(typed) {
+				if !confirmOK() {
 					return
 				}
-				st.DeleteTopic(c, name)
+				st.DeleteTopicFor(c, targetProfileID.Peek(), name)
 				topic.Set("")
 				typed.Set("")
 			})

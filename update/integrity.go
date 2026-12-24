@@ -138,7 +138,7 @@ func fetchChecksumAsset(ctx context.Context, asset Asset, token string, client *
 		return nil, errors.New("校验文件下载地址为空")
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = &http.Client{Timeout: 15 * time.Second, CheckRedirect: secureRedirectPolicy}
 	}
 	var lastErr error
 	for _, target := range urls {
@@ -147,8 +147,16 @@ func fetchChecksumAsset(ctx context.Context, asset Asset, token string, client *
 			lastErr = err
 			continue
 		}
+		if scheme := strings.ToLower(req.URL.Scheme); scheme != "http" && scheme != "https" {
+			lastErr = fmt.Errorf("不支持的校验文件下载协议 %q", req.URL.Scheme)
+			continue
+		}
 		req.Header.Set("User-Agent", "KafkaDuo-Updater")
-		if u := strings.TrimSpace(target); strings.Contains(u, "api.github.com") && strings.TrimSpace(token) != "" {
+		if isGitHubAPIURL(req.URL) && strings.TrimSpace(token) != "" {
+			if !strings.EqualFold(req.URL.Scheme, "https") && !isLoopbackURL(req.URL) {
+				lastErr = errors.New("更新 Token 只能发送到 HTTPS 更新源")
+				continue
+			}
 			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
 		}
 		resp, err := client.Do(req)

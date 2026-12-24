@@ -321,7 +321,7 @@ func workspaceContent(st *state.AppState) {
 			case state.TabTopic:
 				TopicView(st, tab)
 			case state.TabGroups:
-				GroupsView(st)
+				GroupsView(st, tab)
 			case state.TabBrokers:
 				BrokersView(st, tab)
 			case state.TabKSQLDB:

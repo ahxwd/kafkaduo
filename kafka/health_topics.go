@@ -155,35 +155,43 @@ func BuildTopicHealth(topic string, internal bool, parts []kadm.PartitionDetail,
 		}
 	}
 
-	anomalies := make([]PartitionAnomaly, 0)
+	var anomalies []PartitionAnomaly
 	for _, pd := range parts {
-		ph := PartitionAnomaly{
-			Partition: pd.Partition,
-			Leader:    pd.Leader,
-			Replicas:  append([]int32(nil), pd.Replicas...),
-			ISR:       append([]int32(nil), pd.ISR...),
-		}
-		var details []string
+		var (
+			offline, under, skew bool
+			details              []string
+		)
 		if pd.Leader < 0 {
-			ph.Offline = true
+			offline = true
 			th.Offline++
 			details = append(details, "无 Leader（分区不可用）")
 		}
 		if len(pd.Replicas) > 0 && len(pd.ISR) < len(pd.Replicas) {
-			ph.UnderReplicated = true
+			under = true
 			th.UnderReplicated++
 			details = append(details, fmt.Sprintf("ISR %d/%d 少于副本数", len(pd.ISR), len(pd.Replicas)))
 		}
 		if pd.Leader >= 0 && skewLeaders[pd.Leader] {
-			ph.LeaderSkew = true
+			skew = true
 			th.LeaderSkew++
 			details = append(details, fmt.Sprintf("Leader 集中在 Broker %d（该 Topic 共 %d/%d 个分区由它领导）",
 				pd.Leader, leaderCounts[pd.Leader], online))
 		}
-		if ph.HasAnomaly() {
-			ph.Detail = strings.Join(details, "；")
-			anomalies = append(anomalies, ph)
+		if !offline && !under && !skew {
+			// Avoid copying Replicas/ISR for every healthy partition; large
+			// clusters can have tens of thousands of them per refresh.
+			continue
 		}
+		anomalies = append(anomalies, PartitionAnomaly{
+			Partition:       pd.Partition,
+			Leader:          pd.Leader,
+			Replicas:        append([]int32(nil), pd.Replicas...),
+			ISR:             append([]int32(nil), pd.ISR...),
+			Offline:         offline,
+			UnderReplicated: under,
+			LeaderSkew:      skew,
+			Detail:          strings.Join(details, "；"),
+		})
 	}
 	if len(anomalies) > 0 {
 		sort.Slice(anomalies, func(i, j int) bool { return anomalies[i].Partition < anomalies[j].Partition })

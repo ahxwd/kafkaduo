@@ -603,7 +603,7 @@ func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 	ui.Column().Style(s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
 		ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
-				Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Width(s.Fill))
+				Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Width(s.Fill)).Selectable()
 			ui.Button(tr("复制资源名")).Style(secondaryBtn).OnClick(func() {
 				ui.Current().Clipboard().SetText(want)
 				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
@@ -625,13 +625,25 @@ func typedConfirmOK(input *ui.Signal[string], want string) bool {
 func deleteConfirmWord() string { return tr("确认") }
 
 // deleteConfirmField renders the mandatory manual confirmation input for
-// destructive delete actions (Topic / consumer group) in every environment.
-func deleteConfirmField(input *ui.Signal[string]) {
-	want := deleteConfirmWord()
+// destructive delete actions (Topic / consumer group) in non-production
+// environments. The target resource name is shown as selectable text with a
+// one-click copy button so long names never need to be retyped manually.
+func deleteConfirmField(input *ui.Signal[string], resourceLabel, want string) {
+	confirmWord := deleteConfirmWord()
+	copiedNote := ui.NewSignal("")
 	ui.Column().Style(s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-		ui.Text(fmt.Sprintf(tr("删除操作不可恢复：请输入“%s”以继续。"), want)).
+		ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
+			ui.Text(fmt.Sprintf("%s：%s", resourceLabel, want)).
+				Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.Width(s.Fill)).Selectable()
+			ui.Button(tr("复制资源名")).Style(secondaryBtn).OnClick(func() {
+				ui.Current().Clipboard().SetText(want)
+				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
+			})
+		})
+		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
+		ui.Text(fmt.Sprintf(tr("删除操作不可恢复：请输入“%s”以继续。"), confirmWord)).
 			Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
-		ui.TextInput(input).Placeholder(want).Label(tr("输入确认以删除")).Style(s.Width(s.Fill))
+		ui.TextInput(input).Placeholder(confirmWord).Label(tr("输入确认以删除")).Style(s.Width(s.Fill))
 	})
 }
 

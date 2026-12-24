@@ -96,8 +96,15 @@ func aclConfirmTarget(req kafka.ACLRequest) string {
 // read-only guard and, on production profiles, typed confirmation.
 func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 	c := ui.Current()
+	profileID := tab.ProfileID
 	acl := st.ACLs()
 	p, _ := st.ActiveProfileSnapshot()
+	if profileID != "" {
+		if prof, ok := st.Profile(profileID); ok {
+			p = prof
+			acl = st.Runtime(profileID).ACL
+		}
+	}
 	readOnly := p.ReadOnly
 	needTyped := p.RequiresTypedConfirm(kafka.WriteModifyACL)
 
@@ -175,6 +182,14 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			confirmACL.Set(&aclPending{req: req, revoke: revoke, typedName: aclConfirmTarget(req)})
 			return
 		}
+		if profileID != "" {
+			if revoke {
+				st.RevokeACLReadWriteFor(c, profileID, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
+			} else {
+				st.GrantACLReadWriteFor(c, profileID, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
+			}
+			return
+		}
 		if revoke {
 			st.RevokeACLReadWrite(c, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
 		} else {
@@ -194,7 +209,11 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			}
 			ui.TextInput(filter).Placeholder(tr("过滤 Principal / Host / 资源…")).Label(tr("过滤 ACL 权限")).Style(s.Width(230))
 			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return acl.Loading.Get() }).OnClick(func() {
-				st.LoadACLs(ui.Current())
+				if profileID != "" {
+					st.LoadACLsFor(ui.Current(), profileID)
+				} else {
+					st.LoadACLs(ui.Current())
+				}
 			})
 		})
 		ui.Box().Style(s.Padding(0, space4, space3, space4), s.Gap(space3), s.Grow(1), s.MinHeight(0)).Children(func() {
@@ -395,6 +414,14 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 				req := pend.req
 				revoke := pend.revoke
 				confirmACL.Set(nil)
+				if profileID != "" {
+					if revoke {
+						st.RevokeACLReadWriteFor(c, profileID, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
+					} else {
+						st.GrantACLReadWriteFor(c, profileID, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
+					}
+					return
+				}
 				if revoke {
 					st.RevokeACLReadWrite(c, req.Principal, req.Host, req.ResourceType, req.ResourceName, req.Pattern)
 				} else {

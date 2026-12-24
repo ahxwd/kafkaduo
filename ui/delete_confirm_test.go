@@ -15,14 +15,29 @@ import (
 	"mygo-kafkatool/state"
 )
 
-// TestDeleteRequiresConfirmWordInEveryEnv verifies deleting a Topic or a
-// consumer group always requires typing 确认, regardless of connection env.
+// TestDeleteRequiresConfirmWordInEveryEnv verifies non-production deletes
+// require typing 确认 and production deletes require the exact resource name.
 func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 	envs := []string{kafka.EnvDev, kafka.EnvTest, kafka.EnvStaging, kafka.EnvProd}
-	const hint = "删除操作不可恢复：请输入“确认”以继续。"
-	const label = "输入确认以删除"
 
 	for _, env := range envs {
+		isProd := env == kafka.EnvProd
+		hint := "删除操作不可恢复：请输入“确认”以继续。"
+		label := "输入确认以删除"
+		bad := "确"
+		good := "确认"
+		if isProd {
+			hint = "生产环境高危操作：请输入 Topic “orders” 以确认。"
+			label = "输入资源名确认"
+			bad = "ord"
+			good = "orders"
+		}
+		groupHint := hint
+		groupGood := good
+		if isProd {
+			groupHint = "生产环境高危操作：请输入 消费组 “empty-group” 以确认。"
+			groupGood = "empty-group"
+		}
 		t.Run("topic/"+env, func(t *testing.T) {
 			p := sampleProfile()
 			p.Env = env
@@ -59,29 +74,29 @@ func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 			if err := tt.Click(label); err != nil {
 				t.Fatalf("focus confirm input: %v (texts=%q)", err, tt.Texts())
 			}
-			tt.Type("确")
+			tt.Type(bad)
 			tt.Frame()
 			if err := tt.Click("确认删除"); err != nil {
 				t.Fatalf("click confirm with wrong word: %v", err)
 			}
 			tt.Frame()
 			if !tt.HasText("确定要删除 Topic “orders” 吗？") {
-				t.Fatalf("dialog closed with wrong confirmation word for env %s", env)
+				t.Fatalf("dialog closed with wrong confirmation for env %s", env)
 			}
-			// Typing the exact word enables the confirm action.
+			// Typing the exact word/name enables the confirm action.
 			if err := tt.Click(label); err != nil {
 				t.Fatalf("refocus confirm input: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Key(0, ui.KeyDelete)
-			tt.Type("确认")
+			tt.Type(good)
 			tt.Frame()
 			if err := tt.Click("确认删除"); err != nil {
 				t.Fatalf("click enabled confirm: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
 			if tt.HasText("确定要删除 Topic “orders” 吗？") {
-				t.Errorf("dialog did not close after typing 确认 for env %s; texts=%q", env, tt.Texts())
+				t.Errorf("dialog did not close after typing %q for env %s; texts=%q", good, env, tt.Texts())
 			}
 			checkClean(t, tt)
 		})
@@ -114,7 +129,7 @@ func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 				t.Fatalf("click delete group: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
-			if !tt.HasText(hint) {
+			if !tt.HasText(groupHint) {
 				t.Fatalf("delete hint missing for env %s; texts=%q", env, tt.Texts())
 			}
 			if err := tt.Click("确认删除"); err != nil {
@@ -127,28 +142,28 @@ func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 			if err := tt.Click(label); err != nil {
 				t.Fatalf("focus confirm input: %v (texts=%q)", err, tt.Texts())
 			}
-			tt.Type("确")
+			tt.Type(bad)
 			tt.Frame()
 			if err := tt.Click("确认删除"); err != nil {
 				t.Fatalf("click confirm with wrong word: %v", err)
 			}
 			tt.Frame()
 			if confirmDelete.Peek() != "empty-group" {
-				t.Fatalf("dialog closed with wrong confirmation word for env %s", env)
+				t.Fatalf("dialog closed with wrong confirmation for env %s", env)
 			}
 			if err := tt.Click(label); err != nil {
 				t.Fatalf("refocus confirm input: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Key(0, ui.KeyDelete)
-			tt.Type("确认")
+			tt.Type(groupGood)
 			tt.Frame()
 			if err := tt.Click("确认删除"); err != nil {
 				t.Fatalf("click enabled confirm: %v (texts=%q)", err, tt.Texts())
 			}
 			tt.Frame()
 			if confirmDelete.Peek() != "" {
-				t.Errorf("dialog did not close after typing 确认 for env %s", env)
+				t.Errorf("dialog did not close after typing %q for env %s", groupGood, env)
 			}
 			checkClean(t, tt)
 		})
@@ -158,6 +173,30 @@ func TestDeleteRequiresConfirmWordInEveryEnv(t *testing.T) {
 // TestSidebarDeleteTopicDialogRequiresConfirmWord guards the sidebar copy of
 // the delete dialog: it must use the same typed-confirmation gate as the
 // in-topic dialog, in every environment.
+// TestDeleteConfirmFieldCopyResourceName verifies non-production delete
+// dialogs show the resource name with a copy button that puts the exact
+// string on the clipboard for easy pasting.
+func TestDeleteConfirmFieldCopyResourceName(t *testing.T) {
+	input := ui.NewSignal("")
+	tt := ui.NewTester(func() { deleteConfirmField(input, "Topic", "orders") }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.SetClipboard("")
+	if !tt.HasText("Topic：orders") {
+		t.Fatalf("resource name missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("复制资源名"); err != nil {
+		t.Fatalf("click copy: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "orders" {
+		t.Errorf("clipboard = %q, want orders", got)
+	}
+	if !tt.HasText("已复制到剪贴板，可在下方粘贴（Ctrl+V）") {
+		t.Errorf("copy feedback missing; texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}
+
 func TestSidebarDeleteTopicDialogRequiresConfirmWord(t *testing.T) {
 	const hint = "删除操作不可恢复：请输入“确认”以继续。"
 

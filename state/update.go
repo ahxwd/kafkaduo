@@ -279,7 +279,15 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 	}
 	token := strings.TrimSpace(s.UpdateToken.Peek())
 	urls := update.AssetDownloadURLs(*asset, mirror, token)
-	dest := filepath.Join(os.TempDir(), "kafkaduo-update-"+rel.Version+"-"+filepath.Base(asset.Name))
+	// Download into a private per-run temp directory instead of a predictable
+	// path directly under the shared temp directory, and clean it up after
+	// installation finishes.
+	stageDir, err := os.MkdirTemp("", "kafkaduo-update-*")
+	if err != nil {
+		us.InstallErr.Set(tr("无法创建更新临时目录：") + err.Error())
+		return
+	}
+	dest := filepath.Join(stageDir, filepath.Base(asset.Name))
 	assetCopy := *asset
 
 	us.Installing.Set(true)
@@ -292,6 +300,12 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 	us.Installed.Set(false)
 
 	go func() {
+		cleanupStage := true
+		defer func() {
+			if cleanupStage {
+				_ = os.RemoveAll(stageDir)
+			}
+		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 		// Integrity gate: every package must match the SHA-256 published in
@@ -351,14 +365,24 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 			AssetName:   assetCopy.Name,
 			ArchivePath: dest,
 			ExePath:     exePath,
+			CleanupDir:  stageDir,
 		})
+		if err != nil {
+			c.Post(func() {
+				us.Installing.Set(false)
+				us.Phase.Set("")
+				us.InstallErr.Set(err.Error())
+			})
+			return
+		}
+		if result.QuitNow && runtime.GOOS == "windows" {
+			// The detached Windows helper consumes the archive after this
+			// process exits and removes the staging directory itself.
+			cleanupStage = false
+		}
 		c.Post(func() {
 			us.Installing.Set(false)
 			us.Phase.Set("")
-			if err != nil {
-				us.InstallErr.Set(err.Error())
-				return
-			}
 			us.RelaunchPath.Set(result.RelaunchPath)
 			us.Progress.Set(1)
 			us.Installed.Set(true)

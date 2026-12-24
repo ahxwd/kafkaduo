@@ -128,10 +128,25 @@ func (s *AppState) loadACLsFor(c *ui.Context, id string) {
 	})
 }
 
-// CreateACLs creates the ACL entries described by req and reloads the list.
-// Read-only profiles are blocked before any broker call.
+// LoadACLsFor refreshes the ACL bindings of one explicit profile into that
+// profile's isolated ACL state.
+func (s *AppState) LoadACLsFor(c *ui.Context, profileID string) {
+	if profileID == "" {
+		return
+	}
+	s.loadACLsFor(c, profileID)
+}
+
+// CreateACLs creates the ACL entries described by req on the active profile
+// and reloads the list. Read-only profiles are blocked before any broker call.
 func (s *AppState) CreateACLs(c *ui.Context, req kafka.ACLRequest) {
-	p, ok := s.connectedActiveProfile()
+	s.CreateACLsFor(c, s.ActiveProfileID.Peek(), req)
+}
+
+// CreateACLsFor creates ACL entries on one explicit profile so an ACL dialog
+// cannot spill into another connected cluster after a profile switch.
+func (s *AppState) CreateACLsFor(c *ui.Context, profileID string, req kafka.ACLRequest) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Type: "error"})
@@ -173,9 +188,15 @@ func (s *AppState) CreateACLs(c *ui.Context, req kafka.ACLRequest) {
 	})
 }
 
-// DeleteACLs deletes the ACL entries matching req and reloads the list.
+// DeleteACLs deletes the ACL entries matching req on the active profile and
+// reloads the list.
 func (s *AppState) DeleteACLs(c *ui.Context, req kafka.ACLRequest) {
-	p, ok := s.connectedActiveProfile()
+	s.DeleteACLsFor(c, s.ActiveProfileID.Peek(), req)
+}
+
+// DeleteACLsFor deletes ACL entries on one explicit profile.
+func (s *AppState) DeleteACLsFor(c *ui.Context, profileID string, req kafka.ACLRequest) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Type: "error"})
@@ -221,10 +242,15 @@ func (s *AppState) DeleteACLs(c *ui.Context, req kafka.ACLRequest) {
 // one-click read/write shortcuts.
 var ACLReadWriteOperations = []string{"read", "write", "describe"}
 
-// GrantACLReadWrite grants read, write and describe on a resource to a
-// principal with one call.
+// GrantACLReadWrite grants read, write and describe on a resource to the
+// active profile.
 func (s *AppState) GrantACLReadWrite(c *ui.Context, principal, host, resourceType, resourceName, pattern string) {
-	s.CreateACLs(c, kafka.ACLRequest{
+	s.GrantACLReadWriteFor(c, s.ActiveProfileID.Peek(), principal, host, resourceType, resourceName, pattern)
+}
+
+// GrantACLReadWriteFor grants read/write/describe ACLs on one explicit profile.
+func (s *AppState) GrantACLReadWriteFor(c *ui.Context, profileID, principal, host, resourceType, resourceName, pattern string) {
+	s.CreateACLsFor(c, profileID, kafka.ACLRequest{
 		Principal:    principal,
 		Host:         host,
 		ResourceType: resourceType,
@@ -235,10 +261,16 @@ func (s *AppState) GrantACLReadWrite(c *ui.Context, principal, host, resourceTyp
 	})
 }
 
-// RevokeACLReadWrite revokes read, write and describe on a resource from a
-// principal with one call.
+// RevokeACLReadWrite revokes read, write and describe on a resource from the
+// active profile.
 func (s *AppState) RevokeACLReadWrite(c *ui.Context, principal, host, resourceType, resourceName, pattern string) {
-	s.DeleteACLs(c, kafka.ACLRequest{
+	s.RevokeACLReadWriteFor(c, s.ActiveProfileID.Peek(), principal, host, resourceType, resourceName, pattern)
+}
+
+// RevokeACLReadWriteFor revokes read/write/describe ACLs on one explicit
+// profile.
+func (s *AppState) RevokeACLReadWriteFor(c *ui.Context, profileID, principal, host, resourceType, resourceName, pattern string) {
+	s.DeleteACLsFor(c, profileID, kafka.ACLRequest{
 		Principal:    principal,
 		Host:         host,
 		ResourceType: resourceType,

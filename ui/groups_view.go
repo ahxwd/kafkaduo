@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,8 +217,14 @@ func buildResetRequest(group string, gd *state.GroupsData) (*kafka.ResetRequest,
 // partition lag and the guarded offset reset panel (shown on demand from the
 // edit icon next to the group name). Group selection and filtering live in
 // the sidebar tree.
-func GroupsView(st *state.AppState) {
+func GroupsView(st *state.AppState, tab state.WorkspaceTab) {
+	profileID := tab.ProfileID
 	gd := st.Groups()
+	if profileID != "" {
+		if _, ok := st.Profile(profileID); ok {
+			gd = st.Runtime(profileID).Groups
+		}
+	}
 	c := ui.Current()
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
 	resetErr := ui.NewSignal("")
@@ -261,22 +266,52 @@ func GroupsView(st *state.AppState) {
 			})
 		})
 		ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			groupDetailPane(st, gd, confirmReset, resetErr, showReset, confirmDelete)
+			groupDetailPaneFor(st, profileID, gd, confirmReset, resetErr, showReset, confirmDelete)
 		})
 	})
 
-	resetConfirmDialog(st, gd, confirmReset, resetTyped)
-	deleteGroupDialog(st, gd, confirmDelete, deleteTyped)
+	resetConfirmDialogFor(st, profileID, gd, confirmReset, resetTyped)
+	deleteGroupDialogFor(st, profileID, gd, confirmDelete, deleteTyped)
 	snapshotDialog(st, gd)
 }
 
-// deleteGroupDialog asks for a second confirmation before deleting an empty
-// consumer group. Every environment requires typing the confirmation word.
+// groupsProfile resolves the target profile of a groups dialog, optionally
+// falling back to the active profile for legacy/test entry points.
+func groupsProfile(st *state.AppState, profileID string) (kafka.ClusterProfile, bool) {
+	if profileID != "" {
+		return st.Profile(profileID)
+	}
+	return st.ActiveProfileSnapshot()
+}
+
+func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string], showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
+	groupDetailPaneFor(st, "", gd, confirmReset, resetErr, showReset, confirmDelete)
+}
+
+// deleteGroupDialog is the active-profile convenience wrapper for tests and
+// callers without a tab context.
 func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, typed *ui.Signal[string]) {
+	deleteGroupDialogFor(st, "", gd, confirmDelete, typed)
+}
+
+// deleteGroupDialogFor asks for confirmation before deleting an empty consumer
+// group of one explicit profile. Production connections require typing the
+// exact group name; other environments require typing the confirmation word.
+// The target profile never changes if another connection becomes active while
+// the dialog is open.
+func deleteGroupDialogFor(st *state.AppState, profileID string, gd *state.GroupsData, confirmDelete, typed *ui.Signal[string]) {
 	appDialogFor(confirmDelete, st, func(group string, panel ui.Element) {
 		panel.Label(tr("删除消费组"))
 		panel.Style(s.Width(460), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
+		p, _ := groupsProfile(st, profileID)
+		needTyped := p.RequiresTypedConfirm(kafka.WriteDeleteGroup)
+		confirmOK := func() bool {
+			if needTyped {
+				return typedConfirmOK(typed, group)
+			}
+			return deleteConfirmOK(typed)
+		}
 		ui.Text(tr("删除消费组")).Style(pageTitle)
 		ui.Text(fmt.Sprintf(tr("删除消费组 “%s”？"), group)).
 			Style(s.FontSize(fs(fontSection)), s.TextColor(s.Palette.Danger)).
@@ -284,32 +319,45 @@ func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, 
 		if detail := gd.Detail.Peek(); detail != nil && detail.Group == group {
 			kvRow(tr("当前状态"), fmt.Sprintf(tr("%s · %d 个成员"), detail.State, len(detail.Members)))
 		}
-		deleteConfirmField(typed)
+		if needTyped {
+			prodConfirmField(typed, tr("消费组"), group)
+		} else {
+			deleteConfirmField(typed, tr("消费组"), group)
+		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
 			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmDelete.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
-				return !deleteConfirmOK(typed)
+				return !confirmOK()
 			}).OnClick(func() {
-				if !deleteConfirmOK(typed) {
+				if !confirmOK() {
 					return
 				}
 				confirmDelete.Set("")
-				st.DeleteGroup(c, group)
+				if profileID != "" {
+					st.DeleteGroupFor(c, profileID, group)
+				} else {
+					st.DeleteGroup(c, group)
+				}
 			})
 		})
 	})
 }
 
-// resetConfirmDialog shows the guarded confirmation with the affected
-// partitions and each partition's target offset.
+// resetConfirmDialog is the active-profile convenience wrapper for reset.
 func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], typed *ui.Signal[string]) {
+	resetConfirmDialogFor(st, "", gd, confirmReset, typed)
+}
+
+// resetConfirmDialogFor shows the guarded confirmation with the affected
+// partitions and each partition's target offset, bound to one profile.
+func resetConfirmDialogFor(st *state.AppState, profileID string, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], typed *ui.Signal[string]) {
 	appDialogFor(confirmReset, st, func(cf *resetConfirm, panel ui.Element) {
 		panel.Label(tr("确认修改 Offset"))
 		panel.Style(s.Width(560), s.Padding(space4), s.Gap(space3))
 		c := ui.Current()
 		req := &cf.Req
 		detail := gd.Detail.Peek() // snapshot when the confirmation opens
-		p, _ := st.ActiveProfileSnapshot()
+		p, _ := groupsProfile(st, profileID)
 		needTyped := p.RequiresTypedConfirm(kafka.WriteResetGroupOffsets)
 		ui.Text(tr("确认修改消费组 Offset")).Style(pageTitle)
 		ui.Column().Style(s.Gap(space1), s.Padding(space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
@@ -354,13 +402,17 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 				}
 				toReset := *req
 				confirmReset.Set(nil)
-				st.ResetGroupOffsets(c, toReset)
+				if profileID != "" {
+					st.ResetGroupOffsetsFor(c, profileID, toReset)
+				} else {
+					st.ResetGroupOffsets(c, toReset)
+				}
 			})
 		})
 	})
 }
 
-func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string], showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
+func groupDetailPaneFor(st *state.AppState, profileID string, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string], showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
 	// The group detail page is a flat, page-scrolling layout: the header
 	// (group name + Lag / TPS heartbeat) and the partition lag section are
 	// always shown, while the visualization and member list start collapsed
@@ -403,9 +455,9 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space3),
 				s.Padding(space2, space4, space3, space4)).Children(func() {
 				detailErrBanner()
-				detailHeader(st, gd, detail, showReset, confirmDelete)
+				detailHeader(st, profileID, gd, detail, showReset, confirmDelete)
 				ui.Show(showReset, func() {
-					detailResetPanel(st, gd, group, confirmReset, resetErr)
+					detailResetPanel(st, profileID, gd, group, confirmReset, resetErr)
 					ui.Show(func() bool { return len(gd.ResetResult.Get()) > 0 }, func() {
 						detailResetResults(gd)
 					})
@@ -418,8 +470,8 @@ func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.
 	})
 }
 
-func detailHeader(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail, showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
-	p, _ := st.ActiveProfileSnapshot()
+func detailHeader(st *state.AppState, profileID string, gd *state.GroupsData, d *kafka.GroupDetail, showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
+	p, _ := groupsProfile(st, profileID)
 	readOnly := p.ReadOnly
 	// Only non-active / empty groups may be deleted.
 	deletable := len(d.Members) == 0 && (d.State == "" || strings.EqualFold(d.State, "Empty") || strings.EqualFold(d.State, "Dead"))
@@ -738,8 +790,8 @@ func groupLagMatches(p kafka.GroupPartitionLag, terms []string) bool {
 	return true
 }
 
-func detailResetPanel(st *state.AppState, gd *state.GroupsData, group string, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string]) {
-	p, _ := st.ActiveProfileSnapshot()
+func detailResetPanel(st *state.AppState, profileID string, gd *state.GroupsData, group string, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string]) {
+	p, _ := groupsProfile(st, profileID)
 	readOnly := p.ReadOnly
 	ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
@@ -1223,7 +1275,7 @@ func exportLagSnapshot(c *ui.Context, snap *kafka.GroupLagSnapshot, curTotal int
 		if derr != nil || path == "" {
 			return
 		}
-		werr := os.WriteFile(path, data, 0o644)
+		werr := writePrivateFile(path, data)
 		c.Post(func() {
 			if werr != nil {
 				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: werr.Error(), Type: "error"})
@@ -1250,7 +1302,7 @@ func exportGroupLag(c *ui.Context, group string, d *kafka.GroupDetail, format st
 		if derr != nil || path == "" {
 			return
 		}
-		werr := os.WriteFile(path, data, 0o644)
+		werr := writePrivateFile(path, data)
 		c.Post(func() {
 			if werr != nil {
 				c.AddToast(ui.Toast{Title: tr("导出失败"), Description: werr.Error(), Type: "error"})
