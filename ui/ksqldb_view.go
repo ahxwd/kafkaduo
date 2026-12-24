@@ -89,11 +89,11 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 					ui.Text(tr("加载中…")).Style(hintStyle)
 				})
 			})
-			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool {
+			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool {
 				p, ok := ksqlProfile(st, tab.ProfileID)
 				return !ok || !p.HasKSQLDB() || krt.Loading.Get()
 			}).OnClick(func() { st.RefreshKSQLDB(ui.Current(), tab.ProfileID) })
-			ui.Button(tr("配置 ksqlDB")).Style(smallBtn).OnClick(func() { cfgOpen.Set(true) })
+			ui.Button(tr("配置 ksqlDB")).Style(secondaryBtn).OnClick(func() { cfgOpen.Set(true) })
 		})
 
 		// Not configured yet.
@@ -105,7 +105,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Column().Style(s.Gap(space3), s.Align(s.Center), s.MaxWidth(560)).Children(func() {
 					ui.Text(tr("尚未配置 ksqlDB 端点")).Style(pageTitle)
 					ui.Text(tr("配置 REST 端点后使用")).Style(hintStyle).Tooltip(tr("填写 ksqlDB REST 地址（如 http://localhost:8088）后，即可在此浏览 Streams / Tables / Queries / Topics、查看对象详情、执行 ksqlDB SQL 并查看实时查询结果与历史日志。"))
-					ui.Button(tr("配置 ksqlDB")).Style(smallBtn).OnClick(func() { cfgOpen.Set(true) })
+					ui.Button(tr("配置 ksqlDB")).Style(secondaryBtn).OnClick(func() { cfgOpen.Set(true) })
 				})
 			})
 		})
@@ -116,7 +116,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 			return ok && p.HasKSQLDB()
 		}, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space2, space4), s.Wrap(true)).Children(func() {
-				ui.Segmented(krt.Mode, tr("对象浏览"), tr("SQL 控制台"), tr("历史与日志")).Label(tr("ksqlDB 视图"))
+				segmented(krt.Mode, tr("对象浏览"), tr("SQL 控制台"), tr("历史与日志")).Label(tr("ksqlDB 视图"))
 				ui.Text(func() string {
 					switch krt.Mode.Get() {
 					case state.KSQLModeConsole:
@@ -154,7 +154,7 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 
 func ksqlObjectsListPane(st *state.AppState, profileID string, krt *state.KSQLDBRuntime) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space2)).Children(func() {
-		ui.Segmented(krt.Kind, "Streams", "Tables", "Queries", "Topics").Label(tr("ksqlDB 对象类型"))
+		segmented(krt.Kind, "Streams", "Tables", "Queries", "Topics").Label(tr("ksqlDB 对象类型"))
 		ui.Text(func() string {
 			switch krt.Kind.Get() {
 			case state.KSQLKindStreams:
@@ -422,7 +422,7 @@ func ksqlTopicDetail(st *state.AppState, profileID string, t *kafka.KSQLDBTopic)
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(t.Name).Style(pageTitle)
 			ui.Spacer()
-			ui.Button(tr("打开 Topic 标签页")).Style(smallBtn).OnClick(func() {
+			ui.Button(tr("打开 Topic 标签页")).Style(secondaryBtn).OnClick(func() {
 				st.ActivateProfile(ui.Current(), profileID)
 				st.OpenTopicTab(ui.Current(), t.Name)
 			})
@@ -452,7 +452,7 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 			}).OnClick(func() {
 				st.RunKSQL(ui.Current(), profileID, krt.SQL.Peek())
 			})
-			ui.Button(tr("停止")).Style(smallBtn).Disabled(func() bool { return !krt.Running.Get() }).OnClick(func() {
+			ui.Button(tr("停止")).Style(secondaryBtn).Disabled(func() bool { return !krt.Running.Get() }).OnClick(func() {
 				st.StopKSQL(profileID)
 			})
 			ui.Show(krt.Running, func() {
@@ -525,7 +525,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Text(func() string { return fmt.Sprintf(tr("最近 %d 条查询记录"), len(st.KSQLHistory.Get())) }).Style(hintStyle)
 			ui.Spacer()
-			ui.Button(tr("清空历史")).Style(smallBtn).Disabled(func() bool { return len(st.KSQLHistory.Get()) == 0 }).OnClick(func() {
+			ui.Button(tr("清空历史")).Style(secondaryBtn).Disabled(func() bool { return len(st.KSQLHistory.Get()) == 0 }).OnClick(func() {
 				st.ClearKSQLHistory(ui.Current())
 			})
 		})
@@ -545,7 +545,7 @@ func ksqlHistoryPane(st *state.AppState, krt *state.KSQLDBRuntime) {
 						}
 						ui.Text(fmt.Sprintf(tr("%d ms · %d 行"), entry.DurationMs, entry.Rows)).Style(tiny, muted)
 						ui.Spacer()
-						ui.Button(tr("载入到控制台")).Style(smallBtn).OnClick(func() {
+						ui.Button(tr("载入到控制台")).Style(secondaryBtn).OnClick(func() {
 							krt.SQL.Set(entry.SQL)
 							krt.Mode.Set(state.KSQLModeConsole)
 						})
@@ -623,7 +623,7 @@ func ksqldbConfigDialog(st *state.AppState, open *ui.Signal[bool], profileID str
 		ui.Text(tr("凭据单独保存")).Style(hintStyle).Tooltip(tr("密码保存在 0600 权限的 credentials.json，不写入 connections.json。"))
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
 			ui.PrimaryButton(tr("保存")).Style(smallBtn).OnClick(save)
 		})
 	})

@@ -225,7 +225,7 @@ func Root(st *state.AppState) {
 				// page (see Workspace), so the sidebar stays interactive.
 				backupDialog(st, showBackup)
 				restoreDialog(st, showRestore)
-				allTabsOverlay(st)
+				allTabsOverlay(st, sidebarCollapsed)
 				notificationCenterOverlay(st)
 			})
 		})
@@ -619,8 +619,8 @@ func emptyWorkspace(st *state.AppState) {
 				}, func() {
 					ui.Row().Style(s.Gap(space2)).Children(func() {
 						ui.PrimaryButton(tr("打开集群概览")).Style(smallBtn).OnClick(func() { st.OpenBrokersTab(ui.Current()) })
-						ui.Button(tr("查看消费组")).Style(smallBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
-						ui.Button(tr("刷新 Topics")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+						ui.Button(tr("查看消费组")).Style(secondaryBtn).OnClick(func() { st.OpenGroupsTab(ui.Current()) })
+						ui.Button(tr("刷新 Topics")).Style(secondaryBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
 					})
 				}, func() {
 					ui.Text(tr("未连接 · 双击连接行")).Style(small, muted).

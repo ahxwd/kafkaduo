@@ -193,7 +193,7 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 				readOnlyBadge()
 			}
 			ui.TextInput(filter).Placeholder(tr("过滤 Principal / Host / 资源…")).Label(tr("过滤 ACL 权限")).Style(s.Width(230))
-			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool { return acl.Loading.Get() }).OnClick(func() {
+			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return acl.Loading.Get() }).OnClick(func() {
 				st.LoadACLs(ui.Current())
 			})
 		})
@@ -379,9 +379,9 @@ func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 			prodConfirmField(typed, tr("资源名"), pend.typedName)
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmACL.Set(nil) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmACL.Set(nil) })
 			btnLabel := tr("确认授予")
-			btnStyle := s.Of(smallBtn)
+			btnStyle := s.Of(secondaryBtn)
 			if pend.revoke {
 				btnLabel = tr("确认撤销")
 				btnStyle = primaryDanger

@@ -71,10 +71,10 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 				}
 				ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(snap.Dirs), formatBytes(snap.Disk.LogBytes))).Style(hintStyle)
 			})
-			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool { return ld.Loading.Get() }).OnClick(func() {
+			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return ld.Loading.Get() }).OnClick(func() {
 				st.LoadLogDirsFor(ui.Current(), tab.ProfileID)
 			})
-			ui.Button(tr("返回概览")).Style(smallBtn).OnClick(func() {
+			ui.Button(tr("返回概览")).Style(secondaryBtn).OnClick(func() {
 				if p, ok := st.Profile(tab.ProfileID); ok {
 					st.SetActiveProfile(ui.Current(), p.ID)
 				}
@@ -117,7 +117,7 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 							return tr("降序 ↓")
 						}
 						return tr("升序 ↑")
-					}).Label(tr("切换排序方向")).Tooltip(tr("切换升序 / 降序")).Style(smallBtn).OnClick(func() {
+					}).Label(tr("切换排序方向")).Tooltip(tr("切换升序 / 降序")).Style(secondaryBtn).OnClick(func() {
 						ld.SortDesc.Set(!ld.SortDesc.Peek())
 					})
 				})

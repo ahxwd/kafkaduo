@@ -217,13 +217,13 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 				return fmt.Sprintf(tr("%d 分区 · %s 条消息"), len(d.Partitions.Get()), formatExact(topicTotal(d)))
 			}).Style(hintStyle)
 			ui.Spacer()
-			ui.Button(tr("刷新水位")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+			ui.Button(tr("刷新水位")).Style(secondaryBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
 			ui.Button(tr("删除 Topic")).Style(dangerBtn).Disabled(readOnly).Tooltip(deleteTip).OnClick(func() { confirmDelete.Set(true) })
 		})
 
 		// Sub view switch.
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space2, space4), s.Wrap(true)).Children(func() {
-			ui.Segmented(d.SubTab, tr("分区"), tr("配置"), tr("浏览消息"), tr("发送消息")).Label(tr("Topic 视图"))
+			segmented(d.SubTab, tr("分区"), tr("配置"), tr("浏览消息"), tr("发送消息")).Label(tr("Topic 视图"))
 			ui.Text(func() string {
 				switch d.SubTab.Get() {
 				case subTabPartitions:
@@ -265,7 +265,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 			Tooltip(tr("该操作不可恢复，Topic 中的所有消息与消费进度都会被清除。"))
 		deleteConfirmField(deleteTyped)
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set(false) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmDelete.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return !deleteConfirmOK(deleteTyped)
 			}).OnClick(func() {
@@ -320,7 +320,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 			prodConfirmField(configTyped, "Topic", diff.Topic)
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmConfig.Set(nil) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmConfig.Set(nil) })
 			ui.PrimaryButton(tr("确认保存")).Label(tr("确认保存配置变更")).Style(smallBtn).Disabled(func() bool {
 				return needConfigTyped && !typedConfirmOK(configTyped, diff.Topic)
 			}).OnClick(func() {
@@ -352,8 +352,8 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		}
 		errorBanner(func() string { return addPartErr.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { addPartOpen.Set(false) })
-			ui.Button(tr("确认增加")).Style(smallBtn).Disabled(func() bool {
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { addPartOpen.Set(false) })
+			ui.Button(tr("确认增加")).Style(secondaryBtn).Disabled(func() bool {
 				return needAddPartTyped && !typedConfirmOK(addPartTyped, tab.Topic)
 			}).OnClick(func() {
 				if needAddPartTyped && !typedConfirmOK(addPartTyped, tab.Topic) {
@@ -399,7 +399,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 		}
 		errorBanner(func() string { return deleteRecordsErr.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { deleteRecordsOpen.Set(false) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { deleteRecordsOpen.Set(false) })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return needDelRecTyped && !typedConfirmOK(deleteRecordsTyped, tab.Topic)
 			}).OnClick(func() {
@@ -721,11 +721,11 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						ui.Text(tr("加载中…")).Style(hintStyle)
 					})
 				})
-				ui.Button(tr("刷新配置")).Style(smallBtn).Disabled(d.ConfigLoading).OnClick(func() {
+				ui.Button(tr("刷新配置")).Style(secondaryBtn).Disabled(d.ConfigLoading).OnClick(func() {
 					d.ConfigResult.Set("")
 					st.LoadTopicConfigs(ui.Current(), tab.ID)
 				})
-				ui.PrimaryButton(tr("保存变更")).Label(tr("保存配置变更")).Style(smallBtn).Disabled(func() bool {
+				ui.Button(tr("保存变更")).Label(tr("保存配置变更")).Style(secondaryBtn).Disabled(func() bool {
 					return d.ConfigSaving.Get() || readOnly
 				}).
 					OnClick(func() {
@@ -776,7 +776,7 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 							}
 							ui.Spacer()
 							if cfg.IsCustom {
-								ui.Button(tr("恢复默认")).Label(tr("恢复默认 ") + cfg.Name).Style(smallBtn).Disabled(readOnly).OnClick(func() {
+								ui.Button(tr("恢复默认")).Label(tr("恢复默认 ") + cfg.Name).Style(secondaryBtn).Disabled(readOnly).OnClick(func() {
 									d.ConfigRemoved.Update(func(m map[string]bool) map[string]bool {
 										cp := maps.Clone(m)
 										if cp == nil {
@@ -791,7 +791,7 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 									d.ConfigEdit.Set("")
 								})
 							}
-							ui.Button(tr("编辑")).Label(tr("编辑配置 ") + cfg.Name).Style(smallBtn).Disabled(readOnly).OnClick(func() {
+							ui.Button(tr("编辑")).Label(tr("编辑配置 ") + cfg.Name).Style(secondaryBtn).Disabled(readOnly).OnClick(func() {
 								if d.ConfigEdit.Peek() == cfg.Name {
 									d.ConfigEdit.Set("")
 									return
@@ -808,7 +808,7 @@ func configPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 									}
 									return tr("恢复默认后使用 Broker 默认值")
 								}).Style(hintStyle)
-								ui.Button(tr("撤销")).Label(tr("撤销修改 ") + cfg.Name).Style(smallBtn).OnClick(func() {
+								ui.Button(tr("撤销")).Label(tr("撤销修改 ") + cfg.Name).Style(secondaryBtn).OnClick(func() {
 									input.Set(state.TopicConfigValue(cfg))
 									d.ConfigRemoved.Update(func(m map[string]bool) map[string]bool {
 										cp := maps.Clone(m)
@@ -892,7 +892,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.Text(tr("条数")).Style(fieldLabelStyle)
 				ui.TextInput(d.FetchLimit).Placeholder("1–100000").Label(tr("拉取条数")).Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).Style(s.Width(96))
 				ui.SelectNamed(d.FetchLimit, fetchLimitPresets, fetchLimitPresetLabel).Label(tr("条数预设")).Style(s.Width(104))
-				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
+				ui.Button(tr("拉取消息")).Style(secondaryBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
 				ui.Show(d.ScanRunning, func() {
@@ -910,7 +910,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				})
 				// Live tail follows new records from the current end offset.
 				ui.Show(func() bool { return !d.TailRunning.Get() }, func() {
-					ui.Button(tr("实时消费")).Style(smallBtn).Disabled(d.Loading).Tooltip(tr("从当前位点开始持续消费新消息，仅保留最近“条数”条，不提交 Offset")).OnClick(func() {
+					ui.Button(tr("实时消费")).Style(secondaryBtn).Disabled(d.Loading).Tooltip(tr("从当前位点开始持续消费新消息，仅保留最近“条数”条，不提交 Offset")).OnClick(func() {
 						st.StartTail(ui.Current(), tab.ID)
 					})
 				})
@@ -1194,11 +1194,11 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(6, space3),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 			ui.Text(tr("消息详情")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Semibold), muted)
-			ui.Segmented(d.DetailTab, "Key", "Headers", "Message").Label(tr("详情分区"))
+			segmented(d.DetailTab, "Key", "Headers", "Message").Label(tr("详情分区"))
 			ui.Spacer()
 			// The format selector is only meaningful for the message body.
 			ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabMessage }, func() {
-				ui.Segmented(d.DecodeMode, "Text", "JSON", "Hex", "Base64", "XML", "Auto").Label(tr("解码方式"))
+				segmented(d.DecodeMode, "Text", "JSON", "Hex", "Base64", "XML", "Auto").Label(tr("解码方式"))
 			})
 			ui.Button(tr("克隆到发送区")).Style(ghostBtn).Tooltip(tr("把 Key / Headers / Value 与编码带入发送区，目标分区自动")).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
 				m := selMsg.Peek()
@@ -1604,7 +1604,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 					})
 				})
 				ui.Row().Children(func() {
-					ui.Button(tr("＋ 添加 Header")).Style(smallBtn).OnClick(func() {
+					ui.Button(tr("＋ 添加 Header")).Style(secondaryBtn).OnClick(func() {
 						d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
 							return append(list, d.NewHeaderRow("", ""))
 						})
@@ -1626,7 +1626,7 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 						ui.Text(tr("发送中…")).Style(hintStyle)
 					})
 				})
-				ui.PrimaryButton(tr("发送")).Style(smallBtn).Disabled(func() bool { return d.Sending.Get() || readOnly }).OnClick(func() {
+				ui.Button(tr("发送")).Style(secondaryBtn).Disabled(func() bool { return d.Sending.Get() || readOnly }).OnClick(func() {
 					st.SendMessage(ui.Current(), tab.ID)
 				})
 			})

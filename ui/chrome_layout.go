@@ -144,7 +144,7 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 		ui.Box().Style(
 			s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip),
 		).Children(func() {
-			chromeTabStrip(st)
+			chromeTabStrip(st, sidebarCollapsed)
 		})
 	})
 }
@@ -180,10 +180,61 @@ func sidebarChromeActions(st *state.AppState, sidebarCollapsed *ui.Signal[bool],
 	})
 }
 
+// requestSidebarLocate asks the sidebar tree to reveal a connection, section
+// or row.
+func requestSidebarLocate(st *state.AppState, profileID, kind, name string) {
+	if st == nil || profileID == "" {
+		return
+	}
+	sh := shellFor(st)
+	if sh == nil || sh.locate == nil {
+		return
+	}
+	sh.locateSeq++
+	sh.locate.Set(sidebarLocate{Seq: sh.locateSeq, ProfileID: profileID, Kind: kind, Name: name})
+}
+
+// locateSidebarForTab reveals the sidebar target of tab without switching the
+// workspace tab.
+func locateSidebarForTab(st *state.AppState, tab state.WorkspaceTab) {
+	if st == nil || tab.ProfileID == "" {
+		return
+	}
+	kind := tab.Kind
+	name := ""
+	switch tab.Kind {
+	case state.TabTopic:
+		name = tab.Topic
+	case state.TabGroups:
+		if gd := st.Runtime(tab.ProfileID).Groups; gd != nil {
+			name = gd.SelectedGroup.Peek()
+		}
+	case state.TabBrokers:
+		kind = sidebarLocateCluster
+	}
+	requestSidebarLocate(st, tab.ProfileID, kind, name)
+}
+
+// selectWorkspaceTab focuses a tab and asks the sidebar to reveal its target
+// (Topic or consumer group). It is shared by the top tab strip and the
+// status-bar "全部标签" quick switcher.
+func selectWorkspaceTab(st *state.AppState, sidebarCollapsed *ui.Signal[bool], tabID string) {
+	st.SelectTab(ui.Current(), tabID)
+	tab, ok := st.TabByID(tabID)
+	if !ok || tab.ProfileID == "" {
+		return
+	}
+	if sidebarCollapsed != nil && sidebarCollapsed.Peek() {
+		sidebarCollapsed.Set(false)
+	}
+	locateSidebarForTab(st, tab)
+}
+
 // chromeTabStrip renders the open workspace tabs inside the merged top row.
-// The tab strip fills the space between the sidebar actions and the window
-// controls; the blank rest of the row stays part of the drag region.
-func chromeTabStrip(st *state.AppState) {
+// The strip fills the available width with no horizontal scrollbar: tabs cap
+// at 220 DIP, shrink down to a readable minimum when more tabs are opened, and
+// are closed explicitly by the user to make room.
+func chromeTabStrip(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 	ui.Row().Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 		s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0),
@@ -193,7 +244,7 @@ func chromeTabStrip(st *state.AppState) {
 			tab := t
 			ui.Row().Style(
 				tabChip,
-				s.MaxWidth(220), s.MinWidth(0), s.NoShrink(false),
+				s.MaxWidth(220), s.MinWidth(56), s.NoShrink(false), s.Shrink(1),
 				s.When(func() bool { return st.ActiveTabID.Get() == tab.ID }, tabChipActive),
 			).Label(tr("标签 ") + tab.Title).ContextMenu(func(m *ui.Menu) {
 				tabs := st.Tabs.Peek()
@@ -207,8 +258,8 @@ func chromeTabStrip(st *state.AppState) {
 				m.Item(tr("关闭当前")).OnClick(func() { st.CloseTab(tab.ID) })
 				m.Item(tr("关闭左侧全部")).Disabled(idx <= 0).OnClick(func() { st.CloseTabsToLeft(tab.ID) })
 				m.Item(tr("关闭右侧全部")).Disabled(idx < 0 || idx >= len(tabs)-1).OnClick(func() { st.CloseTabsToRight(tab.ID) })
-			}).OnClick(func() { st.SelectTab(ui.Current(), tab.ID) }).Children(func() {
-				ui.Text(tab.Title).Style(s.FontSize(fs(fontBody)), s.SingleLine(true), s.MaxWidth(180))
+			}).OnClick(func() { selectWorkspaceTab(st, sidebarCollapsed, tab.ID) }).Children(func() {
+				ui.Text(tab.Title).Style(s.FontSize(fs(fontBody)), s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.MaxWidth(180))
 				ui.Button("×").Label(tr("关闭 ")+tab.Title).Tooltip(tr("关闭标签")).Style(
 					s.Padding(0, space1), s.FontSize(fs(fontBody)), s.MinWidth(0), s.Radius(radiusSm),
 					s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
@@ -224,7 +275,7 @@ func chromeTabStrip(st *state.AppState) {
 // allTabsOverlay is the "全部标签" quick switcher opened from the status-bar
 // search anchor: filter every open tab by connection, environment, kind or
 // name and switch to it in one click.
-func allTabsOverlay(st *state.AppState) {
+func allTabsOverlay(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 	shell := shellFor(st)
 	ui.Show(shell.allTabsOpen, func() {
 		filtered := ui.NewMemoFunc(func() []state.WorkspaceTab {
@@ -297,7 +348,7 @@ func allTabsOverlay(st *state.AppState) {
 							tab := t
 							ui.Row().Style(clickRow, s.Padding(space1, space2), s.Gap(space2), s.Align(s.Center)).
 								Label(tr("切换到标签 ") + tab.Title).OnClick(func() {
-								st.SelectTab(ui.Current(), tab.ID)
+								selectWorkspaceTab(st, sidebarCollapsed, tab.ID)
 								shell.allTabsOpen.Set(false)
 							}).Children(func() {
 								pill(tabKindLabel(tab.Kind), "")

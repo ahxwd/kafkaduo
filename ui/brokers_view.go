@@ -46,10 +46,10 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 				pill(fmt.Sprintf("%s %d", h.StatusLabel, h.Score), clusterHealthTone(h.Status))
 			})
 			ui.Spacer()
-			ui.Button(tr("刷新健康")).Style(smallBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
-			ui.Button(tr("刷新 Brokers")).Style(smallBtn).OnClick(func() { st.RefreshBrokers(ui.Current()) })
-			ui.Button(tr("刷新 Topics")).Style(smallBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
-			ui.Button(tr("重新连接")).Style(smallBtn).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
+			ui.Button(tr("刷新健康")).Style(secondaryBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
+			ui.Button(tr("刷新 Brokers")).Style(secondaryBtn).OnClick(func() { st.RefreshBrokers(ui.Current()) })
+			ui.Button(tr("刷新 Topics")).Style(secondaryBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+			ui.Button(tr("重新连接")).Style(secondaryBtn).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
 		})
 
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
@@ -104,7 +104,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 					ui.Text(tr("生效配置预览")).Style(cardTitle)
 					ui.Text(tr("密码已脱敏")).Style(hintStyle).Tooltip(tr("优先级：默认基线 → 扩展属性 → 表单字段 → 显式 client.id"))
 					ui.Spacer()
-					ui.Button(tr("复制 JSON")).Style(smallBtn).OnClick(func() {
+					ui.Button(tr("复制 JSON")).Style(secondaryBtn).OnClick(func() {
 						ui.Current().WriteClipboard(eff.JSON())
 						ui.Current().Toast(tr("已复制生效配置 JSON"))
 					})
@@ -325,7 +325,7 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 				label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), n)
 				btnStyle := ghostBtn
 				if cur == kind {
-					btnStyle = smallBtn
+					btnStyle = secondaryBtn
 				}
 				k := kind
 				ui.Button(label).Label(label).Style(btnStyle).Tooltip(tr("点击按该异常筛选下方 Topics（再次点击清除）")).OnClick(func() {
@@ -418,7 +418,7 @@ func resourceCardBody(st *state.AppState) {
 					ui.Column().Style(s.Gap(space2)).Children(func() {
 						ui.Text(tr("未配置指标源")).Style(small, s.FontWeight(s.Medium)).Tooltip(tr("Kafka 协议不暴露 Broker 主机的 CPU、内存与磁盘 IO。可在设置中填写 Prometheus 文本格式的指标端点，例如 JMX Exporter（http://{host}:7071/metrics）或 node_exporter（http://{host}:9100/metrics）；URL 支持 {host} 与 {broker} 占位符，按 Broker 分别抓取。"))
 						ui.Row().Style(s.Gap(space2), s.Wrap(true), s.Align(s.Center)).Children(func() {
-							ui.Button(tr("配置指标源")).Style(smallBtn).OnClick(func() { openSettingsPage(st) })
+							ui.Button(tr("配置指标源")).Style(secondaryBtn).OnClick(func() { openSettingsPage(st) })
 							ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
 						})
 					})
@@ -780,10 +780,10 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle).
 				Tooltip(tr("点击行可打开 Topic 详情"))
 			ui.Spacer()
-			ui.Button(tr("刷新 Topic")).Label(tr("刷新 Topic")).Style(smallBtn).
+			ui.Button(tr("刷新 Topic")).Label(tr("刷新 Topic")).Style(secondaryBtn).
 				Disabled(func() bool { return st.TopicsLoading.Get() }).
 				OnClick(func() { st.RefreshTopics(ui.Current()) })
-			ui.Button(tr("新建 Topic")).Label(tr("新建 Topic")).Tooltip(tr("创建 Topic（带出集群默认参数）")).Style(smallBtn).
+			ui.Button(tr("新建 Topic")).Label(tr("新建 Topic")).Tooltip(tr("创建 Topic（带出集群默认参数）")).Style(secondaryBtn).
 				Disabled(func() bool {
 					p, ok := st.ActiveProfileSnapshot()
 					return !ok || p.ReadOnly
@@ -812,7 +812,7 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 					label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), h.AnomalyCount(kind))
 					btnStyle := ghostBtn
 					if filter == kind {
-						btnStyle = smallBtn
+						btnStyle = secondaryBtn
 					}
 					k := kind
 					ui.Button(label).Label(tr("按异常筛选 Topics：") + label).Style(btnStyle).

@@ -442,6 +442,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		snapshotKeep := ui.NewSignal(strconv.Itoa(prefs.EffectiveLagSnapshotKeep()))
 		showDetail := ui.NewSignal(!prefs.HideDetailByDefault)
 		hideInternal := ui.NewSignal(prefs.HideInternalTopics)
+		maxTopicTabs := ui.NewSignal(strconv.Itoa(prefs.EffectiveMaxTopicTabs()))
 		topicPartitions := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicPartitions()))
 		topicReplicas := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicReplicas()))
 		topicRetention := ui.NewSignal(strconv.Itoa(prefs.EffectiveDefaultTopicRetentionHours()))
@@ -497,6 +498,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			snapshotKeep.Set(strconv.Itoa(p.EffectiveLagSnapshotKeep()))
 			showDetail.Set(!p.HideDetailByDefault)
 			hideInternal.Set(p.HideInternalTopics)
+			maxTopicTabs.Set(strconv.Itoa(p.EffectiveMaxTopicTabs()))
 			topicPartitions.Set(strconv.Itoa(p.EffectiveDefaultTopicPartitions()))
 			topicReplicas.Set(strconv.Itoa(p.EffectiveDefaultTopicReplicas()))
 			topicRetention.Set(strconv.Itoa(p.EffectiveDefaultTopicRetentionHours()))
@@ -594,6 +596,11 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				formErr.Set(fmt.Sprintf(tr("Lag 快照保留份数需为 1–%d 的整数"), storage.MaxLagSnapshotKeep))
 				return false
 			}
+			maxTabs, err := strconv.Atoi(strings.TrimSpace(maxTopicTabs.Peek()))
+			if err != nil || maxTabs < storage.MinMaxTopicTabs || maxTabs > storage.MaxMaxTopicTabs {
+				formErr.Set(fmt.Sprintf(tr("每个连接最多 Topic 标签数需为 %d–%d 的整数"), storage.MinMaxTopicTabs, storage.MaxMaxTopicTabs))
+				return false
+			}
 			if lockNew.Peek() != "" {
 				if lockNew.Peek() != lockConfirm.Peek() {
 					formErr.Set(tr("两次输入的应用锁密码不一致"))
@@ -649,6 +656,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.LagSnapshotKeep = snapKeep
 			np.HideDetailByDefault = !showDetail.Peek()
 			np.HideInternalTopics = hideInternal.Peek()
+			np.MaxTopicTabs = maxTabs
 			np.DefaultTopicPartitions = parts
 			np.DefaultTopicReplicas = replicas
 			np.DefaultTopicRetentionHour = retention
@@ -869,6 +877,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				"通用", "外观", "主题", "主题预览", "颜色", "配色", "theme", "appearance", "应用图标", "图标", "icon",
 				"字体", "字型", "font", "字体大小", "字号", "界面缩放", "缩放", "zoom", "透明度", "不透明度", "opacity",
 				"侧边栏", "位置", "sidebar", "界面语言", "语言", "language", "启动", "自动连接", "连接", "startup", "auto connect",
+				"标签", "标签页", "最多标签", "Topic 标签", "tab", "tabs",
 				"配置目录", "config", "目录", "备份", "恢复", "backup", "restore", "导出", "导入", "export", "import",
 				"应用锁", "密码", "锁定", "自动锁定", "生物识别", "Touch ID", "Windows Hello", "app lock", "lock", "password", "biometric"),
 			newSettingsCategory("browse", tr("消息浏览"),
@@ -1019,6 +1028,14 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								ui.Switch(hideInternal, tr("侧边栏隐藏内部 Topic（如 __consumer_offsets）"))
 							})
 
+							// Workspace Topic tabs.
+							settingsCard(tr("标签页"), tr("控制顶部标签栏中每个连接最多同时保留的 Topic 标签页数量（范围 1–10，默认 5）。超过上限时打开新 Topic 会自动关闭该连接最久未使用的 Topic 标签；消费组、集群概览等其他标签不受影响。"), func() {
+								settingItem(tr("每个连接最多 Topic 标签"), tr("范围 1–10，默认 5；达到上限后打开新 Topic 会自动关闭最久未使用的 Topic 标签。"), func() {
+									ui.TextInput(maxTopicTabs).Placeholder(fmt.Sprintf("%d–%d", storage.MinMaxTopicTabs, storage.MaxMaxTopicTabs)).
+										Label(tr("每个连接最多 Topic 标签")).Style(s.Width(200))
+								})
+							})
+
 							// Startup behaviour.
 							settingsCard(tr("启动行为"), tr("默认情况下首次打开不会自动连接任何 Kafka 集群，需要手动双击连接行或通过 ⋯ / 右键菜单连接。"), func() {
 								ui.Switch(autoConnect, tr("启动时自动连接上次活跃连接（默认关闭）"))
@@ -1029,7 +1046,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								settingsCard(tr("配置目录"), tr("connections.json 不保存密码与 JAAS 配置；credentials.json（0600）保存 SASL 密码、sasl.jaas.config 与应用锁哈希；Lag 快照保存在 lag_snapshots.json。"), func() {
 									kvRow(tr("配置目录"), st.Store.Dir)
 									ui.Row().Style(s.Gap(space2)).Children(func() {
-										ui.Button(tr("打开配置目录")).Style(smallBtn).OnClick(func() {
+										ui.Button(tr("打开配置目录")).Style(secondaryBtn).OnClick(func() {
 											if err := mygo.Shell.OpenPath(st.Store.Dir); err != nil {
 												c.AddToast(ui.Toast{Title: tr("无法打开配置目录"), Description: err.Error(), Type: "error"})
 											}
@@ -1041,8 +1058,8 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 							// Export / import settings.
 							settingsCard(tr("导出与导入"), tr("导出设置会保存偏好设置为 JSON 文件（不包含密码、应用锁哈希与备份密钥）；导入后会立即应用文件中的设置。"), func() {
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("导出设置")).Style(smallBtn).Tooltip(tr("把当前设置导出为 JSON 文件")).OnClick(exportSettings)
-									ui.Button(tr("导入设置")).Style(smallBtn).Tooltip(tr("从 JSON 文件导入设置并立即应用")).OnClick(importSettings)
+									ui.Button(tr("导出设置")).Style(secondaryBtn).Tooltip(tr("把当前设置导出为 JSON 文件")).OnClick(exportSettings)
+									ui.Button(tr("导入设置")).Style(secondaryBtn).Tooltip(tr("从 JSON 文件导入设置并立即应用")).OnClick(importSettings)
 									ui.Show(func() bool { return settingsNotice.Get() != "" }, func() {
 										ui.Text(settingsNotice).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success), s.Wrap(true))
 									})
@@ -1067,7 +1084,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									kvRow(tr("备份目录"), st.Store.BackupsDir())
 								}
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("立即备份")).Style(smallBtn).OnClick(func() {
+									ui.Button(tr("立即备份")).Style(secondaryBtn).OnClick(func() {
 										if !apply() {
 											return
 										}
@@ -1078,15 +1095,15 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										}
 										backupNotice.Set(tr("已备份到 ") + path)
 									})
-									ui.Button(tr("备份")).Style(smallBtn).Tooltip(tr("打开备份对话框：查看最近备份、另存为 JSON… 或立即备份")).OnClick(func() {
+									ui.Button(tr("备份")).Style(secondaryBtn).Tooltip(tr("打开备份对话框：查看最近备份、另存为 JSON… 或立即备份")).OnClick(func() {
 										open.Set(false)
 										showBackup.Set(true)
 									})
-									ui.Button(tr("恢复")).Style(smallBtn).Tooltip(tr("从备份文件恢复连接、凭据与设置")).OnClick(func() {
+									ui.Button(tr("恢复")).Style(secondaryBtn).Tooltip(tr("从备份文件恢复连接、凭据与设置")).OnClick(func() {
 										open.Set(false)
 										showRestore.Set(true)
 									})
-									ui.Button(tr("打开备份目录")).Style(smallBtn).Disabled(st.Store == nil).OnClick(func() {
+									ui.Button(tr("打开备份目录")).Style(secondaryBtn).Disabled(st.Store == nil).OnClick(func() {
 										if st.Store == nil {
 											return
 										}
@@ -1138,7 +1155,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									})
 								})
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("立即锁定")).Style(smallBtn).Disabled(func() bool { return !st.AppLockSet.Get() }).
+									ui.Button(tr("立即锁定")).Style(secondaryBtn).Disabled(func() bool { return !st.AppLockSet.Get() }).
 										Tooltip(tr("立即锁定应用并断开所有连接（需先保存应用锁密码）")).OnClick(func() {
 										if !apply() {
 											return
@@ -1256,7 +1273,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									kvRow(tr("日志文件"), st.Debug.Path())
 								}
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("复制日志")).Style(smallBtn).OnClick(func() {
+									ui.Button(tr("复制日志")).Style(secondaryBtn).OnClick(func() {
 										if st.Debug == nil {
 											return
 										}
@@ -1268,7 +1285,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										c.WriteClipboard(snap)
 										c.Toast(tr("调试日志已复制到剪贴板"))
 									})
-									ui.Button(tr("导出日志…")).Style(smallBtn).OnClick(func() {
+									ui.Button(tr("导出日志…")).Style(secondaryBtn).OnClick(func() {
 										if st.Debug == nil {
 											return
 										}
@@ -1294,14 +1311,14 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											})
 										}()
 									})
-									ui.Button(tr("清空日志")).Style(smallBtn).OnClick(func() {
+									ui.Button(tr("清空日志")).Style(secondaryBtn).OnClick(func() {
 										if st.Debug == nil {
 											return
 										}
 										st.Debug.Clear()
 										c.Toast(tr("调试日志已清空"))
 									})
-									ui.Button(tr("打开日志目录")).Style(smallBtn).OnClick(func() {
+									ui.Button(tr("打开日志目录")).Style(secondaryBtn).OnClick(func() {
 										if st.Store == nil {
 											return
 										}
@@ -1320,7 +1337,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 													return tr("采样中…")
 												}
 												return tr("CPU 采样 10 秒…")
-											}).Label(tr("导出 CPU 性能剖析文件")).Style(smallBtn).
+											}).Label(tr("导出 CPU 性能剖析文件")).Style(secondaryBtn).
 												Tooltip(tr("对整个进程采样 10 秒 CPU，写出 pprof 文件供 go tool pprof 分析热点函数")).
 												Disabled(cpuSampling.Get).
 												OnClick(func() {
@@ -1354,10 +1371,10 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 														})
 													}()
 												})
-											ui.Button(tr("导出内存剖析…")).Style(smallBtn).
+											ui.Button(tr("导出内存剖析…")).Style(secondaryBtn).
 												Tooltip(tr("写出当前内存占用 pprof 文件（heap），供 go tool pprof 分析内存优化空间")).
 												OnClick(func() { exportInstantProfile(st, c, tr("内存"), state.ProfileKindHeap) })
-											ui.Button(tr("导出 Goroutine 剖析…")).Style(smallBtn).
+											ui.Button(tr("导出 Goroutine 剖析…")).Style(secondaryBtn).
 												Tooltip(tr("导出所有 goroutine 当前状态的文本快照，排查泄漏、卡死或过多后台任务")).
 												OnClick(func() { exportInstantProfile(st, c, tr("Goroutine"), state.ProfileKindGoroutine) })
 										})
@@ -1365,7 +1382,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									})
 								})
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("反馈问题")).Style(smallBtn).Tooltip(tr("压缩调试日志并打开 GitHub Issue 提交页面")).OnClick(feedbackBundle)
+									ui.Button(tr("反馈问题")).Style(secondaryBtn).Tooltip(tr("压缩调试日志并打开 GitHub Issue 提交页面")).OnClick(feedbackBundle)
 									ui.Text(tr("把调试日志压缩为 zip，复制路径并打开提交 Issue 页面，将 zip 拖入附件即可。")).Style(hintStyle, s.LineHeight(1.4), s.Grow(1))
 								})
 								ui.Show(func() bool { return settingsNotice.Get() != "" }, func() {
@@ -1389,19 +1406,19 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 							settingsCard(tr("关于 KafkaDuo"), tr("原生 GPU 渲染的跨平台 Kafka 桌面客户端。"), func() {
 								kvRow(tr("当前版本"), "v"+st.CurrentVersion())
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-									ui.Button(tr("更新日志")).Style(smallBtn).Tooltip(tr("在应用内查看更新日志")).OnClick(func() {
+									ui.Button(tr("更新日志")).Style(secondaryBtn).Tooltip(tr("在应用内查看更新日志")).OnClick(func() {
 										changelogOpen.Set(true)
 									})
-									ui.Button(tr("官网")).Style(smallBtn).Tooltip("https://kafkaduo.pages.dev/").OnClick(func() {
+									ui.Button(tr("官网")).Style(secondaryBtn).Tooltip("https://kafkaduo.pages.dev/").OnClick(func() {
 										openLink("https://kafkaduo.pages.dev/", tr("无法打开官网"))
 									})
-									ui.Button("GitHub").Style(smallBtn).Tooltip("https://github.com/ahxwd/kafkaduo").OnClick(func() {
+									ui.Button("GitHub").Style(secondaryBtn).Tooltip("https://github.com/ahxwd/kafkaduo").OnClick(func() {
 										openLink("https://github.com/ahxwd/kafkaduo", tr("无法打开 GitHub"))
 									})
-									ui.Button(tr("赞助")).Style(smallBtn).Tooltip(tr("支持 KafkaDuo 的持续开发")).OnClick(func() {
+									ui.Button(tr("赞助")).Style(secondaryBtn).Tooltip(tr("支持 KafkaDuo 的持续开发")).OnClick(func() {
 										openLink("https://github.com/sponsors/ahxwd", tr("无法打开赞助页面"))
 									})
-									ui.Button(tr("开源许可")).Style(smallBtn).Tooltip("GNU AGPL v3.0 License").OnClick(func() {
+									ui.Button(tr("开源许可")).Style(secondaryBtn).Tooltip("GNU AGPL v3.0 License").OnClick(func() {
 										openLink("https://github.com/ahxwd/kafkaduo/blob/main/LICENSE", tr("无法打开开源许可"))
 									})
 								})
@@ -1424,7 +1441,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										ui.SelectNamed(channel, updateChannels, updateChannelLabel).Label(tr("更新通道")).Style(s.Width(220))
 									})
 									ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-										ui.Button(tr("检查更新")).Style(smallBtn).Tooltip(tr("手动检查是否有新版本")).Disabled(st.Update.Checking).OnClick(func() {
+										ui.Button(tr("检查更新")).Style(secondaryBtn).Tooltip(tr("手动检查是否有新版本")).Disabled(st.Update.Checking).OnClick(func() {
 											st.CheckUpdates(ui.Current())
 										})
 										ui.Show(st.Update.Checking, func() {
@@ -1508,7 +1525,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 													}
 													if rel.PageURL != "" {
 														page := rel.PageURL
-														ui.Button(tr("打开发布页面")).Style(smallBtn).OnClick(func() {
+														ui.Button(tr("打开发布页面")).Style(secondaryBtn).OnClick(func() {
 															if err := mygo.Shell.OpenExternal(page); err != nil {
 																c.AddToast(ui.Toast{Title: tr("无法打开发布页面"), Description: err.Error(), Type: "error"})
 															}
@@ -1565,8 +1582,8 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 				ui.Text(func() string { return formErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Grow(1))
 				ui.Button(tr("恢复默认")).Style(ghostBtn).OnClick(resetDefaults)
-				ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
-				ui.Button(tr("应用")).Style(smallBtn).Tooltip(tr("应用设置但不关闭设置页")).OnClick(applyOnly)
+				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
+				ui.Button(tr("应用")).Style(secondaryBtn).Tooltip(tr("应用设置但不关闭设置页")).OnClick(applyOnly)
 				ui.PrimaryButton(tr("保存设置")).Style(smallBtn).Tooltip(tr("应用设置并关闭设置页")).OnClick(save)
 			})
 		})
@@ -1620,7 +1637,7 @@ func clearAppLockDialog(st *state.AppState, open *ui.Signal[bool], onCleared fun
 			ui.Text(errSig).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
 		})
 		ui.Row().Style(s.Align(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
 			ui.Button(tr("确认清除")).Style(dangerBtn).OnClick(confirm)
 		})
 	})

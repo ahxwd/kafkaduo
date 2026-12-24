@@ -79,6 +79,10 @@ type Preferences struct {
 	// HideInternalTopics hides internal topics (such as __consumer_offsets)
 	// from the sidebar topic list when enabled.
 	HideInternalTopics bool `json:"hide_internal_topics,omitempty"`
+	// MaxTopicTabs is how many Topic detail tabs may stay open per
+	// connection (default 5, range 1–10). Opening another evicts the oldest
+	// inactive Topic tab of that connection.
+	MaxTopicTabs int `json:"max_topic_tabs,omitempty"`
 	// Topic creation dialog defaults.
 	DefaultTopicPartitions    int `json:"default_topic_partitions,omitempty"`
 	DefaultTopicReplicas      int `json:"default_topic_replicas,omitempty"`
@@ -164,6 +168,25 @@ func (p Preferences) EffectiveFetchLimit() int {
 		return MaxFetchLimit
 	default:
 		return p.DefaultFetchLimit
+	}
+}
+
+// Topic tab limit defaults and bounds.
+const (
+	DefaultMaxTopicTabs = 5
+	MinMaxTopicTabs     = 1
+	MaxMaxTopicTabs     = 10
+)
+
+// EffectiveMaxTopicTabs clamps how many Topic tabs stay open per connection.
+func (p Preferences) EffectiveMaxTopicTabs() int {
+	switch {
+	case p.MaxTopicTabs < MinMaxTopicTabs:
+		return DefaultMaxTopicTabs
+	case p.MaxTopicTabs > MaxMaxTopicTabs:
+		return MaxMaxTopicTabs
+	default:
+		return p.MaxTopicTabs
 	}
 }
 
@@ -752,6 +775,9 @@ func (s *Store) Load() (*Data, error) {
 		// the current hard cap instead of failing to load.
 		if data.Preferences.DefaultFetchLimit > MaxFetchLimit {
 			data.Preferences.DefaultFetchLimit = MaxFetchLimit
+		}
+		if data.Preferences.MaxTopicTabs > MaxMaxTopicTabs {
+			data.Preferences.MaxTopicTabs = MaxMaxTopicTabs
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", prefsName, err)

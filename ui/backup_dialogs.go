@@ -126,7 +126,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 				refresh()
 				c.Toast(tr("备份已完成"))
 			})
-			ui.Button(tr("另存为 JSON…")).Style(smallBtn).OnClick(func() {
+			ui.Button(tr("另存为 JSON…")).Style(secondaryBtn).OnClick(func() {
 				data, err := st.BuildBackup()
 				if err != nil {
 					errSig.Set(tr("备份失败：") + err.Error())
@@ -153,7 +153,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 					})
 				}()
 			})
-			ui.Button(tr("打开备份目录")).Style(smallBtn).Disabled(st.Store == nil).OnClick(func() {
+			ui.Button(tr("打开备份目录")).Style(secondaryBtn).Disabled(st.Store == nil).OnClick(func() {
 				if st.Store == nil {
 					return
 				}
@@ -164,7 +164,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 				}
 			})
 			ui.Spacer()
-			ui.Button(tr("关闭")).Style(smallBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("关闭")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
 		})
 	})
 }
@@ -218,7 +218,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 				ui.Text(tr("解密密钥（加密备份需要）")).Style(fieldLabelStyle)
 				ui.TextInput(key).Password(true).Placeholder(tr("留空则使用设置中配置的备份密钥")).Label(tr("备份解密密钥")).Style(s.Width(s.Fill))
 			})
-			ui.Button(tr("从文件选择…")).Style(smallBtn).OnClick(func() {
+			ui.Button(tr("从文件选择…")).Style(secondaryBtn).OnClick(func() {
 				go func() {
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 						Title:   tr("选择备份 JSON 文件"),
@@ -248,7 +248,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Text(tr("恢复会覆盖当前全部连接与设置")).Style(tiny, muted)
 			ui.Spacer()
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
 			ui.Button(tr("恢复并覆盖当前配置")).Style(primaryDanger).OnClick(doRestore)
 		})
 	})

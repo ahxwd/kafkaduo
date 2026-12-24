@@ -121,6 +121,24 @@ func (n *notificationCenter) clear() {
 	n.entries.Set(nil)
 }
 
+// Sidebar locate kinds beyond workspace tab kinds: quick jumps to a section
+// requested from the scrollbar shortcut menu.
+const (
+	sidebarLocateCluster = "sidebar-cluster"
+	sidebarLocateTopics  = "sidebar-topics"
+	sidebarLocateGroups  = "sidebar-groups"
+)
+
+// sidebarLocate is a one-shot request to reveal a workspace tab's target in
+// the sidebar tree. Seq makes repeated clicks on the same tab re-trigger the
+// scroll even when the target did not change.
+type sidebarLocate struct {
+	Seq       int
+	ProfileID string
+	Kind      string
+	Name      string
+}
+
 // shellState holds UI-only state shared by the root chrome, sidebar and status
 // bar (and by the status-bar copies pinned inside dialogs). It is keyed by the
 // AppState pointer so separate test states or windows never share UI state.
@@ -134,11 +152,31 @@ type shellState struct {
 
 	allTabsOpen  *ui.Signal[bool]
 	allTabsQuery *ui.Signal[string]
+	locate       *ui.Signal[sidebarLocate]
+	locateSeq    int
+	// locateRootSeq / locateTreeSeq remember which locate request each mounted
+	// component already consumed, so a stale request never replays after a
+	// sidebar or connection-tree rebuild.
+	locateRootSeq int
+	locateTreeSeq map[string]int
 
 	// Batch governance dialogs: the modal request (which tab, preselected
 	// connections/folder) and a parsed template awaiting import strategy.
 	governance *ui.Signal[*governanceRequest]
 	importTpl  *ui.Signal[*templateImportRequest]
+}
+
+func (sh *shellState) locateTreeHandled(profileID string, seq int) bool {
+	return sh.locateTreeSeq[profileID] >= seq
+}
+
+func (sh *shellState) markLocateTree(profileID string, seq int) {
+	if sh.locateTreeSeq == nil {
+		sh.locateTreeSeq = map[string]int{}
+	}
+	if seq > sh.locateTreeSeq[profileID] {
+		sh.locateTreeSeq[profileID] = seq
+	}
 }
 
 var shellStates sync.Map
@@ -152,6 +190,7 @@ func shellFor(st *state.AppState) *shellState {
 			notif:        newNotificationCenter(),
 			allTabsOpen:  ui.NewSignal(false),
 			allTabsQuery: ui.NewSignal(""),
+			locate:       ui.NewSignal(sidebarLocate{}),
 			governance:   ui.NewSignal[*governanceRequest](nil),
 			importTpl:    ui.NewSignal[*templateImportRequest](nil),
 		}
@@ -166,6 +205,7 @@ func shellFor(st *state.AppState) *shellState {
 		notif:        newNotificationCenter(),
 		allTabsOpen:  ui.NewSignal(false),
 		allTabsQuery: ui.NewSignal(""),
+		locate:       ui.NewSignal(sidebarLocate{}),
 		governance:   ui.NewSignal[*governanceRequest](nil),
 		importTpl:    ui.NewSignal[*templateImportRequest](nil),
 	}

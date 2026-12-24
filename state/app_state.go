@@ -324,6 +324,11 @@ type AppState struct {
 	Tabs        *ui.Signal[[]WorkspaceTab]
 	ActiveTabID *ui.Signal[string]
 	tabSeq      int
+	// tabUseAt records the last activation order of each Topic tab so
+	// opening beyond the per-connection limit evicts the least recently used
+	// tab. It is runtime-only and cleaned when the tab's data is dropped.
+	tabUseSeq int64
+	tabUseAt  map[string]int64
 
 	topicData    map[string]*TopicData
 	groupsData   *GroupsData
@@ -908,7 +913,17 @@ func (s *AppState) DropTopicData(tabID string) {
 		s.pauseTopicViz(tabID, tab.ProfileID, tab.Topic)
 	}
 	delete(s.topicData, tabID)
+	delete(s.tabUseAt, tabID)
 	MaybeScheduleMemoryTrim(released)
+}
+
+// touchTabUse marks a Topic tab as the most recently activated.
+func (s *AppState) touchTabUse(tabID string) {
+	s.tabUseSeq++
+	if s.tabUseAt == nil {
+		s.tabUseAt = map[string]int64{}
+	}
+	s.tabUseAt[tabID] = s.tabUseSeq
 }
 
 // messagesRetainedBytes estimates the payload bytes held by a message slice.
@@ -1102,6 +1117,9 @@ func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 	}
 	s.ActiveTabID.Set(tabID)
 	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
+		if tab.Kind == TabTopic {
+			s.touchTabUse(tabID)
+		}
 		s.TouchProfileMemory(tab.ProfileID)
 		if tab.Kind == TabTopic && targetTracked && targetTier != MemoryActive {
 			s.rehydrateTabMessages(c, tabID)
@@ -2025,8 +2043,9 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 	s.ensureSingletonTab(TabBrokers, p.ID, "brokers:"+p.ID, tr("集群概览"))
 }
 
-// OpenTopicTab opens (or focuses) the single Topic detail tab. Opening a
-// different topic replaces it instead of accumulating tabs.
+// OpenTopicTab opens (or focuses) a Topic detail tab. Each connection may
+// keep up to Preferences.EffectiveMaxTopicTabs() Topic tabs open; opening
+// another evicts that connection's least recently used Topic tabs.
 func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	p, ok := s.connectedActiveProfile()
 	if !ok {
@@ -2043,12 +2062,52 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	for _, t := range s.Tabs.Peek() {
 		if t.ID == id {
 			s.ActiveTabID.Set(id)
+			s.touchTabUse(id)
 			return
 		}
 	}
-	kept := make([]WorkspaceTab, 0, len(s.Tabs.Peek()))
-	for _, t := range s.Tabs.Peek() {
-		if t.Kind == TabTopic {
+	tabs := s.Tabs.Peek()
+	limit := s.Prefs.Peek().EffectiveMaxTopicTabs()
+	type candidate struct {
+		tab   WorkspaceTab
+		at    int64
+		order int
+	}
+	var candidates []candidate
+	for i, t := range tabs {
+		if t.Kind == TabTopic && t.ProfileID == p.ID {
+			candidates = append(candidates, candidate{tab: t, at: s.tabUseAt[t.ID], order: i})
+		}
+	}
+	need := len(candidates) - limit + 1
+	evicted := map[string]bool{}
+	var evictedTopics []string
+	if need > 0 {
+		slices.SortStableFunc(candidates, func(a, b candidate) int {
+			switch {
+			case a.at < b.at:
+				return -1
+			case a.at > b.at:
+				return 1
+			case a.order < b.order:
+				return -1
+			case a.order > b.order:
+				return 1
+			default:
+				return 0
+			}
+		})
+		if need > len(candidates) {
+			need = len(candidates)
+		}
+		for _, cand := range candidates[:need] {
+			evicted[cand.tab.ID] = true
+			evictedTopics = append(evictedTopics, cand.tab.Topic)
+		}
+	}
+	kept := make([]WorkspaceTab, 0, len(tabs)+1-need)
+	for _, t := range tabs {
+		if evicted[t.ID] {
 			s.DropTopicData(t.ID)
 			continue
 		}
@@ -2057,6 +2116,13 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	tab := WorkspaceTab{ID: id, Kind: TabTopic, Title: "Topic · " + topic, Topic: topic, ProfileID: p.ID}
 	s.Tabs.Set(append(kept, tab))
 	s.ActiveTabID.Set(id)
+	s.touchTabUse(id)
+	if len(evictedTopics) > 0 && c != nil {
+		c.AddToast(ui.Toast{
+			Title:       tr("已达 Topic 标签上限"),
+			Description: fmt.Sprintf(tr("每个连接最多保留 %d 个 Topic 标签，已关闭最久未使用的标签：%s"), limit, strings.Join(evictedTopics, "、")),
+		})
+	}
 	d := s.TopicDataFor(id, topic)
 	topics := s.Topics.Peek()
 	if s.TopicsProfile.Peek() != p.ID {

@@ -87,8 +87,10 @@ var (
 	tiny              s.Attr
 	bold              s.Attr
 	rowSelected       s.Attr
+	sidebarRowActive  s.Attr
 	clickRow          s.Attr
 	smallBtn          s.Attr
+	secondaryBtn      s.Attr
 	iconBtn           s.Attr
 	sidebarIconBtn    s.Attr
 	chevronBtn        s.Attr
@@ -224,8 +226,29 @@ func rebuildStyles() {
 		s.Padding(space0, space2), s.MinHeight(treeRowHeight), s.Radius(radiusMd),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
+	// sidebarRowActive highlights the sidebar Topic / consumer-group row that
+	// belongs to the active workspace tab so tab clicks visibly reveal their
+	// location in the tree.
+	sidebarRowActive = s.Of(
+		s.Background(s.Palette.Accent.Alpha(0.14)),
+		s.Hover(s.Background(s.Palette.Accent.Alpha(0.20))),
+		s.TextColor(s.Palette.Accent),
+	)
 
-	smallBtn = s.Of(s.Padding(space1, space2), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true))
+	// smallBtn is layout-only so primary buttons keep their accent face when
+	// composed with it (ui.PrimaryButton(...).Style(smallBtn)).
+	smallBtn = s.Of(
+		s.Padding(space1, space2), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true),
+	)
+	// Secondary buttons sit one step above the card/canvas surface so they
+	// stay visible on flat themes where Surface equals Background (GitHub
+	// Light Flat) and keep the same contrast in every other palette.
+	secondaryBtn = s.Of(
+		smallBtn,
+		s.Background(s.Palette.SurfaceHover),
+		s.Hover(s.Background(s.Palette.SurfacePressed), s.BorderColor(s.Palette.BorderStrong)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
 	iconBtn = s.Of(
 		s.Padding(space0, space2), s.FontSize(fs(fontBody)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
 		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
@@ -301,10 +324,39 @@ func rebuildStyles() {
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
 	tabChipActive = s.Of(
-		s.Background(s.Palette.Accent.Alpha(0.12)),
-		s.BorderColor(s.Palette.Accent.Alpha(0.45)),
+		s.Background(s.Palette.Accent.Alpha(0.16)),
+		s.BorderColor(s.Palette.Accent),
 		s.TextColor(s.Palette.Accent),
 	)
+}
+
+// segmented is the app's switch between sibling views (Topic sub-tabs,
+// message detail tabs, decode modes, ksqlDB views). MyGo's default checked
+// segment paints Background over Surface, which turns both the track and
+// the selected segment white in flat themes; here the track is SurfaceHover
+// and the selected segment is filled with Accent/AccentText, so the active
+// choice stays obvious in every palette.
+func segmented(selected *ui.Signal[int], labels ...string) *ui.ChoiceElement {
+	ch := ui.Segmented(selected, labels...)
+	ch.Style(
+		s.Background(s.Palette.SurfaceHover),
+		s.BorderColor(s.Palette.Border),
+	)
+	for i := range labels {
+		ch.Choice(i).Style(
+			s.Background(s.Transparent),
+			s.TextColor(s.Palette.TextMuted),
+			s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+			s.Pressed(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+			s.Checked(
+				s.Background(s.Palette.Accent),
+				s.TextColor(s.Palette.AccentText),
+				s.FontWeight(s.Semibold),
+				s.Shadow(s.BoxShadow{}),
+			),
+		)
+	}
+	return ch
 }
 
 // visibleHintRunes is the longest helper sentence still shown inline. Longer
@@ -419,16 +471,14 @@ func toneDot(tone string) {
 	)
 }
 
-// connectionDotColor picks the single merged dot color for a sidebar
-// connection: the environment swatch wins once connected (so test / prod
-// colors are not repeated by a second dot), while transitional and error
-// states keep their status color so failures stay visible.
-func connectionDotColor(status, envHex string) string {
+// connectionDotColor picks the sidebar connection status dot color. A
+// connected cluster is always green regardless of its environment color;
+// production environment warnings stay in the top guard border and the
+// environment badge, never on the connection health dot. Transitional and
+// error states keep their status color so failures stay visible.
+func connectionDotColor(status, _ string) string {
 	switch status {
 	case "connected":
-		if envHex != "" {
-			return envHex
-		}
 		return "success"
 	case "connecting":
 		return "warning"
@@ -439,8 +489,7 @@ func connectionDotColor(status, envHex string) string {
 	}
 }
 
-// statusDot renders a colored dot following a profile's connection state and
-// optional environment color.
+// statusDot renders a colored dot following a profile's connection state.
 func statusDot(status func() string, envHex string) {
 	ui.Box().Style(
 		s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(radiusSm),
@@ -539,6 +588,12 @@ func readOnlyBadge() {
 	pill(tr("只读"), "warning")
 }
 
+// writableBadge renders the red write-access warning pill shown in the
+// sidebar for connections without read-only protection.
+func writableBadge() {
+	pill(tr("可写"), "danger")
+}
+
 // prodConfirmField renders the typed confirmation field required for
 // high-risk operations on production connections. A copy button puts the
 // exact resource name on the clipboard so long names can be pasted
@@ -549,7 +604,7 @@ func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 		ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("生产环境高危操作：请输入 %s “%s” 以确认。"), resourceLabel, want)).
 				Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Width(s.Fill))
-			ui.Button(tr("复制资源名")).Style(smallBtn).OnClick(func() {
+			ui.Button(tr("复制资源名")).Style(secondaryBtn).OnClick(func() {
 				ui.Current().Clipboard().SetText(want)
 				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
 			})
@@ -589,10 +644,12 @@ func deleteConfirmOK(input *ui.Signal[string]) bool {
 // Code-style bar — wider than the default 6 DIP thumb so long topic / group
 // lists can be grabbed without aiming, square and flush with its track, with
 // a subtle track and darker hover / drag states.
+const sidebarScrollbarTrackWidth float32 = 14
+
 func sidebarScrollbarStyle() ui.ScrollbarStyle {
 	thumb := s.Palette.Scrollbar
 	return ui.ScrollbarStyle{
-		TrackWidth: 14, ThumbWidth: 10, Radius: 5, MinLength: 40,
+		TrackWidth: sidebarScrollbarTrackWidth, ThumbWidth: 10, Radius: 5, MinLength: 40,
 		Track:  thumb.Alpha(0.12),
 		Thumb:  thumb.Alpha(0.75),
 		Hover:  thumb,

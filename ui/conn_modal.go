@@ -531,9 +531,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				}
 				ui.Text(title).Style(pageTitle)
 				ui.Spacer()
-				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)
+				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(closeDialog)
 				if existing {
-					ui.Button(tr("保存并重连")).Label(tr("保存并重连")).Style(smallBtn).Disabled(testing).OnClick(func() { save(true) })
+					ui.Button(tr("保存并重连")).Label(tr("保存并重连")).Style(secondaryBtn).Disabled(testing).OnClick(func() { save(true) })
 				}
 				ui.PrimaryButton(tr("保存")).Style(smallBtn).Disabled(testing).OnClick(func() { save(false) })
 			})
@@ -617,7 +617,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Text(tr("探测中…")).Style(hintStyle)
 							})
 						})
-						ui.Button(tr("测试连通性")).Label(tr("测试连通性")).Tooltip(tr("逐个探测发现地址的 TCP 端口连通性")).Style(smallBtn).Disabled(connTesting).OnClick(testConnectivity)
+						ui.Button(tr("测试连通性")).Label(tr("测试连通性")).Tooltip(tr("逐个探测发现地址的 TCP 端口连通性")).Style(secondaryBtn).Disabled(connTesting).OnClick(testConnectivity)
 					})
 					ui.Column().Style(s.Gap(space1)).Children(func() {
 						ui.Text(tr("bootstrap.servers（Broker 直连）")).Style(fieldLabelStyle)
@@ -748,7 +748,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								return tr("▾ JAAS 配置（jaas.conf）")
 							}
 							return tr("▸ JAAS 配置（jaas.conf）")
-						}).Style(smallBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
+						}).Style(secondaryBtn).OnClick(func() { jaasOpen.Set(!jaasOpen.Peek()) })
 						ui.Text(func() string {
 							if security.Get() == kafka.SecurityPlaintext {
 								return tr("PLAINTEXT 不进行 SASL 认证")
@@ -765,8 +765,8 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Column().Style(s.Gap(space1)).Children(func() {
 							ui.TextArea(jaasText).Placeholder("KafkaClient {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  username=\"admin\"\n  password=\"secret\";\n};").Lines(4, 10).Label(tr("JAAS 配置")).Style(s.Width(s.Fill))
 							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-								ui.Button(tr("解析并填充")).Style(smallBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
-								ui.Button(tr("从文件导入…")).Style(smallBtn).OnClick(func() {
+								ui.Button(tr("解析并填充")).Style(secondaryBtn).OnClick(func() { applyJAAS(jaasText.Peek()) })
+								ui.Button(tr("从文件导入…")).Style(secondaryBtn).OnClick(func() {
 									go func() {
 										paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 											Title:   tr("选择 jaas.conf 文件"),
@@ -842,7 +842,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							})
 						})
 						ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-							ui.Button(tr("＋ 新增属性")).Style(smallBtn).OnClick(addRow)
+							ui.Button(tr("＋ 新增属性")).Style(secondaryBtn).OnClick(addRow)
 							ui.Text(tr("预设：")).Style(hintStyle)
 							ui.SelectNamed(presetID, func() []string {
 								out := make([]string, 0)
@@ -858,7 +858,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								}
 								return id
 							}).Label(tr("属性预设")).Style(s.Width(190))
-							ui.Button(tr("插入预设")).Style(smallBtn).OnClick(func() {
+							ui.Button(tr("插入预设")).Style(secondaryBtn).OnClick(func() {
 								for _, pr := range kafka.Presets() {
 									if pr.ID == presetID.Peek() {
 										mergePreset(pr)
@@ -880,7 +880,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.TextArea(jsonText).Placeholder(`{"request.timeout.ms":"30000","fetch.max.bytes":"10485760"}`).
 							Lines(5, 12).Label(tr("扩展属性 JSON")).Style(s.Width(s.Fill))
 						ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
-							ui.Button(tr("应用 JSON 到列表")).Style(smallBtn).OnClick(func() {
+							ui.Button(tr("应用 JSON 到列表")).Style(secondaryBtn).OnClick(func() {
 								items, err := kafka.ParseExtraPropertiesJSON(jsonText.Peek())
 								if err != nil {
 									jsonErr.Set(err.Error())
@@ -890,7 +890,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								rebuildRows(items)
 								c.Toast(fmt.Sprintf(tr("已应用 %d 条扩展属性"), len(items)))
 							})
-							ui.Button(tr("从列表重新生成")).Style(smallBtn).OnClick(func() {
+							ui.Button(tr("从列表重新生成")).Style(secondaryBtn).OnClick(func() {
 								items := make([]kafka.ExtraPropItem, 0)
 								for _, r := range rows.Peek() {
 									items = append(items, kafka.ExtraPropItem{
@@ -912,7 +912,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Text(tr("生效配置预览（Effective Config Preview）")).Style(s.FontWeight(s.Bold))
 						ui.Spacer()
 						ui.Text(tr("密码自动脱敏")).Style(hintStyle)
-						ui.Button(tr("复制 JSON")).Style(smallBtn).OnClick(func() {
+						ui.Button(tr("复制 JSON")).Style(secondaryBtn).OnClick(func() {
 							c.WriteClipboard(buildProfile().Effective("").JSON())
 							c.Toast(tr("已复制生效配置 JSON（密码已脱敏）"))
 						})
@@ -959,7 +959,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Text(tr("测试中…")).Style(hintStyle)
 							})
 						})
-						ui.Button(tr("测试连接")).Style(smallBtn).Disabled(testing).OnClick(testConn)
+						ui.Button(tr("测试连接")).Style(secondaryBtn).Disabled(testing).OnClick(testConn)
 					})
 					ui.Show(testRan, func() {
 						ui.Dynamic(func() {
@@ -1011,9 +1011,9 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					ui.Text(tr("双击连接行即可连接")).Style(hintStyle).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))
 				})
 				ui.Spacer()
-				ui.Button(tr("取消")).Style(smallBtn).OnClick(closeDialog)
+				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(closeDialog)
 				if existing {
-					ui.Button(tr("保存并重连")).Label(tr("保存并重连")).Style(smallBtn).Disabled(testing).OnClick(func() { save(true) })
+					ui.Button(tr("保存并重连")).Label(tr("保存并重连")).Style(secondaryBtn).Disabled(testing).OnClick(func() { save(true) })
 				}
 				ui.PrimaryButton(tr("保存连接")).Style(smallBtn).Disabled(testing).OnClick(func() { save(false) })
 			})

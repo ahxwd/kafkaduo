@@ -237,6 +237,121 @@ func TestRootRestoresCustomTheme(t *testing.T) {
 	checkClean(t, tt)
 }
 
+// TestSegmentedSelectedContrast paints the selected and unselected segments
+// of the app switch in every theme and checks that the active choice is
+// filled in the accent over a tinted track instead of blending into white.
+func TestSegmentedSelectedContrast(t *testing.T) {
+	cases := []struct {
+		key    string
+		accent color.RGBA
+		track  color.RGBA
+	}{
+		{themeLight, color.RGBA{0x25, 0x63, 0xeb, 0xff}, color.RGBA{0xe9, 0xe9, 0xec, 0xff}},
+		{themeDark, color.RGBA{0x3b, 0x82, 0xf6, 0xff}, color.RGBA{0x32, 0x32, 0x36, 0xff}},
+		{themeOneLightFlat, color.RGBA{0x40, 0x78, 0xf2, 0xff}, color.RGBA{0xe9, 0xe9, 0xeb, 0xff}},
+		{themeGitHubLight, color.RGBA{0x09, 0x69, 0xda, 0xff}, color.RGBA{0xea, 0xee, 0xf2, 0xff}},
+		{themeGitHubLightFlat, color.RGBA{0x09, 0x69, 0xda, 0xff}, color.RGBA{0xf3, 0xf4, 0xf6, 0xff}},
+		{themeOneDarkProFlat, color.RGBA{0x61, 0xaf, 0xef, 0xff}, color.RGBA{0x33, 0x39, 0x44, 0xff}},
+		{themeOneDarkProNightFlat, color.RGBA{0x61, 0xaf, 0xef, 0xff}, color.RGBA{0x26, 0x2b, 0x33, 0xff}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			sel := ui.NewSignal(0)
+			tt := ui.NewTester(func() {
+				switch tc.key {
+				case themeLight:
+					ui.Current().SetTheme(ui.LightTheme())
+				case themeDark:
+					ui.Current().SetTheme(ui.DarkTheme())
+				default:
+					applyWindowTheme(ui.Current(), tc.key)
+				}
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					segmented(sel, "One", "Two").Label("View")
+				})
+			}, 320, 100)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			img := tt.Image()
+			for _, want := range []struct {
+				label string
+				pixel color.RGBA
+			}{
+				{"One", tc.accent},
+				{"Two", tc.track},
+			} {
+				r, ok := tt.Find(want.label)
+				if !ok {
+					t.Fatalf("segment %q not found; texts=%q", want.label, tt.Texts())
+				}
+				got := img.RGBAAt(int(r.X)+4, int(r.Y+r.H/2))
+				if got != want.pixel {
+					t.Errorf("%s segment %q background = %v, want %v (rect %+v)",
+						tc.key, want.label, got, want.pixel, r)
+				}
+			}
+		})
+	}
+}
+
+// TestPrimaryAndSecondaryButtonContrast paints a primary action button and a
+// secondary button in every theme: primary buttons must keep the accent fill
+// after the shared small-button layout style is composed, and secondary
+// buttons must keep a distinct raised face instead of blending into the card.
+func TestPrimaryAndSecondaryButtonContrast(t *testing.T) {
+	cases := []struct {
+		key       string
+		accent    color.RGBA
+		secondary color.RGBA
+	}{
+		{themeLight, color.RGBA{0x25, 0x63, 0xeb, 0xff}, color.RGBA{0xe9, 0xe9, 0xec, 0xff}},
+		{themeDark, color.RGBA{0x3b, 0x82, 0xf6, 0xff}, color.RGBA{0x32, 0x32, 0x36, 0xff}},
+		{themeOneLightFlat, color.RGBA{0x40, 0x78, 0xf2, 0xff}, color.RGBA{0xe9, 0xe9, 0xeb, 0xff}},
+		{themeGitHubLight, color.RGBA{0x09, 0x69, 0xda, 0xff}, color.RGBA{0xea, 0xee, 0xf2, 0xff}},
+		{themeGitHubLightFlat, color.RGBA{0x09, 0x69, 0xda, 0xff}, color.RGBA{0xf3, 0xf4, 0xf6, 0xff}},
+		{themeOneDarkProFlat, color.RGBA{0x61, 0xaf, 0xef, 0xff}, color.RGBA{0x33, 0x39, 0x44, 0xff}},
+		{themeOneDarkProNightFlat, color.RGBA{0x61, 0xaf, 0xef, 0xff}, color.RGBA{0x26, 0x2b, 0x33, 0xff}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			tt := ui.NewTester(func() {
+				switch tc.key {
+				case themeLight:
+					ui.Current().SetTheme(ui.LightTheme())
+				case themeDark:
+					ui.Current().SetTheme(ui.DarkTheme())
+				default:
+					applyWindowTheme(ui.Current(), tc.key)
+				}
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
+					ui.PrimaryButton("Primary").Style(smallBtn)
+					ui.Button("Secondary").Style(secondaryBtn)
+				})
+			}, 320, 120)
+			t.Cleanup(tt.Close)
+			tt.Frame()
+			img := tt.Image()
+			for _, want := range []struct {
+				label string
+				pixel color.RGBA
+			}{
+				{"Primary", tc.accent},
+				{"Secondary", tc.secondary},
+			} {
+				r, ok := tt.Find(want.label)
+				if !ok {
+					t.Fatalf("button %q not found; texts=%q", want.label, tt.Texts())
+				}
+				got := img.RGBAAt(int(r.X)+4, int(r.Y+r.H/2))
+				if got != want.pixel {
+					t.Errorf("%s button %q background = %v, want %v (rect %+v)",
+						tc.key, want.label, got, want.pixel, r)
+				}
+			}
+		})
+	}
+}
+
 // TestThemePreviewGroupsLightAndDark verifies the settings picker separates
 // follow-system, light and dark themes into titled sections in that order.
 func TestThemePreviewGroupsLightAndDark(t *testing.T) {

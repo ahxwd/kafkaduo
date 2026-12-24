@@ -286,7 +286,7 @@ func deleteGroupDialog(st *state.AppState, gd *state.GroupsData, confirmDelete, 
 		}
 		deleteConfirmField(typed)
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmDelete.Set("") })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmDelete.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return !deleteConfirmOK(typed)
 			}).OnClick(func() {
@@ -345,7 +345,7 @@ func resetConfirmDialog(st *state.AppState, gd *state.GroupsData, confirmReset *
 			prodConfirmField(typed, tr("消费组"), req.Group)
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmReset.Set(nil) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmReset.Set(nil) })
 			ui.Button(tr("确认修改")).Style(primaryDanger).Disabled(func() bool {
 				return needTyped && !typedConfirmOK(typed, req.Group)
 			}).OnClick(func() {
@@ -561,7 +561,7 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 		return out
 	}, nil)
 	ui.Column().Style(cardStyle).Children(func() {
-		barBtn := smallBtn
+		barBtn := secondaryBtn
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(fmt.Sprintf(tr("分区积压（%d）"), len(d.Partitions))).Style(cardTitle, s.NoWrap(true))
 			ui.Text(tr("分区积压明细")).Style(hintStyle, s.Grow(1), s.MinWidth(60)).Tooltip(tr("导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间"))
@@ -1020,7 +1020,7 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 				ui.Text(tr("暂无 Lag 快照")).Style(hintStyle).
 					Tooltip(tr("关闭此窗口后点击“保存 Lag 快照”，即可把当前各分区积压记录为基线，之后可在此对比 Lag 变化。"))
 				ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-					ui.Button(tr("关闭")).Style(smallBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })
+					ui.Button(tr("关闭")).Style(secondaryBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })
 				})
 				return
 			}
@@ -1143,14 +1143,14 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 				})
 			})
 			ui.Row().Style(s.Justify(s.End), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Button(tr("导出快照 JSON")).Style(smallBtn).Tooltip(tr("导出该快照的基线与当前对比明细（JSON）")).OnClick(func() {
+				ui.Button(tr("导出快照 JSON")).Style(secondaryBtn).Tooltip(tr("导出该快照的基线与当前对比明细（JSON）")).OnClick(func() {
 					exportLagSnapshot(c, snap, curTotal, rows)
 				})
 				ui.Button(tr("清除快照")).Style(dangerBtn).OnClick(func() {
 					st.ClearGroupLagSnapshot(group)
 					gd.SnapshotOpen.Set(false)
 				})
-				ui.Button(tr("关闭")).Style(smallBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })
+				ui.Button(tr("关闭")).Style(secondaryBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })
 			})
 		})
 	})

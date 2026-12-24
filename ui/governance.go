@@ -498,7 +498,7 @@ func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string
 		ui.TextInput(selFilter).Placeholder(tr("过滤连接名称 / 文件夹 / 地址")).Label(tr("过滤待选连接")).
 			Style(s.Width(s.Fill), s.MinHeight(26))
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
-			ui.Button(tr("全选")).Style(smallBtn).Label(tr("全选当前过滤结果")).OnClick(func() {
+			ui.Button(tr("全选")).Style(secondaryBtn).Label(tr("全选当前过滤结果")).OnClick(func() {
 				q := strings.ToLower(strings.TrimSpace(selFilter.Peek()))
 				selection.Update(func(m map[string]bool) map[string]bool {
 					cp := maps.Clone(m)
@@ -513,7 +513,7 @@ func governanceSelectionPane(st *state.AppState, selection *ui.Signal[map[string
 					return cp
 				})
 			})
-			ui.Button(tr("清空")).Style(smallBtn).Label(tr("清空已选连接")).OnClick(func() {
+			ui.Button(tr("清空")).Style(secondaryBtn).Label(tr("清空已选连接")).OnClick(func() {
 				selection.Set(map[string]bool{})
 			})
 			ui.Spacer()
@@ -681,7 +681,7 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 				})
 			})
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
-				ui.Button(tr("预览受影响连接…")).Style(smallBtn).Label(tr("预览受影响连接")).OnClick(preview)
+				ui.Button(tr("预览受影响连接…")).Style(secondaryBtn).Label(tr("预览受影响连接")).OnClick(preview)
 				ui.Text(func() string {
 					return fmt.Sprintf(tr("当前已选 %d 个连接"), len(selection.Get()))
 				}).Style(hintStyle).Tooltip(tr("仅修改并持久化连接配置，不会建立、断开或重连任何连接。"))
@@ -705,7 +705,7 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 								Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
 						}
 						ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-							ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { pending.Set(nil) })
+							ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { pending.Set(nil) })
 							apply := func() {
 								cur := pending.Peek()
 								if cur == nil {
@@ -1081,11 +1081,11 @@ func governanceCheckPanel(st *state.AppState, selection *ui.Signal[map[string]bo
 					if p.Running {
 						ui.Spinner().Style(s.Width(iconMd), s.Height(iconMd))
 						ui.Text(fmt.Sprintf(tr("检测中：已完成 %d / %d · 正常 %d · 失败 %d"), p.Completed, p.Total, p.OKCount, p.Failed)).Style(small)
-						ui.Button(tr("取消检测")).Style(smallBtn).Label(tr("取消批量连通性检测")).OnClick(func() {
+						ui.Button(tr("取消检测")).Style(secondaryBtn).Label(tr("取消批量连通性检测")).OnClick(func() {
 							st.CancelBatchConnectionCheck()
 						})
 					} else {
-						ui.Button(fmt.Sprintf(tr("开始检测已选连接（%d 个）"), idsCount)).Style(smallBtn).
+						ui.Button(fmt.Sprintf(tr("开始检测已选连接（%d 个）"), idsCount)).Style(secondaryBtn).
 							Label(tr("开始批量连通性检测")).
 							Disabled(func() bool { return len(selection.Get()) == 0 }).
 							OnClick(func() {
@@ -1207,7 +1207,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 		ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 			ui.Text(tr("导出所选连接模板（严格剔除密码、Token 与认证头）")).Style(small, s.FontWeight(s.Medium))
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-				ui.Button(tr("导出所选连接模板…")).Style(smallBtn).Label(tr("导出所选连接模板")).
+				ui.Button(tr("导出所选连接模板…")).Style(secondaryBtn).Label(tr("导出所选连接模板")).
 					Disabled(func() bool { return len(selection.Get()) == 0 }).
 					OnClick(func() {
 						tplErr.Set("")
@@ -1218,7 +1218,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 						}
 						exportTemplates(st, ui.Current(), ids, "kafkaduo-template")
 					})
-				ui.Button(tr("导出全部连接模板…")).Style(smallBtn).Label(tr("导出全部连接模板")).OnClick(func() {
+				ui.Button(tr("导出全部连接模板…")).Style(secondaryBtn).Label(tr("导出全部连接模板")).OnClick(func() {
 					tplErr.Set("")
 					exportTemplates(st, ui.Current(), profileIDs(st.Profiles.Peek()), "kafkaduo-all-templates")
 				})
@@ -1233,7 +1233,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 		ui.Column().Style(cardCol, s.Gap(space2), s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("导入连接模板")).Style(small, s.FontWeight(s.Medium))
-				ui.Button(tr("导入连接模板…")).Style(smallBtn).Label(tr("导入连接模板文件")).OnClick(func() {
+				ui.Button(tr("导入连接模板…")).Style(secondaryBtn).Label(tr("导入连接模板文件")).OnClick(func() {
 					tplErr.Set("")
 					pickTemplateImport(st, ui.Current(), baseFolder.Peek())
 				})
@@ -1270,7 +1270,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 						ui.Text(perr.Error()).Style(small, s.TextColor(s.Palette.Danger), s.Wrap(true))
 					})
 					ui.Row().Style(s.Justify(s.End)).Children(func() {
-						ui.Button(tr("清除待导入模板")).Style(smallBtn).Label(tr("清除待导入模板")).OnClick(func() {
+						ui.Button(tr("清除待导入模板")).Style(secondaryBtn).Label(tr("清除待导入模板")).OnClick(func() {
 							sh.importTpl.Set(nil)
 						})
 					})
@@ -1315,7 +1315,7 @@ func governanceTemplatePanel(st *state.AppState, c *ui.Context, selection *ui.Si
 				errorBanner(func() string { return importErr.Get() })
 				ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 				ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-					ui.Button(tr("清除待导入模板")).Style(smallBtn).Label(tr("清除待导入模板")).OnClick(func() {
+					ui.Button(tr("清除待导入模板")).Style(secondaryBtn).Label(tr("清除待导入模板")).OnClick(func() {
 						sh.importTpl.Set(nil)
 					})
 					ui.PrimaryButton(tr("确认导入")).Style(smallBtn).Label(tr("确认导入")).Disabled(func() bool {
@@ -1509,7 +1509,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 					ui.Column().Style(cardCol, s.Gap(space2)).Children(func() {
 						ui.Text(tr("清理操作")).Style(cardTitle)
 						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-							ui.Button(tr("全选可清理连接")).Style(smallBtn).Label(tr("全选可清理连接")).OnClick(func() {
+							ui.Button(tr("全选可清理连接")).Style(secondaryBtn).Label(tr("全选可清理连接")).OnClick(func() {
 								cleanupErr.Set("")
 								cleanupSel.Set(func() map[string]bool {
 									next := map[string]bool{}
@@ -1521,7 +1521,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 									return next
 								}())
 							})
-							ui.Button(tr("清空已选")).Style(smallBtn).Label(tr("清空已选无效连接")).OnClick(func() {
+							ui.Button(tr("清空已选")).Style(secondaryBtn).Label(tr("清空已选无效连接")).OnClick(func() {
 								cleanupSel.Set(map[string]bool{})
 								pending.Set(nil)
 							})
@@ -1592,7 +1592,7 @@ func governanceCleanupPanel(st *state.AppState, c *ui.Context) {
 										Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.Warning), s.Wrap(true))
 								}
 								ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-									ui.Button(tr("取消清理")).Style(smallBtn).Label(tr("取消清理")).OnClick(func() { pending.Set(nil) })
+									ui.Button(tr("取消清理")).Style(secondaryBtn).Label(tr("取消清理")).OnClick(func() { pending.Set(nil) })
 									apply := func() {
 										cur := pending.Peek()
 										if cur == nil {
@@ -1774,7 +1774,7 @@ func governanceComparePanel(st *state.AppState, c *ui.Context, baselineID, targe
 					}).Style(smallBtn).Label(tr("开始 Topic 配置对比")).Disabled(func() bool { return running.Get() })
 					btn.OnClick(runCompare)
 					if busy {
-						ui.Button(tr("取消对比")).Style(smallBtn).Label(tr("取消 Topic 配置对比")).OnClick(func() {
+						ui.Button(tr("取消对比")).Style(secondaryBtn).Label(tr("取消 Topic 配置对比")).OnClick(func() {
 							if job := jobSig.Peek(); job != nil {
 								job.cancel()
 							}

@@ -2314,3 +2314,18 @@ var Catalog = map[string]string{
 	"降序 ↓":    "Descending ↓",
 	"需要二次确认":  "Additional confirmation required",
 }
+
+
+func init() {
+	Catalog["标签页"] = "Tabs"
+	Catalog["每个连接最多 Topic 标签"] = "Max Topic tabs per connection"
+	Catalog["范围 1–10，默认 5；达到上限后打开新 Topic 会自动关闭最久未使用的 Topic 标签。"] = "Range 1–10, default 5; once at the cap, opening another Topic closes the least recently used Topic tab automatically."
+	Catalog["控制顶部标签栏中每个连接最多同时保留的 Topic 标签页数量（范围 1–10，默认 5）。超过上限时打开新 Topic 会自动关闭该连接最久未使用的 Topic 标签；消费组、集群概览等其他标签不受影响。"] = "Controls how many Topic tabs each connection may keep open in the top tab strip (1–10, default 5). Opening another Topic past the cap closes that connection's least recently used Topic tab; consumer groups, cluster overview and other tabs do not count."
+	Catalog["每个连接最多 Topic 标签数需为 %d–%d 的整数"] = "Max Topic tabs per connection must be an integer from %d to %d"
+	Catalog["已达 Topic 标签上限"] = "Topic tab limit reached"
+	Catalog["每个连接最多保留 %d 个 Topic 标签，已关闭最久未使用的标签：%s"] = "Each connection keeps at most %d Topic tabs; closed the least recently used: %s"
+	Catalog["回到顶部"] = "Scroll to top"
+	Catalog["回到底部"] = "Scroll to bottom"
+	Catalog["定位当前标签"] = "Reveal active tab"
+	Catalog["当前连接"] = "Current connection"
+}

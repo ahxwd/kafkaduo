@@ -91,7 +91,7 @@ func ReassignView(st *state.AppState, tab state.WorkspaceTab) {
 				readOnlyBadge()
 			}
 			ui.Spacer()
-			ui.Button(tr("刷新")).Style(smallBtn).Disabled(func() bool {
+			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool {
 				return rd.Loading.Get() || rd.Executing.Get() || rd.Canceling.Get()
 			}).OnClick(func() { st.ReloadReassign(ui.Current(), profileID) })
 		})
@@ -413,7 +413,7 @@ func ReassignView(st *state.AppState, tab state.WorkspaceTab) {
 			prodConfirmField(typed, "Topic", pend.topic)
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { confirmExec.Set(nil) })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { confirmExec.Set(nil) })
 			btnStyle := primaryDanger
 			ui.Button(confirmLabel).Label(confirmLabel).Style(btnStyle).Disabled(func() bool {
 				return readOnly || (needTyped && !typedConfirmOK(typed, pend.topic))

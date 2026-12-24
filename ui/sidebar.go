@@ -9,6 +9,7 @@ package uiapp
 import (
 	"fmt"
 	"maps"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,7 @@ func Sidebar(st *state.AppState) {
 	dragOverFolder := ui.NewSignal("")
 	blankMenu := ui.NewSignal(false)
 	blankMenuPos := ui.NewSignal(ui.Point{})
+	var treeScrollEl ui.Element
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
 	for _, p := range st.Profiles.Peek() {
@@ -73,6 +75,43 @@ func Sidebar(st *state.AppState) {
 			cp[id] = true
 			return cp
 		})
+	})
+	// A tab click asks the sidebar to reveal its connection, folder chain,
+	// section and target row. Expand the surrounding tree here; the
+	// connection tree itself handles section filters and scrolling.
+	ui.Watch(shell.locate.Get, func(req, prev sidebarLocate) {
+		if req.Seq == 0 || req.ProfileID == "" || req.Seq <= shell.locateRootSeq {
+			return
+		}
+		shell.locateRootSeq = req.Seq
+		if strings.TrimSpace(connFilter.Peek()) != "" {
+			connFilter.Set("")
+		}
+		if p, ok := st.Profile(req.ProfileID); ok {
+			if folder := state.NormalizeFolderPathLenient(p.Folder); folder != "" && len(collapsedFolders.Peek()) > 0 {
+				collapsedFolders.Update(func(m map[string]bool) map[string]bool {
+					cp := maps.Clone(m)
+					if cp == nil {
+						cp = map[string]bool{}
+					}
+					parts := state.SplitFolderPath(folder)
+					for i := 1; i <= len(parts); i++ {
+						delete(cp, strings.Join(parts[:i], "/"))
+					}
+					return cp
+				})
+			}
+		}
+		if !expanded.Peek()[req.ProfileID] {
+			expanded.Update(func(m map[string]bool) map[string]bool {
+				cp := maps.Clone(m)
+				if cp == nil {
+					cp = map[string]bool{}
+				}
+				cp[req.ProfileID] = true
+				return cp
+			})
+		}
 	})
 	// Follow connection state: a connection that starts connecting or succeeds
 	// expands its tree (so Topics and consumer groups are always visible once
@@ -237,14 +276,20 @@ func Sidebar(st *state.AppState) {
 		}
 		return n
 	}
-	toggleAllExpanded := func() {
+	expandAll := func() {
 		next := map[string]bool{}
-		if !anyExpanded() {
-			for _, p := range st.Profiles.Peek() {
-				next[p.ID] = true
-			}
+		for _, p := range st.Profiles.Peek() {
+			next[p.ID] = true
 		}
 		expanded.Set(next)
+	}
+	collapseAll := func() { expanded.Set(map[string]bool{}) }
+	toggleAllExpanded := func() {
+		if anyExpanded() {
+			collapseAll()
+			return
+		}
+		expandAll()
 	}
 
 	ui.Column().Style(sidebarBox, s.When(func() bool {
@@ -317,14 +362,19 @@ func Sidebar(st *state.AppState) {
 				dragOverFolder.Set("")
 				st.MoveFolder(ui.Current(), string(id), "")
 			})
-			treeScroll := ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, space2, space2, space2), s.Gap(space1)).
-				OnDrop[string](func(id string, at ui.Point) {
+			treeScroll := ui.ScrollView().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				// Keep the row content clear of the overlaid scrollbar hit
+				// strip so right-clicking the bar never opens a row menu.
+				s.Padding(0, space4, space2, space2), s.Gap(space1),
+			).OnDrop[string](func(id string, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveProfileToFolder(ui.Current(), id, "")
 			}).OnDrop[folderDrag](func(id folderDrag, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveFolder(ui.Current(), string(id), "")
 			})
+			treeScrollEl = treeScroll
 			treeScroll.ScrollbarStyle(sidebarScrollbarStyle())
 			treeScroll.Children(func() {
 				// The entries column takes the pointer over its own rows so
@@ -368,6 +418,39 @@ func Sidebar(st *state.AppState) {
 							}, func(id string) { confirmDeleteProfile.Set(id) }, e.InFolder, e.ParentFolder, e.Depth, dragOverFolder)
 					})
 				})
+			})
+
+			// The scrollbar shortcut hit strip sits above the tree and opens a
+			// native context menu. It has no click/focus flags of its own, so
+			// left-button dragging the scrollbar and row clicks still reach
+			// the tree underneath; right-click deep-hit opens this menu.
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0),
+				s.Width(sidebarScrollbarTrackWidth), s.Background(s.Transparent),
+			).ContextMenu(func(m *ui.Menu) {
+				activeTab, hasTab := st.TabByID(st.ActiveTabID.Peek())
+				hasTargetTab := hasTab && activeTab.ProfileID != ""
+				p, hasProfile := st.ActiveProfile()
+				connected := hasProfile && st.ConnStateOf(p.ID).Status == state.StatusConnected
+				hasProfiles := len(st.Profiles.Peek()) > 0
+				m.Item(tr("回到顶部")).OnClick(func() { treeScrollEl.ScrollTo(0, 0) })
+				m.Item(tr("回到底部")).OnClick(func() { treeScrollEl.ScrollTo(0, math.MaxFloat32) })
+				m.Separator()
+				m.Item(tr("定位当前标签")).Disabled(!hasTargetTab).OnClick(func() { locateSidebarForTab(st, activeTab) })
+				m.Separator()
+				m.Submenu(tr("当前连接"), func(sm *ui.Menu) {
+					sm.Item(tr("集群概览")).OnClick(func() {
+						st.OpenBrokersTab(ui.Current())
+						if tab, ok := st.TabByID("brokers:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
+							locateSidebarForTab(st, tab)
+						}
+					})
+					sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
+					sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
+				}).Disabled(!connected)
+				m.Separator()
+				m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
+				m.Item(tr("全部收起")).Disabled(!hasProfiles).OnClick(collapseAll)
 			})
 		})
 
@@ -436,6 +519,7 @@ func Sidebar(st *state.AppState) {
 				})
 			})
 		})
+
 	})
 
 	// ---- Dialogs ----
@@ -460,8 +544,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	edit func(kafka.ClusterProfile), askDelete func(string), inFolder bool, folder string, depth int,
 	dragOverFolder *ui.Signal[string]) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
+	shell := shellFor(st)
 	rt := st.Runtime(p.ID)
 	gd := rt.Groups
+	var pendingLocate sidebarLocate
+	locateFrames := 0
 	// Search state is per connection: opening the Topic search on one
 	// connection must not pop a search box (or filter the list) on every
 	// other expanded connection.
@@ -587,6 +674,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	// the current filtered list at click time instead of caching the row.
 	topicAnchors := newAnchorRegistry()
 	groupAnchors := newAnchorRegistry()
+	metaAnchors := newAnchorRegistry()
+	profileAnchorKey := "profile:" + p.ID
+	clusterAnchorKey := "cluster:" + p.ID
+	topicsAnchorKey := "topics:" + p.ID
+	groupsAnchorKey := "groups:" + p.ID
 	topicRowKey := func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }
 	groupRowKey := func(g kafka.GroupSummary) string { return p.ID + ":" + g.Group }
 	topicLetters := ui.NewMemoFunc(func() []string {
@@ -619,6 +711,115 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		}
 		return fmt.Sprintf("%d/%d", len(filteredGroups.Get()), total)
 	}, nil)
+	// Tab clicks request a sidebar reveal: clear a hiding search filter,
+	// expand the target section, then scroll the registered row into view
+	// once the rebuilt list has mounted (with a few retries for layout).
+	ui.Watch(shell.locate.Get, func(req, prev sidebarLocate) {
+		if req.Seq == 0 || req.ProfileID != p.ID || shell.locateTreeHandled(p.ID, req.Seq) {
+			return
+		}
+		shell.markLocateTree(p.ID, req.Seq)
+		switch req.Kind {
+		case state.TabTopic:
+			if q := strings.ToLower(strings.TrimSpace(topicFilter.Peek())); q != "" && !state.ContainsFold(req.Name, q) {
+				topicFilter.Set("")
+			}
+			topicSearchOpen.Set(false)
+			topicsSearchFromCollapsed.Set(false)
+			if strings.TrimSpace(rt.TopicHealthFilter.Peek()) != "" {
+				rt.TopicHealthFilter.Set("")
+			}
+			if sectionCollapsed("topics") {
+				toggleSection("topics")
+			}
+		case state.TabGroups:
+			name := req.Name
+			if name == "" {
+				name = gd.SelectedGroup.Peek()
+			}
+			if q := strings.ToLower(strings.TrimSpace(gd.Filter.Peek())); name != "" && q != "" && !state.ContainsFold(name, q) {
+				gd.Filter.Set("")
+			}
+			groupSearchOpen.Set(false)
+			groupsSearchFromCollapsed.Set(false)
+			if sectionCollapsed("groups") {
+				toggleSection("groups")
+			}
+		case state.TabBrokers, sidebarLocateCluster:
+			if sectionCollapsed("cluster") {
+				toggleSection("cluster")
+			}
+		case sidebarLocateTopics:
+			if sectionCollapsed("topics") {
+				toggleSection("topics")
+			}
+		case sidebarLocateGroups:
+			if sectionCollapsed("groups") {
+				toggleSection("groups")
+			}
+		}
+		pendingLocate = req
+		locateFrames = 30
+	})
+	ui.AfterFrame(func() {
+		if pendingLocate.Seq == 0 {
+			return
+		}
+		if pendingLocate.ProfileID != p.ID {
+			pendingLocate = sidebarLocate{}
+			locateFrames = 0
+			return
+		}
+		target := ui.Element{}
+		found := false
+		switch pendingLocate.Kind {
+		case state.TabTopic:
+			if el, ok := topicAnchors.element(topicRowKey(kafka.TopicSummary{Name: pendingLocate.Name})); ok {
+				target, found = el, true
+			}
+		case state.TabGroups:
+			name := pendingLocate.Name
+			if name == "" {
+				name = gd.SelectedGroup.Peek()
+			}
+			if name != "" {
+				if el, ok := groupAnchors.element(groupRowKey(kafka.GroupSummary{Group: name})); ok {
+					target, found = el, true
+				}
+			}
+			if !found {
+				if el, ok := metaAnchors.element(groupsAnchorKey); ok {
+					target, found = el, true
+				}
+			}
+		case state.TabBrokers, sidebarLocateCluster:
+			if el, ok := metaAnchors.element(clusterAnchorKey); ok {
+				target, found = el, true
+			}
+		case sidebarLocateTopics:
+			if el, ok := metaAnchors.element(topicsAnchorKey); ok {
+				target, found = el, true
+			}
+		case sidebarLocateGroups:
+			if el, ok := metaAnchors.element(groupsAnchorKey); ok {
+				target, found = el, true
+			}
+		default:
+			if el, ok := metaAnchors.element(profileAnchorKey); ok {
+				target, found = el, true
+			}
+		}
+		if found {
+			target.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+			pendingLocate = sidebarLocate{}
+			locateFrames = 0
+			return
+		}
+		locateFrames--
+		if locateFrames <= 0 {
+			pendingLocate = sidebarLocate{}
+		}
+	})
 	folderItems := func(m *ui.Menu) {
 		folders := st.FolderList()
 		if len(folders) == 0 && p.Folder == "" {
@@ -775,12 +976,15 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		// disconnected connection connects it. Discovery, security and
 		// client.id stay in the tooltip so each connection takes minimal
 		// vertical space.
-		ui.Row().Style(
+		profileHeader := ui.Row().Style(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.Padding(0, space1, 0, headerPadLeft), s.Radius(radiusMd),
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(active, rowSelected),
-		).ContextMenu(contextMenu).Children(func() {
+		).ContextMenu(contextMenu)
+		profileEntry := metaAnchors.register(profileAnchorKey, profileHeader)
+		ui.OnCleanup(func() { metaAnchors.unregister(profileAnchorKey, profileEntry) })
+		profileHeader.Children(func() {
 			ui.Row().Style(
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0), s.MinHeight(rowHeight),
 				s.Padding(0, space0), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
@@ -810,6 +1014,8 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 				envBadge(p)
 				if p.ReadOnly {
 					readOnlyBadge()
+				} else {
+					writableBadge()
 				}
 			})
 			ui.Show(func() bool { return st.ConnStateOf(p.ID).Status == state.StatusConnecting }, func() {
@@ -843,10 +1049,16 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Spacer()
 					})
 					ui.Show(func() bool { return !sectionCollapsed("cluster") }, func() {
-						ui.Row().Style(clickRow).OnClick(func() {
+						overviewRow := ui.Row().Style(clickRow, s.When(func() bool {
+							tab, ok := st.TabByID(st.ActiveTabID.Get())
+							return ok && tab.Kind == state.TabBrokers && tab.ProfileID == p.ID
+						}, sidebarRowActive)).Label(tr("集群概览") + " · " + p.Name).OnClick(func() {
 							activate()
 							st.OpenBrokersTab(ui.Current())
-						}).Children(func() {
+						})
+						overviewEntry := metaAnchors.register(clusterAnchorKey, overviewRow)
+						ui.OnCleanup(func() { metaAnchors.unregister(clusterAnchorKey, overviewEntry) })
+						overviewRow.Children(func() {
 							ui.Text(tr("集群概览")).Style(small)
 						})
 					})
@@ -897,7 +1109,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						})
 					})
 
-					ui.Row().Style(clickRow, s.Cursor(s.CursorDefault)).Children(func() {
+					topicsHeader := ui.Row().Style(clickRow, s.Cursor(s.CursorDefault))
+					topicsEntry := metaAnchors.register(topicsAnchorKey, topicsHeader)
+					ui.OnCleanup(func() { metaAnchors.unregister(topicsAnchorKey, topicsEntry) })
+					topicsHeader.Children(func() {
 						sectionChevron("topics", tr("收起或展开 Topics"), tr("收起或展开 Topics 列表"))
 						ui.Text("Topics").Style(sectionTitle)
 						ui.Text(func() string { return fmt.Sprintf("(%d)", len(topicsForProfile(st, p.ID))) }).Style(tiny, muted)
@@ -1000,7 +1215,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Show(func() bool { return !searchingTopics() }, func() {
 							ui.For(filteredTopics,
 								topicRowKey, func(t kafka.TopicSummary) {
-									row := ui.Row().Style(clickRow).ContextMenu(func(m *ui.Menu) {
+									topicName := t.Name
+									row := ui.Row().Style(clickRow, s.When(func() bool {
+										tab, ok := st.TabByID(st.ActiveTabID.Get())
+										return ok && tab.Kind == state.TabTopic && tab.ProfileID == p.ID && tab.Topic == topicName
+									}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
 										m.Item(tr("复制 Topic 名称")).OnClick(func() {
 											ui.Current().WriteClipboard(t.Name)
 											ui.Current().Toast(tr("已复制 Topic 名称"))
@@ -1045,10 +1264,13 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						})
 					})
 
-					ui.Row().Style(clickRow).OnClick(func() {
+					groupsHeader := ui.Row().Style(clickRow).OnClick(func() {
 						activate()
 						st.OpenGroupsTab(ui.Current())
-					}).Children(func() {
+					})
+					groupsEntry := metaAnchors.register(groupsAnchorKey, groupsHeader)
+					ui.OnCleanup(func() { metaAnchors.unregister(groupsAnchorKey, groupsEntry) })
+					groupsHeader.Children(func() {
 						sectionChevron("groups", tr("收起或展开消费组"), tr("收起或展开消费组列表"))
 						ui.Text(tr("消费组")).Style(sectionTitle)
 						ui.Text(func() string {
@@ -1127,13 +1349,17 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							ui.Show(func() bool { return !searchingGroups() }, func() {
 								ui.For(filteredGroups,
 									groupRowKey, func(g kafka.GroupSummary) {
+										groupName := g.Group
 										lagStyle := s.Of(
 											tiny, muted, s.NoWrap(true),
 											s.When(func() bool {
 												return g.TotalLag > 0 && g.TotalLag >= st.Prefs.Get().EffectiveLagWarnThreshold()
 											}, s.TextColor(s.Palette.Warning)),
 										)
-										row := ui.Row().Style(clickRow).ContextMenu(func(m *ui.Menu) {
+										row := ui.Row().Style(clickRow, s.When(func() bool {
+											tab, ok := st.TabByID(st.ActiveTabID.Get())
+											return ok && tab.Kind == state.TabGroups && tab.ProfileID == p.ID && gd.SelectedGroup.Get() == groupName
+										}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
 											m.Item(tr("复制消费组 ID")).OnClick(func() {
 												ui.Current().WriteClipboard(g.Group)
 												ui.Current().Toast(tr("已复制消费组 ID"))
@@ -1582,11 +1808,26 @@ func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[
 
 // blankMenuItem renders one row of the sidebar blank-area create menu.
 func blankMenuItem(label string, fn func()) {
-	ui.Row().Style(
+	sidebarMenuItem(label, false, fn)
+}
+
+// sidebarMenuItem renders one clickable row of a sidebar popup menu, muted
+// and inert when disabled.
+func sidebarMenuItem(label string, disabled bool, fn func()) {
+	base := s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 		s.Padding(space2, space3), s.Radius(radiusSm),
-		s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
-	).Label(label).OnClick(fn).Children(func() {
+	)
+	if disabled {
+		base = s.Of(base, s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorDefault))
+	} else {
+		base = s.Of(base, s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	}
+	row := ui.Row().Style(base).Label(label)
+	if !disabled {
+		row = row.OnClick(fn)
+	}
+	row.Children(func() {
 		ui.Text(label).Style(s.FontSize(fs(fontBody)))
 	})
 }
@@ -1652,7 +1893,7 @@ func sidebarFolderCreator(st *state.AppState, editor *ui.Signal[*folderEdit], na
 					Style(s.Width(s.Fill), s.MinHeight(26), s.FontSize(fs(fontBody)))
 				errorBanner(func() string { return errSig.Get() })
 				ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.End), s.Align(s.Center), s.Gap(space2)).Children(func() {
-					ui.Button(tr("取消")).Style(s.Of(smallBtn, s.Padding(space0, space2), s.MinHeight(22))).OnClick(func() {
+					ui.Button(tr("取消")).Style(s.Of(secondaryBtn, s.Padding(space0, space2), s.MinHeight(22))).OnClick(func() {
 						errSig.Set("")
 						name.Set("")
 						editor.Set(nil)
@@ -1686,7 +1927,7 @@ func folderRenameDialog(st *state.AppState, rename *ui.Signal[string]) {
 		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { rename.Set("") })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { rename.Set("") })
 			ui.PrimaryButton(tr("保存")).Style(smallBtn).OnClick(submit)
 		})
 	})
@@ -1702,7 +1943,7 @@ func confirmDeleteFolderDialog(st *state.AppState, folder *ui.Signal[string]) {
 			Style(s.FontSize(fs(fontSection))).
 			Tooltip(tr("文件夹内的连接不会被删除，子文件夹和连接会上移一级；若它是顶层文件夹，则其中的项移到顶层列表。"))
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { folder.Set("") })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { folder.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).OnClick(func() {
 				st.DeleteFolder(c, name)
 				folder.Set("")
@@ -1839,8 +2080,8 @@ func createTopicDialog(st *state.AppState, open *ui.Signal[bool]) {
 		})
 		errorBanner(func() string { return errSig.Get() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { open.Set(false) })
-			ui.Button(tr("创建")).Style(smallBtn).Disabled(func() bool {
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })
+			ui.Button(tr("创建")).Style(secondaryBtn).Disabled(func() bool {
 				p, ok := st.ActiveProfileSnapshot()
 				if !ok || !p.IsProd() {
 					return false
@@ -1872,7 +2113,7 @@ func confirmDeleteTopicDialog(st *state.AppState, topic, typed *ui.Signal[string
 		// in-topic delete dialog.
 		deleteConfirmField(typed)
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { topic.Set(""); typed.Set("") })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { topic.Set(""); typed.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(func() bool {
 				return !deleteConfirmOK(typed)
 			}).OnClick(func() {
@@ -1906,7 +2147,7 @@ func confirmDeleteProfileDialog(st *state.AppState, profileID *ui.Signal[string]
 				Style(s.FontSize(fs(fontSection)))
 		}
 		ui.Row().Style(s.Justify(s.End), s.Gap(space2)).Children(func() {
-			ui.Button(tr("取消")).Style(smallBtn).OnClick(func() { profileID.Set("") })
+			ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { profileID.Set("") })
 			ui.Button(tr("确认删除")).Style(primaryDanger).Disabled(busy).OnClick(func() {
 				st.DeleteProfile(c, id)
 				profileID.Set("")
