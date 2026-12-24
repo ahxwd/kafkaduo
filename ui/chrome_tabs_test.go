@@ -116,3 +116,66 @@ func TestChromeTabStripShrinksWithoutScroll(t *testing.T) {
 	}
 	checkClean(t, tt)
 }
+
+// TestAllTabsOverlayScrollsWithManyTabs verifies the All tabs dialog stays
+// within the window when dozens of tabs are open and its list scrolls so the
+// last entry is reachable and clickable.
+func TestAllTabsOverlayScrollsWithManyTabs(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+
+	const tabCount = 50
+	tabs := make([]state.WorkspaceTab, 0, tabCount)
+	for i := 1; i <= tabCount; i++ {
+		title := fmt.Sprintf("批量标签任务 %02d", i)
+		id := fmt.Sprintf("topic:%s:all-%d", p.ID, i)
+		topic := fmt.Sprintf("all-%d", i)
+		tabs = append(tabs, state.WorkspaceTab{ID: id, Kind: state.TabTopic, Title: title, Topic: topic, ProfileID: p.ID})
+		d := st.TopicDataFor(id, topic)
+		d.Fetched.Set(true)
+	}
+	st.Tabs.Set(tabs)
+	st.ActiveTabID.Set(tabs[0].ID)
+
+	const winW, winH float32 = 1100, 620
+	tt := ui.NewTester(func() { Root(st) }, winW, winH)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if err := tt.Click("全部标签"); err != nil {
+		t.Fatalf("open All tabs overlay: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	panel, ok := tt.Find("全部标签面板")
+	if !ok {
+		t.Fatalf("All tabs panel missing; texts=%q", tt.Texts())
+	}
+	if panel.Y < 0 || panel.Y+panel.H > winH-statusBarHeight+0.5 {
+		t.Fatalf("All tabs panel does not fit above status bar: panel=%+v winH=%.0f", panel, winH)
+	}
+	if !tt.HasText("共 50 个") {
+		t.Errorf("tab count missing; texts=%q", tt.Texts())
+	}
+	lastLabel := "切换到标签 " + tabs[len(tabs)-1].Title
+	if r, ok := tt.Find(lastLabel); ok && r.Y+r.H <= panel.Y+panel.H && r.Y >= panel.Y {
+		t.Fatalf("last tab unexpectedly visible before scrolling: %+v panel=%+v", r, panel)
+	}
+	// Scroll inside the dialog list to reach the last tab.
+	tt.Scroll(ui.Point{X: panel.Center().X, Y: panel.Y + panel.H - 40}, 0, 4000)
+	tt.Frame()
+	last, ok := tt.Find(lastLabel)
+	if !ok {
+		t.Fatalf("last tab row missing after scrolling; texts=%q", tt.Texts())
+	}
+	if last.Y < panel.Y-0.5 || last.Y+last.H > panel.Y+panel.H+0.5 || last.Y+last.H > winH-statusBarHeight+0.5 {
+		t.Fatalf("last tab row not visible after scrolling: last=%+v panel=%+v winH=%.0f", last, panel, winH)
+	}
+	if err := tt.Click(lastLabel); err != nil {
+		t.Fatalf("click last tab row: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "last tab selected", func() bool {
+		return st.ActiveTabID.Peek() == tabs[len(tabs)-1].ID && !tt.HasText("搜索全部标签")
+	})
+	checkClean(t, tt)
+}

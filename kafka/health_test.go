@@ -21,7 +21,7 @@ import (
 )
 
 func TestCollectHealthKfake(t *testing.T) {
-	cluster := kfake.MustCluster(kfake.NumBrokers(3), kfake.SeedTopics(4, "orders", "payments"))
+	cluster := kfake.MustCluster(kfake.NumBrokers(3), kfake.SeedTopics(2, "orders", "payments"))
 	defer cluster.Close()
 
 	p := NewProfile()
@@ -43,7 +43,7 @@ func TestCollectHealthKfake(t *testing.T) {
 	if !h.ControllerOnline || h.Controller < 0 {
 		t.Errorf("controller = %d online=%v", h.Controller, h.ControllerOnline)
 	}
-	if h.Topics != 2 || h.Partitions != 8 || h.LeaderPartitions != 8 {
+	if h.Topics != 2 || h.Partitions != 4 || h.LeaderPartitions != 4 {
 		t.Errorf("topics=%d partitions=%d leaders=%d", h.Topics, h.Partitions, h.LeaderPartitions)
 	}
 	if h.OfflinePartitions != 0 || h.UnderReplicated != 0 {
@@ -69,10 +69,10 @@ func TestCollectHealthKfake(t *testing.T) {
 		leaders += bh.LeaderPartitions
 		replicas += bh.ReplicaPartitions
 	}
-	if leaders != 8 {
+	if leaders != 4 {
 		t.Errorf("sum leader partitions = %d", leaders)
 	}
-	if replicas < 8 {
+	if replicas < 4 {
 		t.Errorf("sum replica partitions = %d", replicas)
 	}
 }
