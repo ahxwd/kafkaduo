@@ -582,8 +582,8 @@
             <li><strong>Broker Controller 与 LogDirs</strong>：Brokers 表显示 Controller 标记，变更会通知中心提示；磁盘卡片可下钻独立 LogDirs 页，支持 Broker 过滤、路径搜索、占用排序与部分失败容错。</li>
             <li><strong>分区副本重分配（高危写操作）</strong>：独立 Tab 提供分布矩阵、变更预览、确认执行与取消、进度轮询；只读连接在界面、状态层与协议层拦截，<code>prod</code> 要求输入 Topic 名，进行中锁定上下文并隔离各连接状态。</li>
             <li><strong>界面、Windows 更新与修复</strong>：新增排版与间距令牌、紧凑折叠卡片、锚点注册表（含多层子文件夹展开对齐）、侧栏单点状态（连接后统一绿色，可写连接显示红色「可写」标签）与消息详情「另存为…」；Windows 更新助手改用环境变量传递路径并定向当前安装目录。</li>
-            <li><strong>工作区标签、侧边栏与主题</strong>：每个连接支持多个 Topic 标签（默认 5、可配 1–10、超限按 LRU 淘汰），消费组与其他标签保持单例；点击标签在侧边栏展开、定位并高亮对应 Topic / 消费组 / 集群概览行并防止旧请求重放；右键侧边栏滚动条可快速回到顶部 / 底部、定位当前标签、打开当前连接集群概览 / Topics / 消费组以及全部展开 / 收起；顶部标签栏自动收缩无横向滚动条；所有主题下分段控件与主次按钮对比度清晰。</li>
-            <li><strong>质量与文档</strong>：按测试规则执行 245 条用例（P0 91 / P1 132 / P2 22），修复 15 项缺陷并补回归；<code>./scripts/qa-gate.sh</code> 全绿，20 张中英文截图（1440×900）、官网独立双语文档页（/docs 与 /zh/docs）与文案、JSON-LD、CSP 哈希同步更新。</li>
+            <li><strong>工作区标签、侧边栏与主题</strong>：每个连接支持多个 Topic 标签（默认 5、可配 1–10、超限按 LRU 淘汰），消费组与其他标签保持单例；点击标签在侧边栏展开、定位并高亮对应 Topic / 消费组 / 集群概览行并防止旧请求重放；右键侧边栏滚动条可快速回到顶部 / 底部、定位当前标签、打开当前连接集群概览 / Topics / 消费组以及全部展开 / 收起；顶部标签栏自动收缩无横向滚动条，同时打开数十个标签时「全部标签」搜索弹层可在窗口内滚动；所有主题下分段控件与主次按钮对比度清晰。</li>
+            <li><strong>质量与文档</strong>：按测试规则执行 246 条用例（P0 91 / P1 133 / P2 22），修复 16 项缺陷并补回归；<code>./scripts/qa-gate.sh</code> 全绿，20 张中英文截图（1440×900）、官网独立双语文档页（/docs 与 /zh/docs）与文案、JSON-LD、CSP 哈希同步更新。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">

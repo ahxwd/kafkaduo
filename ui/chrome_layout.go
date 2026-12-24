@@ -327,7 +327,7 @@ func allTabsOverlay(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 					s.Width(480), s.MaxWidth(480), s.Padding(space3), s.Gap(space2), s.Radius(radiusLg),
 					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 					s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.24)}),
-				).OnClick(func() {}).Children(func() {
+				).Label(tr("全部标签面板")).OnClick(func() {}).Children(func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 						ui.Text(tr("全部标签")).Style(cardTitle)
 						ui.Text(func() string {
@@ -343,23 +343,37 @@ func allTabsOverlay(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 					ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 						ui.Text(tr("没有匹配的标签")).Style(hintStyle, s.Padding(space1, space0))
 					})
-					ui.Column().Style(s.MaxHeight(320), s.Gap(space0)).Children(func() {
-						ui.For(filtered, func(t state.WorkspaceTab) string { return "alltab:" + t.ID }, func(t state.WorkspaceTab) {
-							tab := t
-							ui.Row().Style(clickRow, s.Padding(space1, space2), s.Gap(space2), s.Align(s.Center)).
-								Label(tr("切换到标签 ") + tab.Title).OnClick(func() {
-								selectWorkspaceTab(st, sidebarCollapsed, tab.ID)
-								shell.allTabsOpen.Set(false)
-							}).Children(func() {
-								pill(tabKindLabel(tab.Kind), "")
-								ui.Text(tab.Title).Style(small, s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true)).Tooltip(tab.Title)
-								ui.Dynamic(func() {
-									p, ok := st.Profile(tab.ProfileID)
-									if !ok {
-										return
-									}
-									ui.Text(profileTopTitle(st, p)).Style(tiny, muted, s.SingleLine(true), s.MaxWidth(160)).Tooltip(profileTooltipText(p))
-									envBadge(p)
+					ui.Dynamic(func() {
+						// Fit the list inside the window above the status bar,
+						// capping at 320 DIP and scrolling when many tabs are open.
+						maxH := float32(320)
+						if size := ui.Current().Size().Get(); size.Height > 0 {
+							reserve := 56 + statusBarHeight + 132 + space4
+							if avail := size.Height - reserve; avail < maxH {
+								maxH = avail
+							}
+							if maxH < 120 {
+								maxH = 120
+							}
+						}
+						ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxH), s.Gap(space0)).Children(func() {
+							ui.For(filtered, func(t state.WorkspaceTab) string { return "alltab:" + t.ID }, func(t state.WorkspaceTab) {
+								tab := t
+								ui.Row().Style(clickRow, s.Padding(space1, space2), s.Gap(space2), s.Align(s.Center)).
+									Label(tr("切换到标签 ") + tab.Title).OnClick(func() {
+									selectWorkspaceTab(st, sidebarCollapsed, tab.ID)
+									shell.allTabsOpen.Set(false)
+								}).Children(func() {
+									pill(tabKindLabel(tab.Kind), "")
+									ui.Text(tab.Title).Style(small, s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true)).Tooltip(tab.Title)
+									ui.Dynamic(func() {
+										p, ok := st.Profile(tab.ProfileID)
+										if !ok {
+											return
+										}
+										ui.Text(profileTopTitle(st, p)).Style(tiny, muted, s.SingleLine(true), s.MaxWidth(160)).Tooltip(profileTooltipText(p))
+										envBadge(p)
+									})
 								})
 							})
 						})
