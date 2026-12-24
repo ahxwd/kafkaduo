@@ -131,7 +131,7 @@ func TestClusterHealthAnomalyHelpers(t *testing.T) {
 }
 
 func TestCollectHealthTopicHealthKfake(t *testing.T) {
-	cluster := kfake.MustCluster(kfake.NumBrokers(3), kfake.SeedTopics(4, "orders", "payments"))
+	cluster := kfake.MustCluster(kfake.NumBrokers(3), kfake.SeedTopics(2, "orders", "payments"))
 	defer cluster.Close()
 	p := plainProfile(cluster.ListenAddrs())
 	h, _, err := CollectHealth(context.Background(), p, "", nil)
@@ -142,8 +142,8 @@ func TestCollectHealthTopicHealthKfake(t *testing.T) {
 		t.Fatalf("TopicHealth = %+v", h.TopicHealth)
 	}
 	for _, th := range h.TopicHealth {
-		if th.Partitions != 4 {
-			t.Errorf("topic %s partitions = %d, want 4", th.Topic, th.Partitions)
+		if th.Partitions != 2 {
+			t.Errorf("topic %s partitions = %d, want 2", th.Topic, th.Partitions)
 		}
 		if th.HasAnomaly() {
 			t.Errorf("healthy seeded topic flagged: %+v", th)
@@ -152,7 +152,7 @@ func TestCollectHealthTopicHealthKfake(t *testing.T) {
 	if h.LeaderSkew != 0 || h.AnomalyTopicCount() != 0 {
 		t.Errorf("leader skew = %d anomaly topics = %d", h.LeaderSkew, h.AnomalyTopicCount())
 	}
-	if th, ok := h.TopicHealthFor("orders"); !ok || th.Partitions != 4 {
+	if th, ok := h.TopicHealthFor("orders"); !ok || th.Partitions != 2 {
 		t.Errorf("TopicHealthFor(orders) = %+v ok=%v", th, ok)
 	}
 }
