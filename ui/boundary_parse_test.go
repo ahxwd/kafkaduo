@@ -8,9 +8,15 @@ package uiapp
 
 import "testing"
 
-func TestParsePartitionsFieldRejectsInt32Overflow(t *testing.T) {
-	if _, err := parsePartitionsField("4294967296"); err == nil {
-		t.Fatal("parsePartitionsField accepted a value that overflows int32")
+func TestParsePartitionsFieldRejectsOverflow(t *testing.T) {
+	for _, raw := range []string{
+		"4294967296",          // above Kafka int32 partition range
+		"9223372036854775808", // exceeds int64
+		"999999999999999999999999",
+	} {
+		if _, err := parsePartitionsField(raw); err == nil {
+			t.Fatalf("parsePartitionsField(%q) accepted an overflowing partition", raw)
+		}
 	}
 	parts, err := parsePartitionsField("0, 1, 2")
 	if err != nil || len(parts) != 3 || parts[2] != 2 {

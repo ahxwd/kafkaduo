@@ -214,14 +214,45 @@ func TestStartTailRejectsInvalidPartitionOverflow(t *testing.T) {
 	tab := WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
 	st.Tabs.Set([]WorkspaceTab{tab})
 	d := st.TopicDataFor(tab.ID, "orders")
-	d.FetchPartition.Set("4294967296")
 
-	st.StartTail(nil, tab.ID)
-	if d.TailRunning.Peek() {
-		t.Fatal("StartTail accepted an overflowing partition value")
+	for _, raw := range []string{"4294967296", "9223372036854775808", "999999999999999999999999"} {
+		d.TailErr.Set("")
+		d.FetchPartition.Set(raw)
+		st.StartTail(nil, tab.ID)
+		if d.TailRunning.Peek() {
+			t.Fatalf("StartTail accepted invalid partition %q", raw)
+		}
+		if err := d.TailErr.Peek(); !strings.Contains(err, "分区选择无效") {
+			t.Fatalf("TailErr for %q = %q, want 分区选择无效", raw, err)
+		}
 	}
-	if err := d.TailErr.Peek(); !strings.Contains(err, "分区选择无效") {
-		t.Fatalf("TailErr = %q, want 分区选择无效", err)
+}
+
+func TestParsePartitionUniformInt64AndProtocolBounds(t *testing.T) {
+	for _, raw := range []string{"0", "1", "2147483647"} {
+		got, err := ParsePartition(raw)
+		if err != nil {
+			t.Errorf("ParsePartition(%q) error = %v, want valid", raw, err)
+			continue
+		}
+		if int64(got) < 0 {
+			t.Errorf("ParsePartition(%q) = %d, want non-negative", raw, got)
+		}
+	}
+	for _, raw := range []string{
+		"", " ", "-1", "abc", "1.5",
+		"2147483648", // int32 overflow
+		"4294967296", // 2^32, previously wrapped to partition 0
+		"9223372036854775807",
+		"9223372036854775808",  // int64 overflow
+		"18446744073709551616", // uint64 overflow
+		"999999999999999999999999999",
+	} {
+		if got, err := ParsePartition(raw); err == nil {
+			t.Errorf("ParsePartition(%q) = %d, want rejection", raw, got)
+		} else if !strings.Contains(err.Error(), "分区选择无效") {
+			t.Errorf("ParsePartition(%q) error = %q, want 分区选择无效", raw, err)
+		}
 	}
 }
 

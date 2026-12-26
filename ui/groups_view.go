@@ -137,11 +137,11 @@ func parsePartitionsField(raw string) ([]int32, error) {
 		if part == "" {
 			continue
 		}
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 0 || n > 2147483647 {
+		n, err := state.ParsePartition(part)
+		if err != nil {
 			return nil, fmt.Errorf(tr("分区列表无效：%q 不是非负整数"), part)
 		}
-		out = append(out, int32(n))
+		out = append(out, n)
 	}
 	return out, nil
 }

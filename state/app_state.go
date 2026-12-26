@@ -2734,7 +2734,7 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	}
 	req := kafka.TailRequest{Topic: tab.Topic, Partition: -1, Start: kafka.TailEnd}
 	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
-		part, err := parsePartitionField(ps)
+		part, err := ParsePartition(ps)
 		if err != nil {
 			d.TailErr.Set(err.Error())
 			return
@@ -3268,10 +3268,16 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 // converting from int64.
 const maxKafkaInt32 = int64(^uint32(0) >> 1)
 
-// parsePartitionField parses a non-negative Kafka partition number, rejecting
-// values that would overflow int32 when converted.
-func parsePartitionField(raw string) (int32, error) {
-	n, err := parseInt64Field(raw, tr("分区"))
+// ParsePartition parses a non-negative Kafka partition input as a base-10
+// int64. Values that overflow int64 are rejected uniformly at every entry
+// point, and values outside Kafka's signed int32 partition field are rejected
+// as well so an oversized number can never wrap into a valid partition.
+func ParsePartition(raw string) (int32, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, errors.New(tr("分区选择无效"))
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 0 || n > maxKafkaInt32 {
 		return 0, errors.New(tr("分区选择无效"))
 	}
@@ -3286,7 +3292,7 @@ func BuildFetchRequest(topic string, d *TopicData) (kafka.FetchRequest, error) {
 		Limit:     100,
 	}
 	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
-		part, err := parsePartitionField(ps)
+		part, err := ParsePartition(ps)
 		if err != nil {
 			return req, err
 		}
@@ -3436,7 +3442,7 @@ func BuildProduceRequest(topic string, d *TopicData) (kafka.ProduceRequest, erro
 		Count:     1,
 	}
 	if ps := strings.TrimSpace(d.SendPartition.Peek()); ps != "" {
-		part, err := parsePartitionField(ps)
+		part, err := ParsePartition(ps)
 		if err != nil {
 			return req, err
 		}
