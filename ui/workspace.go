@@ -322,6 +322,10 @@ func workspaceContent(st *state.AppState) {
 				TopicView(st, tab)
 			case state.TabGroups:
 				GroupsView(st, tab)
+			case state.TabTopicsList:
+				TopicsListView(st, tab)
+			case state.TabGroupsList:
+				GroupsListView(st, tab)
 			case state.TabBrokers:
 				BrokersView(st, tab)
 			case state.TabKSQLDB:
@@ -346,6 +350,10 @@ func tabKindLabel(kind string) string {
 		return "Topic"
 	case state.TabGroups:
 		return tr("消费组")
+	case state.TabTopicsList:
+		return tr("Topics 列表")
+	case state.TabGroupsList:
+		return tr("消费组列表")
 	case state.TabBrokers:
 		return tr("集群")
 	case state.TabKSQLDB:
@@ -548,6 +556,10 @@ func statusTabInfo(st *state.AppState) string {
 			return tr("消费组 ") + g
 		}
 		return tr("消费组")
+	case state.TabTopicsList:
+		return tr("全部 Topics")
+	case state.TabGroupsList:
+		return tr("全部消费组")
 	case state.TabBrokers:
 		return tr("集群概览")
 	case state.TabKSQLDB:

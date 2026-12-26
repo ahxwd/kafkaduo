@@ -27,6 +27,7 @@
 | 数据边界与存储容错 | 白盒（kafka/state/storage） | 临时目录 + kfake | 扫描上限 100000、旧配置 clamp、48 MiB 预算截断、超大详情 UTF-8 截断、空采样单行、`0600` 凭据、JSON 损坏/篡改、损坏 / 截断 / 空备份恢复、空工作区与单连接恢复 | 上限被 clamp 且不越界；截断保持合法 UTF-8；权限 0600；损坏文件与损坏备份回退 / 报错且不破坏现有工作区（`TestClampFetchLimit`、`TestFetchScanByteBudget`、`TestNormalizeClampsHostileProfile`、`TestLoadClampsLegacyFetchLimit`、`TestLoadTightensLooseCredentialsPermissions`、`TestLoadMissingFilesAndCorruptFile`、`TestEncryptedBackupRejectsTamperedKDFIterations`、`TestRestoreRejectsCorruptedBackupPreservesState`、`TestRestoreBackupZeroAndOneConnection`） | P0 |
 | 安全与合规 | 白盒 + 脚本 | 仅 kfake / 内存文件 | 只读拦截、非生产删除「确认」、prod 删除/修改资源名确认、资源名可复制、取消/断开后不写、日志与导出脱敏、无操作锁定重置、依赖许可证 | 所有写操作先过护栏；断开/只读不发出请求；密码/令牌不落日志；许可证全部兼容 AGPL-3.0（`TestGuardMatrixKeepsTopicIntact`、`TestReadOnlyBlocksMutatingStateOperations`、`TestReadOnlyBlocksKSQLWriteStatements`、`TestProdConfirmFieldCopyAndPaste`、`scripts/check-licenses.sh`、`THIRD_PARTY_NOTICES.md`） | P0 |
 | 多集群同名资源隔离（2/5/10/100 集群） | 白盒（state）+ UI 黑盒 + kfake 多集群 | 每集群独立 kfake；同名 Topic `orders` 与消费组 `shared-group` | 状态层逐集群 Offset 重置/删组/删 Topic；UI 打开 A 确认框后切换激活连接 B；只读 A + 可写激活 B；5/10/100 集群逐个操作 | 只影响显式目标连接；其它集群 Broker Topic/消息水位/消费组/Offset 完全不变；旧弹窗不因激活连接切换而改目标；只读目标全部被拦截（`state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`、`ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go`） | P0 |
+| 侧栏多选、资源列表与标签悬浮（2026-12-26 追加） | UI 黑盒 + state + kfake 多集群 | 5 连接 + 文件夹；双 kfake 同名资源 | Ctrl/Shift 多选范围与批量拖文件夹；文件夹计数含嵌套实时刷新；点击侧栏 Topics/消费组打开右侧完整列表并点击跳转；顶部标签悬浮显示连接/集群信息；展开子项相对箭头右移缩进；双集群同名资源隔离 | 已选计数正确；批量拖拽原子更新且不扰会话/runtime；列表按 ProfileID 单例绑定并定位侧栏；悬浮信息含地址/client.id/状态/连接 ID 且不泄漏另一集群；子项在箭头右侧缩进；Broker 数据不变（`ui/sidebar_usability_test.go`、`ui/blackbox_sidebar_isolation_test.go`、`state/folder_batch_test.go`、`state/list_tabs_isolation_test.go`） | P0 |
 | 性能与三端 UI | UI 渲染 + pprof | 2000 连接静态状态；平台注入 | 2000 级连接树交互；宽屏 1380 网格 1.35fr:1fr；窄屏 1040 无溢出；macOS/Windows/Linux 合并顶栏 | 顶栏与 Tab 同行；macOS 左留 64–72px、Windows/Linux 右留 138px；4px 顶边贯穿；右下四锚点不挤出（`TestSidebarRendersAtConnectionCap`、`TestGuardBorderSpansFullWindow`、`TestMergedChromeRowMacLayout`、`TestMergedChromeRowWindowsLinuxLayout`、`TestWorkspaceFillsWidthAndNarrowLayoutNoOverflow`） | P0 |
 | Topic/分区健康检查（只读） | 白盒（kafka/state）+ UI | 临时 state / kfake；静态健康快照 | Offline / Under-replicated / Leader skew 分类与阈值边界；跨概览筛选芯片、Topics 表、侧栏徽标共享 `TopicHealthFilter`；行内展开与筛选切换隐藏 | 分类与计数一致；健康集群隐藏诊断条与筛选行；筛选联动并动态收紧高度（`kafka/health_topics_test.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`） | P0 |
 | Broker Controller 标记 | 白盒（kafka/state）+ UI | 临时 state；通知中心 | Controller 标记；首次基线不误报；刷新变更按 Seq 去重并写通知中心；断开重连重置基线 | 标记准确；仅变更产生一条通知；多连接基线隔离（`state/v019_features_test.go`、`ui/v019_features_test.go`） | P0 |
@@ -56,6 +57,12 @@
 - `ui/logdirs_view.go`、`ui/reassign_view.go`、`ui/v019_features_test.go`、`ui/v017_qa_regression_test.go`：LogDirs 分析页、副本重分配工作区、健康诊断条/筛选/侧栏徽标/Controller 标记/磁盘卡下钻及修复回归测试。
 - `ui/design_tokens_test.go`：设计令牌与折叠卡片高度门禁。
 - `docs/test-cases-v0.1.7.md`、`docs/test-report-v0.1.7.md`：本版用例与测试报告/缺陷清单。
+
+**新增（侧栏可用性 2026-12-26）**
+
+- `ui/resource_lists_view.go`、`ui/sidebar_usability_test.go`：按连接隔离的全部 Topics / 消费组列表、列表行跳转、侧栏 Ctrl/Shift 多选与批量拖拽、文件夹计数刷新、顶部标签悬浮信息、子项缩进。
+- `ui/blackbox_sidebar_isolation_test.go`：双 kfake 同时在线同名资源下验证新列表/跳转/多选拖拽不跨集群。
+- `state/folder_batch_test.go`、`state/list_tabs_isolation_test.go`：批量移动文件夹原子/持久化/隔离与列表标签显式 ProfileID 绑定。
 
 **新增（多集群独立性与误删防护）**
 

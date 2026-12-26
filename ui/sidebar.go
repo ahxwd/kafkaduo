@@ -54,6 +54,7 @@ func Sidebar(st *state.AppState) {
 	collapsedFolders := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	collapsedSections := ui.NewSignalFunc(map[string]bool{}, maps.Equal)
 	dragOverFolder := ui.NewSignal("")
+	sel := newSidebarSelection()
 	blankMenu := ui.NewSignal(false)
 	blankMenuPos := ui.NewSignal(ui.Point{})
 	var treeScrollEl ui.Element
@@ -301,13 +302,16 @@ func Sidebar(st *state.AppState) {
 				Style(s.Grow(1), s.MinWidth(0), s.FontSize(fs(fontBody)), s.Padding(4, 26, 4, 28), s.MinHeight(28))
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1)).Children(func() {
 				ui.Text(func() string {
+					if n := sel.count(st); n > 0 {
+						return fmt.Sprintf(tr("已选 %d 个连接"), n)
+					}
 					total := len(st.Profiles.Get())
 					matched := len(filteredProfiles.Get())
 					if matched != total {
 						return fmt.Sprintf(tr("匹配 %d / %d 个连接"), matched, total)
 					}
 					return fmt.Sprintf(tr("%d 个连接 · %d 个在线"), total, onlineCount())
-				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true))
+				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true)).Tooltip(tr("按住 Ctrl/Shift（macOS 为 Cmd/Shift）可多选连接，拖到文件夹可批量移动"))
 				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
 					pill(tr("调试中"), "warning")
 				})
@@ -341,9 +345,15 @@ func Sidebar(st *state.AppState) {
 		// out of any folder back to the top level.
 		ui.ZStack().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			blankPress := func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress && ev.Button == 1 {
+				if ev.Kind != ui.PointerPress {
+					return
+				}
+				switch ev.Button {
+				case 1:
 					blankMenuPos.Set(ev.Window)
 					blankMenu.Set(true)
+				case 0:
+					sel.clear()
 				}
 			}
 			// The tree's scrollbar: a VS Code-style wide bar (see
@@ -355,9 +365,9 @@ func Sidebar(st *state.AppState) {
 			ui.Box().Style(
 				s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
 				s.Background(s.Transparent),
-			).OnPointer(blankPress).OnDrop[string](func(id string, at ui.Point) {
+			).OnPointer(blankPress).OnDrop[profileDrag](func(id profileDrag, at ui.Point) {
 				dragOverFolder.Set("")
-				st.MoveProfileToFolder(ui.Current(), id, "")
+				dropProfileDrag(st, id, "")
 			}).OnDrop[folderDrag](func(id folderDrag, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveFolder(ui.Current(), string(id), "")
@@ -367,9 +377,9 @@ func Sidebar(st *state.AppState) {
 				// Keep the row content clear of the overlaid scrollbar hit
 				// strip so right-clicking the bar never opens a row menu.
 				s.Padding(0, space4, space2, space2), s.Gap(space1),
-			).OnDrop[string](func(id string, at ui.Point) {
+			).OnDrop[profileDrag](func(id profileDrag, at ui.Point) {
 				dragOverFolder.Set("")
-				st.MoveProfileToFolder(ui.Current(), id, "")
+				dropProfileDrag(st, id, "")
 			}).OnDrop[folderDrag](func(id folderDrag, at ui.Point) {
 				dragOverFolder.Set("")
 				st.MoveFolder(ui.Current(), string(id), "")
@@ -382,9 +392,9 @@ func Sidebar(st *state.AppState) {
 				// blank-area backdrop; dropping on the top-level list moves a
 				// connection out of its folder.
 				ui.Column().Style(s.Width(s.Fill)).OnHover(func(bool) {}).
-					OnDrop[string](func(id string, at ui.Point) {
+					OnDrop[profileDrag](func(id profileDrag, at ui.Point) {
 					dragOverFolder.Set("")
-					st.MoveProfileToFolder(ui.Current(), id, "")
+					dropProfileDrag(st, id, "")
 				}).OnDrop[folderDrag](func(id folderDrag, at ui.Point) {
 					dragOverFolder.Set("")
 					st.MoveFolder(ui.Current(), string(id), "")
@@ -415,7 +425,17 @@ func Sidebar(st *state.AppState) {
 							func(p kafka.ClusterProfile) {
 								cp := p.Clone()
 								editing.Set(&cp)
-							}, func(id string) { confirmDeleteProfile.Set(id) }, e.InFolder, e.ParentFolder, e.Depth, dragOverFolder)
+							}, func(id string) { confirmDeleteProfile.Set(id) }, e.InFolder, e.ParentFolder, e.Depth, dragOverFolder, sel,
+							func() []string {
+								entries := sidebarEntries.Peek()
+								out := make([]string, 0, len(entries))
+								for _, entry := range entries {
+									if entry.Profile != nil {
+										out = append(out, entry.Profile.ID)
+									}
+								}
+								return out
+							})
 					})
 				})
 			})
@@ -542,7 +562,7 @@ func Sidebar(st *state.AppState) {
 func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Signal[map[string]bool],
 	collapsedSections *ui.Signal[map[string]bool], creatingTopic *ui.Signal[bool],
 	edit func(kafka.ClusterProfile), askDelete func(string), inFolder bool, folder string, depth int,
-	dragOverFolder *ui.Signal[string]) {
+	dragOverFolder *ui.Signal[string], sel *sidebarSelection, visibleProfileIDs func() []string) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
 	shell := shellFor(st)
 	rt := st.Runtime(p.ID)
@@ -653,11 +673,25 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	// a double click: the first click still toggles, the second one connects
 	// a disconnected profile instead of toggling the tree back.
 	multiClick := false
+	pressMods := ui.Modifiers(0)
 	rowClick := func() {
+		mods := pressMods
+		pressMods = 0
 		if multiClick {
 			multiClick = false
 			return
 		}
+		multi := mods&(ui.Ctrl|ui.Super) != 0
+		if mods&ui.Shift != 0 {
+			sel.selectRange(st, p.ID, visibleProfileIDs(), multi)
+			return
+		}
+		if multi {
+			sel.toggle(p.ID)
+			return
+		}
+		sel.clear()
+		sel.anchor.Set(p.ID)
 		toggleExpanded()
 	}
 	// filteredTopics is computed once per Topics / filter change instead of on
@@ -941,15 +975,15 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		// A connection row inside a folder accepts drops for that folder, so
 		// dragging onto any part of a folder's tree files the connection
 		// there — and dragging another folder onto it moves that folder in.
-		tree = tree.OnDragOver[string](func(id string, over bool) {
+		tree = tree.OnDragOver[profileDrag](func(id profileDrag, over bool) {
 			if over {
 				dragOverFolder.Set(folder)
 			} else if dragOverFolder.Peek() == folder {
 				dragOverFolder.Set("")
 			}
-		}).OnDrop[string](func(id string, at ui.Point) {
+		}).OnDrop[profileDrag](func(id profileDrag, at ui.Point) {
 			dragOverFolder.Set("")
-			st.MoveProfileToFolder(ui.Current(), id, folder)
+			dropProfileDrag(st, id, folder)
 		}).OnDragOver[folderDrag](func(id folderDrag, over bool) {
 			if over {
 				if folderMoveAllowed(string(id), folder) {
@@ -981,6 +1015,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 			s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.When(active, rowSelected),
+			s.When(func() bool { return sel.isSelected(p.ID) }, sidebarRowSelected),
 		).ContextMenu(contextMenu)
 		profileEntry := metaAnchors.register(profileAnchorKey, profileHeader)
 		ui.OnCleanup(func() { metaAnchors.unregister(profileAnchorKey, profileEntry) })
@@ -989,16 +1024,26 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0), s.MinHeight(rowHeight),
 				s.Padding(0, space0), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfacePressed)),
-			).Label(tr("展开或收起 ") + p.Name).Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，双击连接（断开时），右键或 ⋯ 菜单连接 / 断开 / 重连，拖到文件夹可移动"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID)).
+			).Label(tr("展开或收起 ") + p.Name).Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，双击连接（断开时），右键或 ⋯ 菜单连接 / 断开 / 重连，拖到文件夹可移动"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID) + "\n" + tr("按住 Ctrl/Shift（macOS 为 Cmd/Shift）可多选连接，拖到文件夹可批量移动")).
 				OnPointer(func(ev ui.PointerEvent) {
-					if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks >= 2 {
+					if ev.Kind != ui.PointerPress || ev.Button != 0 {
+						return
+					}
+					pressMods = ev.Mods
+					if ev.Clicks >= 2 {
 						multiClick = true
 						switch st.ConnStateOf(p.ID).Status {
 						case state.StatusIdle, state.StatusError:
 							st.ConnectProfile(ui.Current(), p.ID)
 						}
 					}
-				}).OnClick(rowClick).Drag(p.ID).Children(func() {
+				}).OnClick(rowClick).DragFrom(func() any {
+				ids := sel.idsForDrag(st)
+				if sel.isSelectedPeek(p.ID) && len(ids) > 0 {
+					return profileDrag{IDs: ids}
+				}
+				return profileDrag{IDs: []string{p.ID}}
+			}).Children(func() {
 				ui.Box().Style(
 					s.Width(16), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 					s.TextColor(s.Palette.TextMuted),
@@ -1042,6 +1087,12 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			).Children(func() {
 				ui.Show(keepTree, func() {
 					activate := func() { st.ActivateProfile(ui.Current(), p.ID) }
+					// Section contents are indented beyond the section chevron so
+					// expanded Topics / consumer-group rows read as children instead
+					// of lining up with the arrow.
+					sectionBody := func(children func()) {
+						ui.Column().Style(s.Padding(space0, 0, space0, float32(treeIndent)*2)).Children(children)
+					}
 					// Cluster overview as its own collapsible group.
 					ui.Row().Style(clickRow, s.Cursor(s.CursorDefault)).Children(func() {
 						sectionChevron("cluster", tr("收起或展开集群"), tr("收起或展开集群概览"))
@@ -1049,17 +1100,19 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Spacer()
 					})
 					ui.Show(func() bool { return !sectionCollapsed("cluster") }, func() {
-						overviewRow := ui.Row().Style(clickRow, s.When(func() bool {
-							tab, ok := st.TabByID(st.ActiveTabID.Get())
-							return ok && tab.Kind == state.TabBrokers && tab.ProfileID == p.ID
-						}, sidebarRowActive)).Label(tr("集群概览") + " · " + p.Name).OnClick(func() {
-							activate()
-							st.OpenBrokersTab(ui.Current())
-						})
-						overviewEntry := metaAnchors.register(clusterAnchorKey, overviewRow)
-						ui.OnCleanup(func() { metaAnchors.unregister(clusterAnchorKey, overviewEntry) })
-						overviewRow.Children(func() {
-							ui.Text(tr("集群概览")).Style(small)
+						sectionBody(func() {
+							overviewRow := ui.Row().Style(clickRow, s.When(func() bool {
+								tab, ok := st.TabByID(st.ActiveTabID.Get())
+								return ok && tab.Kind == state.TabBrokers && tab.ProfileID == p.ID
+							}, sidebarRowActive)).Label(tr("集群概览") + " · " + p.Name).OnClick(func() {
+								activate()
+								st.OpenBrokersTab(ui.Current())
+							})
+							overviewEntry := metaAnchors.register(clusterAnchorKey, overviewRow)
+							ui.OnCleanup(func() { metaAnchors.unregister(clusterAnchorKey, overviewEntry) })
+							overviewRow.Children(func() {
+								ui.Text(tr("集群概览")).Style(small)
+							})
 						})
 					})
 
@@ -1072,22 +1125,24 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							ui.Show(rt.KSQL.Loading, func() { ui.Spinner().Style(s.Width(12), s.Height(12)) })
 						})
 						ui.Show(func() bool { return !sectionCollapsed("ksqldb") }, func() {
-							ui.Row().Style(clickRow).OnClick(func() {
-								activate()
-								st.OpenKSQLDBTab(ui.Current())
-							}).Children(func() {
-								ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-								ui.Text(tr("对象浏览")).Style(small)
-								ui.Text(func() string {
-									krt := rt.KSQL
-									if krt.Loaded.Get() {
-										return fmt.Sprintf("%d Streams · %d Tables · %d Queries", len(krt.Streams.Get()), len(krt.Tables.Get()), len(krt.Queries.Get()))
-									}
-									if krt.Loading.Get() {
-										return tr("加载中…")
-									}
-									return ""
-								}).Style(tiny, muted, s.SingleLine(true))
+							sectionBody(func() {
+								ui.Row().Style(clickRow).OnClick(func() {
+									activate()
+									st.OpenKSQLDBTab(ui.Current())
+								}).Children(func() {
+									ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+									ui.Text(tr("对象浏览")).Style(small)
+									ui.Text(func() string {
+										krt := rt.KSQL
+										if krt.Loaded.Get() {
+											return fmt.Sprintf("%d Streams · %d Tables · %d Queries", len(krt.Streams.Get()), len(krt.Tables.Get()), len(krt.Queries.Get()))
+										}
+										if krt.Loading.Get() {
+											return tr("加载中…")
+										}
+										return ""
+									}).Style(tiny, muted, s.SingleLine(true))
+								})
 							})
 						})
 					})
@@ -1099,17 +1154,25 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Spacer()
 					})
 					ui.Show(func() bool { return !sectionCollapsed("acl") }, func() {
-						ui.Row().Style(clickRow).OnClick(func() {
-							activate()
-							st.OpenACLTab(ui.Current())
-						}).Children(func() {
-							ui.Icon(iconShield).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-							ui.Text(tr("ACL 权限")).Style(small)
-							ui.Text(tr("权限矩阵与一键读写授权")).Style(tiny, muted, s.SingleLine(true))
+						sectionBody(func() {
+							ui.Row().Style(clickRow).OnClick(func() {
+								activate()
+								st.OpenACLTab(ui.Current())
+							}).Children(func() {
+								ui.Icon(iconShield).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+								ui.Text(tr("ACL 权限")).Style(small)
+								ui.Text(tr("权限矩阵与一键读写授权")).Style(tiny, muted, s.SingleLine(true))
+							})
 						})
 					})
 
-					topicsHeader := ui.Row().Style(clickRow, s.Cursor(s.CursorDefault))
+					topicsHeader := ui.Row().Style(clickRow, s.Cursor(s.CursorDefault)).
+						Label(tr("打开全部 Topics") + " · " + p.Name).
+						Tooltip(tr("点击在右侧打开当前连接的全部 Topics 列表；点击左侧箭头展开或收起")).
+						OnClick(func() {
+							activate()
+							st.OpenTopicsListFor(ui.Current(), p.ID)
+						})
 					topicsEntry := metaAnchors.register(topicsAnchorKey, topicsHeader)
 					ui.OnCleanup(func() { metaAnchors.unregister(topicsAnchorKey, topicsEntry) })
 					topicsHeader.Children(func() {
@@ -1182,92 +1245,97 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							})
 					})
 					ui.Show(func() bool { return !sectionCollapsed("topics") }, func() {
-						ui.Show(func() bool {
-							return topicSearchOpen.Get() || strings.TrimSpace(topicFilter.Get()) != ""
-						}, func() {
-							ui.Row().Style(s.Padding(space0, space2, space0, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
-								el := ui.SearchField(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).AutoFocus().
-									Style(s.Width(s.Fill), s.FontSize(fs(fontCaption)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
-								topicSearchEl = &el
-								ui.Button("×").Label(tr("关闭 Topic 搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
-									topicFilter.Set("")
-									topicSearchOpen.Set(false)
-									topicsSearchFromCollapsed.Set(false)
-								})
-							})
-						})
-						ui.Show(func() bool { return len(topicLetters.Get()) > 0 && !searchingTopics() }, func() {
-							letterStrip(topicLetters, func(letter string) (ui.Element, bool) {
-								for _, t := range filteredTopics.Peek() {
-									if anchorLetter(t.Name) == letter {
-										return topicAnchors.element(topicRowKey(t))
-									}
-								}
-								return ui.Element{}, false
-							})
-						})
-						errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
-						ui.Show(func() bool {
-							return len(topicsForProfile(st, p.ID)) > 0 && len(filteredTopics.Get()) == 0
-						}, func() {
-							ui.Text(tr("没有匹配的 Topic")).Style(hintStyle, s.Padding(0, space0))
-						})
-						ui.Show(func() bool { return !searchingTopics() }, func() {
-							ui.For(filteredTopics,
-								topicRowKey, func(t kafka.TopicSummary) {
-									topicName := t.Name
-									row := ui.Row().Style(clickRow, s.When(func() bool {
-										tab, ok := st.TabByID(st.ActiveTabID.Get())
-										return ok && tab.Kind == state.TabTopic && tab.ProfileID == p.ID && tab.Topic == topicName
-									}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
-										m.Item(tr("复制 Topic 名称")).OnClick(func() {
-											ui.Current().WriteClipboard(t.Name)
-											ui.Current().Toast(tr("已复制 Topic 名称"))
-										})
-										m.Item(tr("复制 Topic 与分区数")).OnClick(func() {
-											ui.Current().WriteClipboard(fmt.Sprintf("%s (%d)", t.Name, t.PartitionCount))
-											ui.Current().Toast(tr("已复制 Topic 信息"))
-										})
-										m.Item(tr("重分配副本…")).OnClick(func() {
-											activate()
-											st.OpenReassignTabFor(ui.Current(), p.ID, t.Name)
-										})
-									}).OnClick(func() {
-										activate()
-										st.OpenTopicTab(ui.Current(), t.Name)
-									}).Children(func() {
-										ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
-											Tooltip(fmt.Sprintf(tr("%s · %d 分区 · %s 条消息"), t.Name, t.PartitionCount, formatCount(t.MessageCount)))
-										// Per-topic anomaly badge from the latest health
-										// snapshot (offline / under-replicated / leader skew).
-										ui.Dynamic(func() {
-											h := healthForProfile(st, p.ID)
-											if h == nil {
-												return
-											}
-											th, ok := h.TopicHealthFor(t.Name)
-											if !ok || !th.HasAnomaly() {
-												return
-											}
-											ui.Box().Tooltip(topicHealthTooltip(th)).Children(func() {
-												pill(fmt.Sprintf(tr("%d 异常"), th.AnomalyCount()), topicHealthTone(th))
-											})
-										})
-										if t.Internal {
-											pill(tr("内部"), "")
-										}
+						sectionBody(func() {
+							ui.Show(func() bool {
+								return topicSearchOpen.Get() || strings.TrimSpace(topicFilter.Get()) != ""
+							}, func() {
+								ui.Row().Style(s.Padding(space0, space2, space0, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
+									el := ui.SearchField(topicFilter).Placeholder(tr("搜索 Topic 主题…")).Label(tr("搜索 Topic 主题")).AutoFocus().
+										Style(s.Width(s.Fill), s.FontSize(fs(fontCaption)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+									topicSearchEl = &el
+									ui.Button("×").Label(tr("关闭 Topic 搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
+										topicFilter.Set("")
+										topicSearchOpen.Set(false)
+										topicsSearchFromCollapsed.Set(false)
 									})
-									key := topicRowKey(t)
-									entry := topicAnchors.register(key, row)
-									ui.OnCleanup(func() { topicAnchors.unregister(key, entry) })
 								})
+							})
+							ui.Show(func() bool { return len(topicLetters.Get()) > 0 && !searchingTopics() }, func() {
+								letterStrip(topicLetters, func(letter string) (ui.Element, bool) {
+									for _, t := range filteredTopics.Peek() {
+										if anchorLetter(t.Name) == letter {
+											return topicAnchors.element(topicRowKey(t))
+										}
+									}
+									return ui.Element{}, false
+								})
+							})
+							errorBanner(func() string { return topicsErrorForProfile(st, p.ID) })
+							ui.Show(func() bool {
+								return len(topicsForProfile(st, p.ID)) > 0 && len(filteredTopics.Get()) == 0
+							}, func() {
+								ui.Text(tr("没有匹配的 Topic")).Style(hintStyle, s.Padding(0, space0))
+							})
+							ui.Show(func() bool { return !searchingTopics() }, func() {
+								ui.For(filteredTopics,
+									topicRowKey, func(t kafka.TopicSummary) {
+										topicName := t.Name
+										row := ui.Row().Style(clickRow, s.When(func() bool {
+											tab, ok := st.TabByID(st.ActiveTabID.Get())
+											return ok && tab.Kind == state.TabTopic && tab.ProfileID == p.ID && tab.Topic == topicName
+										}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
+											m.Item(tr("复制 Topic 名称")).OnClick(func() {
+												ui.Current().WriteClipboard(t.Name)
+												ui.Current().Toast(tr("已复制 Topic 名称"))
+											})
+											m.Item(tr("复制 Topic 与分区数")).OnClick(func() {
+												ui.Current().WriteClipboard(fmt.Sprintf("%s (%d)", t.Name, t.PartitionCount))
+												ui.Current().Toast(tr("已复制 Topic 信息"))
+											})
+											m.Item(tr("重分配副本…")).OnClick(func() {
+												activate()
+												st.OpenReassignTabFor(ui.Current(), p.ID, t.Name)
+											})
+										}).OnClick(func() {
+											activate()
+											st.OpenTopicTab(ui.Current(), t.Name)
+										}).Children(func() {
+											ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
+												Tooltip(fmt.Sprintf(tr("%s · %d 分区 · %s 条消息"), t.Name, t.PartitionCount, formatCount(t.MessageCount)))
+											// Per-topic anomaly badge from the latest health
+											// snapshot (offline / under-replicated / leader skew).
+											ui.Dynamic(func() {
+												h := healthForProfile(st, p.ID)
+												if h == nil {
+													return
+												}
+												th, ok := h.TopicHealthFor(t.Name)
+												if !ok || !th.HasAnomaly() {
+													return
+												}
+												ui.Box().Tooltip(topicHealthTooltip(th)).Children(func() {
+													pill(fmt.Sprintf(tr("%d 异常"), th.AnomalyCount()), topicHealthTone(th))
+												})
+											})
+											if t.Internal {
+												pill(tr("内部"), "")
+											}
+										})
+										key := topicRowKey(t)
+										entry := topicAnchors.register(key, row)
+										ui.OnCleanup(func() { topicAnchors.unregister(key, entry) })
+									})
+							})
 						})
-					})
 
-					groupsHeader := ui.Row().Style(clickRow).OnClick(func() {
-						activate()
-						st.OpenGroupsTab(ui.Current())
 					})
+					groupsHeader := ui.Row().Style(clickRow, s.Cursor(s.CursorDefault)).
+						Label(tr("打开全部消费组") + " · " + p.Name).
+						Tooltip(tr("点击在右侧打开当前连接的全部消费组列表；点击左侧箭头展开或收起")).
+						OnClick(func() {
+							activate()
+							st.OpenGroupsListFor(ui.Current(), p.ID)
+						})
 					groupsEntry := metaAnchors.register(groupsAnchorKey, groupsHeader)
 					ui.OnCleanup(func() { metaAnchors.unregister(groupsAnchorKey, groupsEntry) })
 					groupsHeader.Children(func() {
@@ -1316,77 +1384,79 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							OnClick(func() { st.LoadGroupsFor(ui.Current(), p.ID) })
 					})
 					ui.Show(func() bool { return !sectionCollapsed("groups") }, func() {
-						ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
-							ui.Show(func() bool {
-								return groupSearchOpen.Get() || strings.TrimSpace(gd.Filter.Get()) != ""
-							}, func() {
-								ui.Row().Style(s.Padding(space0, space2, space0, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
-									el := ui.SearchField(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).AutoFocus().
-										Style(s.Width(s.Fill), s.FontSize(fs(fontCaption)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
-									groupSearchEl = &el
-									ui.Button("×").Label(tr("关闭消费组搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
-										gd.Filter.Set("")
-										groupSearchOpen.Set(false)
-										groupsSearchFromCollapsed.Set(false)
-									})
-								})
-							})
-							ui.Show(func() bool { return len(groupLetters.Get()) > 0 && !searchingGroups() }, func() {
-								letterStrip(groupLetters, func(letter string) (ui.Element, bool) {
-									for _, g := range filteredGroups.Peek() {
-										if anchorLetter(g.Group) == letter {
-											return groupAnchors.element(groupRowKey(g))
-										}
-									}
-									return ui.Element{}, false
-								})
-							})
-							ui.Show(func() bool {
-								return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
-							}, func() {
-								ui.Text(tr("没有匹配的消费组")).Style(hintStyle, s.Padding(0, space0))
-							})
-							ui.Show(func() bool { return !searchingGroups() }, func() {
-								ui.For(filteredGroups,
-									groupRowKey, func(g kafka.GroupSummary) {
-										groupName := g.Group
-										lagStyle := s.Of(
-											tiny, muted, s.NoWrap(true),
-											s.When(func() bool {
-												return g.TotalLag > 0 && g.TotalLag >= st.Prefs.Get().EffectiveLagWarnThreshold()
-											}, s.TextColor(s.Palette.Warning)),
-										)
-										row := ui.Row().Style(clickRow, s.When(func() bool {
-											tab, ok := st.TabByID(st.ActiveTabID.Get())
-											return ok && tab.Kind == state.TabGroups && tab.ProfileID == p.ID && gd.SelectedGroup.Get() == groupName
-										}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
-											m.Item(tr("复制消费组 ID")).OnClick(func() {
-												ui.Current().WriteClipboard(g.Group)
-												ui.Current().Toast(tr("已复制消费组 ID"))
-											})
-											m.Item(tr("复制消费组与积压")).OnClick(func() {
-												ui.Current().WriteClipboard(fmt.Sprintf("%s (lag %d)", g.Group, g.TotalLag))
-												ui.Current().Toast(tr("已复制消费组信息"))
-											})
-										}).OnClick(func() {
-											activate()
-											st.OpenGroupsTab(ui.Current(), g.Group)
-										}).Children(func() {
-											toneDot(stateTone(g.State))
-											ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
-											heartbeatSidebarSparkline(st, gd, g.Group)
-											ui.Box().Style(s.Padding(space0, space2), s.MinWidth(30), s.Align(s.End), s.NoShrink(true)).Children(func() {
-												ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
-											})
+						sectionBody(func() {
+							ui.Show(func() bool { return gd.GroupsProfile.Get() == p.ID }, func() {
+								ui.Show(func() bool {
+									return groupSearchOpen.Get() || strings.TrimSpace(gd.Filter.Get()) != ""
+								}, func() {
+									ui.Row().Style(s.Padding(space0, space2, space0, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
+										el := ui.SearchField(gd.Filter).Placeholder(tr("搜索消费组 ID…")).Label(tr("搜索消费组")).AutoFocus().
+											Style(s.Width(s.Fill), s.FontSize(fs(fontCaption)), s.Padding(2, 24, 2, 26), s.MinHeight(22))
+										groupSearchEl = &el
+										ui.Button("×").Label(tr("关闭消费组搜索")).Tooltip(tr("关闭搜索并清空关键词")).Style(sidebarIconBtn).OnClick(func() {
+											gd.Filter.Set("")
+											groupSearchOpen.Set(false)
+											groupsSearchFromCollapsed.Set(false)
 										})
-										key := groupRowKey(g)
-										entry := groupAnchors.register(key, row)
-										ui.OnCleanup(func() { groupAnchors.unregister(key, entry) })
 									})
-							})
-						}, func() {
-							ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
-								errorBanner(func() string { return gd.Err.Get() })
+								})
+								ui.Show(func() bool { return len(groupLetters.Get()) > 0 && !searchingGroups() }, func() {
+									letterStrip(groupLetters, func(letter string) (ui.Element, bool) {
+										for _, g := range filteredGroups.Peek() {
+											if anchorLetter(g.Group) == letter {
+												return groupAnchors.element(groupRowKey(g))
+											}
+										}
+										return ui.Element{}, false
+									})
+								})
+								ui.Show(func() bool {
+									return len(groupsFor(gd, p.ID)) > 0 && len(filteredGroups.Get()) == 0
+								}, func() {
+									ui.Text(tr("没有匹配的消费组")).Style(hintStyle, s.Padding(0, space0))
+								})
+								ui.Show(func() bool { return !searchingGroups() }, func() {
+									ui.For(filteredGroups,
+										groupRowKey, func(g kafka.GroupSummary) {
+											groupName := g.Group
+											lagStyle := s.Of(
+												tiny, muted, s.NoWrap(true),
+												s.When(func() bool {
+													return g.TotalLag > 0 && g.TotalLag >= st.Prefs.Get().EffectiveLagWarnThreshold()
+												}, s.TextColor(s.Palette.Warning)),
+											)
+											row := ui.Row().Style(clickRow, s.When(func() bool {
+												tab, ok := st.TabByID(st.ActiveTabID.Get())
+												return ok && tab.Kind == state.TabGroups && tab.ProfileID == p.ID && gd.SelectedGroup.Get() == groupName
+											}, sidebarRowActive)).ContextMenu(func(m *ui.Menu) {
+												m.Item(tr("复制消费组 ID")).OnClick(func() {
+													ui.Current().WriteClipboard(g.Group)
+													ui.Current().Toast(tr("已复制消费组 ID"))
+												})
+												m.Item(tr("复制消费组与积压")).OnClick(func() {
+													ui.Current().WriteClipboard(fmt.Sprintf("%s (lag %d)", g.Group, g.TotalLag))
+													ui.Current().Toast(tr("已复制消费组信息"))
+												})
+											}).OnClick(func() {
+												activate()
+												st.OpenGroupsTab(ui.Current(), g.Group)
+											}).Children(func() {
+												toneDot(stateTone(g.State))
+												ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
+												heartbeatSidebarSparkline(st, gd, g.Group)
+												ui.Box().Style(s.Padding(space0, space2), s.MinWidth(30), s.Align(s.End), s.NoShrink(true)).Children(func() {
+													ui.Text(formatCount(g.TotalLag)).Style(lagStyle)
+												})
+											})
+											key := groupRowKey(g)
+											entry := groupAnchors.register(key, row)
+											ui.OnCleanup(func() { groupAnchors.unregister(key, entry) })
+										})
+								})
+							}, func() {
+								ui.Show(func() bool { return gd.Err.Get() != "" }, func() {
+									errorBanner(func() string { return gd.Err.Get() })
+								})
 							})
 						})
 					})
@@ -1667,6 +1737,123 @@ func sortProfilesForSidebar(st *state.AppState, list []kafka.ClusterProfile, mod
 	}
 }
 
+// profileDrag is the drag payload of one or more selected connection rows.
+// It is distinct from folderDrag so drop targets tell the two apart.
+type profileDrag struct {
+	IDs []string
+}
+
+func dropProfileDrag(st *state.AppState, drag profileDrag, folder string) {
+	if len(drag.IDs) == 0 {
+		return
+	}
+	st.MoveProfilesToFolder(ui.Current(), drag.IDs, folder)
+}
+
+// sidebarSelection is the sidebar's multi-select state: Ctrl/Cmd-click toggles
+// rows, Shift-click selects a contiguous range in the visible tree, and
+// dragging any selected row moves the whole selection into a folder. Only
+// local profile IDs are tracked; cluster data is never touched by selection.
+type sidebarSelection struct {
+	selected *ui.Signal[map[string]bool]
+	anchor   *ui.Signal[string]
+}
+
+func newSidebarSelection() *sidebarSelection {
+	return &sidebarSelection{
+		selected: ui.NewSignalFunc(map[string]bool{}, maps.Equal),
+		anchor:   ui.NewSignal(""),
+	}
+}
+
+// isSelected reads through Get for reactive row styling.
+func (s *sidebarSelection) isSelected(id string) bool { return s.selected.Get()[id] }
+
+// isSelectedPeek is the handler-safe (untracked) variant.
+func (s *sidebarSelection) isSelectedPeek(id string) bool { return s.selected.Peek()[id] }
+
+// count returns the number of selected profiles that still exist.
+func (s *sidebarSelection) count(st *state.AppState) int {
+	sel := s.selected.Get()
+	n := 0
+	for _, p := range st.Profiles.Get() {
+		if sel[p.ID] {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *sidebarSelection) toggle(id string) {
+	next := maps.Clone(s.selected.Peek())
+	if next == nil {
+		next = map[string]bool{}
+	}
+	if next[id] {
+		delete(next, id)
+	} else {
+		next[id] = true
+	}
+	s.selected.Set(next)
+	s.anchor.Set(id)
+}
+
+func (s *sidebarSelection) selectRange(st *state.AppState, id string, visible []string, add bool) {
+	next := map[string]bool{}
+	if add {
+		next = maps.Clone(s.selected.Peek())
+		if next == nil {
+			next = map[string]bool{}
+		}
+	}
+	anchor := s.anchor.Peek()
+	from, to := -1, -1
+	for i, vid := range visible {
+		if vid == anchor {
+			from = i
+		}
+		if vid == id {
+			to = i
+		}
+	}
+	if from < 0 || to < 0 {
+		next[id] = true
+		s.anchor.Set(id)
+	} else {
+		if from > to {
+			from, to = to, from
+		}
+		for i := from; i <= to && i < len(visible); i++ {
+			next[visible[i]] = true
+		}
+	}
+	s.selected.Set(next)
+}
+
+func (s *sidebarSelection) clear() {
+	if len(s.selected.Peek()) > 0 {
+		s.selected.Set(map[string]bool{})
+	}
+	if s.anchor.Peek() != "" {
+		s.anchor.Set("")
+	}
+}
+
+// idsForDrag returns selected IDs in the saved profile order.
+func (s *sidebarSelection) idsForDrag(st *state.AppState) []string {
+	sel := s.selected.Peek()
+	if len(sel) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sel))
+	for _, p := range st.Profiles.Peek() {
+		if sel[p.ID] {
+			out = append(out, p.ID)
+		}
+	}
+	return out
+}
+
 // folderEdit is the inline folder creation payload: empty Parent creates a
 // top-level folder, non-empty Parent creates a subfolder under it.
 type folderEdit struct {
@@ -1695,9 +1882,17 @@ func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[
 			return cp
 		})
 	}
-	countInFolder := func() int {
-		return len(st.FolderProfiles(name))
-	}
+	countInFolder := ui.NewMemoFunc(func() int {
+		path := state.NormalizeFolderPathLenient(name)
+		n := 0
+		for _, p := range st.Profiles.Get() {
+			f := state.NormalizeFolderPathLenient(p.Folder)
+			if f == path || strings.HasPrefix(f, path+"/") {
+				n++
+			}
+		}
+		return n
+	}, nil)
 	progress := func() state.FolderConnectProgress {
 		if st.FolderStates == nil {
 			return state.FolderConnectProgress{}
@@ -1749,15 +1944,15 @@ func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[
 		m.Item(tr("重命名文件夹")).OnClick(func() { rename.Set(name) })
 		m.Item(tr("删除文件夹")).Danger().OnClick(func() { askDelete.Set(name) })
 	}).OnClick(toggle).Drag(folderDrag(name)).
-		OnDragOver[string](func(id string, over bool) {
+		OnDragOver[profileDrag](func(id profileDrag, over bool) {
 		if over {
 			dragOver.Set(name)
 		} else if dragOver.Peek() == name {
 			dragOver.Set("")
 		}
-	}).OnDrop[string](func(id string, at ui.Point) {
+	}).OnDrop[profileDrag](func(id profileDrag, at ui.Point) {
 		dragOver.Set("")
-		st.MoveProfileToFolder(ui.Current(), id, name)
+		dropProfileDrag(st, id, name)
 	}).
 		// Folders drag into other folders too; dropping onto the folder
 		// itself or one of its descendants is silently ignored.
@@ -1802,7 +1997,7 @@ func folderRow(st *state.AppState, name string, depth int, collapsed *ui.Signal[
 				return txt
 			}).Style(tiny, muted, s.NoWrap(true)).Tooltip(tr("当前文件夹批量连接进度（受控并发，右键可取消）"))
 		})
-		ui.Text(func() string { return fmt.Sprintf("(%d)", countInFolder()) }).Style(tiny, muted, s.NoWrap(true), s.Padding(0, space1, 0, 0))
+		ui.Text(func() string { return fmt.Sprintf("(%d)", countInFolder.Get()) }).Style(tiny, muted, s.NoWrap(true), s.Padding(0, space1, 0, 0))
 	})
 }
 

@@ -125,6 +125,42 @@ func profileTopTitle(st *state.AppState, p kafka.ClusterProfile) string {
 	return name
 }
 
+// connStatusLabel renders a compact connection status label for tooltips.
+func connStatusLabel(status string) string {
+	switch status {
+	case state.StatusConnected:
+		return tr("已连接")
+	case state.StatusConnecting:
+		return tr("连接中…")
+	case state.StatusError:
+		return tr("连接失败")
+	default:
+		return tr("未连接")
+	}
+}
+
+// workspaceTabTooltip is the hover description of a top tab strip chip: the
+// tab type/title plus the cluster and connection it belongs to. It always
+// resolves the tab's own ProfileID so same-named tabs of different clusters
+// stay distinguishable.
+func workspaceTabTooltip(st *state.AppState, tab state.WorkspaceTab) string {
+	lines := []string{
+		tr("标签类型：") + tabKindLabel(tab.Kind),
+		tr("标签标题：") + tab.Title,
+	}
+	p, ok := st.Profile(tab.ProfileID)
+	if !ok {
+		return strings.Join(lines, "\n")
+	}
+	lines = append(lines,
+		tr("所属连接：")+profileTopTitle(st, p),
+		profileTooltipText(p),
+		tr("连接状态：")+connStatusLabel(st.ConnStateOf(p.ID).Status),
+		tr("连接 ID：")+p.ID,
+	)
+	return strings.Join(lines, "\n")
+}
+
 // connectionContext renders the inline connection identifier shown beside a
 // Topic or consumer-group title: disambiguated connection name, environment
 // badge and a tooltip with the full address and client.id.

@@ -152,15 +152,15 @@ func TestEndToEndConnectBrowseSend(t *testing.T) {
 		t.Errorf("hex dump missing; texts=%q", tt.Texts())
 	}
 
-	// 5. Open the consumer groups tab (kfake has no groups here).
+	// 5. Open the all-consumer-groups list (kfake has no groups here).
 	if err := tt.Click("消费组"); err != nil {
 		t.Fatalf("open groups: %v", err)
 	}
 	waitFor(t, tt, "groups loaded", func() bool {
 		return st.Groups().Loaded.Peek() && !st.Groups().Loading.Peek()
 	})
-	if !tt.HasText("消费组") || !tt.HasText("选择消费组") {
-		t.Errorf("groups view not shown; texts=%q", tt.Texts())
+	if !tt.HasText("全部消费组") || !tt.HasText("还没有消费组") {
+		t.Errorf("groups list view not shown; texts=%q", tt.Texts())
 	}
 
 	checkClean(t, tt)
@@ -403,7 +403,7 @@ func TestBlackBoxDisconnectClosesTabsAndAutoExpandsOnReconnect(t *testing.T) {
 	}
 	waitFor(t, tt, "groups tab", func() bool {
 		tab, ok := st.TabByID(st.ActiveTabID.Peek())
-		return ok && tab.Kind == state.TabGroups
+		return ok && tab.Kind == state.TabGroupsList
 	})
 	if len(st.Tabs.Peek()) != 3 {
 		t.Fatalf("expected overview + topic + groups tabs, got %+v", st.Tabs.Peek())

@@ -50,6 +50,14 @@
 
 高危操作（`prod`）：删除 Topic / 空消费组、修改 Topic 配置、增加分区、删除记录、重置消费组 Offset、删除消费组、修改 ACL、执行/取消副本重分配需输入精确资源名；发送消息仅受只读模式拦截。
 
+### 2.5 侧栏多选、资源列表与标签悬浮信息
+
+- 侧栏多选仅维护本地 profile ID 集合与 anchor，不触发集群读写；批量拖拽通过 `MoveProfilesToFolder` 一次原子更新 Folder 并持久化，会话、runtime 与其它连接不变。
+- 文件夹右上角计数在 UI 侧响应式读取 `Profiles`，统计文件夹及所有嵌套子文件夹连接。
+- 点击侧栏 Topics / 消费组标题打开按连接单例的 `TabTopicsList` / `TabGroupsList` 标签；视图只读对应 `ProfileRuntime`，列表行通过 `OpenTopicTabFor` / `OpenGroupsTabFor` 显式绑定来源 ProfileID。
+- 顶部标签 Tooltip 由 `workspaceTabTooltip` 根据标签 `ProfileID` 解析连接/环境/地址/状态/连接 ID。
+- 展开分组子项在 `sectionBody` 中额外左缩进并叠加文件夹深度缩进。
+
 ## 3. 内存与性能
 
 - **预览 / 扫描预算**：单次扫描上限 100000 条 + 48 MiB 保留字节预算；大扫描限制堆占用。
@@ -81,6 +89,7 @@
 - **自动化用例**：
   - `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`；
   - `ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go`、`ui/blackbox_safety_test.go`；
+  - 侧栏可用性：`ui/sidebar_usability_test.go`、`ui/blackbox_sidebar_isolation_test.go`、`state/folder_batch_test.go`、`state/list_tabs_isolation_test.go`；
   - `update/extract_security_test.go`、`kafka/http_guard_test.go`、`state/session_client_test.go`。
 - **门禁**：`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）。
 - **发布**：推送 `v*` tag 触发 `.github/workflows/build-release.yml` 三端构建并创建/更新 GitHub Release 与 `SHA256SUMS.txt`；发布前须按测试规则更新版本用例与测试报告，工作流支持覆盖同名发布资产。

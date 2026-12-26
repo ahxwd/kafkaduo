@@ -463,7 +463,7 @@ func TestKSQLDBViewBrowseConsoleHistory(t *testing.T) {
 	}
 
 	// Topics list + detail.
-	if err := tt.Click("Topics"); err != nil {
+	if err := tt.Click("ksqlDB Topics"); err != nil {
 		t.Fatalf("switch to Topics: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()

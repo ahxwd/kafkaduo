@@ -7,6 +7,13 @@ English release notes come first, followed by the Chinese version. This file onl
 
 ### English
 
+#### Sidebar usability update (2026-12-26)
+- **Multi-select and batch drag**: connection rows support Ctrl/Cmd-click toggling and Shift-click range selection with a live selected-count indicator; dragging any selected row moves every selected profile into a folder (or back to the top level) in one atomic `connections.json` update. Folder top-right counts now reactively include all nested descendant connections.
+- **Full Topics / consumer-group lists**: clicking a connection's sidebar Topics or consumer-group header opens a searchable right-hand list bound to that explicit connection; clicking a row jumps to the matching Topic detail tab or consumer-group detail tab and locates its sidebar row. List tabs are per-connection singletons and never resolve the target via whichever connection is currently active.
+- **Top-tab hover details and section indentation**: hovering a top tab shows its type/title plus owning connection/cluster name (disambiguated when needed), environment, address, client.id, connection status and connection ID. Expanded Topics / consumer-group / cluster / ksqlDB / ACL rows are indented right of their section chevron, keeping hierarchy clear while retaining nested-folder depth indent.
+- **Multi-cluster verification**: automated black-box and state tests connect two clusters with same-named Topics and consumer groups and verify the new lists, row jumps and multi-select folder drags stay bound to their own clusters, preserving sessions, runtimes and broker data.
+
+
 #### Operations insight (read-only)
 - **Topic / partition health checks**: health snapshots classify every partition as Offline, Under-replicated or Leader-skewed (bounded skew heuristic: ideal leaders per broker plus half again, minimum +1) with per-partition details. The overview health card gains a diagnostic strip with clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomalous-partition expansion; the sidebar Topics group shows an anomaly badge, per-topic badges and a clear-filter action. Healthy clusters and sparse data hide these rows and keep cards compact. Entries open the reassignment workspace with the topic context.
 - **Broker Controller marker**: the overview Brokers table marks the Controller with a compact pill. Controller baselines are kept per connection; a change observed during refresh or reconnect posts a short notification-center entry once per change (the first observation only seeds the baseline).
@@ -35,6 +42,12 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Quality**: 246 test cases executed under the QA rules (P0 91 / P1 133 / P2 22); 16 defects fixed with regression tests; multi-cluster isolation automated matrix covering 2/5/10/100 clusters with same-named Topics and consumer groups, stale-dialog switching and read-only target guards; QA rules upgraded to v1.1 with mandatory multi-cluster isolation constraints; `./scripts/qa-gate.sh` (build, vet, mygo vet, tests, race, licenses) passed; 10x2 English / Chinese documentation screenshots were regenerated and website copy, version, JSON-LD and CSP hashes were updated to v0.1.7.
 
 ### 中文
+
+#### 侧栏可用性更新（2026-12-26）
+- **多选与批量拖拽**：连接行支持 Ctrl/Cmd 点击切换选择、Shift 点击选择连续可见范围，并在状态行实时显示「已选 N 个连接」；从任一已选行拖到文件夹（或空白区域）会以一次原子 `connections.json` 写入移动全部已选连接到目标文件夹（或顶层）。文件夹右上角计数改为响应式统计，包含所有嵌套子文件夹中的连接。
+- **全部 Topics / 消费组列表**：点击连接侧栏的 Topics 或消费组标题行，会在右侧打开该显式连接的完整可搜索列表；点击列表项跳转到对应 Topic 详情或消费组详情标签，并定位侧栏对应行。列表标签按连接单例去重，始终绑定来源 ProfileID，不按当前激活连接解析目标。
+- **顶部标签悬浮信息与子项缩进**：鼠标悬停顶部标签显示标签类型/标题、所属连接/集群（同名时带地址消歧）、环境、地址、client.id、连接状态与连接 ID。展开后的 Topics / 消费组 / 集群 / ksqlDB / ACL 子项向右缩进到分组箭头右侧，层级更清晰，同时保留多级文件夹深度缩进。
+- **多集群隔离验证**：新增黑盒与状态层测试，同时连接两个含同名 Topic 与消费组的集群，验证新列表、行跳转与多选拖文件夹始终绑定各自集群，不串扰会话、运行时数据与 Broker 数据。
 
 #### 运维洞察（只读）
 - **Topic / 分区健康检查**：健康快照将分区分类为离线、副本不足或 Leader 倾斜（倾斜阈值：每 Broker 理想 Leader 数再加一半、至少 +1），并保留逐分区明细。概览健康卡片新增可点击异常计数的诊断条与异常 Topic 捷径；Topics 卡片新增共享异常筛选芯片、过滤后动态高度与行内异常分区展开；侧栏 Topics 分组显示异常徽标、逐 Topic 异常徽标与清除筛选按钮。健康集群与稀疏数据自动隐藏这些行、保持卡片紧凑；入口可带 Topic 上下文打开副本重分配工作区。

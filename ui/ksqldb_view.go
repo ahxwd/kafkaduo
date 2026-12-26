@@ -154,7 +154,9 @@ func KSQLDBView(st *state.AppState, tab state.WorkspaceTab) {
 
 func ksqlObjectsListPane(st *state.AppState, profileID string, krt *state.KSQLDBRuntime) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(space2)).Children(func() {
-		segmented(krt.Kind, "Streams", "Tables", "Queries", "Topics").Label(tr("ksqlDB 对象类型"))
+		objTypes := segmented(krt.Kind, "Streams", "Tables", "Queries", "Topics")
+		objTypes.Choice(3).Label("ksqlDB Topics")
+		objTypes.Label(tr("ksqlDB 对象类型"))
 		ui.Text(func() string {
 			switch krt.Kind.Get() {
 			case state.KSQLKindStreams:

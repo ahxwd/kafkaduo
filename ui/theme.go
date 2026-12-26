@@ -63,49 +63,50 @@ const (
 // rebuildStyles fills them in and runs again whenever the font size setting
 // changes, so every font size is multiplied by fs.
 var (
-	fillCol           s.Attr
-	sidebarBox        s.Attr
-	mainBox           s.Attr
-	sidebarHeader     s.Attr
-	sectionHeader     s.Attr
-	sectionTitle      s.Attr
-	pageTitle         s.Attr
-	cardTitle         s.Attr
-	heroTitle         s.Attr
-	groupLabelStyle   s.Attr
-	toolbarGroupLabel s.Attr
-	topBar            s.Attr
-	tabBar            s.Attr
-	statusBar         s.Attr
-	cardCol           s.Attr
-	tableBox          s.Attr
-	insetBox          s.Attr
-	vizPanel          s.Attr
-	vizPanelFull      s.Attr
-	muted             s.Attr
-	small             s.Attr
-	tiny              s.Attr
-	bold              s.Attr
-	rowSelected       s.Attr
-	sidebarRowActive  s.Attr
-	clickRow          s.Attr
-	smallBtn          s.Attr
-	secondaryBtn      s.Attr
-	iconBtn           s.Attr
-	sidebarIconBtn    s.Attr
-	chevronBtn        s.Attr
-	letterStripBtn    s.Attr
-	titleBarIconBtn   s.Attr
-	compactActionBtn  s.Attr
-	ghostBtn          s.Attr
-	dangerBtn         s.Attr
-	primaryDanger     s.Attr
-	fieldLabelStyle   s.Attr
-	hintStyle         s.Attr
-	monoStyle         s.Attr
-	tabChip           s.Attr
-	tabChipActive     s.Attr
-	statusAnchorBtn   s.Attr
+	fillCol            s.Attr
+	sidebarBox         s.Attr
+	mainBox            s.Attr
+	sidebarHeader      s.Attr
+	sectionHeader      s.Attr
+	sectionTitle       s.Attr
+	pageTitle          s.Attr
+	cardTitle          s.Attr
+	heroTitle          s.Attr
+	groupLabelStyle    s.Attr
+	toolbarGroupLabel  s.Attr
+	topBar             s.Attr
+	tabBar             s.Attr
+	statusBar          s.Attr
+	cardCol            s.Attr
+	tableBox           s.Attr
+	insetBox           s.Attr
+	vizPanel           s.Attr
+	vizPanelFull       s.Attr
+	muted              s.Attr
+	small              s.Attr
+	tiny               s.Attr
+	bold               s.Attr
+	rowSelected        s.Attr
+	sidebarRowSelected s.Attr
+	sidebarRowActive   s.Attr
+	clickRow           s.Attr
+	smallBtn           s.Attr
+	secondaryBtn       s.Attr
+	iconBtn            s.Attr
+	sidebarIconBtn     s.Attr
+	chevronBtn         s.Attr
+	letterStripBtn     s.Attr
+	titleBarIconBtn    s.Attr
+	compactActionBtn   s.Attr
+	ghostBtn           s.Attr
+	dangerBtn          s.Attr
+	primaryDanger      s.Attr
+	fieldLabelStyle    s.Attr
+	hintStyle          s.Attr
+	monoStyle          s.Attr
+	tabChip            s.Attr
+	tabChipActive      s.Attr
+	statusAnchorBtn    s.Attr
 )
 
 func init() { rebuildStyles() }
@@ -219,6 +220,14 @@ func rebuildStyles() {
 		s.Background(s.Palette.SurfacePressed),
 		s.BorderColor(s.Palette.BorderStrong.Alpha(0.55)),
 		s.Hover(s.Background(s.Palette.SurfacePressed)),
+	)
+
+	// sidebarRowSelected marks Ctrl/Shift-selected connection rows so a batch
+	// drag target set stays obvious beside the active connection highlight.
+	sidebarRowSelected = s.Of(
+		s.Background(s.Palette.Accent.Alpha(0.13)),
+		s.BorderColor(s.Palette.Accent.Alpha(0.55)),
+		s.Hover(s.Background(s.Palette.Accent.Alpha(0.18))),
 	)
 
 	clickRow = s.Of(

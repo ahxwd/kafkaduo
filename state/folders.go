@@ -512,32 +512,55 @@ func (s *AppState) rewriteProfilesFolderPrefix(c *ui.Context, from, to string) {
 	s.SaveProfiles(c)
 }
 
-// MoveProfileToFolder assigns a connection to a folder ("" moves it back to
+// MoveProfileToFolder assigns one connection to a folder ("" moves it back to
 // the top level) and persists connections.json. Moving does not change the
 // connection configuration and works even while connected.
 func (s *AppState) MoveProfileToFolder(c *ui.Context, profileID, folder string) {
+	s.MoveProfilesToFolder(c, []string{profileID}, folder)
+}
+
+// MoveProfilesToFolder assigns a batch of connections to folder in one atomic
+// profiles update and persistence write. Unknown folder paths and empty ID
+// lists are ignored; duplicate IDs and connections already in the target
+// folder are skipped. Only Folder fields change, so live sessions, runtimes
+// and tabs of every connection (including other clusters) stay untouched.
+func (s *AppState) MoveProfilesToFolder(c *ui.Context, profileIDs []string, folder string) {
 	folder = normalizeFolderPathLenient(folder)
 	if folder != "" && !s.FolderExists(folder) {
 		return
 	}
+	if len(profileIDs) == 0 {
+		return
+	}
+	wanted := make(map[string]bool, len(profileIDs))
+	for _, id := range profileIDs {
+		if id != "" {
+			wanted[id] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return
+	}
 	profiles := append([]kafka.ClusterProfile(nil), s.Profiles.Peek()...)
 	changed := false
+	moved := make([]string, 0, len(wanted))
 	for i := range profiles {
-		if profiles[i].ID == profileID {
-			if normalizeFolderPathLenient(profiles[i].Folder) == folder {
-				return
-			}
-			profiles[i].Folder = folder
-			changed = true
-			break
+		if !wanted[profiles[i].ID] {
+			continue
 		}
+		if normalizeFolderPathLenient(profiles[i].Folder) == folder {
+			continue
+		}
+		profiles[i].Folder = folder
+		changed = true
+		moved = append(moved, profiles[i].ID)
 	}
 	if !changed {
 		return
 	}
 	s.Profiles.Set(profiles)
 	s.SaveProfiles(c)
-	s.Debugf("folder", tr("移动连接 %s 到文件夹：%s"), profileID, folder)
+	s.Debugf("folder", tr("移动 %d 个连接到文件夹：%s（%s）"), len(moved), folder, strings.Join(moved, ", "))
 }
 
 // ValidateFolderAssignment checks that a profile folder entered by the user is

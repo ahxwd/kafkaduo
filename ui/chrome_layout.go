@@ -211,6 +211,10 @@ func locateSidebarForTab(st *state.AppState, tab state.WorkspaceTab) {
 		}
 	case state.TabBrokers:
 		kind = sidebarLocateCluster
+	case state.TabTopicsList:
+		kind = sidebarLocateTopics
+	case state.TabGroupsList:
+		kind = sidebarLocateGroups
 	}
 	requestSidebarLocate(st, tab.ProfileID, kind, name)
 }
@@ -246,7 +250,9 @@ func chromeTabStrip(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 				tabChip,
 				s.MaxWidth(220), s.MinWidth(56), s.NoShrink(false), s.Shrink(1),
 				s.When(func() bool { return st.ActiveTabID.Get() == tab.ID }, tabChipActive),
-			).Label(tr("标签 ") + tab.Title).ContextMenu(func(m *ui.Menu) {
+			).Label(tr("标签 ") + tab.Title).Tooltip(func() string {
+				return workspaceTabTooltip(st, tab)
+			}).ContextMenu(func(m *ui.Menu) {
 				tabs := st.Tabs.Peek()
 				idx := -1
 				for i, it := range tabs {

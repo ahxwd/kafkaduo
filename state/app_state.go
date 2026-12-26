@@ -56,13 +56,15 @@ const (
 
 // Tab kinds.
 const (
-	TabBrokers  = "brokers"
-	TabTopic    = "topic"
-	TabGroups   = "groups"
-	TabKSQLDB   = "ksqldb"
-	TabACL      = "acl"
-	TabReassign = "reassign"
-	TabLogDirs  = "logdirs"
+	TabBrokers    = "brokers"
+	TabTopic      = "topic"
+	TabGroups     = "groups"
+	TabTopicsList = "topics-list"
+	TabGroupsList = "groups-list"
+	TabKSQLDB     = "ksqldb"
+	TabACL        = "acl"
+	TabReassign   = "reassign"
+	TabLogDirs    = "logdirs"
 )
 
 // Topic sub-tabs (kept in sync with the UI segmented control).
@@ -2133,17 +2135,25 @@ func (s *AppState) OpenBrokersTab(c *ui.Context) {
 	s.ensureSingletonTab(TabBrokers, p.ID, "brokers:"+p.ID, tr("集群概览"))
 }
 
-// OpenTopicTab opens (or focuses) a Topic detail tab. Each connection may
-// keep up to Preferences.EffectiveMaxTopicTabs() Topic tabs open; opening
-// another evicts that connection's least recently used Topic tabs.
+// OpenTopicTab opens (or focuses) a Topic detail tab of the active profile.
 func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
-	p, ok := s.connectedActiveProfile()
+	s.OpenTopicTabFor(c, s.ActiveProfileID.Peek(), topic)
+}
+
+// OpenTopicTabFor opens (or focuses) a Topic detail tab of one explicit
+// connected profile. Each connection may keep up to
+// Preferences.EffectiveMaxTopicTabs() Topic tabs open; opening another evicts
+// that connection's least recently used Topic tabs. The tab always belongs to
+// profileID even when another connection is active.
+func (s *AppState) OpenTopicTabFor(c *ui.Context, profileID, topic string) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
 		}
 		return
 	}
+	s.ActivateProfile(c, p.ID)
 	s.SettingsOpen.Set(false)
 	if s.GovernanceOpen != nil {
 		s.GovernanceOpen.Set(false)
@@ -2231,17 +2241,25 @@ func (s *AppState) OpenTopicTab(c *ui.Context, topic string) {
 	}
 }
 
-// OpenGroupsTab opens (or focuses) the single consumer-group detail tab. A
-// group ID may be supplied to select and load its detail directly from the
-// sidebar tree.
+// OpenGroupsTab opens (or focuses) the single consumer-group detail tab of
+// the active profile.
 func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
-	p, ok := s.connectedActiveProfile()
+	s.OpenGroupsTabFor(c, s.ActiveProfileID.Peek(), group...)
+}
+
+// OpenGroupsTabFor opens (or focuses) the single consumer-group detail tab of
+// one explicit connected profile. A group ID may be supplied to select and
+// load its detail directly from the sidebar tree or the all-groups list. The
+// tab always belongs to profileID even when another connection is active.
+func (s *AppState) OpenGroupsTabFor(c *ui.Context, profileID string, group ...string) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
 		}
 		return
 	}
+	s.ActivateProfile(c, p.ID)
 	s.SettingsOpen.Set(false)
 	if s.GovernanceOpen != nil {
 		s.GovernanceOpen.Set(false)
@@ -2251,28 +2269,73 @@ func (s *AppState) OpenGroupsTab(c *ui.Context, group ...string) {
 	if len(group) > 0 {
 		wanted = strings.TrimSpace(group[0])
 	}
+	gd := s.Runtime(p.ID).Groups
 	if _, created := s.ensureSingletonTab(TabGroups, p.ID, id, tr("消费组详情")); !created {
-		gd := s.Groups()
 		if wanted != "" {
-			s.LoadGroupDetail(c, wanted)
+			s.LoadGroupDetailFor(c, p.ID, wanted)
 		} else if !gd.Loaded.Peek() && !gd.Loading.Peek() {
-			s.LoadGroups(c)
+			s.LoadGroupsFor(c, p.ID)
 		} else if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
-			s.LoadGroupDetail(c, sel)
+			s.LoadGroupDetailFor(c, p.ID, sel)
 		}
 		return
 	}
-	gd := s.Groups()
 	if wanted != "" {
-		s.LoadGroupDetail(c, wanted)
+		s.LoadGroupDetailFor(c, p.ID, wanted)
 	}
 	if !gd.Loaded.Peek() && !gd.Loading.Peek() {
-		s.LoadGroups(c)
+		s.LoadGroupsFor(c, p.ID)
 	}
 	if wanted == "" {
 		if sel := gd.SelectedGroup.Peek(); sel != "" && gd.Detail.Peek() == nil && !gd.DetailLoading.Peek() {
-			s.LoadGroupDetail(c, sel)
+			s.LoadGroupDetailFor(c, p.ID, sel)
 		}
+	}
+}
+
+// OpenTopicsListFor opens (or focuses) the all-Topics list tab of one explicit
+// connected profile. The list is read-only and bound to profileID; selecting
+// a row opens a Topic detail tab for the same connection.
+func (s *AppState) OpenTopicsListFor(c *ui.Context, profileID string) {
+	p, ok := s.connectedProfile(profileID)
+	if !ok {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
+		}
+		return
+	}
+	s.ActivateProfile(c, p.ID)
+	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
+	s.ensureSingletonTab(TabTopicsList, p.ID, "topics-list:"+p.ID, tr("Topics 列表"))
+	rt := s.Runtime(p.ID)
+	if !rt.TopicsLoaded.Peek() && !rt.TopicsLoading.Peek() {
+		s.RefreshTopicsFor(c, p.ID)
+	}
+}
+
+// OpenGroupsListFor opens (or focuses) the all-consumer-groups list tab of one
+// explicit connected profile. Selecting a row opens the consumer-group detail
+// tab for the same connection.
+func (s *AppState) OpenGroupsListFor(c *ui.Context, profileID string) {
+	p, ok := s.connectedProfile(profileID)
+	if !ok {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
+		}
+		return
+	}
+	s.ActivateProfile(c, p.ID)
+	s.SettingsOpen.Set(false)
+	if s.GovernanceOpen != nil {
+		s.GovernanceOpen.Set(false)
+	}
+	s.ensureSingletonTab(TabGroupsList, p.ID, "groups-list:"+p.ID, tr("消费组列表"))
+	gd := s.Runtime(p.ID).Groups
+	if !gd.Loaded.Peek() && !gd.Loading.Peek() {
+		s.LoadGroupsFor(c, p.ID)
 	}
 }
 

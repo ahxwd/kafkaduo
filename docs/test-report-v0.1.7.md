@@ -1,6 +1,6 @@
 # KafkaDuo v0.1.7 测试报告与缺陷清单
 
-> 报告日期：2026-12-24（2026-12-25 追加更新回归；2026-12-26 安全加固与多集群隔离补充） · 版本：v0.1.7（main） · 依据：[测试用例生成与发布前测试规则](qa-test-case-rules.md)、[v0.1.7 测试用例](test-cases-v0.1.7.md)
+> 报告日期：2026-12-24（2026-12-25 追加更新回归；2026-12-26 安全加固、多集群隔离与侧栏可用性补充） · 版本：v0.1.7（main） · 依据：[测试用例生成与发布前测试规则](qa-test-case-rules.md)、[v0.1.7 测试用例](test-cases-v0.1.7.md)
 > 关联：[QA 测试方案](qa-test-plan.md)、[v0.1.6 测试用例](test-cases-v0.1.6.md)、[更新日志](../CHANGELOG.md)
 
 ## 1. 测试概况
@@ -9,7 +9,7 @@
 | --- | --- |
 | 测试版本 | v0.1.7（基线 v0.1.6 + 4 项运维特性 + v0.1.6 未发布的缺陷修复 + 2026-12-25 工作区/主题/侧栏追加更新） |
 | 测试环境 | macOS arm64（darwin/arm64）· Go 1.27.3 · MyGo v1.0.0-beta.14 |
-| 测试范围 | 全量 246 条用例：v0.1.6 保留 201 条 + v0.1.7 新增 HLT 7 / CTRL 4 / LOGD 8 / REAS 10 / REG 16 共 45 条 |
+| 测试范围 | 全量 253 条用例：v0.1.6 保留 201 条 + v0.1.7 新增 HLT 7 / CTRL 4 / LOGD 8 / REAS 10 / REG 17 共 46 条 + 侧栏追加 SIDE-15–19 / FOLD-10 |
 | 数据与隔离 | 所有测试使用临时配置目录与 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
 | 平台验证 | macOS arm64 本地构建与测试；`GOOS=windows go build ./...`、`GOOS=linux go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` 均通过 |
 | 执行方式 | P0 → P1 → P2 顺序；Go 单元/集成测试（含 kfake）、`ui.NewTester` 无窗口渲染与点击断言、设计令牌与 i18n 覆盖率门禁、`./scripts/qa-gate.sh`；不安排本地产物人工冒烟（Q3），不启动本地真实 Kafka 容器（Q2 允许，但 kfake 已覆盖协议路径） |
@@ -18,20 +18,20 @@
 
 | 指标 | 数量 |
 | --- | --- |
-| 用例总数 | 246 |
-| 已执行 | 246（100%） |
-| 通过 | 246 |
+| 用例总数 | 253 |
+| 已执行 | 253（100%） |
+| 通过 | 253 |
 | 失败 | 0（发现的 16 项缺陷均已修复并复测通过） |
 | 阻塞 / 未执行 | 0 / 0 |
-| P0 | 91 条，全部通过 |
-| P1 | 133 条，全部通过 |
-| P2 | 22 条，全部通过 |
+| P0 | 92 条，全部通过 |
+| P1 | 137 条，全部通过 |
+| P2 | 24 条，全部通过 |
 
 | 模块 | 用例数 | 其中 P0 | 执行结果 |
 | --- | --- | --- | --- |
 | CONN 连接配置 | 21 | 5 | 全部通过 |
-| SIDE 会话/侧栏 | 14 | 5 | 全部通过 |
-| FOLD 文件夹 | 9 | 4 | 全部通过 |
+| SIDE 会话/侧栏 | 19 | 5 | 全部通过 |
+| FOLD 文件夹 | 10 | 4 | 全部通过 |
 | OVER 集群概览 | 9 | 2 | 全部通过 |
 | TOP Topic | 14 | 8 | 全部通过 |
 | MSG 消息浏览 | 18 | 3 | 全部通过 |
@@ -51,8 +51,8 @@
 | CTRL Controller（新增） | 4 | 2 | 全部通过 |
 | LOGD LogDirs（新增） | 8 | 2 | 全部通过 |
 | REAS 副本重分配（新增） | 10 | 5 | 全部通过 |
-| REG 修复回归（含追加更新） | 16 | 4 | 全部通过 |
-| **合计** | **246** | **91** | **全部通过** |
+| REG 修复回归（含追加更新） | 17 | 5 | 全部通过 |
+| **合计** | **253** | **92** | **全部通过** |
 
 ## 3. 缺陷清单（本轮发现并修复，16 项）
 
@@ -98,14 +98,14 @@
 | macOS 托管 runner | 仓库此前 macOS 托管 runner 曾排队超时（可选任务），Linux/Windows 由 Actions 构建 | 若 Actions macOS 未产出，沿用既有流程用本地 `./scripts/build-all.sh` 产物补传并更新 `SHA256SUMS.txt` |
 | 大 Topic 数量性能 | `TopicHealthFor` 为线性查找，超大 Topic 数下健康筛选可能变慢（当前容量用例 20 Topic 无异常） | 记录为优化项，非缺陷，不阻塞发布 |
 
-**放行结论：可上线。** P0 91 条全部通过，无未关闭致命/严重缺陷；16 项缺陷全部修复并补齐回归测试；`./scripts/qa-gate.sh` 全绿；剩余为已登记的验证范围说明与性能优化项。
+**放行结论：可上线。** P0 92 条全部通过，无未关闭致命/严重缺陷；16 项缺陷全部修复并补齐回归测试；2026-12-26 侧栏可用性与多集群隔离补充用例全部通过；`./scripts/qa-gate.sh` 全绿；剩余为已登记的验证范围说明与性能优化项。
 
 ## 6. 发布前检查清单（对照规则第 7 节）
 
 - [x] 已生成 `docs/test-cases-v0.1.7.md`，覆盖本版全部新增/变更功能（HLT/CTRL/LOGD/REAS/REG，含追加 REG-09–REG-16）
 - [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例；无废弃用例
 - [x] 边界值、异常、安全护栏、兼容性、性能容量维度均有对应用例
-- [x] 用例统计与实际行数一致（246 条，P0 91 / P1 133 / P2 22，已用脚本核对）
+- [x] 用例统计与实际行数一致（253 条，P0 92 / P1 137 / P2 24，已用脚本核对）
 - [x] 待确认问题已沿用 Q1–Q6 确认结论并在用例文档记录
 - [x] 已完成全量测试并输出本测试报告 + 缺陷清单
 - [x] P0 无未关闭致命/严重缺陷；遗留风险已列明并给出放行结论
@@ -123,3 +123,17 @@
 | 门禁 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses） | 通过（QA gate passed） |
 
 **补充结论：** 多集群独立性约束已写入 `docs/qa-test-case-rules.md` v1.1 第 6.3 节；本轮安全加固与隔离测试全部通过，不改变“可上线”结论。
+
+## 8. 2026-12-26 侧栏可用性与多集群隔离补充
+
+| 验证项 | 证据（自动化与命令） | 结果 |
+| --- | --- | --- |
+| 侧栏 Ctrl/Shift 多选与批量拖拽 | `ui/sidebar_usability_test.go`（Ctrl 切换、Shift 范围、已选计数、从非首项已选行拖入文件夹、普通点击清除、会话/运行时不受影响）、`state/folder_batch_test.go`（批量移动原子性、重复/空 ID、未知文件夹拒绝、配置/持久化不变） | 通过 |
+| 文件夹右上角计数 | `ui/sidebar_usability_test.go`（含嵌套子文件夹计数，移入/移出后实时刷新） | 通过 |
+| 点击侧栏 Topics / 消费组列表与跳转 | `ui/sidebar_usability_test.go`、`state/list_tabs_isolation_test.go`、`ui/blackbox_sidebar_isolation_test.go`（右侧全部列表、筛选计数、点击行打开对应 Topic/消费组详情并定位侧栏、按连接单例） | 通过 |
+| 顶部标签悬浮信息 | `ui/sidebar_usability_test.go`（同名连接消歧、环境/地址/client.id/状态/连接 ID，且不含另一集群 client.id） | 通过 |
+| 展开子分组缩进 | `ui/sidebar_usability_test.go`、`ui/sidebar_folder_indent_test.go`（Topic/消费组行位于分组箭头右侧，三级文件夹保持深度缩进） | 通过 |
+| 新功能多集群隔离 | `ui/blackbox_sidebar_isolation_test.go`（双 kfake 同时在线同名 orders/shared-group，列表与行跳转按 ProfileID 绑定，批量拖文件夹后两会话仍 Connected、各自 runtime/Broker 数据不变）、`state/list_tabs_isolation_test.go` | 通过 |
+| 门禁 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses） | 通过（QA gate passed） |
+
+**补充结论：** SIDE-15–SIDE-19、FOLD-10、REG-17 全部通过；侧栏多选批量拖拽与全部资源列表严格绑定显式 profile，不改变“可上线”结论。
