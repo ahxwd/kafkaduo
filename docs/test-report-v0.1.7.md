@@ -1,6 +1,6 @@
 # KafkaDuo v0.1.7 测试报告与缺陷清单
 
-> 报告日期：2026-12-24（2026-12-25 追加更新回归） · 版本：v0.1.7（main） · 依据：[测试用例生成与发布前测试规则](qa-test-case-rules.md)、[v0.1.7 测试用例](test-cases-v0.1.7.md)
+> 报告日期：2026-12-24（2026-12-25 追加更新回归；2026-12-26 安全加固与多集群隔离补充） · 版本：v0.1.7（main） · 依据：[测试用例生成与发布前测试规则](qa-test-case-rules.md)、[v0.1.7 测试用例](test-cases-v0.1.7.md)
 > 关联：[QA 测试方案](qa-test-plan.md)、[v0.1.6 测试用例](test-cases-v0.1.6.md)、[更新日志](../CHANGELOG.md)
 
 ## 1. 测试概况
@@ -110,3 +110,16 @@
 - [x] 已完成全量测试并输出本测试报告 + 缺陷清单
 - [x] P0 无未关闭致命/严重缺陷；遗留风险已列明并给出放行结论
 - [x] `./scripts/qa-gate.sh` 通过（build / vet / mygo vet / test / race / licenses）
+
+## 7. 2026-12-26 安全加固与多集群隔离补充
+
+| 验证项 | 证据（自动化与命令） | 结果 |
+| --- | --- | --- |
+| 多集群同名资源隔离 | `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`（5/10/100 集群同名 Topic / 消费组逐集群重置与删除，非目标集群不变） | 通过 |
+| 旧弹窗与激活连接切换 | `ui/blackbox_mutation_isolation_test.go`（删除 Topic / 删除消费组 / 重置 Offset 弹窗打开后切换激活连接到另一集群，仅来源集群变化） | 通过 |
+| 只读目标 + 可写激活连接 | `state/mutation_isolation_test.go`（只读 A 的全部写操作在激活可写 B 时仍全部被拦截，A/B Broker 数据均不变） | 通过 |
+| 资源名复制与生产确认 | `ui/v014_test.go`、`ui/delete_confirm_test.go`、`ui/blackbox_safety_test.go`（生产删除必须精确资源名；复制按钮写入剪贴板并可粘贴） | 通过 |
+| 更新/导出/传输安全 | `update/extract_security_test.go`、`update/integrity_test.go`、`kafka/http_guard_test.go`、`state/session_client_test.go`（私有临时文件、拒绝符号链接/路径穿越、Token 重定向降级保护、跨源重定向拒绝、导出 0600、会话客户端代际/共享借用） | 通过 |
+| 门禁 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses） | 通过（QA gate passed） |
+
+**补充结论：** 多集群独立性约束已写入 `docs/qa-test-case-rules.md` v1.1 第 6.3 节；本轮安全加固与隔离测试全部通过，不改变“可上线”结论。
