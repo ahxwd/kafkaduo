@@ -65,6 +65,7 @@
 - **缓存占用统计**：`VizStore` 按连接维护字节数（O(1)）；`allProfileFootprints` 单次遍历 tabs / runtimes / viz；Topic 消息字节数缓存避免 UI 定时器重扫大消息集。
 - **协议层内存控制**：Prometheus 历史仅保留速率计算所需计数器；Prometheus 响应按行解析并限制大小；健康检查仅为异常分区复制副本/ISR 切片；Live Tail 窗口同时受条数、48 MiB 与刷新节流约束。
 - **侧栏惰性运行时**：离线连接行只读取 Profile 元数据，`ProfileRuntime` 在展开分区、筛选、定位、连接或打开具体视图时按需创建；`TestSidebarRendersAtConnectionCap` 断言 2000 个离线连接不预分配任何 runtime（详见 `docs/performance-report-2026-12-26.md`）。
+- **消息磁盘缓存**：非活跃 Topic 标签页的消息窗口在切换标签时写入 `cache/messages/` 并释放内存；实时消费把完整逻辑窗口（受“条数”与 48 MiB 预算约束）追加到私有缓存文件，内存热窗口仅保留最新 `MaxTailMemoryBytes`（8 MiB），切换回标签时从磁盘恢复热窗口并保持顺序/去重，活动预览恢复后即删除缓存文件。缓存文件名由 `(profileID, tabID)` 哈希生成，目录/文件权限为 `0700/0600`，每个标签独立，不跨连接共享；关闭标签、断开、锁定、备份恢复、WSClock 淘汰与退出时立即清理。预览窗口因 Fetch 会替换缓存，关闭标签时 `DropTopicData` 统一释放并删除文件。
 - **退出清理**：profile 重置 / 删除 / 重连会结束旧会话并关闭旧客户端；异步结果被丢弃时通过 cleanup 回调释放客户端等资源。
 
 ## 4. 安全边界
@@ -91,6 +92,7 @@
   - `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`；
   - `ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go`、`ui/blackbox_safety_test.go`；
   - 侧栏可用性：`ui/sidebar_usability_test.go`、`ui/blackbox_sidebar_isolation_test.go`、`state/folder_batch_test.go`、`state/list_tabs_isolation_test.go`；
+  - 消息磁盘缓存：`state/message_cache_test.go`（往返/损坏校验/限额与压缩/跨连接隔离与清理/预览释放/真实 kfake 实时消费溢出与切回去重）、`ui/disk_cache_view_test.go`（实时消费磁盘缓存提示）；
   - `update/extract_security_test.go`、`kafka/http_guard_test.go`、`state/session_client_test.go`。
 - **门禁**：`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）。
 - **发布**：推送 `v*` tag 触发 `.github/workflows/build-release.yml` 三端构建并创建/更新 GitHub Release 与 `SHA256SUMS.txt`；发布前须按测试规则更新版本用例与测试报告，工作流支持覆盖同名发布资产。

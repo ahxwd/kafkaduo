@@ -162,8 +162,11 @@ func (s *AppState) clearInactiveCaches() int64 {
 			continue
 		}
 		d, ok := s.topicData[t.ID]
-		if !ok || d == nil || d.TailRunning.Peek() || d.tailCancel != nil {
+		if !ok || d == nil {
 			continue
+		}
+		if msgs := d.Messages.Peek(); len(msgs) > 0 {
+			released += s.spillTopicMessagesToDisk(t.ID, d)
 		}
 		if d.ScanSummary != nil && d.ScanSummary.Peek() != nil {
 			released += 512

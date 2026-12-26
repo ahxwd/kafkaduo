@@ -984,15 +984,15 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					if d.TailRunning.Get() {
 						received := d.TailReceived.Get()
 						if filtered {
-							return fmt.Sprintf(tr("实时消费中，匹配 %d / %d 条 · 已接收 %d 条（不提交 Offset）"), shown, total, received)
+							return fmt.Sprintf(tr("实时消费中，匹配 %d / %d 条 · 已接收 %d 条（不提交 Offset）"), shown, total, received) + diskCacheHint(d)
 						}
-						return fmt.Sprintf(tr("实时消费中，已接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
+						return fmt.Sprintf(tr("实时消费中，已接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total) + diskCacheHint(d)
 					}
 					if filtered {
 						return fmt.Sprintf(tr("匹配 %d / %d 条（导出仅包含匹配结果，不提交 Offset）"), shown, total)
 					}
 					if received := d.TailReceived.Get(); received > 0 {
-						return fmt.Sprintf(tr("实时消费已停止，共接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
+						return fmt.Sprintf(tr("实时消费已停止，共接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total) + diskCacheHint(d)
 					}
 					if total == 0 {
 						return tr("没有可显示的消息：该范围可能已到最新位点，或分区为空。")
@@ -1037,6 +1037,24 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 			messagesArea(d, filteredMessages)
 		})
 	})
+}
+
+// diskCacheHint renders the older-records-on-disk suffix for live-tail
+// summaries. Reading the signals here keeps the toolbar reactive while only
+// the active tab's hot slice stays in memory.
+func diskCacheHint(d *state.TopicData) string {
+	if d == nil || d.DiskCacheCount == nil {
+		return ""
+	}
+	older := d.DiskCacheCount.Get()
+	if older <= 0 {
+		return ""
+	}
+	var bytes int64
+	if d.DiskCacheBytes != nil {
+		bytes = d.DiskCacheBytes.Get()
+	}
+	return fmt.Sprintf(tr(" · 较早 %d 条（%s）已缓存到磁盘"), older, formatBytes(bytes))
 }
 
 func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) {

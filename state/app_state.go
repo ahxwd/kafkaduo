@@ -202,6 +202,21 @@ type TopicData struct {
 	// KPI; VizSamples holds the bounded throughput samples of the active tab.
 	VizPrevTotal *ui.Signal[int64]
 	VizSamples   *ui.Signal[[]kafka.SamplePoint]
+
+	// Disk-backed message window (v0.1.9): inactive tabs and older live-tail
+	// records are kept in a private per-tab file so memory only holds the
+	// active preview or the newest tail slice. DiskCacheCount/DiskCacheBytes
+	// expose retained records that live only on disk beyond Messages.
+	// diskCache/tailWin/cacheTail/cacheFull/tailCacheApplied are runtime-only
+	// fields touched on the UI thread (the cache itself is mutex-protected for
+	// the tail append goroutine).
+	DiskCacheCount   *ui.Signal[int]
+	DiskCacheBytes   *ui.Signal[int64]
+	diskCache        *messageDiskCache
+	tailWin          *messageWindow
+	cacheTail        bool
+	cacheFull        bool
+	tailCacheApplied int64
 }
 
 // NewHeaderRow makes a header row with the given initial key/value.
@@ -348,6 +363,9 @@ type AppState struct {
 	viz *VizStore
 	// memorySched is the WSClock multi-connection memory scheduler.
 	memorySched *MemoryScheduler
+	// cacheRoot is a private temp directory used for per-tab message caches
+	// when no persisted Store is configured (tests / zero-value states).
+	cacheRoot string
 
 	// FolderStates reports running folder batch-connect jobs keyed by folder
 	// path. Updated on the UI thread so the sidebar can show progress and a
@@ -447,6 +465,7 @@ func New(store *storage.Store) *AppState {
 	if store == nil {
 		return st
 	}
+	cleanupStaleMessageCaches(store.Dir)
 	data, err := store.Load()
 	if err != nil {
 		st.LoadErr.Set(err.Error())
@@ -902,6 +921,8 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		SkewErr:         ui.NewSignal(""),
 		VizPrevTotal:    ui.NewSignal(int64(-1)),
 		VizSamples:      ui.NewSignalFunc([]kafka.SamplePoint{}, nil),
+		DiskCacheCount:  ui.NewSignal(0),
+		DiskCacheBytes:  ui.NewSignal(int64(0)),
 	}
 	s.topicData[tabID] = d
 	return d
@@ -930,6 +951,7 @@ func (s *AppState) DropTopicData(tabID string) {
 		}
 		d.skewGen++
 		released += topicRetainedBytes(d)
+		s.closeTopicDiskCache(d)
 		setTopicMessagesKnown(d, nil, 0)
 		d.ScanSummary.Set(nil)
 		d.Configs.Set(nil)
@@ -1177,9 +1199,11 @@ func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 	}
 	if prev := s.ActiveTabID.Peek(); prev != "" && prev != tabID {
 		if old, ok := s.TabByID(prev); ok && old.Kind == TabTopic {
-			// Switching away pauses sampling and clears the topic throughput
-			// ring so a background tab does not keep accumulating samples.
+			// Switching away pauses sampling, clears the topic throughput
+			// ring and moves the old tab's message window to its private
+			// disk cache so background tabs do not retain payloads in RAM.
 			s.pauseTopicViz(old.ID, old.ProfileID, old.Topic)
+			s.suspendTopicTabMemory(prev)
 		}
 	}
 	if tab, ok := s.TabByID(tabID); ok && tab.ProfileID != "" {
@@ -1195,8 +1219,11 @@ func (s *AppState) SelectTab(c *ui.Context, tabID string) {
 			s.touchTabUse(tabID)
 		}
 		s.TouchProfileMemory(tab.ProfileID)
-		if tab.Kind == TabTopic && targetTracked && targetTier != MemoryActive {
-			s.rehydrateTabMessages(c, tabID)
+		if tab.Kind == TabTopic {
+			s.hydrateTopicTabMemory(tabID)
+			if targetTracked && targetTier != MemoryActive {
+				s.rehydrateTabMessages(c, tabID)
+			}
 		}
 	}
 }
@@ -2117,12 +2144,12 @@ func (s *AppState) ensureSingletonTab(kind, profileID, id, title string) (string
 		if len(kept) != len(tabs) {
 			s.Tabs.Set(kept)
 		}
-		s.ActiveTabID.Set(existingID)
+		s.setActiveTabCell(existingID)
 		return existingID, false
 	}
 	tab := WorkspaceTab{ID: id, Kind: kind, Title: title, ProfileID: profileID}
 	s.Tabs.Set(append(kept, tab))
-	s.ActiveTabID.Set(id)
+	s.setActiveTabCell(id)
 	return id, true
 }
 
@@ -2177,7 +2204,7 @@ func (s *AppState) OpenTopicTabFor(c *ui.Context, profileID, topic string) {
 	id := "topic:" + p.ID + ":" + topic
 	for _, t := range s.Tabs.Peek() {
 		if t.ID == id {
-			s.ActiveTabID.Set(id)
+			s.setActiveTabCell(id)
 			s.touchTabUse(id)
 			return
 		}
@@ -2231,7 +2258,7 @@ func (s *AppState) OpenTopicTabFor(c *ui.Context, profileID, topic string) {
 	}
 	tab := WorkspaceTab{ID: id, Kind: TabTopic, Title: "Topic · " + topic, Topic: topic, ProfileID: p.ID}
 	s.Tabs.Set(append(kept, tab))
-	s.ActiveTabID.Set(id)
+	s.setActiveTabCell(id)
 	s.touchTabUse(id)
 	if len(evictedTopics) > 0 && c != nil {
 		c.AddToast(ui.Toast{
@@ -2375,14 +2402,12 @@ func (s *AppState) CloseTab(tabID string) {
 	s.Tabs.Set(next)
 	if s.ActiveTabID.Peek() == tabID {
 		nextID := ""
-		if len(next) == 0 {
-			s.ActiveTabID.Set("")
-		} else if idx < len(next) {
-			nextID = next[idx].ID
-			s.ActiveTabID.Set(nextID)
-		} else {
-			nextID = next[len(next)-1].ID
-			s.ActiveTabID.Set(nextID)
+		if len(next) > 0 {
+			if idx < len(next) {
+				nextID = next[idx].ID
+			} else {
+				nextID = next[len(next)-1].ID
+			}
 		}
 		if nextID != "" {
 			if t, ok := s.TabByID(nextID); ok && t.ProfileID != "" && t.ProfileID != s.ActiveProfileID.Peek() {
@@ -2391,6 +2416,7 @@ func (s *AppState) CloseTab(tabID string) {
 				}
 			}
 		}
+		s.setActiveTabCell(nextID)
 	}
 }
 
@@ -2403,9 +2429,9 @@ func (s *AppState) ensureActiveTab() {
 		}
 	}
 	if len(tabs) == 0 {
-		s.ActiveTabID.Set("")
+		s.setActiveTabCell("")
 	} else {
-		s.ActiveTabID.Set(tabs[0].ID)
+		s.setActiveTabCell(tabs[0].ID)
 	}
 }
 
@@ -2572,6 +2598,7 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 				BytePerSec: float64(sum.ScannedBytes) / elapsed,
 			})
 			d.TailReceived.Set(0)
+			s.closeTopicDiskCache(d)
 			setTopicMessagesKnown(d, msgs, msgsBytes)
 			if sum.Canceled {
 				s.Debugf("fetch", tr("拉取已取消 %s：已扫描 %d 条，保留 %d 条"), tab.Topic, sum.Scanned, sum.Kept)
@@ -2688,8 +2715,10 @@ func containsMessageKey(msgs []kafka.MessageRecord, key string) bool {
 // into d.Messages, keeping only the newest records within the left "条数"
 // limit. Fetch results from the background poller are coalesced and flushed
 // to the UI thread at most every tailFlushInterval, so high-throughput topics
-// cannot flood the event loop or grow the message list without bound. No
-// consumer group is joined and no offset is committed.
+// cannot flood the event loop or grow the message list without bound. The full
+// logical window is written to the tab's private disk cache; RAM keeps only
+// the newest hot slice (MaxTailMemoryBytes), and closing the tab deletes the
+// cache file. No consumer group is joined and no offset is committed.
 func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	tab, ok := s.TabByID(tabID)
 	if !ok {
@@ -2738,16 +2767,26 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	d.Fetched.Set(true)
 	d.TailReceived.Set(0)
 	s.MemoryScheduler().Pin(p.ID, MemoryPinTailPrefix+tabID)
+
 	// Start each live session from a clean, bounded live view instead of
-	// mixing a previous snapshot with the live stream.
+	// mixing a previous snapshot with the live stream. The disk cache holds
+	// the complete logical window; the in-memory window only keeps the newest
+	// hot slice. If the cache cannot be created, fall back to the bounded
+	// in-memory window rather than dropping data.
+	cache := s.prepareTopicTailCache(tab, d, limit, int64(MaxTailRetainedBytes))
+	hotMaxBytes := MaxTailRetainedBytes
+	if cache != nil {
+		hotMaxBytes = MaxTailMemoryBytes
+	}
 	setTopicMessagesKnown(d, []kafka.MessageRecord{}, 0)
 	d.SelectedKey.Set("")
 	s.Debugf("tail", tr("开始实时消费 %s（分区=%d，保留最近 %d 条）"), tab.Topic, req.Partition, limit)
 
 	// The window is mutated only inside posted UI callbacks below; it keeps
-	// the newest records that fit both the count limit and the byte budget
+	// the newest records that fit both the count limit and the hot byte budget
 	// without copying the whole slice on every flush.
-	win := newMessageWindow(limit, MaxTailRetainedBytes)
+	win := newMessageWindow(limit, hotMaxBytes)
+	d.tailWin = win
 
 	go func() {
 		defer cancel()
@@ -2833,19 +2872,84 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 			}
 			lastSampleAt, lastSampleMsgs, lastSampleBytes = nowMs, total, totalBytes
 			sample := kafka.SamplePoint{AtMs: nowMs, MsgPerSec: msgPerSec, BytePerSec: bytePerSec}
+
+			var seqStart, seqEnd int64
+			cacheErr := false
+			if cache != nil {
+				var aerr error
+				seqStart, seqEnd, aerr = cache.Append(batch)
+				if aerr != nil {
+					cacheErr = true
+					seqStart, seqEnd = 0, 0
+					if s.Debug != nil {
+						s.Debug.LogfQuiet("memory", "写入消息磁盘缓存失败（%s）：%v", tabID, aerr)
+					}
+				}
+			}
+			var cacheCount int
+			var cacheBytes int64
+			if cache != nil && !cacheErr {
+				cacheCount, cacheBytes = cache.Stats()
+			}
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
 				}
-				win.add(batch)
-				msgs := win.snapshot()
-				setTopicMessagesKnown(d, msgs, int64(win.bytes))
+				active := s.ActiveTabID.Peek() == tab.ID
+				if cacheErr {
+					// Keep the full memory-bounded window if the disk write
+					// failed; never silently drop records because of an I/O
+					// error.
+					if win.maxBytes < MaxTailRetainedBytes {
+						win.maxBytes = MaxTailRetainedBytes
+						d.cacheFull = false
+					}
+				}
+				applyBatch := true
+				skip := int64(0)
+				if seqEnd > seqStart {
+					if d.tailCacheApplied >= seqEnd {
+						applyBatch = false
+					} else if d.tailCacheApplied > seqStart {
+						skip = d.tailCacheApplied - seqStart
+					}
+					d.tailCacheApplied = seqEnd
+				}
+				if applyBatch {
+					add := batch
+					if skip > 0 {
+						if skip >= int64(len(batch)) {
+							add = nil
+						} else {
+							add = batch[skip:]
+						}
+					}
+					if active || cacheErr {
+						if len(add) > 0 {
+							win.add(add)
+							msgs := win.snapshot()
+							setTopicMessagesKnown(d, msgs, int64(win.bytes))
+						}
+					} else {
+						// Background tail tabs keep only the disk cache; clear
+						// their hot window until the user switches back.
+						win.reset()
+						setTopicMessagesKnown(d, nil, 0)
+					}
+				}
+				if cache != nil && !cacheErr {
+					updateTopicCacheSignals(d, cacheCount, cacheBytes)
+				} else {
+					updateTopicCacheSignals(d, 0, 0)
+				}
 				d.TailReceived.Set(total)
 				s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, sample)
-				if len(msgs) > 0 {
-					key := d.SelectedKey.Peek()
-					if key == "" || !containsMessageKey(msgs, key) {
-						d.SelectedKey.Set(MessageKey(msgs[len(msgs)-1]))
+				if active {
+					if msgs := d.Messages.Peek(); len(msgs) > 0 {
+						key := d.SelectedKey.Peek()
+						if key == "" || !containsMessageKey(msgs, key) {
+							d.SelectedKey.Set(MessageKey(msgs[len(msgs)-1]))
+						}
 					}
 				}
 			})
@@ -2876,6 +2980,12 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 				received += len(ev.batch)
 				for _, m := range ev.batch {
 					totalBytes += int64(len(m.Key) + len(m.Value))
+				}
+				// Flush early under high throughput so the temporary pending
+				// window never grows far beyond the hot memory budget before
+				// its records move to disk.
+				if pending.bytes >= MaxTailMemoryBytes {
+					flush()
 				}
 			case <-ticker.C:
 				flush()
@@ -3527,12 +3637,12 @@ func (s *AppState) closeTabsAround(tabID string, left bool) {
 	}
 	s.Tabs.Set(kept)
 	if closing[s.ActiveTabID.Peek()] {
-		s.ActiveTabID.Set(tabID)
 		if t, ok := s.TabByID(tabID); ok && t.ProfileID != "" && t.ProfileID != s.ActiveProfileID.Peek() {
 			if _, ok := s.connectedProfile(t.ProfileID); ok {
 				s.SetActiveProfile(nil, t.ProfileID)
 			}
 		}
+		s.setActiveTabCell(tabID)
 	}
 }
 

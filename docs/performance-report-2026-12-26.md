@@ -67,6 +67,8 @@
 
 ## 4. 图标与打包体积
 
+> 以下二进制大小为单文件/图标优化阶段的实测值；随后追加的消息磁盘缓存模块会带来少量代码增量。
+
 图标：`resources/icon.png` 与内嵌 `ui/assets/icon.png` 从 1024×1024 RGBA 改为 512×512 索引色（205 色，8-bit palette + 1-bit alpha，无损压缩级别 9）。
 
 | 项目 | 优化前 | 优化后 | 变化 |
@@ -105,3 +107,17 @@
 
 - 2000 连接满载侧栏的常驻内存估算从约 30.6 MiB 降至约 4.4–9.8 MiB（典型约 7.0 MiB，`inuse_space` 降低约 77%），并且离线连接不再创建任何 `ProfileRuntime`。
 - 图标文件体积降低 94.6%，Linux / Windows / macOS arm64 单文件二进制同步减少约 0.44–0.58 MB；发布产物从多文件安装包/压缩包收敛为每平台仅 1 个自包含可执行文件，包内不再包含 `kafkaduo.icon` / `icon.png` / `kafkaduo.png` 等独立图标文件。
+
+## 7. 消息磁盘缓存与实时消费内存控制（追加优化）
+
+针对“打开多个连接与十来个标签页后内存升至 100–200 MiB、实时消费时继续快速上涨”的问题，新增按标签隔离的私有磁盘消息缓存：
+
+- **非活跃标签页**：切换离开 Topic 标签页时，在 UI 线程把当前消息窗口写入该标签独立的 `cache/messages/<sha256(profileID\0tabID)>.kdc` 文件，然后清空 `Messages` 及其载荷引用；切换回来时从磁盘完整恢复预览窗口并删除缓存文件（预览只保留当前活动标签在内存）。
+- **实时消费**：完整逻辑窗口（条数 + `MaxTailRetainedBytes` 48 MiB 预算）追加到私有缓存文件；UI 内存热窗口上限为 `MaxTailMemoryBytes = 8 MiB`。后台标签继续消费时清空热窗口只写磁盘，切回时从磁盘恢复最新热窗口，并通过单调追加序号去重，避免与排队 UI 回调重复。活动标签摘要显示“较早 N 条（X）已缓存到磁盘”。
+- **隔离与安全**：缓存目录 `0700`、文件 `0600`，文件名仅为 `(profileID, tabID)` SHA-256，不含 Topic/连接明文，每条连接/每个标签独立文件；打开/压缩缓存前先移除旧路径防止符号链接重定向；损坏记录或异常长度被拒绝并删除缓存。关闭标签页、断开连接、锁定应用、备份恢复、标签 LRU 淘汰、WSClock 内存释放与退出程序时立即删除对应文件；启动时清理超过 24 小时的遗留缓存。
+- **内存释放回归**：`TestDiskCacheSpillReleasesHeapForManyTabs` 构造 10 个各 2 MiB 载荷的标签页（共 20 MiB），释放 9 个非活跃标签页（18 MiB）到磁盘后执行 GC，断言堆内存明显下降、9 个缓存文件存在、活动标签消息保留；随后 `CloseMessageCaches` 清理全部缓存。
+- **实时消费回归**：`TestLiveTailSpillsOlderRecordsToDiskAndCleansOnTabClose` 使用 kfake 实时消费 20×512 KiB（约 10 MiB），断言热窗口不超过 `8 MiB + 单条记录`、完整 20 条保留在磁盘、`DiskCacheCount` 为溢出条数；切到其他标签后热窗口清零、后台继续消费 5 条只写入磁盘；切回后恢复最新热窗口且无重复记录；关闭标签后缓存文件立即消失。
+- **预览释放与隔离**：`TestClearInactiveCachesSpillsPreviewAndHydratesOnSelect` 验证「释放内存」将非活跃预览溢出到磁盘并在切回时恢复；`TestTopicTabDiskCacheIsolationAndCleanup` 验证两个连接同名 Topic 的缓存路径/内容完全隔离、关闭一个标签不会删除其他标签缓存、锁定应用后无残留。
+- **UI 提示**：`TestLiveTailSummaryShowsDiskCacheHint` 验证活动实时消费摘要显示磁盘缓存条数与字节数。
+
+预期效果：打开 N 个标签页时仅活动标签的预览窗口在内存（其余在磁盘），实时消费每个活动标签热数据上限从 48 MiB 降到约 8 MiB，后台实时消费标签不保留热内存；磁盘数据在关闭标签后立即清理。

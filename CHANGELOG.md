@@ -7,8 +7,11 @@ English release notes come first, followed by the Chinese version. This file onl
 
 ### English
 
-#### Performance and memory
+#### Performance, memory and disk cache
 - **Lazy per-profile runtime allocation**: rendering sidebar rows for saved offline connections no longer materializes a full `ProfileRuntime` (Topics/Groups/health, ksqlDB, ACL, LogDirs, reassign signals) per connection; runtimes are created on demand when a connection is connected or a profile-specific view first needs runtime data. In the 2000-connection sidebar cap test, pprof `inuse_space` dropped from 31,312.96 kB to ~7.1 MB (a representative sample, about -77%), steady frame time improved from ~10.1 µs to ~6–9 µs, and idle runtime allocations fell from 2000 to 0.
+- **Per-tab disk message cache**: switching away from a Topic tab moves its message window into a private per-tab cache file and releases heap references; the window is restored when the tab becomes active again (preview caches are removed after restore). Live tails append the complete logical window (count + 48 MiB budget) to the cache while RAM keeps only the newest 8 MiB hot slice; background tail tabs keep zero hot records and switching back restores the newest slice with sequence-based de-duplication. The active tail summary reports older records cached on disk.
+- **Isolation and cleanup**: cache files live in `cache/messages/` with `0700` directory / `0600` file permissions and opaque SHA-256 filenames from `(profileID, tabID)`, so connections and tabs never share files. Files are deleted immediately on tab close, disconnect, app lock, backup restore, LRU eviction, memory-scheduler release and app quit; stale caches older than 24 hours are cleaned at startup. Corrupt/truncated cache records are rejected safely.
+- **Tests and report**: added `state/message_cache_test.go` (round-trip, permissions, count/byte bounds, compaction, corrupt data rejection, cross-connection isolation, preview release, real kfake live-tail spill/restore/cleanup, heap release across 10 tabs) and `ui/disk_cache_view_test.go`; appended results to `docs/performance-report-2026-12-26.md`.
 - **Performance report**: state filter/window benchmarks were re-run and documented with before/after memory, render timing, icon and binary-size measurements in `docs/performance-report-2026-12-26.md`.
 
 #### Packaging, icon size and single-binary downloads
@@ -19,8 +22,11 @@ English release notes come first, followed by the Chinese version. This file onl
 
 ### 中文
 
-#### 性能与内存
+#### 性能、内存与磁盘缓存
 - **按需创建 Profile 运行时**：渲染已保存离线连接的侧栏行时，不再为每个连接预分配完整的 `ProfileRuntime`（Topics/消费组/健康、ksqlDB、ACL、LogDirs、重分配信号）；仅在连接建立或对应视图首次需要运行时数据时惰性创建。在 2000 连接侧栏上限测试中，pprof `inuse_space` 从 31,312.96 kB 降至典型约 7.1 MB（代表性样本，约 -77%），稳定帧耗时从约 10.1 µs 改善至约 6–9 µs，离线连接运行时分配从 2000 个降至 0 个。
+- **按标签隔离的消息磁盘缓存**：切换离开 Topic 标签页时，将其消息窗口写入该标签独立的私有缓存文件并释放堆引用；切回时恢复窗口（预览恢复后删除缓存文件）。实时消费将完整逻辑窗口（条数 + 48 MiB 预算）追加到缓存，内存仅保留最新 8 MiB 热窗口；后台消费标签不保留热记录，切回时恢复最新热窗口并用单调追加序号去重。活动实时消费摘要会提示较早记录已缓存到磁盘。
+- **隔离与及时清理**：缓存位于 `cache/messages/`，目录 `0700`、文件 `0600`，文件名是 `(profileID, tabID)` 的 SHA-256，跨连接、跨标签完全隔离；关闭标签页、断开连接、锁定应用、备份恢复、LRU 淘汰、内存调度释放与退出程序时立即删除，启动时清理超过 24 小时的遗留文件；损坏或异常长度的缓存记录会被安全拒绝。
+- **测试与报告**：新增 `state/message_cache_test.go`（往返、权限、条数/字节限额、压缩、损坏拒绝、跨连接隔离、预览释放、真实 kfake 实时消费溢出/恢复/清理、10 标签堆内存释放）与 `ui/disk_cache_view_test.go`；结果追加到 `docs/performance-report-2026-12-26.md`。
 - **性能报告**：重新执行状态层过滤/消息窗口基准，并将内存、渲染耗时、图标与二进制体积的前后对比记录在 `docs/performance-report-2026-12-26.md`。
 
 #### 打包、图标体积与单文件下载

@@ -38,6 +38,7 @@ func main() {
 	mygo.Theme.SetSource(uiapp.ThemeSourceFor(prefs.Theme))
 	mygo.Updater.SetPrereleases(prefs.EffectiveUpdateChannel() == update.ChannelPrerelease)
 
+	mygo.App.OnQuit(st.CloseMessageCaches)
 	mygo.App.WhenReady(func() {
 		if runtime.GOOS == "darwin" {
 			// Inject settings into the macOS system menu bar (KafkaDuo ▸ 设置…).

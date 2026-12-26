@@ -87,6 +87,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 - `connections.json` — 连接配置，不包含密码。
 - `credentials.json`（Unix 为 `0600`，Windows 使用 DPAPI 加密）— SASL 密码、`sasl.jaas.config`、ksqlDB 密码、应用锁哈希与备份密钥。
 - `preferences.json`、`lag_snapshots.json`、`ksqldb_history.json`、`backups/`。
+- `cache/messages/` — 私有消息磁盘缓存（目录 `0700`、文件 `0600`）。非活跃 Topic 标签页的消息窗口与实时消费超过内存热窗口的较早记录会写入该目录；文件名是 `(profileID, tabID)` 的不可逆哈希，各连接完全隔离。关闭标签页、断开连接、锁定应用、淘汰缓存或退出程序时立即删除对应文件，启动时清理超过 24 小时的遗留文件。
 
 备份可使用你自己持有的密钥加密；密钥丢失后无法恢复加密备份。
 

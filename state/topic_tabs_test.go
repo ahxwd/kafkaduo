@@ -8,6 +8,7 @@ package state
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"mygo-kafkatool/kafka"
@@ -83,8 +84,15 @@ func TestTopicTabsPerConnectionLimitAndLRU(t *testing.T) {
 	// Opening t6 beyond the default cap of five evicts the oldest tab t1 and
 	// releases its cached messages.
 	old := st.topicData["topic:"+p.ID+":t1"]
-	if old == nil || len(old.Messages.Peek()) == 0 {
-		t.Fatal("t1 should have cached messages before eviction")
+	if old == nil || old.diskCache == nil {
+		t.Fatal("t1 should have spilled its cached messages to disk before eviction")
+	}
+	oldCachePath := old.diskCache.Path()
+	if _, err := os.Stat(oldCachePath); err != nil {
+		t.Fatalf("t1 disk cache missing before eviction: %v", err)
+	}
+	if got := len(old.Messages.Peek()); got != 0 {
+		t.Fatalf("inactive t1 still retained %d messages in memory", got)
 	}
 	st.OpenTopicTab(nil, "t6")
 	if got := topicTabIDs(st.Tabs.Peek()); fmt.Sprint(got) != "[t2 t3 t4 t5 t6]" {
@@ -92,6 +100,9 @@ func TestTopicTabsPerConnectionLimitAndLRU(t *testing.T) {
 	}
 	if _, ok := st.topicData["topic:"+p.ID+":t1"]; ok {
 		t.Error("evicted t1 tab data still cached")
+	}
+	if _, err := os.Stat(oldCachePath); !os.IsNotExist(err) {
+		t.Errorf("evicted t1 disk cache was not cleaned up: %v", err)
 	}
 	if old := old.Messages.Peek(); len(old) != 0 {
 		t.Errorf("evicted t1 messages not released: %d", len(old))

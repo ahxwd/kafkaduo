@@ -162,6 +162,10 @@ func (s *AppState) rehydrateProfileMemory(c *ui.Context, id string) {
 			continue
 		}
 		switch t.Kind {
+		case TabTopic:
+			if t.ID == s.ActiveTabID.Peek() {
+				s.hydrateTopicTabMemory(t.ID)
+			}
 		case TabLogDirs:
 			if rt.LogDirs != nil && rt.LogDirs.Snapshot.Peek() == nil && !rt.LogDirs.Loading.Peek() {
 				s.LoadLogDirsFor(c, id)
@@ -177,9 +181,10 @@ func (s *AppState) rehydrateProfileMemory(c *ui.Context, id string) {
 	s.Debugf("memory", tr("连接 %s 重新水合（%s → active）"), id, was.String())
 }
 
-// rehydrateTabMessages refetches the preview window of a topic tab that was
-// released while its connection was Cold or Evicted and the user switched
-// back to it.
+// rehydrateTabMessages restores the message window of a topic tab that was
+// moved to its private disk cache while its connection was Cold or Evicted
+// and the user switched back to it. If no cache exists it falls back to a
+// fresh preview fetch as before.
 func (s *AppState) rehydrateTabMessages(c *ui.Context, tabID string) {
 	if s == nil || c == nil {
 		return
@@ -192,7 +197,13 @@ func (s *AppState) rehydrateTabMessages(c *ui.Context, tabID string) {
 	if !ok || d == nil {
 		return
 	}
-	if !d.Fetched.Peek() || len(d.Messages.Peek()) > 0 || d.Loading.Peek() || d.ScanRunning.Peek() || d.TailRunning.Peek() {
+	if len(d.Messages.Peek()) > 0 || d.Loading.Peek() || d.ScanRunning.Peek() || d.TailRunning.Peek() {
+		return
+	}
+	if s.hydrateTopicMessagesFromDisk(tabID) {
+		return
+	}
+	if !d.Fetched.Peek() {
 		return
 	}
 	if s.ConnStateOf(tab.ProfileID).Status != StatusConnected {
@@ -262,8 +273,11 @@ func (s *AppState) applyMemoryEviction(ev MemoryEviction) int64 {
 			if len(msgs) == 0 {
 				continue
 			}
-			released += topicRetainedBytes(d)
-			setTopicMessagesKnown(d, nil, 0)
+			if spilled := s.spillTopicMessagesToDisk(t.ID, d); spilled > 0 {
+				released += spilled
+			} else {
+				continue
+			}
 			d.SelectedKey.Set("")
 		}
 		return released
@@ -284,10 +298,8 @@ func (s *AppState) releaseIdleProfileCaches(id string) int64 {
 		}
 		if t.ID != s.ActiveTabID.Peek() {
 			if msgs := d.Messages.Peek(); len(msgs) > 0 {
-				released += topicRetainedBytes(d)
-				setTopicMessagesKnown(d, nil, 0)
+				released += s.spillTopicMessagesToDisk(t.ID, d)
 			}
-			d.SelectedKey.Set("")
 		}
 		if d.ScanSummary != nil && d.ScanSummary.Peek() != nil {
 			released += 512
