@@ -23,9 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
-  <script src="/assets/js/theme.js?v=0.1.7b"></script>
-  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
+  <script src="/assets/js/theme.js?v=0.1.8"></script>
+  <script src="/assets/js/main.js?v=0.1.8" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -35,8 +35,8 @@
   "inLanguage": "zh-CN",
   "url": "https://kafkaduo.pages.dev/zh/docs",
   "mainEntityOfPage": "https://kafkaduo.pages.dev/zh/docs",
-  "datePublished": "2026-12-24",
-  "dateModified": "2026-12-24",
+  "datePublished": "2026-12-26",
+  "dateModified": "2026-12-26",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/zh-CN/01-overview.png",
   "author": {
     "@type": "Organization",
@@ -92,11 +92,11 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container">
-        <span class="eyebrow">使用文档 · v0.1.7</span>
+        <span class="eyebrow">使用文档 · v0.1.8</span>
         <h1>KafkaDuo 使用指南</h1>
         <div class="doc-hero-lead"><p>本指南配合界面截图，按日常使用顺序介绍 KafkaDuo 的主要功能：从创建第一个连接，到查看集群健康、浏览与发送消息、管理消费组积压，再到批量连接治理、ksqlDB、ACL、设置与备份恢复。功能清单与实现细节见 <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md">README</a> 与 <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>。</p>
 <blockquote class="doc-callout">
-<p>截图取自 v0.1.7（2026-12-24）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a> 提供同样内容的在线版本。</p>
+<p>截图取自 v0.1.8（2026-12-26）连接本地 Kafka 集群的示例数据（macOS 浅色主题，1440×900），共 10 张中英文对照截图，完整覆盖连接配置、集群概览、健康检查、Topic、消息、消费组、治理、设置、LogDirs 分析与副本重分配；官网独立文档页 <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a> 提供同样内容的在线版本。</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -117,7 +117,7 @@
           <a href="/docs">English docs</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">Markdown 原文</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">测试报告</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.8.md" target="_blank" rel="noopener noreferrer">测试报告</a>
         </div>
       </aside>
       <article class="doc-content">
@@ -127,11 +127,11 @@
 <li><strong>合并顶栏</strong>：侧栏动作（新建连接、收起 / 展开侧栏）、标签栏与原生窗口控制按钮合并到最顶部同一行——macOS 左侧预留红黄绿安全区，Windows / Linux 在右侧预留窗口控制按钮并在最左侧放置侧栏动作。仅顶栏空白区域可拖动窗口，标签、按钮与输入框会阻止拖动。</li>
 <li><strong>可停靠侧边栏</strong>：可在设置中切换停靠左侧或右侧（默认左侧）。顶部为连接搜索框（名称 / 地址 / client.id）与连接计数行——「全部展开 / 全部收起」「治理」按钮与 <code>⇅</code> 排序菜单（默认 / 名称升序 / 名称降序 / 连接优先）——下方是连接树；树底部有内联的「＋ 新建文件夹」入口（输入名称回车保存，Esc 取消；侧边栏收起时隐藏并取消未完成的输入）。每个连接压缩为单行节点：展开箭头、单一状态点（已连接统一绿色，不再随环境变红；连接中 / 失败 / 未连接保留警告 / 危险 / 灰色，状态栏同步）、名称、环境徽标、只读或红色「可写」徽标、连接中加载指示以及 <code>⋯</code> 菜单；生产环境的红色警戒仍保留在顶部环境警戒边框与环境徽标上；断开状态下双击连接行即可连接，发现方式、安全协议与 client.id 收进悬浮提示。</li>
 <li><strong>连接文件夹</strong>：最多支持 3 层嵌套、全库最多 200 个文件夹与 2000 个连接，旧配置在加载时自动钳制。右键文件夹可重命名、删除、批量连接、一键断开、批量治理或导入导出模板；按住连接行或文件夹行拖到其他文件夹行即可移动（拖到空白区域则移回顶层），删除嵌套文件夹会将其子项提升一级，不会删除连接。右键空白区域可新建连接 / 新建文件夹 / 进入批量连接治理 / 导入或导出连接模板。搜索连接时会自动隐藏无匹配的文件夹并展开包含匹配连接的折叠文件夹。</li>
-<li><strong>工作区</strong>：顶部为 4px 环境警戒线（仅在右侧工作区顶部，生产红色、预发琥珀色、开发强调色，无环境透明），下方是标签栏（集群概览、Topic、消费组、ksqlDB、ACL 权限、批量连接治理、设置）。集群概览 / 消费组 / ksqlDB / ACL 按「连接 + 标签类型」单例去重；Topic 标签按连接支持多标签（默认 5 个，可在设置中配置 1–10，超限关闭最久未使用标签）；标签栏无横向滚动条，标签增多时自动收缩宽度，由用户主动关闭；点击标签会切换到所属连接并在侧边栏展开、定位和高亮对应 Topic、消费组或集群概览行。批量连接治理与设置是工作区内的独立页面（不是模态弹窗），两者互斥打开。</li>
+<li><strong>工作区</strong>：顶部为 4px 环境警戒线（仅在右侧工作区顶部，生产红色、预发琥珀色、开发强调色，无环境透明），下方是标签栏（集群概览、Topic、消费组、ksqlDB、ACL 权限、批量连接治理、设置）。集群概览 / 消费组 / ksqlDB / ACL 按「连接 + 标签类型」单例去重；Topic 标签按连接支持多标签（默认 5 个，可在设置中配置 1–10，超限关闭最久未使用标签）；标签栏无横向滚动条，标签增多时自动收缩宽度，由用户主动关闭；点击标签会切换到所属连接并在侧边栏展开、定位和高亮对应 Topic、消费组或集群概览行；悬停顶部标签会显示标签类型/标题与所属连接、环境、地址、client.id、连接状态及连接 ID。点击侧栏 Topics / 消费组标题会在右侧打开该连接的完整可搜索列表（按连接单例），点击列表项跳转到对应 Topic / 消费组详情并定位侧栏行。批量连接治理与设置是工作区内的独立页面（不是模态弹窗），两者互斥打开。</li>
 <li><strong>内容高度与文案</strong>：概览卡片、分区水位、消费组成员 / 积压 / 快照表与倾斜诊断表均按内容动态计算高度——空态与单行自动收缩到紧凑下限，宽屏概览卡片顶部对齐，长列表封顶（概览 8 行 / 详情 12 行，窗口宽度小于 1180px 时降为 5 / 7 行）并在表内滚动。界面文案只保留「动作 + 状态 + 数字」，原理说明与补充提示收进 Tooltip。</li>
 <li><strong>底部状态栏</strong>：固定在窗口最底部，切换任意标签 / 页面位置不变，打开设置、连接编辑、文件夹、备份恢复、快照等弹窗时也保留在遮罩之上。左侧展示活跃连接状态点、名称、环境徽标与只读状态；中右侧显示进程 RSS / CPU 与「释放」一键内存按钮（窄窗显示 <code>88MB · 12%</code> 短格式）；最右侧固定锚点组按 <code>[全部标签][通知中心 N][设置][锁定]</code> 顺序排列，始终可见、可点击，未设置应用锁时隐藏锁定。</li>
 </ul>
-<p>侧边栏右侧滚动条支持右键快捷菜单：回到顶部 / 底部、定位当前标签、当前连接的集群概览（打开并聚焦标签页）/ Topics / 消费组，以及全部展开 / 收起。每个连接展开后分为「集群（集群概览）」「ksqlDB（对象浏览）」「ACL（ACL 权限）」「Topics」「消费组」几个可独立折叠的分组，分组折叠状态按连接保存。Topics 与消费组分别带有独立搜索框与字母锚点条（≥20 条时显示），过滤关键字按连接保存，过滤关键字生效时对应分组保持展开；点击非当前连接的条目会自动切换连接并打开对应标签页。</p>
+<p>侧边栏右侧滚动条支持右键快捷菜单：回到顶部 / 底部、定位当前标签、当前连接的集群概览（打开并聚焦标签页）/ Topics / 消费组，以及全部展开 / 收起。每个连接展开后分为「集群（集群概览）」「ksqlDB（对象浏览）」「ACL（ACL 权限）」「Topics」「消费组」几个可独立折叠的分组，分组折叠状态按连接保存；连接行支持 Ctrl/Cmd 多选与 Shift 连续范围选择，状态行显示已选数量，可将多选连接批量拖入文件夹或拖回顶层，展开后的子分组子项相对箭头右移缩进；文件夹右上角计数包含嵌套连接并实时刷新。Topics 与消费组分别带有独立搜索框与字母锚点条（≥20 条时显示），过滤关键字按连接保存，过滤关键字生效时对应分组保持展开；点击非当前连接的条目会自动切换连接并打开对应标签页。</p>
 <h2 id="chapter-2">1. 连接 Kafka 集群</h2>
 <figure class="doc-figure"><a href="/assets/img/screenshots/zh-CN/07-connection.png" target="_blank" rel="noopener noreferrer"><img src="/assets/img/screenshots/zh-CN/07-connection.png" alt="连接配置与连通性测试" width="1440" height="900" loading="lazy"></a><figcaption>连接配置与连通性测试</figcaption></figure>
 <p>点击顶栏「新建连接」打开连接配置弹窗。弹窗分为「基础信息」「接入发现方式」「传输与认证」「ksqlDB 集成（可选）」「扩展属性（ExtraProperties）」几个区域；点击遮罩或按 Esc 不会关闭弹窗，已填写的内容会保留。</p>
@@ -148,7 +148,7 @@
 <tr><td>分组（可选）</td><td>默认留空（显示在侧边栏顶层）；可输入新分组名（支持 <code>父/子</code> 路径）或选择「已有分组」中的按钮，保存时自动创建不存在的文件夹并归类</td></tr>
 </tbody></table></div>
 <p>「允许 ExtraProperties 中的 client.id 覆盖显式 ClientID」默认关闭；开启后已启用的扩展属性 <code>client.id</code> 优先。</p>
-<p>删除 Topic 与删除消费组在所有环境（dev / test / staging / prod）下都必须在确认弹窗中手动输入「确认」后才能执行；<code>prod</code> 连接下的其它高危写操作（修改 Topic 配置、增加分区、删除记录、修改消费组 Offset、修改 ACL）需要输入资源名（Topic 名或消费组 ID）确认；只读连接在界面、状态层与 Kafka 操作层同时拦截所有写操作。</p>
+<p>删除 Topic 与空消费组：非生产环境（dev / test / staging）必须在确认弹窗中手动输入「确认」后才能执行；<code>prod</code> 连接必须输入精确资源名（Topic 名或消费组 ID），通用「确认」或错误资源名均无法通过。<code>prod</code> 连接下的其它高危写操作（修改 Topic 配置、增加分区、删除记录、修改消费组 Offset、修改 ACL、执行/取消副本重分配）同样需要输入资源名确认。确认弹窗中的资源名可选中并支持「复制资源名」一键复制粘贴到确认输入框。所有修改/删除操作都绑定打开弹窗时所属的连接，切换激活连接不会误改/误删其它集群的同名 Topic 或消费组。只读连接在界面、状态层与 Kafka 操作层同时拦截所有写操作。</p>
 <h3>接入发现方式</h3>
 <div class="doc-table"><table>
 <thead><tr><th>方式</th><th>参数</th><th>适用场景</th></tr></thead>
@@ -193,7 +193,7 @@
 <p>上图展示存在异常时的健康状态：健康评分 78（警告），「Topic 健康」诊断条显示离线 1、副本不足 3、Leader 倾斜 2，并提供 <code>orders</code>、<code>payments</code>、<code>user-events</code> 三个异常 Topic 捷径；下方 Topics 卡片同步显示「健康筛选」芯片与逐 Topic 异常徽标。</p>
 <h2 id="chapter-4">3. Topic 与分区水位</h2>
 <figure class="doc-figure"><a href="/assets/img/screenshots/zh-CN/02-topic.png" target="_blank" rel="noopener noreferrer"><img src="/assets/img/screenshots/zh-CN/02-topic.png" alt="Topic 分区水位" width="1440" height="900" loading="lazy"></a><figcaption>Topic 分区水位</figcaption></figure>
-<p>在侧边栏展开连接并点击某个 Topic，即可打开 Topic 标签页。顶部显示 Topic 名称、分区数与消息总数，右侧提供「刷新水位」与「删除 Topic」（二次确认，需手动输入「确认」）。</p>
+<p>在侧边栏展开连接并点击某个 Topic，即可打开 Topic 标签页。顶部显示 Topic 名称、分区数与消息总数，右侧提供「刷新水位」与「删除 Topic」（二次确认：非生产环境输入「确认」，生产环境输入 Topic 名称；弹窗中 Topic 名称可选中并支持一键复制；删除始终作用于当前 Topic 标签所属连接）。</p>
 <p>Topic 标签页包含以下视图：</p>
 <ul>
 <li><strong>分区</strong>：分区表展示 Partition、Leader、Replicas、ISR、ISR 健康状态、Start Offset、End Offset 与精确消息数；表头显示分区总数与消息总数（如「共 6 个分区」），并提供「增加分区」（填写新的分区总数，必须大于当前值）、「删除记录…」（按分区或全部分区删除指定 Offset 之前的记录，推进 Log Start Offset）、「倾斜诊断」与「重分配副本…」（打开该 Topic 的副本重分配工作区）四个受控入口。分区表按行数动态计算高度，长列表封顶后表内滚动。</li>
@@ -253,7 +253,7 @@
 <li><strong>分区积压</strong>：逐分区展示 Topic、Partition、Current Offset、Log End Offset、Lag、<code>Lag Δ</code> 与消费成员；数值列统一等宽字体、右对齐并禁止折行，「未提交」以弱化斜体灰字显示。标题右侧的模糊搜索框不区分大小写匹配 Topic、分区号、Current / Log End Offset、Lag、消费成员与错误信息，支持空格分隔多关键字 AND；无匹配时给出提示，切换消费组自动清空。工具栏「保存 Lag 快照 / 查看快照… / 清除快照 / 导出 JSON / 导出 CSV」统一高度与间距。积压表同样按行数动态计算高度，长列表表内滚动。</li>
 <li><strong>导出</strong>：支持 JSON / CSV，包含消费组、State、导出时间（<code>exported_at</code> / <code>exported_at_ms</code>）、合计与逐分区数据，便于外部脚本估算消费完成时间。</li>
 <li><strong>Lag 快照对比与持久化</strong>：点击「保存 Lag 快照」按消费组追加一条历史快照并持久化到 <code>lag_snapshots.json</code>（关闭应用后不清空，重新加载消费组后自动恢复）；保留份数在 设置 → 消费者与 Topics →「Lag 快照保留份数」配置（默认 5，可选 1 / 3 / 5 / 10 / 20，最大 50），超出时自动丢弃最旧快照。表格新增 <code>Lag Δ</code> 列展示与最新基线的差值（<code>Δ = 当前 − 基线</code>，增长 / 下降使用语义色，新分区标记「新增」），上方展示基线保存时间、基线总 Lag、当前总 Lag 与总 Lag Δ；点击「查看快照…」打开「Lag 快照对比」对话框，查看逐分区基线 Lag / 当前 Lag / Lag Δ 与状态（新增分区 / 分区已消失 / 积压增加 / 积压减少 / 持平），并基于保存的多份快照计算统计区间、写入速率、消费速率、净追赶速率与预计追平时间（已无积压 / 无法追平 / 具体时长），列出最近快照历史；可「导出快照 JSON」或「清除快照」。删除消费组或连接会同步清理对应快照。</li>
-<li><strong>删除消费组</strong>：点击名称后的 <code>🗑</code> 删除非活跃的空消费组（存在活跃成员时按钮禁用并提示原因），二次确认并手动输入「确认」后执行并刷新列表（所有环境均需输入「确认」）；<code>prod</code> 的其它高危操作需输入消费组 ID，删除成功后清理该组的 Lag 基线。</li>
+<li><strong>删除消费组</strong>：点击名称后的 <code>🗑</code> 删除非活跃的空消费组（存在活跃成员时按钮禁用并提示原因）；非生产环境需输入「确认」，<code>prod</code> 环境需输入精确消费组 ID（消费组 ID 可选中并支持一键复制）；修改 Offset 在 <code>prod</code> 同样需要输入消费组 ID。删除操作绑定来源连接，切换激活连接不会影响其它集群的同名消费组；删除成功后清理该组的 Lag 基线。</li>
 <li><strong>刷新当前消费组</strong>：点击消费组名称后的 <code>↻</code> 重新加载详情。</li>
 <li><strong>修改 Offset</strong>：点击名称后的 <code>✎</code> 展开修改面板（默认收起，切换消费组自动收起）。可按 Topic（可选分区列表）修改为 <code>Earliest</code> / <code>Latest</code> / 指定 <code>Offset</code> / 指定 <code>Timestamp</code>，或使用「逐分区指定 Offset」为每个分区填写不同目标值，并支持「全部设为 Log End」「全部设为 Current」快捷填充。提交前弹出高风险确认（<code>高风险：将改写已提交位点</code>，逐分区明细与完整说明见 Tooltip），逐分区展示 Current / Log End / Lag / 目标位点（超过 Log End 会标注）；执行后展示成功 / 失败统计与逐分区 <code>旧值 → 新值</code>。</li>
 </ul>
@@ -295,7 +295,7 @@
 <li><strong>消费者与 Topics</strong>：消费组 Lag 高亮阈值、详情页积压监控阈值、Lag 心跳窗口（最近 5 / 10 / 30 分钟）、Lag 快照保留份数（默认 5，最大 50）；创建 Topic 的默认分区数、副本因子、保存周期（<code>retention.ms</code>，默认 168 小时）、压缩方式、清理策略与 <code>min.insync.replicas</code>（留空跟随集群默认）。</li>
 <li><strong>可视化</strong>：监控指标源 URL（可选），支持 <code>{host}</code> / <code>{broker}</code> 占位符按 Broker 抓取，例如 <code>http://{host}:7071/metrics</code> 或 <code>http://127.0.0.1:9100/metrics</code>。</li>
 <li><strong>日志</strong>：调试模式开关、反馈问题（把日志与系统信息打包为 zip 并打开发布页预填 Issue）、日志文件路径与预览、复制日志、导出日志…、清空日志、打开日志目录；调试模式开启时还会显示 CPU 采样、导出内存剖析与导出 Goroutine 剖析按钮（见第 11 节）。</li>
-<li><strong>关于</strong>：当前版本、配置目录、打开配置目录、应用内更新日志与开源许可，以及在线更新（更新通道「稳定版 / 预发布版」、自定义更新源、访问 Token、下载镜像、自动检查更新与检查更新；发现新版本后可在客户端内直接下载并覆盖安装；安装包按官方 SHA-256 校验值验证，仅支持 <code>https://</code> 镜像）。</li>
+<li><strong>关于</strong>：当前版本、配置目录、打开配置目录、应用内更新日志与开源许可，以及在线更新（更新通道「稳定版 / 预发布版」、自定义更新源、访问 Token、下载镜像、自动检查更新与检查更新；发现新版本后可在客户端内直接下载并覆盖安装；安装包按官方 SHA-256 校验值验证，仅支持 <code>https://</code> 镜像；更新包写入私有临时目录，解压拒绝符号链接与路径穿越；访问 Token 仅发送到 HTTPS 更新源并禁止重定向降级）。</li>
 </ul>
 <p>应用锁位于「通用」分类：可设置 / 修改 / 清除应用锁密码（至少 4 个字符，仅保存加盐哈希到 <code>credentials.json</code>），选择无操作自动锁定时间（1 / 5 / 15 / 30 / 60 分钟或关闭，默认关闭，需先设置密码），或点击「立即锁定」。底部状态栏最右侧带锁图标的锁定按钮可随时手动锁定；锁定后立即关闭设置与治理页、断开全部连接、清空标签页 / 运行时数据 / 消费组 Lag 快照，只显示锁屏界面，输入正确密码或按 Enter（支持的设备可使用 Touch ID / Windows Hello）解锁。</p>
 <h2 id="chapter-11">10. 备份、恢复与凭据安全</h2>
@@ -352,7 +352,7 @@
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">使用指南 Markdown</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">README</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">更新日志</a>
-          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">测试报告</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.8.md" target="_blank" rel="noopener noreferrer">测试报告</a>
         </div>
       </article>
     </div>
@@ -368,7 +368,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 构建的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo。</p>
           <div class="footer-badges">
-            <span>v0.1.7</span>
+            <span>v0.1.8</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

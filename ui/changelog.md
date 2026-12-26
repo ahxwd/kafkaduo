@@ -3,77 +3,36 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
-## v0.1.7 (2026-12-24)
+## v0.1.8 (2026-12-26)
 
 ### English
 
-#### Sidebar usability update (2026-12-26)
-- **Multi-select and batch drag**: connection rows support Ctrl/Cmd-click toggling and Shift-click range selection with a live selected-count indicator; dragging any selected row moves every selected profile into a folder (or back to the top level) in one atomic `connections.json` update. Folder top-right counts now reactively include all nested descendant connections.
-- **Full Topics / consumer-group lists**: clicking a connection's sidebar Topics or consumer-group header opens a searchable right-hand list bound to that explicit connection; clicking a row jumps to the matching Topic detail tab or consumer-group detail tab and locates its sidebar row. List tabs are per-connection singletons and never resolve the target via whichever connection is currently active.
-- **Top-tab hover details and section indentation**: hovering a top tab shows its type/title plus owning connection/cluster name (disambiguated when needed), environment, address, client.id, connection status and connection ID. Expanded Topics / consumer-group / cluster / ksqlDB / ACL rows are indented right of their section chevron, keeping hierarchy clear while retaining nested-folder depth indent.
-- **Multi-cluster verification**: automated black-box and state tests connect two clusters with same-named Topics and consumer groups and verify the new lists, row jumps and multi-select folder drags stay bound to their own clusters, preserving sessions, runtimes and broker data.
+#### Sidebar workflows and resource navigation
+- **Multi-select and batch folder drag**: connection rows support Ctrl/Cmd-click toggling and Shift-click selection of a visible contiguous range, with a live selected-count indicator in the sidebar status line. Dragging any selected row moves every selected profile into a folder (or back to the top level) in one atomic `connections.json` update; folder top-right counts reactively include all nested descendant connections.
+- **Full Topics and consumer-group lists**: clicking a connection's sidebar Topics or consumer-group header opens a searchable right-hand list bound to that explicit connection. Clicking a list row jumps to the matching Topic detail tab or consumer-group detail tab and locates its sidebar row. List tabs are per-connection singletons and show a loading hint on first load.
+- **Top-tab hover details and clearer hierarchy**: hovering a top tab shows its type/title plus owning connection/cluster name (disambiguated when needed), environment, address, `client.id`, connection status and connection ID. Expanded Topics / consumer-group / cluster / ksqlDB / ACL rows are indented right of their section chevron while retaining nested-folder depth indentation.
+- **Explicit profile-bound navigation**: cluster overview, Topic, consumer-group, ksqlDB and ACL tab open helpers now all accept an explicit profile ID (`Open*For`), and sidebar rows / resource lists use them so navigating from one connection never resolves whichever connection happens to be active.
 
+#### Review fixes and multi-cluster isolation
+- **Review pass fixes**: fixed sidebar resource rows that still opened tabs via the active connection after switching, added explicit profile APIs for overview / ksqlDB / ACL navigation, removed redundant ACL reloads when bindings are already loaded, and added clear loading/empty feedback in the all-Topics and all-groups lists.
+- **Multi-cluster verification**: automated black-box and state tests connect two clusters with same-named Topics and consumer groups and verify the new lists, row jumps, explicit navigation helpers and multi-select folder drags remain bound to their own clusters, preserving sessions, runtimes, tabs and broker data.
 
-#### Operations insight (read-only)
-- **Topic / partition health checks**: health snapshots classify every partition as Offline, Under-replicated or Leader-skewed (bounded skew heuristic: ideal leaders per broker plus half again, minimum +1) with per-partition details. The overview health card gains a diagnostic strip with clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomalous-partition expansion; the sidebar Topics group shows an anomaly badge, per-topic badges and a clear-filter action. Healthy clusters and sparse data hide these rows and keep cards compact. Entries open the reassignment workspace with the topic context.
-- **Broker Controller marker**: the overview Brokers table marks the Controller with a compact pill. Controller baselines are kept per connection; a change observed during refresh or reconnect posts a short notification-center entry once per change (the first observation only seeds the baseline).
-- **LogDirs analysis**: the overview disk card stays a dynamic-height summary (capped directory rows, a "View all directories" drill-down entry and a partial-failure warning). The new standalone LogDirs tab filters by Broker, searches directory paths case-insensitively, sorts by usage / log size / partition count / Broker (unknown usage always last, stable Broker-then-path tie-break), caps and scrolls the table at the detail row limit, keeps healthy brokers' directories when some DescribeLogDirs shards fail, and shows clear notices for unsupported old brokers. Unknown capacity renders a dash placeholder instead of "0 B", and a failed refresh stays visible above the retained stale directories.
-
-#### Partition reassignment workspace (high-risk writes)
-- **Distribution matrix and preview**: a dedicated per-connection tab opens from the Topic partitions pane, the sidebar Topic context menu and the overview health strip / inline anomaly detail. Pick a Topic, toggle target replicas per Broker cell (Leader / replica / `+` markers), and review a validated preview: replication factor must stay fixed, and duplicates / unknown brokers / empty targets / in-flight partitions are rejected with inline errors; "Reset draft" clears local changes.
-- **Guards, progress and cancellation**: executing and cancelling both open a confirmation dialog summarizing the affected partitions. Read-only profiles disable execution and cancellation in the UI and are rejected again by the state layer and the kafka `GuardWrite` layer; `prod` profiles require typing the Topic name (`RequiresTypedConfirm` includes reassignment). After submission the workspace polls in-flight reassignments every second, shows per-partition adding / removing progress and offers confirmed cancellation. In-flight requests lock the Topic context, matrix and selector; closing the tab, resetting the connection or WSClock eviction discards late callbacks by operation generation and stops polling. Drafts, previews, filters and progress stay isolated per connection.
-
-#### Workspace tabs, sidebar navigation and theme fixes
-- **Multiple Topic tabs**: each connection can keep multiple Topic detail tabs open — default 5 per connection, configurable 1–10 in Settings; opening another past the cap evicts the least recently used Topic tab and releases its cached messages, while duplicate clicks focus the existing tab. Consumer groups, overview, ksqlDB, ACL, reassignment and LogDirs tabs stay singleton per connection.
-- **Sidebar locate and scrollbar shortcuts**: clicking a workspace tab (or switching via All tabs) switches to its connection, expands collapsed folders/sections and search filters, scrolls the matching Topic, consumer-group or cluster-overview row into view and highlights it; stale locate requests are consumed once and never replayed after sidebar rebuilds. Right-clicking the sidebar scrollbar opens shortcuts for top/bottom, reveal active tab, current connection (cluster overview opens and focuses its tab, Topics, consumer groups), and expand/collapse all, while row and blank-area context menus and scrollbar dragging stay unchanged.
-- **Tab strip and contrast fixes**: the top tab strip has no horizontal scrollbar; tabs cap at 220 DIP and shrink down to 56 with close buttons visible so users close tabs manually; the All tabs search dialog fits above the status bar and its list scrolls when dozens of tabs are open. Segmented controls use an accent-filled selected segment over a tinted track in every theme; primary buttons keep their accent fill while secondary buttons keep a raised face (Save changes / Fetch messages / Send in Topic view share the same secondary style as Live tail). Sidebar connect dots are uniformly green after connecting; every writable connection shows a red Writable pill.
-#### Security, performance & multi-cluster isolation
-- **Update/transport/export hardening**: update downloads now use a private staging directory and unpredictable atomic temp files; update archive extraction rejects symlink/path traversal in ZIP/TAR; update tokens are sent only to exact HTTPS update hosts with redirect downgrade protection; ksqlDB clients reject cross-origin redirects and embedded URL credentials; exported message/detail/snapshot files use `0600` permissions and feedback bundles use private temp directories.
-- **Per-cluster client reuse**: connecting a cluster now performs one Kafka handshake and reuses the per-profile session client for metadata/admin operations (with direct fresh metadata reads after topology changes), while previews keep exclusive fetch access; failed reconnects and discarded results close retired clients instead of leaking sockets/goroutines.
-- **Memory & UI responsiveness**: WSClock scheduling is linear in connection count, visualization byte counts are cached per cluster, footprint collection is single-pass, per-tab message byte estimates are cached (live tail reuses its window byte count), Prometheus history keeps only rate-relevant counters, and health classification avoids copying replica slices for healthy partitions.
-- **Multi-cluster mutation isolation**: Topic/group/ACL modify/delete operations are bound to the explicit source connection and destructive dialogs capture the origin profile, so switching the active connection cannot affect same-named resources on another cluster. Production deletion of a Topic or empty consumer group requires the exact resource name; confirmation dialogs show selectable resource names with one-click copy. Automated coverage includes 2/5/10/100 clusters with same-named Topics and consumer groups, stale-dialog switching and read-only target guards.
-
-#### UI, fixes and quality
-- **Typography and spacing tokens**: views now use five semantic font sizes and 4-point spacing tokens, with a guard test rejecting raw font sizes and numeric gaps; collapsible cards use a compact 22px chevron and tight padding, removing blank areas and duplicate collapse hints. Overview, partition, consumer-group and governance cards keep content-driven heights.
-- **Message detail and sidebar**: the message detail pane removes the duplicate "resend to original partition" action, keeps "Clone to send", and saves each section's full content from a single "Save as..." action beside Copy. Sidebar Topics and consumer-group letter anchors use a registered anchor table so jumps still work after lists refresh and rebuild rows, and expanded sections inside nested folders now inherit the connection folder-depth indent instead of drifting left, and each connection row shows a single status dot that is always green once connected regardless of environment (production stays highlighted by its red guard border and badge), and writable connections show a red Writable badge while read-only ones show Read-only.
-- **Windows in-place update**: the update helper is written as a plain-ASCII PowerShell script with all paths passed through environment variables (safe for non-ASCII user names and spaces), waits for the running process, targets the current executable's directory for NSIS `/S /D=...` (validating the exit code), stages portable zips before copying, logs outcomes and relaunches the new executable.
-- **Fixes found in QA**: added the missing English catalog entry for the reassignment preview summary; kept LogDirs refresh errors visible; replaced misleading `0 B` capacity with a dash placeholder; hid the Topics health filter row on healthy clusters; hid stale inline anomaly details when the active filter or a topic refresh removes that topic; locked reassignment context and editing during in-flight requests; discarded late execute / cancel callbacks after tab close or reset.
-- **Docs & website**: the user guide is now bilingual (`docs/guide.en.md` alongside `docs/guide.md`), illustrated with 10 English / Chinese screenshots (adding health checks, LogDirs analysis and partition reassignment to the original 7), and published as standalone website pages at `/docs` and `/zh/docs` with navigation, footer, sitemap, canonical / hreflang, TechArticle JSON-LD and CSP updates. README galleries and links include the new screenshots and docs pages.
-- **Quality**: 246 test cases executed under the QA rules (P0 91 / P1 133 / P2 22); 16 defects fixed with regression tests; multi-cluster isolation automated matrix covering 2/5/10/100 clusters with same-named Topics and consumer groups, stale-dialog switching and read-only target guards; QA rules upgraded to v1.1 with mandatory multi-cluster isolation constraints; `./scripts/qa-gate.sh` (build, vet, mygo vet, tests, race, licenses) passed; 10x2 English / Chinese documentation screenshots were regenerated and website copy, version, JSON-LD and CSP hashes were updated to v0.1.7.
+#### Quality and release
+- **Automated coverage**: 255 test cases (P0 93 / P1 137 / P2 25) pass, including regression tests for sidebar multi-select/batch drag, reactive folder counts, resource lists, tab hover tooltips, child indentation, loading states and dual-cluster isolation; `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
+- **Release assets and site**: `mygo.json` / runtime version updated to 0.1.8; documentation screenshots, bilingual user guides, standalone `/docs` and `/zh/docs` pages, homepage changelog/download copy, JSON-LD, CSP hashes and sitemap refreshed for v0.1.8.
 
 ### 中文
 
-#### 侧栏可用性更新（2026-12-26）
-- **多选与批量拖拽**：连接行支持 Ctrl/Cmd 点击切换选择、Shift 点击选择连续可见范围，并在状态行实时显示「已选 N 个连接」；从任一已选行拖到文件夹（或空白区域）会以一次原子 `connections.json` 写入移动全部已选连接到目标文件夹（或顶层）。文件夹右上角计数改为响应式统计，包含所有嵌套子文件夹中的连接。
-- **全部 Topics / 消费组列表**：点击连接侧栏的 Topics 或消费组标题行，会在右侧打开该显式连接的完整可搜索列表；点击列表项跳转到对应 Topic 详情或消费组详情标签，并定位侧栏对应行。列表标签按连接单例去重，始终绑定来源 ProfileID，不按当前激活连接解析目标。
-- **顶部标签悬浮信息与子项缩进**：鼠标悬停顶部标签显示标签类型/标题、所属连接/集群（同名时带地址消歧）、环境、地址、client.id、连接状态与连接 ID。展开后的 Topics / 消费组 / 集群 / ksqlDB / ACL 子项向右缩进到分组箭头右侧，层级更清晰，同时保留多级文件夹深度缩进。
-- **多集群隔离验证**：新增黑盒与状态层测试，同时连接两个含同名 Topic 与消费组的集群，验证新列表、行跳转与多选拖文件夹始终绑定各自集群，不串扰会话、运行时数据与 Broker 数据。
+#### 侧栏操作与资源导航
+- **多选与批量拖入文件夹**：连接行支持 Ctrl/Cmd 点击切换选择、Shift 点击选择连续可见范围，侧栏状态行实时显示已选数量；从任一已选行拖到文件夹或空白区域，会以一次原子 `connections.json` 写入移动全部已选连接到目标文件夹（或顶层）。文件夹右上角计数改为响应式统计，包含所有嵌套子文件夹中的连接。
+- **完整 Topics / 消费组列表**：点击连接侧栏的 Topics 或消费组标题行，会在右侧打开该显式连接的完整可搜索列表；点击列表项跳转到对应 Topic 详情或消费组详情标签，并定位侧栏对应行。列表标签按连接单例去重，首次加载时显示加载提示而非空白。
+- **顶部标签悬浮信息与子项缩进**：悬停顶部标签显示标签类型/标题、所属连接/集群（同名时带地址消歧）、环境、地址、`client.id`、连接状态与连接 ID。展开后的 Topics / 消费组 / 集群 / ksqlDB / ACL 子项向右缩进到分组箭头右侧，同时保留多级文件夹深度缩进。
+- **全入口显式绑定来源连接**：集群概览、Topic、消费组、ksqlDB 与 ACL 标签打开方法均提供显式 `Open*For(profileID)`，侧栏行与资源列表全部改用显式接口，从某个连接触发导航时不会按当前激活连接解析目标。
 
-#### 运维洞察（只读）
-- **Topic / 分区健康检查**：健康快照将分区分类为离线、副本不足或 Leader 倾斜（倾斜阈值：每 Broker 理想 Leader 数再加一半、至少 +1），并保留逐分区明细。概览健康卡片新增可点击异常计数的诊断条与异常 Topic 捷径；Topics 卡片新增共享异常筛选芯片、过滤后动态高度与行内异常分区展开；侧栏 Topics 分组显示异常徽标、逐 Topic 异常徽标与清除筛选按钮。健康集群与稀疏数据自动隐藏这些行、保持卡片紧凑；入口可带 Topic 上下文打开副本重分配工作区。
-- **Broker Controller 标记**：概览 Brokers 表以紧凑标记显示当前 Controller。每个连接独立记录基线；刷新或重连检测到变更时向通知中心写入一条短提示（首次观测只建立基线，不误报）。
-- **LogDirs 磁盘目录分析**：概览磁盘卡片保持动态高度摘要（目录行封顶、提供「查看全部目录」下钻入口与部分失败警告）。新增独立 LogDirs Tab：按 Broker 过滤、路径大小写不敏感搜索、按使用率 / 日志大小 / 分区数 / Broker 排序（未知使用率始终排最后，主键相同按 Broker→路径稳定兜底），表格按详情上限动态高度并表内滚动；部分 Broker 采集失败时保留健康节点目录，旧版本不支持时给出明确提示。容量未知显示 `-` 占位而非 `0 B`；刷新失败在保留的旧目录表上方显示错误，旧数据可重试。
+#### 审查修复与多集群隔离
+- **代码审查修复**：修复侧栏资源行在切换连接后仍通过激活连接打开标签的问题；补齐概览 / ksqlDB / ACL 的显式 Profile 导航接口；已加载 ACL 时不再重复请求；为全部 Topics / 消费组列表补充首次加载与空态反馈。
+- **多集群隔离验证**：新增黑盒与状态层测试，同时连接两个含同名 Topic 与消费组的集群，验证新列表、行跳转、显式导航接口与多选拖文件夹均绑定各自集群，不串扰会话、运行时数据、标签或 Broker 数据。
 
-#### 分区副本重分配（高危写操作）
-- **分布矩阵与变更预览**：独立按连接隔离的 Tab，可从 Topic 分区面板、侧栏 Topic 右键菜单与概览健康条 / 行内异常明细打开。选择 Topic 后可在 Broker×分区矩阵中切换目标副本（Leader / 副本 / `+` 标记），查看校验后的变更预览：副本因子必须保持不变，重复 Broker、不存在的 Broker、空目标与进行中分区会被明确拒绝并内联提示；「重置草稿」清空本地修改。
-- **护栏、进度与取消**：执行与取消均弹出确认框汇总受影响分区。只读连接在界面禁用执行 / 取消，并由状态层与 kafka `GuardWrite` 再次拦截；`prod` 连接要求输入 Topic 名称确认（`RequiresTypedConfirm` 已包含副本重分配）。提交后每秒轮询进行中的重分配，展示逐分区添加 / 移除进度并提供确认取消。执行 / 取消进行中会锁定 Topic 上下文、矩阵与选择器；关闭 Tab、重置连接或 WSClock 驱逐会按操作代际丢弃迟到回调并停止轮询。草稿、预览、筛选与进度按连接隔离。
-
-#### 工作区标签、侧边栏导航与主题修复
-- **Topic 多标签**：每个连接可同时保留多个 Topic 详情标签——默认每连接 5 个，可在设置中配置为 1–10；超过上限时打开新 Topic 会自动关闭该连接最久未使用的 Topic 标签并释放缓存，重复点击现有 Topic 只聚焦已有标签。消费组、集群概览、ksqlDB、ACL、副本重分配与 LogDirs 标签仍按连接单例。
-- **侧边栏定位与滚动条快捷菜单**：点击顶部标签（或通过「全部标签」切换）会切换到所属连接、展开折叠的文件夹/分组并清理隐藏目标的搜索过滤，将对应 Topic、消费组或集群概览行滚入可视区并高亮；定位请求只消费一次，侧边栏/连接树重建后不会重放旧请求造成乱飘。右键侧边栏滚动条可快速回到顶部/底部、定位当前标签、打开当前连接的集群概览、定位 Topics/消费组，以及全部展开/收起；行右键菜单、空白区域菜单与左键拖动滚动条保持原行为。
-- **标签栏与对比度修复**：顶部标签栏不再显示横向滚动条，标签最大 220 DIP、增多时等比例收缩且关闭按钮始终可见，由用户主动关闭；同时打开数十个标签时「全部标签」搜索弹层会适配窗口高度并支持列表滚动，最后一个标签也可点击切换；所有主题下分段控件使用强调色选中项与浅底轨道，主按钮保持强调色填充而次级按钮保留独立底色（配置页「保存变更」、浏览消息「拉取消息」、发送消息「发送」与「实时消费」使用相同次级样式）。侧栏已连接状态点统一绿色；所有可写连接显示红色「可写」标签。
-#### 安全、性能与多集群隔离
-- **更新/传输/导出加固**：更新包下载改用私有临时目录与不可预测的原子临时文件；ZIP/TAR 解压拒绝符号链接与路径穿越；更新 Token 仅发送到精确的 HTTPS 更新主机并禁止重定向降级；ksqlDB 客户端拒绝跨源重定向与 URL 内嵌凭据；消息/详情/快照导出一律使用 `0600` 权限，诊断反馈包使用私有临时目录。
-- **按连接复用客户端**：建立集群连接时一次握手后复用每个 profile 独立的会话客户端处理元数据/管理请求（拓扑变更后直接读取最新元数据），预览/扫描仍保持独占消费；重连失败与被丢弃的异步结果会关闭旧客户端，避免 socket 与 goroutine 泄漏。
-- **内存与 UI 响应**：WSClock 调度改为线性复杂度，可视化字节数按连接缓存，内存占用统计单次遍历，Topic 消息字节数缓存（Live Tail 复用窗口计数），Prometheus 历史只保留速率计算所需计数器，健康检查不再为健康分区复制副本切片。
-- **多集群修改/删除隔离**：Topic / 消费组 / ACL 的修改与删除显式绑定来源连接，破坏性操作弹窗捕获打开时的目标 profile，切换激活连接不会影响其它集群的同名资源。生产环境删除 Topic 或空消费组必须输入精确资源名；确认弹窗中的资源名支持选中与一键复制。自动化覆盖 2/5/10/100 集群同名 Topic 与消费组隔离、旧弹窗切换激活连接及只读目标护栏。
-
-#### 界面、修复与质量
-- **排版与间距令牌**：视图统一使用 5 档语义字号与 4 点间距令牌，并新增门禁测试拒绝裸字号与裸正整数间距；折叠卡片使用 22px 紧凑箭头与紧凑内边距，移除大片空白与重复收起提示。概览、分区、消费组与治理卡片保持按内容动态高度。
-- **消息详情与侧栏**：消息详情移除重复的「重发到原分区」按钮，保留「克隆到发送区」，并在右上角「复制」旁新增「另存为…」按当前分栏保存完整内容。侧栏 Topics 与消费组字母锚点改用注册表，列表刷新重建行后跳转仍有效；多层子文件夹内的连接展开后，子分组继承文件夹深度缩进，不再左偏；侧栏连接行合并为单个状态点，已连接统一显示绿色（生产环境仍由顶部红色警戒边框与环境徽标提示，连接中与失败保留警告 / 危险色）；可写连接显示红色「可写」标签，只读连接显示「只读」。
-- **Windows 原地更新**：更新助手改为纯 ASCII PowerShell 脚本并通过环境变量传递所有路径（兼容非 ASCII 用户名与空格），等待当前进程退出后以 NSIS `/S /D=…` 定向当前程序目录并校验退出码，便携 zip 先解压再覆盖，记录日志并重启新程序。
-- **QA 发现并修复**：补齐副本重分配预览摘要缺失的英文翻译；LogDirs 刷新失败不再被旧快照隐藏；容量未知使用 `-` 占位而非误导性的 `0 B`；健康集群隐藏 Topics 健康筛选行以保持紧凑；筛选切换或 Topic 刷新后自动隐藏被过滤 Topic 的展开异常明细；执行 / 取消进行中锁定重分配上下文与草稿编辑；关闭 Tab 或重置后丢弃迟到的执行 / 取消回调。
-- **文档与官网**：使用指南补齐英文版（`docs/guide.en.md`，与 `docs/guide.md` 对应），截图扩充到 10 张中英文对照（在原有 7 张上新增健康检查、LogDirs 分析与分区副本重分配），并生成官网独立文档页 `/docs` 与 `/zh/docs`，同步导航、页脚、sitemap、canonical / hreflang、TechArticle JSON-LD 与 CSP；README 图库与链接同步更新。
-- **质量验证**：按 [测试规则](docs/qa-test-case-rules.md) 执行 246 条用例（P0 91 / P1 133 / P2 22），修复 16 项缺陷并补回归测试；新增 2/5/10/100 集群同名 Topic 与消费组隔离自动化矩阵、旧弹窗切换激活连接与只读目标护栏测试；测试规则升级至 v1.1 并写入多集群独立性强制约束；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿；重新生成 10×2 中英文文档截图，官网文案、版本、JSON-LD 与 CSP 哈希同步至 v0.1.7。
-
----
+#### 质量与发布
+- **自动化验证**：255 条测试用例（P0 93 / P1 137 / P2 25）全部通过，覆盖侧栏多选与批量拖拽、文件夹计数实时刷新、资源列表、标签悬浮信息、子项缩进、加载状态与双集群隔离；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
+- **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.1.8；文档截图、中英文使用指南、官网独立 `/docs` 与 `/zh/docs` 页面、首页更新日志/下载说明、JSON-LD、CSP 哈希与 sitemap 全部同步至 v0.1.8。

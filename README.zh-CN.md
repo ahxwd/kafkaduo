@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.1.7-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.8-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -50,10 +50,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 | 平台 | 安装包（需安装） | 免安装版（解压即用） | 说明 |
 | --- | --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-0.1.7-arm64.dmg` | `kafkaduo-0.1.7-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| macOS（Intel） | `kafkaduo-0.1.7-amd64.dmg` | `kafkaduo-0.1.7-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.7-amd64.exe` | `kafkaduo-0.1.7-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.7_amd64.deb`、`kafkaduo-0.1.7-1.x86_64.rpm` | `kafkaduo-0.1.7-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
+| macOS（Apple Silicon） | `kafkaduo-0.1.8-arm64.dmg` | `kafkaduo-0.1.8-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| macOS（Intel） | `kafkaduo-0.1.8-amd64.dmg` | `kafkaduo-0.1.8-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
+| Windows | `kafkaduo-setup-0.1.8-amd64.exe` | `kafkaduo-0.1.8-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
+| Linux | `kafkaduo_0.1.8_amd64.deb`、`kafkaduo-0.1.8-1.x86_64.rpm` | `kafkaduo-0.1.8-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
 
 历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
@@ -95,7 +95,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明（官网独立文档页：[kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs)；English: [docs/guide.en.md](docs/guide.en.md) / [/docs](https://kafkaduo.pages.dev/docs)）。
 - [架构说明](ARCHITECTURE.md) — 项目分层、按连接会话与内存隔离、安全护栏与发布流程。
 - [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、2/5/10/100 集群隔离矩阵、护栏防绕过门禁与发布阻断红线。
-- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.1.7 测试用例](docs/test-cases-v0.1.7.md) 与 [v0.1.7 测试报告](docs/test-report-v0.1.7.md)。
+- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.1.8 测试用例](docs/test-cases-v0.1.8.md) 与 [v0.1.8 测试报告](docs/test-report-v0.1.8.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
 

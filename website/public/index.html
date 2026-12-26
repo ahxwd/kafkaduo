@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
-  <script src="/assets/js/theme.js?v=0.1.7b"></script>
-  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
+  <script src="/assets/js/theme.js?v=0.1.8"></script>
+  <script src="/assets/js/main.js?v=0.1.8" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,8 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.7",
-    "datePublished": "2026-12-24",
+    "softwareVersion": "0.1.8",
+    "datePublished": "2026-12-26",
+    "dateModified": "2026-12-26",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
@@ -145,15 +146,15 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.7 released</span>
+            <span class="pill-strong">v0.1.8 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Health checks · LogDirs · Reassignment</span>
+            <span class="pill-extra">Sidebar multi-select · Full resource lists · Tab tooltips</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
           <h1 id="hero-title">The GPU-native<br><span class="grad-text">Kafka desktop tool</span></h1>
 
-          <p class="hero-lead">KafkaDuo is a fast, low-memory Apache Kafka client built with Go and MyGo Native UI. GPU rendering with no Electron or WebView keeps it lightweight; connections, cluster health, message browsing, consumer lag, ACLs, ksqlDB and reassignment cover daily operations in one app.</p>
+          <p class="hero-lead">KafkaDuo is a fast, low-memory Apache Kafka client built with Go and MyGo Native UI. GPU rendering with no Electron or WebView keeps it lightweight; connections, cluster health, message browsing, consumer lag, ACLs, ksqlDB, reassignment and a multi-select sidebar with full resource lists cover daily operations in one app.</p>
 
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -223,7 +224,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
             <h3>One complete toolkit</h3>
-            <p>Broker and ZooKeeper discovery, PLAINTEXT / SASL / TLS with JAAS import, Kafka 0.10–3.7. Cluster overview, topic partitions, messages, consumer groups, ACLs, ksqlDB, health checks, LogDirs, reassignment and batch governance are all built in.</p>
+            <p>Broker and ZooKeeper discovery, PLAINTEXT / SASL / TLS with JAAS import, Kafka 0.10–3.7. Cluster overview, topic partitions, messages, consumer groups, ACLs, ksqlDB, health checks, LogDirs, reassignment and batch governance are all built in — plus Ctrl/Shift sidebar multi-select, batch folder drag, searchable full Topics / consumer-group lists, top-tab connection tooltips and explicit per-connection navigation.</p>
           </article>
 
           <article class="feature-card">
@@ -260,6 +261,8 @@
         </div>
 
         <ul class="more-strip" aria-label="More capabilities">
+          <li>Sidebar multi-select &amp; batch drag</li>
+          <li>Searchable full Topics / group lists</li>
           <li>ksqlDB console</li>
           <li>ACL permission matrix</li>
           <li>Three-level nested folders</li>
@@ -492,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Download KafkaDuo</h2>
-          <p class="download-lead">v0.1.7 adds read-only topic and partition health checks, controller tracking, LogDirs analysis and a dedicated partition reassignment workspace, plus multi-tab Topic workspaces, sidebar quick navigation and theme fixes. Installers and portable builds for all three platforms are published on GitHub Releases.</p>
+          <p class="download-lead">v0.1.8 brings faster sidebar workflows: Ctrl/Shift multi-select with batch drag into folders, reactive folder counts, searchable all-Topics and all-groups lists bound to each explicit connection, top-tab connection/cluster tooltips and clearer child indentation, plus review fixes and dual-cluster isolation tests. Installers and portable builds for all three platforms are published on GitHub Releases.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -548,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.7</span>
+            <span>Current version v0.1.8</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -573,17 +576,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.7</span>
-            <span class="release-date">2026-12-24</span>
+            <span class="release-ver">v0.1.8</span>
+            <span class="release-date">2026-12-26</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Topic / partition health checks (read-only)</strong>: classify partitions as Offline, Under-replicated or Leader-skewed with a bounded skew heuristic. The overview health card shows clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds badge counts and per-topic badges.</li>
-            <li><strong>Broker Controller marker &amp; LogDirs analysis</strong>: the overview Brokers table marks the current Controller and posts changes to the notification center once per change. The disk card stays a capped summary with a "View all directories" drill-down into a standalone LogDirs tab that filters by Broker, searches paths, sorts by usage / log size / partitions / Broker and keeps healthy brokers' directories when some shards fail.</li>
-            <li><strong>Partition reassignment workspace (high-risk writes)</strong>: a dedicated per-connection tab from the Topic partitions pane, sidebar context menu or health strip, with a Broker × partition matrix, validated change preview (fixed replication factor), confirmation dialogs, per-second progress polling and confirmed cancellation. Read-only connections are blocked in UI, state and kafka layers; <code>prod</code> requires typing the Topic name; in-flight requests lock context and editing, and late callbacks are discarded on tab close, reset or WSClock eviction.</li>
-            <li><strong>UI, Windows update and fixes</strong>: semantic typography and 4-point spacing tokens with a guard test, compact collapsible cards, registered sidebar letter anchors (including correctly indented expanded sections under nested folders), a single sidebar status dot that stays green when connected plus red Writable badges for writable connections, message detail "Save as…" without the duplicate resend action, and a plain-ASCII PowerShell update helper passing paths via environment variables with NSIS <code>/S /D=...</code> targeting the current install directory. QA fixes covered missing English catalogs, visible LogDirs refresh errors, unknown-capacity placeholders, compact healthy Topics cards, stale inline anomaly details and reassignment context locking.</li>
-            <li><strong>Workspace tabs, sidebar and theme polish</strong>: multiple Topic tabs per connection (default 5, configurable 1–10 with LRU eviction) while consumer groups and other tabs stay singleton; clicking a tab locates and highlights its Topic, consumer group or cluster-overview row in the sidebar (with stale-request protection); right-click sidebar scrollbar shortcuts for top/bottom, reveal active tab, current connection cluster overview / Topics / consumer groups and expand/collapse all; the top tab strip shrinks without horizontal scrolling and the All tabs search dialog scrolls within the window for dozens of tabs; segmented controls and primary/secondary buttons keep clear contrast across all themes.</li>
-            <li><strong>Quality gates &amp; docs</strong>: 246 test cases executed (P0 91 / P1 133 / P2 22), 16 defects fixed with regression tests, <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses), all 20 English / Chinese screenshots regenerated at 1440×900, plus a standalone bilingual documentation page (/docs and /zh/docs), website copy, JSON-LD and CSP hashes updated.</li>
+            <li><strong>Multi-select and batch folder drag</strong>: Ctrl/Cmd-click toggles connection rows, Shift-click selects a visible contiguous range, and the status line shows the live selected count. Dragging any selected row moves every selected connection into a folder (or back to the top level) in one atomic update; folder counts reactively include nested descendants.</li>
+            <li><strong>Full Topics and consumer-group lists</strong>: clicking a sidebar Topics / consumer group header opens a searchable right-hand list bound to that explicit connection; clicking a row jumps to the matching detail tab and locates its sidebar row. Lists show loading feedback on first load and stay singleton per connection.</li>
+            <li><strong>Top-tab tooltips and clearer indentation</strong>: hovering any top tab shows the tab type/title plus owning connection/cluster name, environment, address, <code>client.id</code>, connection status and connection ID. Expanded Topics, consumer-group, cluster, ksqlDB and ACL rows indent right of their section chevron while preserving nested-folder depth.</li>
+            <li><strong>Review fixes and multi-cluster isolation</strong>: every sidebar navigation entry (overview, Topics, consumer groups, ksqlDB, ACL) now uses explicit profile-bound <code>Open*For</code> APIs, so switching active connections can never retarget a tab or list; automated black-box tests connect two clusters with same-named resources and verify lists, jumps and batch folder drags keep sessions, runtimes, tabs and broker data isolated.</li>
+            <li><strong>Quality gates &amp; docs</strong>: 255 test cases executed (P0 93 / P1 137 / P2 25), including review regressions and loading-state checks; <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses); 20 English / Chinese screenshots at 1440×900, bilingual guides, standalone documentation pages, JSON-LD, CSP hashes and sitemap updated for v0.1.8.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -669,7 +671,7 @@
           </a>
           <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
           <div class="footer-badges">
-            <span>v0.1.7</span>
+            <span>v0.1.8</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

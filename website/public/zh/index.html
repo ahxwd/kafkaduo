@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
-  <script src="/assets/js/theme.js?v=0.1.7b"></script>
-  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
+  <script src="/assets/js/theme.js?v=0.1.8"></script>
+  <script src="/assets/js/main.js?v=0.1.8" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,8 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.7",
-    "datePublished": "2026-12-24",
+    "softwareVersion": "0.1.8",
+    "datePublished": "2026-12-26",
+    "dateModified": "2026-12-26",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["zh-CN", "en"],
@@ -145,15 +146,15 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.7 已发布</span>
+            <span class="pill-strong">v0.1.8 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">健康检查 · LogDirs · 副本重分配</span>
+            <span class="pill-extra">侧栏多选 · 完整资源列表 · 标签悬浮信息</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
           <h1 id="hero-title">GPU 原生渲染的<br><span class="grad-text">Kafka 桌面工具</span></h1>
 
-          <p class="hero-lead">KafkaDuo 是一个用 Go 与 MyGo Native UI 构建的跨平台 Kafka 客户端。GPU 直接绘制界面，没有 Electron 与 WebView，启动快、占用低；连接管理、集群巡检、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs 与副本重分配，日常运维功能一次装齐。</p>
+          <p class="hero-lead">KafkaDuo 是一个用 Go 与 MyGo Native UI 构建的跨平台 Kafka 客户端。GPU 直接绘制界面，没有 Electron 与 WebView，启动快、占用低；连接管理、集群巡检、消息浏览、消费组 Lag、ACL、ksqlDB、LogDirs、副本重分配，以及可多选与查看完整资源列表的侧栏，日常运维功能一次装齐。</p>
 
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -223,7 +224,7 @@
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-globe"/></svg>
             </div>
             <h3>功能齐全，一个就够</h3>
-            <p>Broker / ZooKeeper 发现、PLAINTEXT / SASL / TLS 与 JAAS 导入，兼容 Kafka 0.10–3.7。集群概览、Topic 分区、消息浏览、消费组、ACL、ksqlDB、健康检查、LogDirs、副本重分配与批量治理全部内置。</p>
+            <p>Broker / ZooKeeper 发现、PLAINTEXT / SASL / TLS 与 JAAS 导入，兼容 Kafka 0.10–3.7。集群概览、Topic 分区、消息浏览、消费组、ACL、ksqlDB、健康检查、LogDirs、副本重分配与批量治理全部内置，并新增 Ctrl/Shift 侧栏多选、批量拖入文件夹、可搜索的完整 Topics/消费组列表、顶部标签连接悬浮信息与显式按连接导航。</p>
           </article>
 
           <article class="feature-card">
@@ -260,6 +261,8 @@
         </div>
 
         <ul class="more-strip" aria-label="更多能力">
+          <li>侧栏多选与批量拖拽</li>
+          <li>可搜索完整 Topics/消费组列表</li>
           <li>ksqlDB 控制台</li>
           <li>ACL 权限矩阵</li>
           <li>三层嵌套文件夹</li>
@@ -492,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>下载 KafkaDuo</h2>
-          <p class="download-lead">v0.1.7 新增只读 Topic / 分区健康检查、Controller 追踪、LogDirs 磁盘目录分析，以及独立的副本重分配工作区，并带来 Topic 多标签工作区、侧边栏快捷定位与主题修复。三端安装包与免安装版本统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.8 带来更顺手的侧栏操作：Ctrl/Shift 多选并批量拖入文件夹、文件夹计数实时含嵌套连接、按显式连接打开的完整可搜索 Topics/消费组列表、顶部标签连接/集群悬浮信息与更清晰的子项缩进，并完成代码审查修复与双集群隔离验证。三端安装包与免安装版本统一发布在 GitHub Releases。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -548,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.7</span>
+            <span>当前版本 v0.1.8</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -573,17 +576,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.7</span>
-            <span class="release-date">2026-12-24</span>
+            <span class="release-ver">v0.1.8</span>
+            <span class="release-date">2026-12-26</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Topic / 分区健康检查（只读）</strong>：按离线、副本不足与 Leader 倾斜分类，概览健康卡的异常计数与异常 Topic 捷径联动 Topics 筛选与侧栏徽标；无异常时自动隐藏并保持卡片紧凑。</li>
-            <li><strong>Broker Controller 与 LogDirs</strong>：Brokers 表显示 Controller 标记，变更会通知中心提示；磁盘卡片可下钻独立 LogDirs 页，支持 Broker 过滤、路径搜索、占用排序与部分失败容错。</li>
-            <li><strong>分区副本重分配（高危写操作）</strong>：独立 Tab 提供分布矩阵、变更预览、确认执行与取消、进度轮询；只读连接在界面、状态层与协议层拦截，<code>prod</code> 要求输入 Topic 名，进行中锁定上下文并隔离各连接状态。</li>
-            <li><strong>界面、Windows 更新与修复</strong>：新增排版与间距令牌、紧凑折叠卡片、锚点注册表（含多层子文件夹展开对齐）、侧栏单点状态（连接后统一绿色，可写连接显示红色「可写」标签）与消息详情「另存为…」；Windows 更新助手改用环境变量传递路径并定向当前安装目录。</li>
-            <li><strong>工作区标签、侧边栏与主题</strong>：每个连接支持多个 Topic 标签（默认 5、可配 1–10、超限按 LRU 淘汰），消费组与其他标签保持单例；点击标签在侧边栏展开、定位并高亮对应 Topic / 消费组 / 集群概览行并防止旧请求重放；右键侧边栏滚动条可快速回到顶部 / 底部、定位当前标签、打开当前连接集群概览 / Topics / 消费组以及全部展开 / 收起；顶部标签栏自动收缩无横向滚动条，同时打开数十个标签时「全部标签」搜索弹层可在窗口内滚动；所有主题下分段控件与主次按钮对比度清晰。</li>
-            <li><strong>质量与文档</strong>：按测试规则执行 246 条用例（P0 91 / P1 133 / P2 22），修复 16 项缺陷并补回归；<code>./scripts/qa-gate.sh</code> 全绿，20 张中英文截图（1440×900）、官网独立双语文档页（/docs 与 /zh/docs）与文案、JSON-LD、CSP 哈希同步更新。</li>
+            <li><strong>侧栏多选与批量拖入文件夹</strong>：Ctrl/Cmd 点击切换选择、Shift 点击选择连续可见范围，状态行实时显示已选数量；从任一已选行拖到文件夹或空白区域，可一次原子移动全部已选连接（或回到顶层）；文件夹右上角计数实时包含所有嵌套连接。</li>
+            <li><strong>完整 Topics 与消费组列表</strong>：点击侧栏 Topics / 消费组标题，在右侧打开绑定该显式连接的可搜索完整列表；点击列表项跳转到对应详情标签并定位侧栏行；首次加载显示加载提示，列表标签按连接单例去重。</li>
+            <li><strong>顶部标签悬浮信息与更清晰缩进</strong>：悬停顶部标签显示标签类型/标题、所属连接/集群（同名时带地址消歧）、环境、地址、<code>client.id</code>、连接状态与连接 ID；展开后的 Topics、消费组、集群、ksqlDB 与 ACL 子项向右缩进到分组箭头右侧，同时保留多级文件夹深度缩进。</li>
+            <li><strong>审查修复与多集群隔离</strong>：侧栏概览 / Topics / 消费组 / ksqlDB / ACL 全部改用显式 <code>Open*For(profileID)</code> 导航接口，切换激活连接不会改变目标；新增双 kfake 同时在线同名资源的黑盒测试，验证列表、行跳转与批量拖文件夹始终绑定来源集群，不串扰会话、运行时数据、标签或 Broker 数据。</li>
+            <li><strong>质量与文档</strong>：执行 255 条用例（P0 93 / P1 137 / P2 25），覆盖审查回归与加载状态；<code>./scripts/qa-gate.sh</code> 全绿（build / vet / mygo vet / test / race / licenses）；20 张中英文截图（1440×900）、双语文档页、JSON-LD、CSP 哈希与 sitemap 同步更新至 v0.1.8。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -669,7 +671,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的 GPU 原生 Kafka 桌面客户端。无 Electron、无 WebView、低内存占用，把完整 Kafka 工具箱装进一个快速的可执行文件。</p>
           <div class="footer-badges">
-            <span>v0.1.7</span>
+            <span>v0.1.8</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

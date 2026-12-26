@@ -22,7 +22,7 @@ import (
 )
 
 // TestGenerateScreenshots is a maintenance helper: with KAFKADUO_SCREENSHOTS=1
-// it renders the documentation screenshots (including the v0.1.7 health,
+// it renders the documentation screenshots (including the v0.1.8 health,
 // LogDirs and reassignment views) in English and Chinese at 1440x900 against
 // deterministic in-memory state (no network), writing them to
 // docs/screenshots/<lang>/ and website/public/assets/img/screenshots/<lang>/.

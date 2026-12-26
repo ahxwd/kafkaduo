@@ -29,7 +29,7 @@ func TestEmbeddedChangelogMatchesRoot(t *testing.T) {
 		t.Error("embedded changelog is empty")
 	}
 	text := changelogMarkdown()
-	if !strings.Contains(text, "## v0.1.7 (2026-12-24)") {
+	if !strings.Contains(text, "## v0.1.8 (2026-12-26)") {
 		t.Errorf("changelog should contain the current release; got %q", text)
 	}
 	for _, older := range []string{"## v0.1.6", "## v0.1.5", "## v0.1.4", "## v0.1.3", "## v0.1.2", "## v0.1.0"} {
@@ -58,7 +58,7 @@ func TestChangelogLocalDialog(t *testing.T) {
 		t.Fatalf("open local changelog: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, want := range []string{"KafkaDuo Changelog", "v0.1.7 (2026-12-24)", "English", "中文"} {
+	for _, want := range []string{"KafkaDuo Changelog", "v0.1.8 (2026-12-26)", "English", "中文"} {
 		if !tt.HasText(want) {
 			t.Errorf("local changelog missing %q; texts=%q", want, tt.Texts())
 		}

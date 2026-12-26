@@ -23,9 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.7b">
-  <script src="/assets/js/theme.js?v=0.1.7b"></script>
-  <script src="/assets/js/main.js?v=0.1.7b" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
+  <script src="/assets/js/theme.js?v=0.1.8"></script>
+  <script src="/assets/js/main.js?v=0.1.8" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -35,8 +35,8 @@
   "inLanguage": "en",
   "url": "https://kafkaduo.pages.dev/docs",
   "mainEntityOfPage": "https://kafkaduo.pages.dev/docs",
-  "datePublished": "2026-12-24",
-  "dateModified": "2026-12-24",
+  "datePublished": "2026-12-26",
+  "dateModified": "2026-12-26",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png",
   "author": {
     "@type": "Organization",
@@ -92,11 +92,11 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container">
-        <span class="eyebrow">Documentation · v0.1.7</span>
+        <span class="eyebrow">Documentation · v0.1.8</span>
         <h1>KafkaDuo User Guide</h1>
         <div class="doc-hero-lead"><p>This guide walks through KafkaDuo in everyday order: from creating your first connection to checking cluster health, browsing and sending messages, managing consumer lag, batch connection governance, ksqlDB, ACLs, settings and backup/restore. For the full feature list and implementation details see the <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md">README</a> and <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
 <blockquote class="doc-callout">
-<p>Screenshots were captured from v0.1.7 (2026-12-24) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
+<p>Screenshots were captured from v0.1.8 (2026-12-26) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -117,7 +117,7 @@
           <a href="/zh/docs">中文文档</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">Markdown source</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.8.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </aside>
       <article class="doc-content">
@@ -126,11 +126,11 @@
 <li><strong>Merged chrome row</strong>: sidebar actions (new connection, collapse / expand sidebar), tabs and native window controls share the top row. macOS reserves the traffic-light safe area on the left; Windows and Linux reserve caption buttons on the right and place sidebar actions leftmost. Only empty chrome space drags the window.</li>
 <li><strong>Dockable sidebar</strong>: dock left or right in settings (default left). The top holds a connection search box (name / address / client.id) and a count row with Expand all / Collapse all, Govern and the sort menu (default / name ascending / name descending / connected first). The connection tree sits below with an inline &quot;+ New folder&quot; entry at the bottom. Each connection is one compact line: expander, single status dot (uniformly green once connected regardless of environment; connecting, error and idle keep warning, danger and muted colors; the status bar mirrors it), name, environment badge, Read-only or red Writable badge, connecting spinner and the <code>...</code> menu. Production warnings stay on the red top guard border and environment badge. Double-click a disconnected row to connect. Discovery mode, security protocol and client.id live in the tooltip.</li>
 <li><strong>Connection folders</strong>: up to 3 nested levels, 200 folders and 2000 connections. Right-click a folder to rename, delete, batch connect, disconnect all, open batch governance or import/export templates. Drag connection or folder rows onto another folder to move them (drop on empty space to move to the top level). Deleting a nested folder promotes its children one level instead of deleting connections. Right-click empty space to create a connection or folder, open governance or import / export templates. Searching connections hides non-matching folders and expands collapsed folders that contain matches.</li>
-<li><strong>Workspace</strong>: a 4px environment guard line sits at the top of the workspace (red for production, amber for staging, accent for development, transparent when unset). Below it is the tab bar: cluster overview, Topic, consumer groups, ksqlDB, ACL permissions, batch governance and settings. Overview, consumer groups, ksqlDB and ACL deduplicate per connection and tab kind; Topic detail tabs are multi-tab per connection (default 5, configurable 1–10 in Settings, evicting the least recently used tab past the cap). The tab strip has no horizontal scrollbar: tabs cap at 220 and shrink when more open, closed manually by the user; clicking a tab switches to its connection and expands, scrolls and highlights the matching Topic, consumer-group or cluster-overview row in the sidebar. Right-clicking the sidebar scrollbar opens shortcuts for top/bottom, reveal active tab, current connection (cluster overview opens and focuses its tab, Topics, consumer groups), and expand/collapse all. Batch governance and settings are workspace pages rather than modal dialogs and are mutually exclusive.</li>
+<li><strong>Workspace</strong>: a 4px environment guard line sits at the top of the workspace (red for production, amber for staging, accent for development, transparent when unset). Below it is the tab bar: cluster overview, Topic, consumer groups, ksqlDB, ACL permissions, batch governance and settings. Overview, consumer groups, ksqlDB and ACL deduplicate per connection and tab kind; Topic detail tabs are multi-tab per connection (default 5, configurable 1–10 in Settings, evicting the least recently used tab past the cap). The tab strip has no horizontal scrollbar: tabs cap at 220 and shrink when more open, closed manually by the user; clicking a tab switches to its connection and expands, scrolls and highlights the matching Topic, consumer-group or cluster-overview row in the sidebar; hovering a top tab shows its type/title plus the owning connection, environment, address, client.id, connection status and connection ID. Clicking a sidebar Topics / consumer groups header opens the full searchable list for that connection on the right (singleton per connection), and clicking a list row jumps to the matching Topic / consumer-group detail and locates its sidebar row. Right-clicking the sidebar scrollbar opens shortcuts for top/bottom, reveal active tab, current connection (cluster overview opens and focuses its tab, Topics, consumer groups), and expand/collapse all. Batch governance and settings are workspace pages rather than modal dialogs and are mutually exclusive.</li>
 <li><strong>Content-driven heights and concise copy</strong>: overview cards, partition watermarks, consumer-group tables and skew diagnostics size to their content. Empty and single-row states collapse to a compact floor; long lists cap (overview 8 rows, detail 12 rows, or 5 / 7 when the window is narrower than 1180px) and scroll inside the table. Copy keeps action + state + number; explanations live in tooltips.</li>
 <li><strong>Bottom status bar</strong>: pinned to the bottom across tabs and pages, above dialogs. The left side shows the active connection status dot, name, environment badge and read-only state; the middle-right shows process RSS / CPU with a one-click Release memory action; the right pins All tabs, Notifications, Settings and Lock.</li>
 </ul>
-<p>Expanding a connection groups its children into Cluster, ksqlDB, ACL, Topics and Consumer groups sections, each collapsible with per-connection state. Topics and consumer groups have their own search box and letter anchor strip (shown at 20+ items). Filtered text is saved per connection and keeps that group expanded while active. Clicking an item from another connection switches the active connection and opens the matching tab.</p>
+<p>Expanding a connection groups its children into Cluster, ksqlDB, ACL, Topics and Consumer groups sections, each collapsible with per-connection state. Connection rows support Ctrl/Cmd multi-select and Shift range selection with a live selected count; dragging a selected row moves the whole selection into a folder (or back to the top level), and folder top-right counts include nested descendants and refresh immediately. Expanded child rows are indented right of their section chevron. Topics and consumer groups have their own search box and letter anchor strip (shown at 20+ items). Filtered text is saved per connection and keeps that group expanded while active. Clicking an item from another connection switches the active connection and opens the matching tab.</p>
 <h2 id="chapter-2">1. Connect to a Kafka cluster</h2>
 <figure class="doc-figure"><a href="/assets/img/screenshots/en/07-connection.png" target="_blank" rel="noopener noreferrer"><img src="/assets/img/screenshots/en/07-connection.png" alt="Connection dialog with discovery, authentication and extra properties" width="1440" height="900" loading="lazy"></a><figcaption>Connection dialog with discovery, authentication and extra properties</figcaption></figure>
 <p>Click <strong>New Connection</strong> in the top bar to open the connection dialog. It is grouped into basic information, discovery, transport and authentication, ksqlDB integration (optional) and extra properties. Clicking the overlay or pressing Esc does not close the dialog; entered values stay.</p>
@@ -147,7 +147,7 @@
 <tr><td>Folder (optional)</td><td>Empty by default (top level); type a new folder name (supports <code>parent/child</code> paths) or pick one from existing folders; missing folders are created on save</td></tr>
 </tbody></table></div>
 <p>ExtraProperties has its own toggle allowing an enabled <code>client.id</code> entry to override the explicit ClientID (off by default).</p>
-<p>Deleting a Topic or consumer group always requires typing the confirmation phrase in the dialog in every environment. On <code>prod</code> connections, other high-risk actions (editing Topic configs, adding partitions, deleting records, modifying consumer group offsets, editing ACLs and executing or cancelling partition reassignments) require typing the resource name (Topic name or consumer group ID). Read-only connections are blocked in the UI, the state layer and the Kafka operations layer.</p>
+<p>Deleting a Topic or an empty consumer group requires typing the confirmation phrase 确认 on non-production connections (<code>dev</code> / <code>test</code> / <code>staging</code>); on <code>prod</code> connections it requires the exact resource name (Topic name or consumer group ID), so a generic confirmation or wrong name is rejected. Other high-risk actions on <code>prod</code> connections (editing Topic configs, adding partitions, deleting records, modifying consumer group offsets, editing ACLs and executing or cancelling partition reassignments) also require typing the resource name. Resource names in confirmation dialogs are selectable and include a one-click Copy resource name button for pasting into the input. Every modify/delete action is bound to the connection that opened the dialog, so switching the active connection can never touch a same-named Topic or consumer group on another cluster. Read-only connections are blocked in the UI, the state layer and the Kafka operations layer.</p>
 <h3>Discovery</h3>
 <div class="doc-table"><table>
 <thead><tr><th>Mode</th><th>Parameters</th><th>Use case</th></tr></thead>
@@ -192,7 +192,7 @@
 <p>The screenshot above shows a warning state: health score 78, a Topic health strip with 1 offline, 3 under-replicated and 2 Leader-skewed partitions, shortcuts for <code>orders</code>, <code>payments</code> and <code>user-events</code>, and a Topics card filter row using the same shared filter.</p>
 <h2 id="chapter-4">3. Topics and partition watermarks</h2>
 <figure class="doc-figure"><a href="/assets/img/screenshots/en/02-topic.png" target="_blank" rel="noopener noreferrer"><img src="/assets/img/screenshots/en/02-topic.png" alt="Topic partition watermarks and distribution" width="1440" height="900" loading="lazy"></a><figcaption>Topic partition watermarks and distribution</figcaption></figure>
-<p>Expand a connection in the sidebar and click a Topic to open its tab. The header shows the Topic name, partition count and total messages, with Refresh watermarks and Delete Topic (confirmed by typing a phrase in every environment).</p>
+<p>Expand a connection in the sidebar and click a Topic to open its tab. The header shows the Topic name, partition count and total messages, with Refresh watermarks and Delete Topic (confirmed by typing 确认 on non-production connections or the exact Topic name on production; the name is selectable and has a one-click copy button, and the action always targets the connection of the current Topic tab).</p>
 <ul>
 <li><strong>Partitions</strong> shows Partition, Leader, Replicas, ISR, ISR health, Start Offset, End Offset and exact message count, with four controlled actions: Add partitions (enter the new total, which must exceed the current count), Delete records (delete records before a given offset per partition or all partitions, advancing Log Start Offset), Skew diagnosis and Reassign replicas (opens the reassignment workspace for that Topic). The table computes its height from row count and scrolls internally when capped.</li>
 <li><strong>Skew diagnosis</strong> computes each partition&#x27;s message share and disk-size share (combined with <code>DescribeLogDirs</code>). A partition above 2x the average share is highlighted warning / critical with likely causes (key distribution, large-message concentration or both) and a per-partition table of counts, share, disk size, size share and status.</li>
@@ -250,7 +250,7 @@
 <li><strong>Partition lag</strong>: per-partition Topic, Partition, Current Offset, Log End Offset, Lag, Lag delta and consumer member. Numeric columns are monospace, right-aligned and no-wrap; unset commits use muted italic. The fuzzy search matches Topic, partition, Current / Log End Offset, Lag, member and error text case-insensitively, supports space-separated multi-keyword AND, shows a hint on no match and clears when switching groups. Toolbar actions Save lag snapshot / View snapshots / Clear snapshot / Export JSON / Export CSV share height and spacing. The table sizes to content and scrolls inside.</li>
 <li><strong>Export</strong>: JSON and CSV include group, State, export time (<code>exported_at</code> / <code>exported_at_ms</code>), totals and per-partition rows for external catch-up estimates.</li>
 <li><strong>Lag snapshots and persistence</strong>: Save lag snapshot appends a snapshot and persists it to <code>lag_snapshots.json</code>, surviving restarts and restored on reload. Retention is set under Settings, Consumers and Topics, Lag snapshot retention (default 5, choices 1 / 3 / 5 / 10 / 20, max 50) and excess drops the oldest. The table adds a Lag delta column against the latest baseline (growth / decrease use semantic colors, new partitions tagged New) and a header shows baseline time, baseline total lag, current total lag and total delta. View snapshots opens a comparison dialog with per-partition baseline / current / delta and status (new partition / disappeared / increased / decreased / unchanged), plus interval statistics, write rate, consume rate, net catch-up rate and estimated ETA (no backlog / unreachable / duration) computed from stored snapshots, recent snapshot history and Export snapshot JSON / Clear snapshot. Deleting a group or connection cleans its snapshots.</li>
-<li><strong>Delete group</strong>: the trash button after the name deletes inactive empty groups (disabled with a reason while members are active). It confirms by typing a phrase in every environment; <code>prod</code> uses the group ID for other actions. Deleting cleans the group&#x27;s lag baseline.</li>
+<li><strong>Delete group</strong>: the trash button after the name deletes inactive empty groups (disabled with a reason while members are active). Non-production connections require typing 确认; <code>prod</code> requires the exact consumer group ID (selectable with a one-click copy button), as does modifying offsets. Delete and offset actions stay bound to the origin connection even if the active connection switches, so same-named groups on other clusters are untouched. Deleting cleans the group&#x27;s lag baseline.</li>
 <li><strong>Refresh current group</strong>: the refresh button beside the group name reloads detail.</li>
 <li><strong>Edit offsets</strong>: the pencil button expands the edit panel (collapsed by default, collapses on group switch). Pick a Topic (all or selected partitions) and target Earliest / Latest / an explicit Offset / Timestamp, or use Set offsets per partition to fill different targets with shortcuts Set all to Log End and Set all to Current. Submitting opens a high-risk confirmation (submitted offsets will be rewritten, per-partition details in the tooltip) listing Current / Log End / Lag / target (marking targets beyond Log End); execution shows success / failure totals and per-partition old to new values.</li>
 </ul>
@@ -292,7 +292,7 @@
 <li><strong>Consumers and Topics</strong>: consumer lag highlight threshold, detail lag monitor threshold, Lag heartbeat window (last 5 / 10 / 30 minutes), Lag snapshot retention (default 5, max 50); new Topic defaults for partitions, replication factor, retention (<code>retention.ms</code>, default 168 hours), compression, cleanup policy and <code>min.insync.replicas</code> (blank follows cluster default).</li>
 <li><strong>Visualization</strong>: optional monitoring metrics source URL supporting <code>{host}</code> / <code>{broker}</code> placeholders, for example <code>http://{host}:7071/metrics</code> or <code>http://127.0.0.1:9100/metrics</code>.</li>
 <li><strong>Logs</strong>: debug mode toggle, Report an issue (bundles logs and system info into a zip and opens a prefilled issue), log file path and preview, copy log, Export log..., Clear log and Open log directory. With debug mode on, CPU profile, Export heap profile and Export goroutine profile buttons also appear (section 11).</li>
-<li><strong>About</strong>: current version, config directory, Open config directory, in-app changelog and open-source licenses, and online updates (channel stable / pre-release, custom update URL, access token, download mirror, auto-check and Check for updates; new versions download in-app and install in place; packages are verified against the official SHA-256 checksum and mirrors must use <code>https://</code>).</li>
+<li><strong>About</strong>: current version, config directory, Open config directory, in-app changelog and open-source licenses, and online updates (channel stable / pre-release, custom update URL, access token, download mirror, auto-check and Check for updates; new versions download in-app and install in place; packages are verified against the official SHA-256 checksum and mirrors must use <code>https://</code>; downloads use a private staging directory, archive extraction rejects symlink/path traversal, and access tokens are sent only to HTTPS update hosts with redirect downgrade protection).</li>
 </ul>
 <p>App lock lives under General: set, change or clear the app lock password (at least 4 characters, only a salted hash is saved in <code>credentials.json</code>), choose an idle auto-lock timeout (1 / 5 / 15 / 30 / 60 minutes or off, default off, requires a password), or click Lock now. The lock anchor at the far right of the status bar locks at any time. Locking immediately closes settings and governance, disconnects all connections, clears tabs, runtime data and consumer lag snapshots, and shows only the lock screen; unlock with the password or Enter (Touch ID / Windows Hello where supported).</p>
 <h2 id="chapter-11">10. Backup, restore and credential security</h2>
@@ -349,7 +349,7 @@
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">User guide Markdown</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.7.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.8.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </article>
     </div>
@@ -365,7 +365,7 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo.</p>
           <div class="footer-badges">
-            <span>v0.1.7</span>
+            <span>v0.1.8</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>
