@@ -58,8 +58,8 @@ jobs:
 
       - name: Build ${{ matrix.target }}
         shell: bash
-        # scripts/build-all.sh builds one target and packages both its installer
-        # and its portable (no-install) form under build/<goos>-<arch>/.
+        # scripts/build-all.sh builds one target and keeps only its single
+        # self-contained executable under build/<goos>-<arch>/.
         # Optional: when the repository defines the MYGO_UPDATER_PRIVATE_KEY
         # secret and mygo.json configures updates, mygo build also signs
         # update archives/manifests for in-app self-updates.
@@ -70,19 +70,21 @@ jobs:
       - name: Stage release assets
         shell: bash
         run: |
-          # Keep the installer and the portable package for this platform.
+          # Each target publishes exactly one standalone binary: no icon,
+          # desktop entry, resource directory or installer archive.
           mkdir -p dist
           dir="build/$(printf '%s' "${{ matrix.target }}" | tr '/' '-')"
           if [ ! -d "$dir" ]; then
             echo "::error::$dir was not produced by scripts/build-all.sh"
             exit 1
           fi
-          cp "$dir"/* dist/
-          count=$(find dist -type f | wc -l | tr -d ' ')
-          if [ "$count" -eq 0 ]; then
-            echo "::error::No release assets were staged from $dir"
+          count=$(find "$dir" -maxdepth 1 -type f | wc -l | tr -d ' ')
+          if [ "$count" -ne 1 ]; then
+            echo "::error::$dir must contain exactly one single-file binary, found $count"
+            find "$dir" -maxdepth 1 -type f -print
             exit 1
           fi
+          cp "$dir"/* dist/
           find dist -type f | sort
 
       - name: Upload artifacts
@@ -127,10 +129,10 @@ jobs:
       - name: Stage unique release assets
         shell: bash
         run: |
-          # Each platform's build job publishes its installer and portable
-          # package, so basenames are already unique; keep the first
-          # occurrence of each case-insensitive basename so the release
-          # upload never races on duplicate asset names.
+          # Each platform's build job publishes one standalone binary, so
+          # basenames are already unique; keep the first occurrence of each
+          # case-insensitive basename so the release upload never races on
+          # duplicate asset names.
           mkdir -p release-assets
           declare -A seen=()
           while IFS= read -r file; do

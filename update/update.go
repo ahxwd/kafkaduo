@@ -475,6 +475,44 @@ func cmpInt(a, b int) int {
 	}
 }
 
+// isRawBinaryAsset reports whether name is a single-file executable release
+// asset for goos/goarch (rather than an archive or installer package). The
+// release pipeline publishes standalone binaries such as
+// kafkaduo-0.1.9-linux-amd64, kafkaduo-0.1.9-windows-amd64.exe and
+// kafkaduo-0.1.9-darwin-arm64.
+func isRawBinaryAsset(name, goos, goarch string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" || strings.Contains(name, "sha256") || strings.Contains(name, "checksum") {
+		return false
+	}
+	for _, suffix := range []string{".zip", ".dmg", ".tar.gz", ".deb", ".rpm", ".msi"} {
+		if strings.HasSuffix(name, suffix) {
+			return false
+		}
+	}
+	if strings.Contains(name, "setup") || strings.Contains(name, "installer") {
+		return false
+	}
+	if goos == "windows" {
+		if !strings.HasSuffix(name, ".exe") {
+			return false
+		}
+	} else if strings.HasSuffix(name, ".exe") {
+		return false
+	}
+	if !strings.Contains(name, strings.ToLower(goos)) {
+		return false
+	}
+	switch goarch {
+	case "arm64":
+		return strings.Contains(name, "arm64")
+	case "amd64":
+		return strings.Contains(name, "amd64") || strings.Contains(name, "x64")
+	default:
+		return false
+	}
+}
+
 // PickAsset selects the best installer asset for the given platform. It
 // returns nil when no asset matches.
 func PickAsset(assets []Asset, goos, goarch string) *Asset {
@@ -515,7 +553,10 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 		})
 	case "darwin":
 		wantArm := goarch == "arm64"
-		return pick(func(_ int, name string) int {
+		return pick(func(i int, name string) int {
+			if isRawBinaryAsset(assets[i].Name, goos, goarch) {
+				return 1
+			}
 			if !strings.HasSuffix(name, ".dmg") {
 				return 0
 			}
@@ -539,7 +580,7 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 			return 2
 		})
 	case "linux":
-		return pick(func(_ int, name string) int {
+		return pick(func(i int, name string) int {
 			switch {
 			case strings.HasSuffix(name, ".deb"):
 				return 4
@@ -548,6 +589,8 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 			case strings.HasSuffix(name, ".tar.gz"):
 				return 2
 			case strings.HasSuffix(name, ".rpm"):
+				return 1
+			case isRawBinaryAsset(assets[i].Name, goos, goarch):
 				return 1
 			}
 			return 0
@@ -560,7 +603,8 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 // PickUpdateAsset selects the artifact that the in-app self-updater should
 // download and install. It prefers packages that can replace the running
 // installation without user interaction: the portable zip on macOS, the
-// setup installer on Windows and the portable tarball on Linux.
+// setup installer on Windows and the portable tarball on Linux, falling back
+// to standalone single-file binaries when a release publishes only binaries.
 func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 	if len(assets) == 0 {
 		return nil
@@ -610,9 +654,17 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 		}); a != nil {
 			return a
 		}
+		if a := pick(func(i int, _ string) int {
+			if isRawBinaryAsset(assets[i].Name, goos, goarch) {
+				return 1
+			}
+			return 0
+		}); a != nil {
+			return a
+		}
 		return PickAsset(assets, goos, goarch)
 	case "windows":
-		if a := pick(func(_ int, name string) int {
+		if a := pick(func(i int, name string) int {
 			switch {
 			case strings.HasSuffix(name, ".exe") && (strings.Contains(name, "setup") || strings.Contains(name, "installer")):
 				return 4
@@ -620,6 +672,8 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 				return 3
 			case strings.HasSuffix(name, ".zip"):
 				return 2
+			case isRawBinaryAsset(assets[i].Name, goos, goarch):
+				return 1
 			case strings.HasSuffix(name, ".exe"):
 				return 1
 			}
@@ -629,7 +683,7 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 		}
 		return nil
 	case "linux":
-		if a := pick(func(_ int, name string) int {
+		if a := pick(func(i int, name string) int {
 			switch {
 			case strings.HasSuffix(name, ".tar.gz"):
 				return 4
@@ -637,6 +691,8 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 				return 3
 			case strings.HasSuffix(name, ".rpm"):
 				return 2
+			case isRawBinaryAsset(assets[i].Name, goos, goarch):
+				return 1
 			}
 			return 0
 		}); a != nil {

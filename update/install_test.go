@@ -123,6 +123,33 @@ func TestPickUpdateAsset(t *testing.T) {
 	if a := PickUpdateAsset(assets, "plan9", "amd64"); a != nil {
 		t.Errorf("plan9 = %+v", a)
 	}
+
+	// Releases that publish only single-file binaries work for both browser
+	// install selection and in-app self-update.
+	raw := []Asset{
+		{Name: "kafkaduo-0.2.0-darwin-arm64", URL: "darwin-arm"},
+		{Name: "kafkaduo-0.2.0-darwin-amd64", URL: "darwin-amd"},
+		{Name: "kafkaduo-0.2.0-linux-amd64", URL: "linux-amd"},
+		{Name: "kafkaduo-0.2.0-windows-amd64.exe", URL: "win-exe"},
+		{Name: "SHA256SUMS.txt", URL: "sums"},
+	}
+	for _, tc := range []struct {
+		goos, goarch, want string
+	}{
+		{"darwin", "arm64", "darwin-arm"},
+		{"darwin", "amd64", "darwin-amd"},
+		{"linux", "amd64", "linux-amd"},
+		{"windows", "amd64", "win-exe"},
+	} {
+		picked := PickUpdateAsset(raw, tc.goos, tc.goarch)
+		if picked == nil || picked.URL != tc.want {
+			t.Errorf("PickUpdateAsset(raw, %s/%s) = %+v, want %s", tc.goos, tc.goarch, picked, tc.want)
+		}
+		browser := PickAsset(raw, tc.goos, tc.goarch)
+		if browser == nil || browser.URL != tc.want {
+			t.Errorf("PickAsset(raw, %s/%s) = %+v, want %s", tc.goos, tc.goarch, browser, tc.want)
+		}
+	}
 }
 
 func TestDownloadFallsBackToDirect(t *testing.T) {
@@ -260,17 +287,44 @@ func TestSelfInstallDarwinReplacesBundle(t *testing.T) {
 	}
 }
 
+// TestSelfInstallDarwinNeedsBundle verifies a zip/dmg bundle update still
+// requires a .app, while a standalone macOS binary update can replace the
+// executable directly.
 func TestSelfInstallDarwinNeedsBundle(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix file modes")
+	}
 	exe := filepath.Join(t.TempDir(), "KafkaDuo")
-	if err := os.WriteFile(exe, []byte("x"), 0o755); err != nil {
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if CanSelfInstall("darwin", exe) {
-		t.Error("bare binary outside .app must not be self-installable")
+	if !CanSelfInstall("darwin", exe) {
+		t.Error("standalone binary in a writable directory should be self-installable")
 	}
 	_, err := SelfInstall(InstallRequest{AssetName: "app.zip", ArchivePath: exe, ExePath: exe, GOOS: "darwin"})
 	if err == nil || !strings.Contains(err.Error(), ".app") {
 		t.Errorf("err = %v, want .app hint", err)
+	}
+
+	newBin := filepath.Join(t.TempDir(), "kafkaduo-0.2.0-darwin-arm64")
+	if err := os.WriteFile(newBin, []byte("new-standalone"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SelfInstall(InstallRequest{
+		AssetName:   "kafkaduo-0.2.0-darwin-arm64",
+		ArchivePath: newBin,
+		ExePath:     exe,
+		GOOS:        "darwin",
+	})
+	if err != nil {
+		t.Fatalf("SelfInstall raw darwin: %v", err)
+	}
+	if res.RelaunchPath != exe || res.QuitNow {
+		t.Errorf("result = %+v", res)
+	}
+	got, _ := os.ReadFile(exe)
+	if string(got) != "new-standalone" {
+		t.Errorf("binary = %q, want new-standalone", got)
 	}
 }
 
@@ -323,6 +377,52 @@ func TestInstallLinuxPortable(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(installDir, "res", "icon.png")); string(b) != "png" {
 		t.Errorf("resource file missing after update")
+	}
+}
+
+// TestInstallLinuxRawBinary verifies a standalone Linux release binary
+// replaces the running executable atomically and preserves its exec bit.
+func TestInstallLinuxRawBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix file modes")
+	}
+	base := t.TempDir()
+	installDir := filepath.Join(base, "bin")
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(installDir, "kafkaduo")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fresh := filepath.Join(base, "kafkaduo-0.2.0-linux-amd64")
+	if err := os.WriteFile(fresh, []byte("new-binary"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SelfInstall(InstallRequest{
+		AssetName:   "kafkaduo-0.2.0-linux-amd64",
+		ArchivePath: fresh,
+		ExePath:     exe,
+		GOOS:        "linux",
+	})
+	if err != nil {
+		t.Fatalf("SelfInstall raw Linux: %v", err)
+	}
+	if !samePath(res.RelaunchPath, exe) {
+		t.Errorf("RelaunchPath = %q, want %q", res.RelaunchPath, exe)
+	}
+	got, _ := os.ReadFile(exe)
+	if string(got) != "new-binary" {
+		t.Errorf("binary = %q, want new-binary", got)
+	}
+	if info, err := os.Stat(exe); err != nil || info.Mode().Perm()&0o111 == 0 {
+		t.Errorf("updated binary not executable: %v %v", info, err)
+	}
+	entries, _ := os.ReadDir(installDir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".kafkaduo-update-") {
+			t.Errorf("staging file left behind: %s", e.Name())
+		}
 	}
 }
 
@@ -479,5 +579,50 @@ func TestWindowsPortableUpdateUsesZipKind(t *testing.T) {
 	}
 	if envOut["KAFKADUO_UPDATE_DIR"] != `D:\Tools\KafkaDuo` {
 		t.Errorf("dir = %q", envOut["KAFKADUO_UPDATE_DIR"])
+	}
+}
+
+// TestWindowsRawBinaryUpdateUsesBinaryKind verifies a standalone .exe update
+// tells the Windows helper to replace the executable after the app exits.
+func TestWindowsRawBinaryUpdateUsesBinaryKind(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "kafkaduo-0.2.0-windows-amd64.exe")
+	if err := os.WriteFile(archive, []byte("binary"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envOut := map[string]string{}
+	var script string
+	old := spawnHelper
+	spawnHelper = func(name string, env []string, args ...string) error {
+		for _, kv := range env {
+			k, v, _ := strings.Cut(kv, "=")
+			envOut[k] = v
+		}
+		if len(args) > 0 {
+			data, _ := os.ReadFile(args[len(args)-1])
+			script = string(data)
+			_ = os.RemoveAll(filepath.Dir(args[len(args)-1]))
+		}
+		return nil
+	}
+	defer func() { spawnHelper = old }()
+	res, err := SelfInstall(InstallRequest{
+		AssetName:   "kafkaduo-0.2.0-windows-amd64.exe",
+		ArchivePath: archive,
+		ExePath:     `D:\Tools\KafkaDuo\KafkaDuo.exe`,
+		GOOS:        "windows",
+		PID:         77,
+	})
+	if err != nil {
+		t.Fatalf("SelfInstall: %v", err)
+	}
+	if !res.QuitNow || res.RelaunchPath != `D:\Tools\KafkaDuo\KafkaDuo.exe` {
+		t.Errorf("result = %+v", res)
+	}
+	if envOut["KAFKADUO_UPDATE_KIND"] != "binary" || envOut["KAFKADUO_UPDATE_ARCHIVE"] != archive {
+		t.Errorf("binary env = %v", envOut)
+	}
+	if !strings.Contains(script, "if ($kind -eq 'binary')") || !strings.Contains(script, "Copy-Item -LiteralPath $archive -Destination $exe -Force") {
+		t.Errorf("helper script missing binary replacement branch")
 	}
 }

@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>下载 KafkaDuo</h2>
-          <p class="download-lead">v0.1.8 带来更顺手的侧栏操作：Ctrl/Shift 多选并批量拖入文件夹、文件夹计数实时含嵌套连接、按显式连接打开的完整可搜索 Topics/消费组列表、顶部标签连接/集群悬浮信息与更清晰的子项缩进，并完成代码审查修复与双集群隔离验证。三端安装包与免安装版本统一发布在 GitHub Releases。</p>
+          <p class="download-lead">v0.1.8 带来更顺手的侧栏操作：Ctrl/Shift 多选并批量拖入文件夹、文件夹计数实时含嵌套连接、按显式连接打开的完整可搜索 Topics/消费组列表、顶部标签连接/集群悬浮信息与更清晰的子项缩进，并完成代码审查修复与双集群隔离验证。每个平台只发布一个自包含单文件可执行程序：图标与界面资源全部内嵌在二进制中，不再附带安装包、压缩包或独立的 <code>kafkaduo.icon</code> / <code>icon.png</code> 资源文件。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -505,12 +505,12 @@
                 </div>
                 <div>
                   <h3>macOS</h3>
-                  <div class="platform-format">arm64 / amd64 · .dmg / 免安装 .zip</div>
+                  <div class="platform-format">arm64 / amd64 · 单文件可执行程序</div>
                 </div>
               </div>
-              <p class="platform-desc">Apple Silicon 与 Intel 分别提供独立安装包与免安装压缩包；打开 .dmg 将 KafkaDuo 拖入「应用程序」，或解压后直接运行 KafkaDuo.app。</p>
+              <p class="platform-desc">Apple Silicon 与 Intel 分别提供一个独立可执行文件；<code>chmod +x</code> 后直接运行，无需安装包、压缩包或额外图标文件。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 .dmg / 免安装包</span>
+                <span>下载单文件可执行程序</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -522,12 +522,12 @@
                 </div>
                 <div>
                   <h3>Windows</h3>
-                  <div class="platform-format">amd64 · setup .exe / 免安装 .zip</div>
+                  <div class="platform-format">amd64 · 单文件 .exe</div>
                 </div>
               </div>
-              <p class="platform-desc">NSIS 安装程序，按向导完成安装；也可解压免安装包后直接运行 KafkaDuo/KafkaDuo.exe。</p>
+              <p class="platform-desc">一个自包含 .exe，下载后直接运行；无需安装、解压，也不再附带独立图标或资源文件。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 .exe / 免安装包</span>
+                <span>下载单文件 .exe</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -539,12 +539,12 @@
                 </div>
                 <div>
                   <h3>Linux</h3>
-                  <div class="platform-format">amd64 · .deb / .rpm / 免安装 .tar.gz</div>
+                  <div class="platform-format">amd64 · 单文件可执行程序</div>
                 </div>
               </div>
-              <p class="platform-desc">面向 Debian / Ubuntu 与 Fedora / RHEL 等发行版的包管理器安装包，以及解压后直接运行 ./kafkaduo 的免安装 tar.gz。</p>
+              <p class="platform-desc">面向 x86_64 Linux 的一个自包含可执行文件，<code>chmod +x</code> 后直接运行；无需 .deb、.rpm 或 tar.gz 安装包。</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>前往下载 Linux 产物</span>
+                <span>下载单文件可执行程序</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>

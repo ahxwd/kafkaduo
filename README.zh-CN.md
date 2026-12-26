@@ -46,16 +46,16 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 ## 下载
 
-预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面：
+预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。每个平台只提供一个自包含单文件可执行程序：界面、应用图标与资源全部内嵌在该二进制中，不再附带安装包、压缩包或独立的 `kafkaduo.icon` / `icon.png` 资源文件。
 
-| 平台 | 安装包（需安装） | 免安装版（解压即用） | 说明 |
-| --- | --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-0.1.8-arm64.dmg` | `kafkaduo-0.1.8-arm64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| macOS（Intel） | `kafkaduo-0.1.8-amd64.dmg` | `kafkaduo-0.1.8-amd64-portable.zip` | `.dmg` 拖动 `KafkaDuo.app` 到「应用程序」；便携包解压后运行 `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.8-amd64.exe` | `kafkaduo-0.1.8-windows-amd64-portable.zip` | NSIS 安装程序；便携包解压后运行 `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.8_amd64.deb`、`kafkaduo-0.1.8-1.x86_64.rpm` | `kafkaduo-0.1.8-linux-amd64.tar.gz` | x86_64 安装包；便携包解压后直接运行 `./kafkaduo` |
+| 平台 | 单文件可执行程序 | 运行方式 |
+| --- | --- | --- |
+| macOS（Apple Silicon） | `kafkaduo-<version>-darwin-arm64` | `chmod +x` 后直接运行 |
+| macOS（Intel） | `kafkaduo-<version>-darwin-amd64` | `chmod +x` 后直接运行 |
+| Windows | `kafkaduo-<version>-windows-amd64.exe` | 直接运行 |
+| Linux | `kafkaduo-<version>-linux-amd64` | `chmod +x` 后直接运行 |
 
-历史版本及其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
+历史版本仍保留原有的安装包与便携包产物，其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
 ## 快速开始
 
@@ -74,11 +74,11 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 go mod download
 go run .                          # 直接运行
 go test ./...                     # 单元、协议与无窗口 UI 测试
-./scripts/build-all.sh            # 仅打包当前平台的安装包与免安装版本
+./scripts/build-all.sh            # 仅构建当前平台的单文件可执行程序
 ./scripts/build-all.sh linux/amd64  # 仅构建指定目标（可选）
 ```
 
-在 macOS 上，`scripts/build-all.sh` 会分别为 Apple Silicon 与 Intel 生成 `.dmg` 安装包和 `-portable.zip` 免安装压缩包（内含 `KafkaDuo.app`）；在 Windows 上生成 NSIS `.exe` 安装程序与免安装 `.zip`（内含 `KafkaDuo/KafkaDuo.exe` 及资源文件）；在 Linux 上生成 `.deb`、`.rpm` 安装包以及解压即用的 `tar.gz`（直接运行 `./kafkaduo`）。`build/` 下只保留安装包与免安装压缩包。
+每个目标只在 `build/<goos>-<arch>/` 下产出一个自包含可执行文件，例如 `build/darwin-arm64/kafkaduo-<version>-darwin-arm64`、`build/darwin-amd64/kafkaduo-<version>-darwin-amd64`、`build/windows-amd64/kafkaduo-<version>-windows-amd64.exe` 与 `build/linux-amd64/kafkaduo-<version>-linux-amd64`。MyGo 生成的中间应用包、桌面入口、安装包、压缩包与独立图标文件都会在临时目录中构建后丢弃，因此 `build/` 下只有可下载的单文件二进制，不再包含 `kafkaduo.icon`、`icon.png` 或其他资源文件。
 
 ## 数据与安全
 

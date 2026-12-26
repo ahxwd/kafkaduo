@@ -270,11 +270,7 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 		return
 	}
 	if !update.CanSelfInstall(runtime.GOOS, exePath) {
-		if runtime.GOOS == "darwin" {
-			us.InstallErr.Set(tr("当前程序不是从 KafkaDuo.app 应用包运行，无法自动覆盖安装"))
-		} else {
-			us.InstallErr.Set(tr("当前安装目录不可写，无法自动覆盖安装，请前往发布页面下载"))
-		}
+		us.InstallErr.Set(tr("当前安装目录不可写，无法自动覆盖安装，请前往发布页面下载"))
 		return
 	}
 	token := strings.TrimSpace(s.UpdateToken.Peek())

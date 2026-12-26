@@ -24,8 +24,8 @@ import (
 // InstallRequest describes a downloaded update archive to install over the
 // running copy of KafkaDuo.
 type InstallRequest struct {
-	// AssetName is the release asset filename; its extension selects the
-	// install strategy (.zip / .dmg / .exe / .tar.gz).
+	// AssetName is the release asset filename; its extension or name selects
+	// the install strategy (standalone binary, .zip / .dmg / .exe / .tar.gz).
 	AssetName string
 	// ArchivePath is the downloaded archive on disk.
 	ArchivePath string
@@ -56,8 +56,13 @@ type InstallResult struct {
 func CanSelfInstall(goos, exePath string) bool {
 	switch goos {
 	case "darwin":
-		_, err := appBundleForExe(exePath)
-		return err == nil
+		if strings.TrimSpace(exePath) == "" {
+			return false
+		}
+		if _, err := appBundleForExe(exePath); err == nil {
+			return true
+		}
+		return dirWritable(filepath.Dir(exePath))
 	case "windows":
 		return strings.TrimSpace(exePath) != ""
 	case "linux":
@@ -195,6 +200,17 @@ func findAppBundle(root string) (string, error) {
 }
 
 func installDarwin(req InstallRequest) (*InstallResult, error) {
+	name := strings.ToLower(req.AssetName)
+	if isRawBinaryNameForGoos(req.AssetName, "darwin") {
+		if err := replaceExecutable(req.ExePath, req.ArchivePath); err != nil {
+			return nil, err
+		}
+		relaunch := req.ExePath
+		if bundle, berr := appBundleForExe(req.ExePath); berr == nil {
+			relaunch = bundle
+		}
+		return &InstallResult{RelaunchPath: relaunch}, nil
+	}
 	bundle, err := appBundleForExe(req.ExePath)
 	if err != nil {
 		return nil, err
@@ -205,7 +221,6 @@ func installDarwin(req InstallRequest) (*InstallResult, error) {
 		return nil, fmt.Errorf("没有权限写入安装目录 %s，请关闭后手动安装或前往发布页面下载：%w", parent, err)
 	}
 	defer os.RemoveAll(stage)
-	name := strings.ToLower(req.AssetName)
 	switch {
 	case strings.HasSuffix(name, ".zip"):
 		if err := extractZip(req.ArchivePath, stage); err != nil {
@@ -442,6 +457,12 @@ func ensureExtractPath(root, target string) error {
 func installLinux(req InstallRequest) (*InstallResult, error) {
 	name := strings.ToLower(req.AssetName)
 	if !strings.HasSuffix(name, ".tar.gz") {
+		if isRawBinaryNameForGoos(req.AssetName, "linux") {
+			if err := replaceExecutable(req.ExePath, req.ArchivePath); err != nil {
+				return nil, err
+			}
+			return &InstallResult{RelaunchPath: req.ExePath}, nil
+		}
 		return nil, fmt.Errorf("当前安装方式（%s）不支持应用内自动覆盖，请使用系统包管理器安装；更新包已保存到 %s", req.AssetName, req.ArchivePath)
 	}
 	stage, err := os.MkdirTemp("", "kafkaduo-update-*")
@@ -622,6 +643,57 @@ func dirWritable(dir string) bool {
 	return true
 }
 
+// isRawBinaryNameForGoos matches the standalone binary asset names published
+// by the release pipeline, e.g. kafkaduo-0.1.9-linux-amd64.
+func isRawBinaryNameForGoos(name, goos string) bool {
+	return isRawBinaryAsset(name, goos, "amd64") || isRawBinaryAsset(name, goos, "arm64")
+}
+
+// replaceExecutable atomically replaces target with a copy of src, preserving
+// executable permissions. The copy is staged in the target directory so a
+// crash or partial write never leaves a truncated executable behind.
+func replaceExecutable(target, src string) error {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return errors.New("无法定位当前程序路径")
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return fmt.Errorf("无法读取当前程序：%w", err)
+	}
+	mode := info.Mode().Perm() | 0o111
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, ".kafkaduo-update-*")
+	if err != nil {
+		return fmt.Errorf("没有权限写入安装目录 %s：%w", dir, err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	in, err := os.Open(src)
+	if err != nil {
+		tmp.Close()
+		return fmt.Errorf("读取更新二进制失败：%w", err)
+	}
+	_, cerr := io.Copy(tmp, in)
+	_ = in.Close()
+	if cerr == nil {
+		cerr = tmp.Sync()
+	}
+	if cerr == nil {
+		cerr = tmp.Chmod(mode)
+	}
+	if err := tmp.Close(); err != nil && cerr == nil {
+		cerr = err
+	}
+	if cerr != nil {
+		return fmt.Errorf("写入更新二进制失败：%w", cerr)
+	}
+	if err := os.Rename(tmpName, target); err != nil {
+		return fmt.Errorf("替换程序失败：%w", err)
+	}
+	return nil
+}
+
 func copyFile(src, dst string, perm os.FileMode) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -661,7 +733,12 @@ try {
   $kind = $env:KAFKADUO_UPDATE_KIND
   Write-UpdateLog ("start: pid=" + $pidToWait + " kind=" + $kind + " dir=" + $dir)
   try { Wait-Process -Id $pidToWait -Timeout 60 -ErrorAction SilentlyContinue } catch {}
-  if ($kind -eq 'zip') {
+  if ($kind -eq 'binary') {
+    $archive = $env:KAFKADUO_UPDATE_ARCHIVE
+    Write-UpdateLog ("replacing binary " + $archive + " -> " + $exe)
+    Copy-Item -LiteralPath $archive -Destination $exe -Force
+    Write-UpdateLog 'binary replaced'
+  } elseif ($kind -eq 'zip') {
     $archive = $env:KAFKADUO_UPDATE_ARCHIVE
     $stage = $env:KAFKADUO_UPDATE_STAGE
     Write-UpdateLog ("expanding " + $archive + " into " + $stage)
@@ -768,6 +845,9 @@ func installWindows(req InstallRequest) (*InstallResult, error) {
 	kind := "exe"
 	var extra []string
 	switch {
+	case strings.HasSuffix(name, ".exe") && !strings.Contains(name, "setup") && !strings.Contains(name, "installer") && isRawBinaryNameForGoos(req.AssetName, "windows"):
+		kind = "binary"
+		extra = []string{"KAFKADUO_UPDATE_ARCHIVE=" + req.ArchivePath}
 	case strings.HasSuffix(name, ".exe"):
 		// NSIS silent installer, targeted at the current install folder.
 	case strings.HasSuffix(name, ".zip"):

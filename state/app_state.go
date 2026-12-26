@@ -599,6 +599,13 @@ func newProfileRuntime() *ProfileRuntime {
 	}
 }
 
+// AllocatedRuntimeCount reports how many per-profile runtimes are currently
+// materialized. Idle connections in the sidebar do not allocate one until
+// they are connected or a profile-specific view first needs runtime data.
+func (s *AppState) AllocatedRuntimeCount() int {
+	return len(s.runtimes)
+}
+
 // Runtime returns the per-profile runtime, creating it on first use.
 func (s *AppState) Runtime(id string) *ProfileRuntime {
 	if s.runtimes == nil {

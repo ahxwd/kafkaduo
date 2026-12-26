@@ -565,8 +565,18 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	dragOverFolder *ui.Signal[string], sel *sidebarSelection, visibleProfileIDs func() []string) {
 	isExpanded := func() bool { return expanded.Get()[p.ID] }
 	shell := shellFor(st)
-	rt := st.Runtime(p.ID)
-	gd := rt.Groups
+	// Keep the per-profile runtime lazy: sidebar rows for idle saved
+	// connections only need profile metadata, so rendering thousands of
+	// connections does not allocate full Kafka / ksqlDB / ACL / group
+	// runtimes for every offline profile.
+	var profileRT *state.ProfileRuntime
+	runtimeFor := func() *state.ProfileRuntime {
+		if profileRT == nil {
+			profileRT = st.Runtime(p.ID)
+		}
+		return profileRT
+	}
+	profileGroups := func() *state.GroupsData { return runtimeFor().Groups }
 	var pendingLocate sidebarLocate
 	locateFrames := 0
 	// Search state is per connection: opening the Topic search on one
@@ -585,11 +595,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			if strings.TrimSpace(topicFilter.Get()) != "" {
 				return false
 			}
-			if strings.TrimSpace(rt.TopicHealthFilter.Get()) != "" {
+			if strings.TrimSpace(runtimeFor().TopicHealthFilter.Get()) != "" {
 				return false
 			}
 		case "groups":
-			if strings.TrimSpace(gd.Filter.Get()) != "" {
+			if strings.TrimSpace(profileGroups().Filter.Get()) != "" {
 				return false
 			}
 		}
@@ -618,16 +628,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			topicsSearchFromCollapsed.Set(false)
 		}
 	})
-	ui.Watch(gd.Filter.Get, func(q, _ string) {
-		if strings.TrimSpace(q) != "" {
-			groupsSearchFromCollapsed.Set(false)
-		}
-	})
 	searchingTopics := func() bool {
 		return topicSearchOpen.Get() && strings.TrimSpace(topicFilter.Get()) == "" && topicsSearchFromCollapsed.Peek()
 	}
 	searchingGroups := func() bool {
-		return groupSearchOpen.Get() && strings.TrimSpace(gd.Filter.Get()) == "" && groupsSearchFromCollapsed.Peek()
+		return groupSearchOpen.Get() && strings.TrimSpace(profileGroups().Filter.Get()) == "" && groupsSearchFromCollapsed.Peek()
 	}
 	treeChevronBtn := s.Of(sidebarIconBtn, s.Width(iconLg), s.Height(iconLg), s.MinWidth(18), s.MinHeight(18))
 	sectionChevron := func(kind, label, tooltip string) {
@@ -648,7 +653,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		case state.StatusConnected:
 			return true
 		case state.StatusConnecting:
-			return rt.TopicsLoaded.Get()
+			return runtimeFor().TopicsLoaded.Get()
 		default:
 			return false
 		}
@@ -700,7 +705,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		return filteredFor(st, topicFilter, p.ID)
 	}, nil)
 	filteredGroups := ui.NewMemoFunc(func() []kafka.GroupSummary {
-		return filteredGroupsFor(gd, p.ID)
+		return filteredGroupsFor(profileGroups(), p.ID)
 	}, nil)
 	// Letter anchors: rows register their current element by item key and
 	// unregister it when the row is disposed, so the strip always jumps to
@@ -739,7 +744,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		return fmt.Sprintf("%d/%d", len(filteredTopics.Get()), total)
 	}, nil)
 	groupCount := ui.NewMemoFunc(func() string {
-		total := len(groupsFor(gd, p.ID))
+		total := len(groupsFor(profileGroups(), p.ID))
 		if total == 0 {
 			return ""
 		}
@@ -760,19 +765,21 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			}
 			topicSearchOpen.Set(false)
 			topicsSearchFromCollapsed.Set(false)
-			if strings.TrimSpace(rt.TopicHealthFilter.Peek()) != "" {
-				rt.TopicHealthFilter.Set("")
+			r := runtimeFor()
+			if strings.TrimSpace(r.TopicHealthFilter.Peek()) != "" {
+				r.TopicHealthFilter.Set("")
 			}
 			if sectionCollapsed("topics") {
 				toggleSection("topics")
 			}
 		case state.TabGroups:
+			g := profileGroups()
 			name := req.Name
 			if name == "" {
-				name = gd.SelectedGroup.Peek()
+				name = g.SelectedGroup.Peek()
 			}
-			if q := strings.ToLower(strings.TrimSpace(gd.Filter.Peek())); name != "" && q != "" && !state.ContainsFold(name, q) {
-				gd.Filter.Set("")
+			if q := strings.ToLower(strings.TrimSpace(g.Filter.Peek())); name != "" && q != "" && !state.ContainsFold(name, q) {
+				g.Filter.Set("")
 			}
 			groupSearchOpen.Set(false)
 			groupsSearchFromCollapsed.Set(false)
@@ -814,7 +821,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		case state.TabGroups:
 			name := pendingLocate.Name
 			if name == "" {
-				name = gd.SelectedGroup.Peek()
+				name = profileGroups().SelectedGroup.Peek()
 			}
 			if name != "" {
 				if el, ok := groupAnchors.element(groupRowKey(kafka.GroupSummary{Group: name})); ok {
@@ -1074,6 +1081,13 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		// on keepTree as well, so an idle connection (or one still connecting
 		// without loaded topics) leaves no empty bordered gap behind.
 		ui.Show(func() bool { return isExpanded() && keepTree() }, func() {
+			rt := runtimeFor()
+			gd := rt.Groups
+			ui.Watch(gd.Filter.Get, func(q, _ string) {
+				if strings.TrimSpace(q) != "" {
+					groupsSearchFromCollapsed.Set(false)
+				}
+			})
 			// Children inherit the connection's folder depth indent so sections
 			// (cluster / Topics / consumer groups) never drift left of their
 			// parent connection inside nested folders.

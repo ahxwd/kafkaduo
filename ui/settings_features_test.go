@@ -224,8 +224,21 @@ func TestAppIconVariants(t *testing.T) {
 	if err != nil || len(base) == 0 {
 		t.Fatalf("default icon: len=%d err=%v", len(base), err)
 	}
-	if _, err := png.Decode(bytes.NewReader(base)); err != nil {
+	img, err := png.Decode(bytes.NewReader(base))
+	if err != nil {
 		t.Errorf("default icon is not a valid PNG: %v", err)
+	} else if b := img.Bounds(); b.Dx() != 512 || b.Dy() != 512 {
+		t.Errorf("default icon size = %dx%d, want 512x512", b.Dx(), b.Dy())
+	}
+	// Keep the embedded icon compact; the previous 1024px RGBA asset was
+	// over 600 KB and inflated every packaged binary.
+	if len(base) > 64<<10 {
+		t.Errorf("default icon is %d bytes, want <= 64 KB", len(base))
+	}
+	if resIcon, rerr := os.ReadFile(filepath.Join("..", "resources", "icon.png")); rerr != nil {
+		t.Errorf("read resources/icon.png: %v", rerr)
+	} else if !bytes.Equal(resIcon, base) {
+		t.Error("resources/icon.png must match the embedded ui/assets/icon.png")
 	}
 	seen := map[string]bool{}
 	for _, variant := range []string{"dark", "light", "mono"} {

@@ -46,16 +46,16 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 ## Download
 
-Prebuilt binaries are published on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page:
+Releases are published on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page. Each platform ships one self-contained executable: the UI, application icon and assets are embedded in that single binary, and no installer, archive, or separate `kafkaduo.icon` / `icon.png` resource file is published.
 
-| Platform | Installer (install required) | Portable (no install) | Notes |
-| --- | --- | --- | --- |
-| macOS (Apple Silicon) | `kafkaduo-0.1.8-arm64.dmg` | `kafkaduo-0.1.8-arm64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| macOS (Intel) | `kafkaduo-0.1.8-amd64.dmg` | `kafkaduo-0.1.8-amd64-portable.zip` | `.dmg`: drag `KafkaDuo.app` to Applications; portable: unzip and run `KafkaDuo.app` |
-| Windows | `kafkaduo-setup-0.1.8-amd64.exe` | `kafkaduo-0.1.8-windows-amd64-portable.zip` | NSIS installer; portable: unzip and run `KafkaDuo/KafkaDuo.exe` |
-| Linux | `kafkaduo_0.1.8_amd64.deb`, `kafkaduo-0.1.8-1.x86_64.rpm` | `kafkaduo-0.1.8-linux-amd64.tar.gz` | x86_64 packages; portable: extract and run `./kafkaduo` |
+| Platform | Single-file executable | Run |
+| --- | --- | --- |
+| macOS (Apple Silicon) | `kafkaduo-<version>-darwin-arm64` | `chmod +x` then run directly |
+| macOS (Intel) | `kafkaduo-<version>-darwin-amd64` | `chmod +x` then run directly |
+| Windows | `kafkaduo-<version>-windows-amd64.exe` | run directly |
+| Linux | `kafkaduo-<version>-linux-amd64` | `chmod +x` then run directly |
 
-Older releases and their release notes are available on the [Releases](https://github.com/ahxwd/kafkaduo/releases) page.
+Older releases keep their historical installer and portable package assets, and their release notes remain available on [Releases](https://github.com/ahxwd/kafkaduo/releases).
 
 ## Quick start
 
@@ -74,11 +74,11 @@ Requires Go 1.27.3 or newer and the MyGo CLI toolchain pinned by `go.mod`.
 go mod download
 go run .                          # run directly
 go test ./...                     # unit, protocol and headless UI tests
-./scripts/build-all.sh            # package installer and portable build for the current platform only
+./scripts/build-all.sh            # build single-file executable(s) for the host platform
 ./scripts/build-all.sh linux/amd64  # build a single target only (optional)
 ```
 
-On macOS, `scripts/build-all.sh` produces separate Apple Silicon and Intel `.dmg` installers and `-portable.zip` archives (containing `KafkaDuo.app`); on Windows it produces the NSIS `.exe` installer and a portable `.zip` (containing `KafkaDuo/KafkaDuo.exe` plus its resources); on Linux it produces the `.deb` / `.rpm` packages and a portable `tar.gz` (extract and run `./kafkaduo`). Only installer and portable package files are kept under `build/`.
+Every target produces exactly one self-contained executable under `build/<goos>-<arch>/`: for example `build/darwin-arm64/kafkaduo-<version>-darwin-arm64`, `build/darwin-amd64/kafkaduo-<version>-darwin-amd64`, `build/windows-amd64/kafkaduo-<version>-windows-amd64.exe` and `build/linux-amd64/kafkaduo-<version>-linux-amd64`. MyGo's intermediate app bundles, desktop entries, installers, archives and standalone icon files are staged in a temporary directory and discarded, so `build/` contains only the downloadable binaries and no `kafkaduo.icon`, `icon.png` or other resource files.
 
 ## Data and security
 

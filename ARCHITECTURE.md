@@ -64,6 +64,7 @@
 - **WSClock 调度器**：连接空闲后按 Active → Warm → Cold → Evicted 逐级释放 rings / 消息窗口 / 诊断缓存，选中连接、Live Tail 与写操作/导出期间通过 pin 保持常驻；调度复杂度 O(n)。
 - **缓存占用统计**：`VizStore` 按连接维护字节数（O(1)）；`allProfileFootprints` 单次遍历 tabs / runtimes / viz；Topic 消息字节数缓存避免 UI 定时器重扫大消息集。
 - **协议层内存控制**：Prometheus 历史仅保留速率计算所需计数器；Prometheus 响应按行解析并限制大小；健康检查仅为异常分区复制副本/ISR 切片；Live Tail 窗口同时受条数、48 MiB 与刷新节流约束。
+- **侧栏惰性运行时**：离线连接行只读取 Profile 元数据，`ProfileRuntime` 在展开分区、筛选、定位、连接或打开具体视图时按需创建；`TestSidebarRendersAtConnectionCap` 断言 2000 个离线连接不预分配任何 runtime（详见 `docs/performance-report-2026-12-26.md`）。
 - **退出清理**：profile 重置 / 删除 / 重连会结束旧会话并关闭旧客户端；异步结果被丢弃时通过 cleanup 回调释放客户端等资源。
 
 ## 4. 安全边界
@@ -93,3 +94,4 @@
   - `update/extract_security_test.go`、`kafka/http_guard_test.go`、`state/session_client_test.go`。
 - **门禁**：`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）。
 - **发布**：推送 `v*` tag 触发 `.github/workflows/build-release.yml` 三端构建并创建/更新 GitHub Release 与 `SHA256SUMS.txt`；发布前须按测试规则更新版本用例与测试报告，工作流支持覆盖同名发布资产。
+- **单文件发布**：`scripts/build-all.sh` 每个目标只保留 `kafkaduo-<version>-<goos>-<arch>[.exe]`，MyGo 中间应用包、安装包、桌面入口与独立图标全部在临时目录中丢弃；`mygo.json` 的 `resourcesExclude: ["icon.png"]` 防止 `resources/icon.png` 被复制到产物，图标仅作为原生图标生成源与内嵌 `ui/assets/icon.png`（512×512 索引色 PNG）。更新器同时支持旧安装包与新单文件二进制。

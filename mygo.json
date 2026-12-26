@@ -4,9 +4,10 @@
   "version": "0.1.8",
   "out": "build",
   "linux": {
-    "formats": [
-      "deb",
-      "rpm"
-    ]
-  }
+    "formats": []
+  },
+  "icon": "resources/icon.png",
+  "resourcesExclude": [
+    "icon.png"
+  ]
 }

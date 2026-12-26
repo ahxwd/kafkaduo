@@ -28,9 +28,10 @@ import (
 	"mygo-kafkatool/storage"
 )
 
-// baseIconPNG is the bundled 1024x1024 application icon. The dark, light and
-// mono variants shown in settings are derived from it at runtime; users can
-// also pick their own image, stored as custom_icon.png in the config dir.
+// baseIconPNG is the bundled 512x512 application icon (a compact indexed
+// PNG shared with MyGo's packaged app icon). The dark, light and mono
+// variants shown in settings are derived from it at runtime; users can also
+// pick their own image, stored as custom_icon.png in the config dir.
 //
 //go:embed assets/icon.png
 var baseIconPNG []byte

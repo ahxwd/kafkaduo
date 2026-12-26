@@ -3,6 +3,32 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
+## Unreleased (2026-12-26)
+
+### English
+
+#### Performance and memory
+- **Lazy per-profile runtime allocation**: rendering sidebar rows for saved offline connections no longer materializes a full `ProfileRuntime` (Topics/Groups/health, ksqlDB, ACL, LogDirs, reassign signals) per connection; runtimes are created on demand when a connection is connected or a profile-specific view first needs runtime data. In the 2000-connection sidebar cap test, pprof `inuse_space` dropped from 31,312.96 kB to ~7.1 MB (a representative sample, about -77%), steady frame time improved from ~10.1 µs to ~6–9 µs, and idle runtime allocations fell from 2000 to 0.
+- **Performance report**: state filter/window benchmarks were re-run and documented with before/after memory, render timing, icon and binary-size measurements in `docs/performance-report-2026-12-26.md`.
+
+#### Packaging, icon size and single-binary downloads
+- **Single-file executables only**: `scripts/build-all.sh` now keeps exactly one self-contained binary per target (`kafkaduo-<version>-<goos>-<arch>[.exe]`) under `build/<goos>-<arch>/` and discards MyGo's intermediate app bundles, desktop entries, install scripts, installer archives and standalone icon files. The GitHub release workflow asserts that each platform stages exactly one file, so users download one binary with no `kafkaduo.icon`, `icon.png`, `kafkaduo.png` or resource directory.
+- **Smaller embedded icon**: replaced the 1024×1024 RGBA icon (614,514 B) with a 512×512 indexed PNG (33,274 B, -94.6%) in both `resources/icon.png` and the embedded `ui/assets/icon.png`. `mygo.json` sets `"resourcesExclude": ["icon.png"]` to keep the source out of packages while still using it as the native app-icon source. Linux/Windows/macOS arm64 binaries shrank by ~0.44–0.58 MB; `TestAppIconVariants` now enforces 512×512, ≤ 64 KB and byte-identical source/embedded icons.
+- **Updater compatibility**: `update.PickAsset` / `PickUpdateAsset` recognize standalone release binaries, and `update.SelfInstall` installs them in place (atomic executable replacement preserving permissions on macOS/Linux; detached PowerShell replacement on Windows) while keeping legacy zip/dmg/tar.gz/installer support.
+- **Docs and site copy**: README, website download panels and architecture notes now describe single-file binary downloads and the removed standalone icon resources.
+
+### 中文
+
+#### 性能与内存
+- **按需创建 Profile 运行时**：渲染已保存离线连接的侧栏行时，不再为每个连接预分配完整的 `ProfileRuntime`（Topics/消费组/健康、ksqlDB、ACL、LogDirs、重分配信号）；仅在连接建立或对应视图首次需要运行时数据时惰性创建。在 2000 连接侧栏上限测试中，pprof `inuse_space` 从 31,312.96 kB 降至典型约 7.1 MB（代表性样本，约 -77%），稳定帧耗时从约 10.1 µs 改善至约 6–9 µs，离线连接运行时分配从 2000 个降至 0 个。
+- **性能报告**：重新执行状态层过滤/消息窗口基准，并将内存、渲染耗时、图标与二进制体积的前后对比记录在 `docs/performance-report-2026-12-26.md`。
+
+#### 打包、图标体积与单文件下载
+- **只发布单文件可执行程序**：`scripts/build-all.sh` 每个目标只在 `build/<goos>-<arch>/` 保留一个自包含二进制（`kafkaduo-<version>-<goos>-<arch>[.exe]`），丢弃 MyGo 生成的中间应用包、桌面入口、安装脚本、安装/压缩包与独立图标文件。GitHub Release 工作流强制校验每个平台恰好暂存 1 个文件，用户下载后只有一个二进制，不再包含 `kafkaduo.icon`、`icon.png`、`kafkaduo.png` 或资源目录。
+- **缩小内嵌图标**：将 `resources/icon.png` 与内嵌的 `ui/assets/icon.png` 从 1024×1024 RGBA（614,514 B）替换为 512×512 索引色 PNG（33,274 B，-94.6%）；`mygo.json` 设置 `"resourcesExclude": ["icon.png"]`，不再把源图标复制进打包产物，但仍用于生成原生应用图标。Linux / Windows / macOS arm64 二进制分别减少约 0.44–0.58 MB；`TestAppIconVariants` 新增 512×512、≤ 64 KB 以及源图标与内嵌图标字节一致的断言。
+- **更新器兼容**：`update.PickAsset` / `PickUpdateAsset` 识别独立发布二进制，`update.SelfInstall` 支持原地覆盖安装（macOS/Linux 保留权限原子替换可执行文件，Windows 通过退出后运行的 PowerShell 助手替换 `.exe`），同时保留旧版 zip/dmg/tar.gz/安装包兼容逻辑。
+- **文档与官网**：README、官网下载面板与架构说明同步改为单文件二进制下载，并说明不再附带独立图标资源。
+
 ## v0.1.8 (2026-12-26)
 
 ### English

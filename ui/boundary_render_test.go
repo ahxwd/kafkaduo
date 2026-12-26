@@ -73,6 +73,12 @@ func TestSidebarRendersAtConnectionCap(t *testing.T) {
 	if !tt.HasText("集群 0000") || !tt.HasText(fmt.Sprintf("集群 %04d", state.MaxConnections-1)) {
 		t.Error("sidebar missing first/last connection rows at the cap")
 	}
+	// Idle rows must stay lightweight: rendering the full 2000-connection
+	// sidebar must not materialize 2000 ProfileRuntime graphs with their
+	// signal, group, ksqlDB, ACL, LogDirs and reassignment state.
+	if got := st.AllocatedRuntimeCount(); got != 0 {
+		t.Errorf("idle sidebar allocated %d per-profile runtimes, want 0", got)
+	}
 
 	// A refused over-cap add must leave the list untouched.
 	extra := kafka.NewProfile()
