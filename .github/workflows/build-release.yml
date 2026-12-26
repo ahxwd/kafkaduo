@@ -172,3 +172,21 @@ jobs:
           overwrite_files: true
           files: |
             release-assets/*
+
+      - name: Remove obsolete release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Updating an existing release tag must not leave stale assets from
+          # older packaging layouts (for example .deb/.rpm/portable zips).
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
+            --json assets --jq '.assets[] | [.name, (.id | tostring)] | @tsv' |
+            while IFS=$'\t' read -r name id; do
+              [ -z "${name}" ] && continue
+              if [ ! -f "release-assets/${name}" ]; then
+                echo "Removing obsolete release asset: ${name}"
+                gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" >/dev/null
+              fi
+            done
