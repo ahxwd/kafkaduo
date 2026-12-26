@@ -7,10 +7,14 @@
 package state
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // MaxTailMemoryBytes caps the hot live-tail window kept in RAM for the active
@@ -49,26 +53,43 @@ func (s *AppState) topicCachePath(profileID, tabID string) string {
 	return filepath.Join(root, hashMessageCacheFile(profileID, tabID))
 }
 
-// cleanupStaleMessageCaches removes cache files left behind by a previous
-// process crash. Files younger than the cutoff are kept so opening a second
-// state against the same store in tests cannot race an active cache.
+// cleanupStaleMessageCaches removes every message cache file left by a
+// previous process. Cache keys are per-process and never persisted, so files
+// from an earlier run are both unreadable and unnecessary.
 func cleanupStaleMessageCaches(storeDir string) {
-	dir := filepath.Join(storeDir, "cache", "messages")
-	entries, err := os.ReadDir(dir)
+	_ = os.RemoveAll(filepath.Join(storeDir, "cache", "messages"))
+}
+
+func (s *AppState) messageCacheKey() ([]byte, error) {
+	if s == nil {
+		return nil, errors.New("应用状态不可用")
+	}
+	if len(s.cacheKey) == 0 {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			return nil, err
+		}
+		s.cacheKey = key
+	}
+	return s.cacheKey, nil
+}
+
+// messageCacheKeyFor derives a per-tab key from the process secret and the
+// owning (profileID, tabID) pair. A cache file from one cluster/tab therefore
+// cannot authenticate as another even if its path were swapped.
+func (s *AppState) messageCacheKeyFor(profileID, tabID string) ([]byte, error) {
+	base, err := s.messageCacheKey()
 	if err != nil {
-		return
+		return nil, err
 	}
-	cutoff := time.Now().Add(-24 * time.Hour)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || info.ModTime().After(cutoff) {
-			continue
-		}
-		_ = os.Remove(filepath.Join(dir, entry.Name()))
+	mac := hmac.New(sha256.New, base)
+	var lenBuf [8]byte
+	for _, part := range []string{profileID, tabID} {
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(part)))
+		_, _ = mac.Write(lenBuf[:])
+		_, _ = mac.Write([]byte(part))
 	}
+	return mac.Sum(nil), nil
 }
 
 func (s *AppState) recreateTopicDiskCache(tab WorkspaceTab, d *TopicData, limit int, maxBytes int64) *messageDiskCache {
@@ -80,7 +101,12 @@ func (s *AppState) recreateTopicDiskCache(tab WorkspaceTab, d *TopicData, limit 
 	if path == "" {
 		return nil
 	}
-	c, err := openMessageDiskCache(path, limit, maxBytes)
+	key, kerr := s.messageCacheKeyFor(tab.ProfileID, tab.ID)
+	if kerr != nil {
+		s.Debugf("memory", "生成消息缓存密钥失败：%v", kerr)
+		return nil
+	}
+	c, err := openMessageDiskCache(path, limit, maxBytes, key)
 	if err != nil {
 		s.Debugf("memory", "创建消息磁盘缓存失败（%s）：%v", tab.ID, err)
 		return nil
@@ -108,42 +134,6 @@ func (s *AppState) closeTopicDiskCache(d *TopicData) {
 	d.cacheFull = false
 	d.tailCacheApplied = 0
 	d.tailWin = nil
-	if d.DiskCacheCount != nil && d.DiskCacheCount.Peek() != 0 {
-		d.DiskCacheCount.Set(0)
-	}
-	if d.DiskCacheBytes != nil && d.DiskCacheBytes.Peek() != 0 {
-		d.DiskCacheBytes.Set(0)
-	}
-}
-
-// updateTopicCacheSignals publishes how many retained records live only on
-// disk beyond the in-memory Messages slice.
-func updateTopicCacheSignals(d *TopicData, cacheCount int, cacheBytes int64) {
-	if d == nil {
-		return
-	}
-	hotCount := d.messagesCount
-	if hotCount == 0 && d.Messages != nil {
-		hotCount = len(d.Messages.Peek())
-	}
-	older := cacheCount - hotCount
-	if older < 0 {
-		older = 0
-	}
-	hotBytes := d.messagesBytes
-	if hotBytes == 0 && d.Messages != nil {
-		hotBytes = messagesRetainedBytes(d.Messages.Peek())
-	}
-	olderBytes := cacheBytes - hotBytes
-	if olderBytes < 0 {
-		olderBytes = 0
-	}
-	if d.DiskCacheCount != nil && d.DiskCacheCount.Peek() != older {
-		d.DiskCacheCount.Set(older)
-	}
-	if d.DiskCacheBytes != nil && d.DiskCacheBytes.Peek() != olderBytes {
-		d.DiskCacheBytes.Set(olderBytes)
-	}
 }
 
 // spillTopicMessagesToDisk moves a Topic tab's in-memory message window into
@@ -171,8 +161,6 @@ func (s *AppState) spillTopicMessagesToDisk(tabID string, d *TopicData) int64 {
 			d.tailWin.reset()
 		}
 		setTopicMessagesKnown(d, nil, 0)
-		count, bytes := d.diskCache.Stats()
-		updateTopicCacheSignals(d, count, bytes)
 		return released
 	}
 	if d.diskCache != nil && d.cacheFull {
@@ -203,7 +191,6 @@ func (s *AppState) spillTopicMessagesToDisk(tabID string, d *TopicData) int64 {
 		d.tailWin.reset()
 	}
 	setTopicMessagesKnown(d, nil, 0)
-	updateTopicCacheSignals(d, 0, 0)
 	return released
 }
 
@@ -253,8 +240,6 @@ func (s *AppState) hydrateTopicMessagesFromDisk(tabID string) bool {
 		d.tailWin.add(msgs)
 		setTopicMessagesKnown(d, d.tailWin.snapshot(), int64(d.tailWin.bytes))
 		d.tailCacheApplied = seq
-		count, bytes := c.Stats()
-		updateTopicCacheSignals(d, count, bytes)
 		ensureTopicSelection(d)
 		return true
 	}
@@ -337,13 +322,11 @@ func (s *AppState) prepareTopicTailCache(tab WorkspaceTab, d *TopicData, limit i
 	}
 	c := s.recreateTopicDiskCache(tab, d, limit, maxBytes)
 	if c == nil {
-		updateTopicCacheSignals(d, 0, 0)
 		return nil
 	}
 	d.cacheTail = true
 	d.cacheFull = true
 	d.tailCacheApplied = 0
-	updateTopicCacheSignals(d, 0, 0)
 	return c
 }
 
@@ -355,23 +338,31 @@ func (s *AppState) CloseMessageCaches() {
 		return
 	}
 	for _, d := range s.topicData {
-		if d == nil || d.diskCache == nil {
+		if d == nil {
 			continue
 		}
-		_ = d.diskCache.Close()
-		d.diskCache = nil
+		if d.diskCache != nil {
+			_ = d.diskCache.Close()
+			d.diskCache = nil
+		}
+		d.cacheTail = false
+		d.cacheFull = false
+		d.tailCacheApplied = 0
+		d.tailWin = nil
 	}
 	if s.cacheRoot != "" {
 		_ = os.RemoveAll(s.cacheRoot)
 		s.cacheRoot = ""
 	}
 	if s.Store != nil && strings.TrimSpace(s.Store.Dir) != "" {
-		// Leave the empty parent cache directory in place for the next run,
-		// but drop it when no other cache files remain.
 		dir := filepath.Join(s.Store.Dir, "cache", "messages")
-		if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
-			_ = os.Remove(dir)
-			_ = os.Remove(filepath.Join(s.Store.Dir, "cache"))
-		}
+		_ = os.RemoveAll(dir)
+		_ = os.Remove(filepath.Join(s.Store.Dir, "cache"))
 	}
+	// Drop the process key as well: any cache file that somehow survived is
+	// unreadable afterwards.
+	for i := range s.cacheKey {
+		s.cacheKey[i] = 0
+	}
+	s.cacheKey = nil
 }

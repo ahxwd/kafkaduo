@@ -87,7 +87,7 @@ KafkaDuo stores everything locally under `os.UserConfigDir()/KafkaDuo` (override
 - `connections.json` — connection settings, never passwords.
 - `credentials.json` (`0600` on Unix; DPAPI-encrypted on Windows) — SASL passwords, `sasl.jaas.config`, ksqlDB credentials, app-lock hash and backup key.
 - `preferences.json`, `lag_snapshots.json`, `ksqldb_history.json`, `backups/`.
-- `cache/messages/` — private (`0700` directory, `0600` files) per-tab message spill cache used when Topic tabs are inactive or a live tail exceeds its in-memory hot slice. Filenames are opaque hashes of `(profileID, tabID)` so connections never share cache files. Files are deleted immediately when their tab is closed, disconnected, locked, evicted or the app exits; stale files older than 24 hours are removed at startup.
+- `cache/messages/` — private (`0700` directory, `0600` files) per-tab message spill cache used when Topic tabs are inactive or a live tail exceeds its in-memory hot slice. Each tab gets an AES-256-GCM key derived from an in-memory per-process secret and `(profileID, tabID)` (the secret is never persisted), and filenames are opaque hashes of the same pair so connections never share or decrypt each other's cache files. Files are deleted immediately when their tab is closed, disconnected, locked, evicted, the window closes or the app exits; any leftover cache files are removed at startup.
 
 Backups can be encrypted with a key you hold; without that key the ciphertext cannot be recovered.
 

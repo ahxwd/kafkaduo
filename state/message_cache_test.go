@@ -23,7 +23,10 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"mygo-kafkatool/kafka"
+	"mygo-kafkatool/storage"
 )
+
+var testDiskCacheKey = bytes.Repeat([]byte{0x5a}, 32)
 
 func testCacheRecord(topic string, offset int64, value []byte) kafka.MessageRecord {
 	return kafka.MessageRecord{
@@ -44,6 +47,13 @@ func testCacheRecord(topic string, offset int64, value []byte) kafka.MessageReco
 	}
 }
 
+func topicCacheStats(d *TopicData) (int, int64) {
+	if d == nil || d.diskCache == nil {
+		return 0, 0
+	}
+	return d.diskCache.Stats()
+}
+
 func previewForTest(b []byte) string {
 	if len(b) > 120 {
 		return string(b[:120])
@@ -54,7 +64,7 @@ func previewForTest(b []byte) string {
 func TestMessageDiskCacheRoundTripPermissionsAndBounds(t *testing.T) {
 	base := t.TempDir()
 	path := filepath.Join(base, "nested", "messages.kdc")
-	c, err := openMessageDiskCache(path, 2, 0)
+	c, err := openMessageDiskCache(path, 2, 0, testDiskCacheKey)
 	if err != nil {
 		t.Fatalf("open cache: %v", err)
 	}
@@ -129,7 +139,7 @@ func TestMessageDiskCacheByteBudgetAndCompaction(t *testing.T) {
 	base := t.TempDir()
 	payload := bytes.Repeat([]byte("x"), 1<<20)
 	path := filepath.Join(base, "compact.kdc")
-	c, err := openMessageDiskCache(path, 2, 0)
+	c, err := openMessageDiskCache(path, 2, 0, testDiskCacheKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +161,7 @@ func TestMessageDiskCacheByteBudgetAndCompaction(t *testing.T) {
 		t.Fatalf("compacted window = %+v err=%v, want offsets 8..9", got, err)
 	}
 	// Reopen the same path with a two-record count limit and verify trimming.
-	c2, err := openMessageDiskCache(filepath.Join(base, "bytes.kdc"), 10, int64(kafka.MessageRetainedBytes(testCacheRecord("bytes", 0, []byte("keep"))))*2+1)
+	c2, err := openMessageDiskCache(filepath.Join(base, "bytes.kdc"), 10, int64(kafka.MessageRetainedBytes(testCacheRecord("bytes", 0, []byte("keep"))))*2+1, testDiskCacheKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +177,7 @@ func TestMessageDiskCacheByteBudgetAndCompaction(t *testing.T) {
 	}
 
 	// A single oversized record is still retained as the newest record.
-	c3, err := openMessageDiskCache(filepath.Join(base, "single.kdc"), 10, 1)
+	c3, err := openMessageDiskCache(filepath.Join(base, "single.kdc"), 10, 1, testDiskCacheKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +193,7 @@ func TestMessageDiskCacheByteBudgetAndCompaction(t *testing.T) {
 
 func TestMessageDiskCacheRejectsCorruptRecord(t *testing.T) {
 	base := t.TempDir()
-	c, err := openMessageDiskCache(filepath.Join(base, "bad.kdc"), 10, 0)
+	c, err := openMessageDiskCache(filepath.Join(base, "bad.kdc"), 10, 0, testDiskCacheKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +209,77 @@ func TestMessageDiskCacheRejectsCorruptRecord(t *testing.T) {
 	}
 	if _, err := c.LoadAll(); err == nil {
 		t.Fatal("corrupt cache record should fail to load")
+	}
+}
+
+func TestMessageCacheDerivedKeysAreBoundToProfileAndTab(t *testing.T) {
+	st := newStateWithStore(t)
+	k1, err := st.messageCacheKeyFor("profile-a", "topic:profile-a:orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k2, err := st.messageCacheKeyFor("profile-b", "topic:profile-b:orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k3, err := st.messageCacheKeyFor("profile-a", "topic:profile-a:payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(k1) != 32 || bytes.Equal(k1, k2) || bytes.Equal(k1, k3) || bytes.Equal(k2, k3) {
+		t.Fatalf("derived keys are not unique per profile/tab: %x %x %x", k1, k2, k3)
+	}
+	// A different process key must produce different tab keys even for the
+	// same profile/tab identifiers.
+	st2 := newStateWithStore(t)
+	k4, err := st2.messageCacheKeyFor("profile-a", "topic:profile-a:orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(k1, k4) {
+		t.Fatal("separate processes derived the same cache key")
+	}
+}
+
+func TestMessageDiskCacheEncryptsAtRestAndRejectsTamper(t *testing.T) {
+	base := t.TempDir()
+	path := filepath.Join(base, "secret.kdc")
+	c, err := openMessageDiskCache(path, 10, 0, testDiskCacheKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	secret := []byte("TOP-SECRET-PAYLOAD-123")
+	if _, _, err := c.Append([]kafka.MessageRecord{testCacheRecord("confidential-topic", 7, secret)}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, plain := range [][]byte{secret, []byte("confidential-topic"), []byte("k-7")} {
+		if bytes.Contains(raw, plain) {
+			t.Errorf("cache file leaked plaintext %q", plain)
+		}
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("cache permissions = %v err=%v, want 0600", info, err)
+	}
+	// Flip one ciphertext/nonce byte: AEAD authentication must reject it.
+	c.mu.Lock()
+	off := c.entries[0].offset + 4 + 12 // block length + nonce
+	orig := make([]byte, 1)
+	_, rerr := c.file.ReadAt(orig, off)
+	if rerr == nil {
+		orig[0] ^= 0xff
+		_, rerr = c.file.WriteAt(orig, off)
+	}
+	c.mu.Unlock()
+	if rerr != nil {
+		t.Fatalf("tamper cache: %v", rerr)
+	}
+	if _, err := c.LoadAll(); err == nil {
+		t.Fatal("tampered encrypted cache record should fail authentication")
 	}
 }
 
@@ -304,6 +385,60 @@ func TestTopicTabDiskCacheIsolationAndCleanup(t *testing.T) {
 	root := filepath.Join(store.Dir, "cache", "messages")
 	if entries, err := os.ReadDir(root); err == nil && len(entries) != 0 {
 		t.Errorf("message cache directory still has %d entries after lock", len(entries))
+	}
+}
+
+func TestCloseMessageCachesRemovesAllFilesAndStartupCleansLeftovers(t *testing.T) {
+	store, err := storage.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := New(store)
+	p := v016Profile("shutdown-cache", "关闭清理连接")
+	st.Profiles.Set([]kafka.ClusterProfile{p})
+	st.setConnState(p.ID, ConnState{Status: StatusConnected, Message: "已连接", Brokers: 1, Topics: 1})
+	tab := WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: TabTopic, Title: "Topic · orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	d := st.TopicDataFor(tab.ID, tab.Topic)
+	d.Messages.Set([]kafka.MessageRecord{testCacheRecord("orders", 1, []byte("cached-data"))})
+	st.SelectTab(nil, tab.ID) // no-op hydration path
+	other := WorkspaceTab{ID: "brokers:" + p.ID, Kind: TabBrokers, Title: "集群概览", ProfileID: p.ID}
+	st.Tabs.Set([]WorkspaceTab{tab, other})
+	st.SelectTab(nil, other.ID)
+	if d.diskCache == nil {
+		t.Fatal("switching away did not create a disk cache")
+	}
+	cacheDir := filepath.Join(store.Dir, "cache", "messages")
+	if _, err := os.Stat(d.diskCache.Path()); err != nil {
+		t.Fatalf("cache file missing before shutdown: %v", err)
+	}
+	// An orphan file simulates a tab whose state was already detached.
+	if err := os.WriteFile(filepath.Join(cacheDir, "orphan.tmp"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st.CloseMessageCaches()
+	if d.diskCache != nil || d.cacheFull || d.cacheTail {
+		t.Error("CloseMessageCaches did not detach the tab cache")
+	}
+	if len(st.cacheKey) != 0 {
+		t.Error("CloseMessageCaches did not clear the process cache key")
+	}
+	if _, err := os.Stat(cacheDir); !os.IsNotExist(err) {
+		t.Errorf("CloseMessageCaches left cache directory behind: %v", err)
+	}
+	st.CloseMessageCaches() // idempotent
+
+	// A new process/state cleans anything left in cache/messages at startup.
+	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "stale.kdc"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = New(store)
+	if _, err := os.Stat(cacheDir); !os.IsNotExist(err) {
+		t.Errorf("startup did not clear stale message caches: %v", err)
 	}
 }
 
@@ -478,7 +613,8 @@ func TestLiveTailSpillsOlderRecordsToDiskAndCleansOnTabClose(t *testing.T) {
 		}
 	}
 	wait("first live batch", func() bool {
-		return d.TailReceived.Peek() >= firstBatch && d.DiskCacheCount.Peek() > 0 && len(d.Messages.Peek()) > 0
+		count, _ := topicCacheStats(d)
+		return d.TailReceived.Peek() >= firstBatch && count >= firstBatch && len(d.Messages.Peek()) > 0
 	})
 	if d.diskCache == nil {
 		t.Fatal("live tail did not create a disk cache")
@@ -505,8 +641,8 @@ func TestLiveTailSpillsOlderRecordsToDiskAndCleansOnTabClose(t *testing.T) {
 	if statsCount != firstBatch {
 		t.Errorf("disk cache count = %d, want full logical window %d", statsCount, firstBatch)
 	}
-	if older := d.DiskCacheCount.Peek(); older != firstBatch-len(hot) {
-		t.Errorf("DiskCacheCount = %d, want %d", older, firstBatch-len(hot))
+	if statsCount <= len(hot) {
+		t.Errorf("expected older records on disk: cache=%d hot=%d", statsCount, len(hot))
 	}
 
 	// Switching away while tailing releases the hot window and keeps writing
@@ -522,7 +658,8 @@ func TestLiveTailSpillsOlderRecordsToDiskAndCleansOnTabClose(t *testing.T) {
 		}
 	}
 	wait("background live batch", func() bool {
-		return d.TailReceived.Peek() >= firstBatch+extraBatch && d.DiskCacheCount.Peek() >= firstBatch+extraBatch
+		count, _ := topicCacheStats(d)
+		return d.TailReceived.Peek() >= firstBatch+extraBatch && count >= firstBatch+extraBatch
 	})
 	if len(d.Messages.Peek()) != 0 {
 		t.Fatalf("background tail retained %d hot records", len(d.Messages.Peek()))
@@ -563,5 +700,153 @@ func TestLiveTailSpillsOlderRecordsToDiskAndCleansOnTabClose(t *testing.T) {
 	}
 	if len(d.Messages.Peek()) != 0 || d.TailRunning.Peek() {
 		t.Errorf("closed tab kept messages=%d tailRunning=%v", len(d.Messages.Peek()), d.TailRunning.Peek())
+	}
+}
+
+func TestSimultaneousClustersLiveTailCachesStayIsolated(t *testing.T) {
+	clusterA := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+	defer clusterA.Close()
+	clusterB := kfake.MustCluster(kfake.SeedTopics(1, "orders"))
+	defer clusterB.Close()
+
+	mkProfile := func(id, name string, addrs []string) kafka.ClusterProfile {
+		p := kafka.NewProfile()
+		p.ID = id
+		p.Name = name
+		p.BootstrapServers = strings.Join(addrs, ",")
+		p.ClientID = "kafkaduo-" + id
+		p.KafkaVersion = "3.7"
+		return p
+	}
+	pA := mkProfile("cluster-A", "集群A", clusterA.ListenAddrs())
+	pB := mkProfile("cluster-B", "集群B", clusterB.ListenAddrs())
+	st := newStateWithStore(t)
+	st.Profiles.Set([]kafka.ClusterProfile{pA, pB})
+	for _, p := range []kafka.ClusterProfile{pA, pB} {
+		st.setConnState(p.ID, ConnState{Status: StatusConnected, Message: "已连接", Brokers: 1, Topics: 1})
+	}
+	tabA := WorkspaceTab{ID: "topic:" + pA.ID + ":orders", Kind: TabTopic, Title: "Topic · orders", Topic: "orders", ProfileID: pA.ID}
+	tabB := WorkspaceTab{ID: "topic:" + pB.ID + ":orders", Kind: TabTopic, Title: "Topic · orders", Topic: "orders", ProfileID: pB.ID}
+	st.Tabs.Set([]WorkspaceTab{tabA, tabB})
+	st.ActiveTabID.Set(tabA.ID)
+	st.ActiveProfileID.Set(pA.ID)
+	dA := st.TopicDataFor(tabA.ID, "orders")
+	dB := st.TopicDataFor(tabB.ID, "orders")
+
+	tt := ui.NewTester(func() {
+		ui.Button("startA").OnClick(func() { st.StartTail(ui.Current(), tabA.ID) })
+		ui.Button("startB").OnClick(func() { st.StartTail(ui.Current(), tabB.ID) })
+	}, 400, 200)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("startA"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("startB"); err != nil {
+		t.Fatal(err)
+	}
+	wait := func(what string, cond func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			tt.Frame()
+			if cond() {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s timed out; A=%d B=%d", what, dA.TailReceived.Peek(), dB.TailReceived.Peek())
+	}
+	wait("both tails running", func() bool { return dA.TailRunning.Peek() && dB.TailRunning.Peek() })
+	time.Sleep(200 * time.Millisecond)
+	tt.Frame()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	produce := func(addrs []string, prefix string, count int) {
+		t.Helper()
+		prod, err := kgo.NewClient(kgo.SeedBrokers(addrs...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer prod.Close()
+		for i := 0; i < count; i++ {
+			rec := &kgo.Record{Topic: "orders", Partition: 0, Key: []byte(fmt.Sprintf("%s-%d", prefix, i)), Value: []byte(fmt.Sprintf("%s-payload-%d", prefix, i))}
+			if err := prod.ProduceSync(ctx, rec).FirstErr(); err != nil {
+				t.Fatalf("produce %s/%d: %v", prefix, i, err)
+			}
+		}
+	}
+	const perCluster = 4
+	produce(clusterA.ListenAddrs(), "A", perCluster)
+	produce(clusterB.ListenAddrs(), "B", perCluster)
+	wait("both clustered tails received", func() bool {
+		countA, _ := topicCacheStats(dA)
+		countB, _ := topicCacheStats(dB)
+		return dA.TailReceived.Peek() >= perCluster && dB.TailReceived.Peek() >= perCluster &&
+			countA >= perCluster && countB >= perCluster
+	})
+
+	pathA := dA.diskCache.Path()
+	pathB := dB.diskCache.Path()
+	if pathA == "" || pathB == "" || pathA == pathB {
+		t.Fatalf("cache paths not isolated: A=%q B=%q", pathA, pathB)
+	}
+	loadedA, err := dA.diskCache.LoadAll()
+	if err != nil || len(loadedA) != perCluster {
+		t.Fatalf("A cache load = %d records err=%v", len(loadedA), err)
+	}
+	for _, m := range loadedA {
+		if !strings.HasPrefix(string(m.Value), "A-payload-") {
+			t.Errorf("A cache contains foreign record %q", m.Value)
+		}
+	}
+	loadedB, err := dB.diskCache.LoadAll()
+	if err != nil || len(loadedB) != perCluster {
+		t.Fatalf("B cache load = %d records err=%v", len(loadedB), err)
+	}
+	for _, m := range loadedB {
+		if !strings.HasPrefix(string(m.Value), "B-payload-") {
+			t.Errorf("B cache contains foreign record %q", m.Value)
+		}
+	}
+
+	// Focus B: A's hot window clears while its cache remains; B hydrates only
+	// B records and never sees A's same-named topic.
+	st.SelectTab(nil, tabB.ID)
+	gotB := dB.Messages.Peek()
+	if len(gotB) != perCluster {
+		t.Fatalf("B hydrated records = %d, want %d", len(gotB), perCluster)
+	}
+	for _, m := range gotB {
+		if !strings.HasPrefix(string(m.Value), "B-payload-") {
+			t.Errorf("B hydrated foreign record %q", m.Value)
+		}
+	}
+	if len(dA.Messages.Peek()) != 0 {
+		t.Errorf("A kept %d hot records while B is active", len(dA.Messages.Peek()))
+	}
+
+	// Closing B removes only B's cache; A is restored with its own data.
+	st.CloseTab(tabB.ID)
+	if _, err := os.Stat(pathB); !os.IsNotExist(err) {
+		t.Errorf("B cache not removed on close: %v", err)
+	}
+	if _, err := os.Stat(pathA); err != nil {
+		t.Errorf("A cache was removed with B: %v", err)
+	}
+	gotA := dA.Messages.Peek()
+	if len(gotA) != perCluster {
+		t.Fatalf("A hydrated records = %d, want %d", len(gotA), perCluster)
+	}
+	for _, m := range gotA {
+		if !strings.HasPrefix(string(m.Value), "A-payload-") {
+			t.Errorf("A hydrated foreign record %q", m.Value)
+		}
+	}
+	st.CloseTab(tabA.ID)
+	for _, p := range []string{pathA, pathB} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("cache survived tab close: %s (%v)", p, err)
+		}
 	}
 }

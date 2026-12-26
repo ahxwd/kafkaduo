@@ -205,13 +205,9 @@ type TopicData struct {
 
 	// Disk-backed message window (v0.1.9): inactive tabs and older live-tail
 	// records are kept in a private per-tab file so memory only holds the
-	// active preview or the newest tail slice. DiskCacheCount/DiskCacheBytes
-	// expose retained records that live only on disk beyond Messages.
-	// diskCache/tailWin/cacheTail/cacheFull/tailCacheApplied are runtime-only
-	// fields touched on the UI thread (the cache itself is mutex-protected for
+	// active preview or the newest tail slice. All fields are runtime-only
+	// and touched on the UI thread (the cache itself is mutex-protected for
 	// the tail append goroutine).
-	DiskCacheCount   *ui.Signal[int]
-	DiskCacheBytes   *ui.Signal[int64]
 	diskCache        *messageDiskCache
 	tailWin          *messageWindow
 	cacheTail        bool
@@ -364,8 +360,10 @@ type AppState struct {
 	// memorySched is the WSClock multi-connection memory scheduler.
 	memorySched *MemoryScheduler
 	// cacheRoot is a private temp directory used for per-tab message caches
-	// when no persisted Store is configured (tests / zero-value states).
+	// when no persisted Store is configured (tests / zero-value states), and
+	// cacheKey is a random per-process AES-256 key that never leaves memory.
 	cacheRoot string
+	cacheKey  []byte
 
 	// FolderStates reports running folder batch-connect jobs keyed by folder
 	// path. Updated on the UI thread so the sidebar can show progress and a
@@ -921,8 +919,6 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		SkewErr:         ui.NewSignal(""),
 		VizPrevTotal:    ui.NewSignal(int64(-1)),
 		VizSamples:      ui.NewSignalFunc([]kafka.SamplePoint{}, nil),
-		DiskCacheCount:  ui.NewSignal(0),
-		DiskCacheBytes:  ui.NewSignal(int64(0)),
 	}
 	s.topicData[tabID] = d
 	return d
@@ -2886,11 +2882,6 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 					}
 				}
 			}
-			var cacheCount int
-			var cacheBytes int64
-			if cache != nil && !cacheErr {
-				cacheCount, cacheBytes = cache.Stats()
-			}
 			c.Post(func() {
 				if gen != d.tailGen {
 					return
@@ -2936,11 +2927,6 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 						win.reset()
 						setTopicMessagesKnown(d, nil, 0)
 					}
-				}
-				if cache != nil && !cacheErr {
-					updateTopicCacheSignals(d, cacheCount, cacheBytes)
-				} else {
-					updateTopicCacheSignals(d, 0, 0)
 				}
 				d.TailReceived.Set(total)
 				s.appendTopicVizSample(tab.ID, p.ID, tab.Topic, sample)

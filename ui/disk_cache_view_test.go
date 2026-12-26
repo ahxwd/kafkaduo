@@ -15,10 +15,9 @@ import (
 	"mygo-kafkatool/state"
 )
 
-// TestLiveTailSummaryShowsDiskCacheHint verifies the active tail summary tells
-// the user that older retained records live in the per-tab disk cache while
-// only the newest hot slice remains in memory.
-func TestLiveTailSummaryShowsDiskCacheHint(t *testing.T) {
+// TestLiveTailSummaryOmitsDiskCacheHint verifies the active tail summary keeps
+// only the received / retained counts and does not append a disk-cache hint.
+func TestLiveTailSummaryOmitsDiskCacheHint(t *testing.T) {
 	p := sampleProfile()
 	st := newTestState(t, p)
 	tab := state.WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: state.TabTopic, Title: "Topic · orders", Topic: "orders", ProfileID: p.ID}
@@ -30,15 +29,18 @@ func TestLiveTailSummaryShowsDiskCacheHint(t *testing.T) {
 	d.TailRunning.Set(true)
 	d.TailReceived.Set(25)
 	d.Messages.Set([]kafka.MessageRecord{{Topic: "orders", Partition: 0, Offset: 24, KeyPreview: "k", ValPreview: "v"}})
-	d.DiskCacheCount.Set(4)
-	d.DiskCacheBytes.Set(2 << 20)
 
 	tt := ui.NewTester(func() { TopicView(st, tab) }, 1380, 900)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	for _, want := range []string{"实时消费中", "已接收 25 条", "较早 4 条", "已缓存到磁盘"} {
+	for _, want := range []string{"实时消费中", "已接收 25 条", "保留最近 1 条"} {
 		if !tt.HasText(want) {
 			t.Errorf("live tail summary missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	for _, unwanted := range []string{"已缓存到磁盘", "较早 ", "缓存"} {
+		if tt.HasText(unwanted) {
+			t.Errorf("live tail summary should not contain %q; texts=%q", unwanted, tt.Texts())
 		}
 	}
 	checkClean(t, tt)

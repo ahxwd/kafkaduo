@@ -8,6 +8,9 @@ package state
 
 import (
 	"bufio"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -30,11 +33,13 @@ import (
 // hundreds of MiB. Instead, a tab's retained window can live in a private
 // per-tab file while only the newest hot slice (<= MaxTailMemoryBytes) stays
 // in RAM. Each cache file is keyed by a hash of (profileID, tabID), created
-// with 0600 permissions inside the app's 0700 cache directory, never shares
-// data with another connection, and is deleted as soon as the tab is closed,
-// disconnected, locked or evicted.
+// with 0600 permissions inside the app's 0700 cache directory, encrypted with
+// AES-256-GCM using an in-memory per-process key, never shares data with
+// another connection, and is deleted as soon as the tab is closed,
+// disconnected, locked or evicted. Because the key is never persisted, cache
+// files left by a crash are unreadable and are removed at next startup.
 const (
-	messageCacheMagic = "KDMC1\x00\x00\x00"
+	messageCacheMagic = "KDMC2\x00\x00\x00"
 	// messageCacheFlushBytes bounds the temporary encoding buffer used while
 	// appending a batch to disk.
 	messageCacheFlushBytes = 256 << 10
@@ -61,6 +66,7 @@ type messageDiskCache struct {
 	mu       sync.Mutex
 	path     string
 	file     *os.File
+	aead     cipher.AEAD
 	entries  []diskCacheEntry
 	head     int
 	count    int
@@ -72,8 +78,21 @@ type messageDiskCache struct {
 	closed   bool
 }
 
-// openMessageDiskCache creates a fresh private cache file at path.
-func openMessageDiskCache(path string, limit int, maxBytes int64) (*messageDiskCache, error) {
+// newMessageCacheAEAD builds the AES-256-GCM authenticator for a cache key.
+func newMessageCacheAEAD(key []byte) (cipher.AEAD, error) {
+	if len(key) == 0 {
+		return nil, errors.New("消息缓存密钥为空")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+// openMessageDiskCache creates a fresh private cache file at path encrypted
+// with key. The key is held only in process memory and never written to disk.
+func openMessageDiskCache(path string, limit int, maxBytes int64, key []byte) (*messageDiskCache, error) {
 	if limit < 1 {
 		limit = 1
 	}
@@ -82,6 +101,10 @@ func openMessageDiskCache(path string, limit int, maxBytes int64) (*messageDiskC
 	}
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("消息缓存路径为空")
+	}
+	aead, err := newMessageCacheAEAD(key)
+	if err != nil {
+		return nil, err
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -112,6 +135,7 @@ func openMessageDiskCache(path string, limit int, maxBytes int64) (*messageDiskC
 	return &messageDiskCache{
 		path:     path,
 		file:     f,
+		aead:     aead,
 		fileSize: int64(len(messageCacheMagic)),
 		limit:    limit,
 		maxBytes: maxBytes,
@@ -182,6 +206,20 @@ func (c *messageDiskCache) Close() error {
 	return firstErr
 }
 
+// seal encrypts one encoded record and prefixes the random GCM nonce.
+func (c *messageDiskCache) seal(plain []byte) ([]byte, error) {
+	if c.aead == nil {
+		return nil, errors.New("消息缓存密钥不可用")
+	}
+	ns := c.aead.NonceSize()
+	out := make([]byte, ns, ns+len(plain)+c.aead.Overhead())
+	if _, err := io.ReadFull(rand.Reader, out); err != nil {
+		return nil, err
+	}
+	out = c.aead.Seal(out, out[:ns], plain, []byte(messageCacheMagic))
+	return out, nil
+}
+
 // Append writes a batch of records to the cache, then trims the oldest
 // retained records to the configured count and retained-byte limits. The
 // returned [seqStart, seqEnd) range identifies the appended records. On error
@@ -223,7 +261,12 @@ func (c *messageDiskCache) appendLocked(batch []kafka.MessageRecord) (seqStart, 
 		c.fileSize = startSize
 	}
 	for i := range batch {
-		payload := encodeCachedMessage(batch[i])
+		plain := encodeCachedMessage(batch[i])
+		payload, serr := c.seal(plain)
+		if serr != nil {
+			rollback()
+			return startSeq, startSeq, fmt.Errorf("加密消息磁盘缓存失败：%w", serr)
+		}
 		if len(payload) > messageCacheMaxRecord {
 			rollback()
 			return startSeq, startSeq, fmt.Errorf("消息过大（%d 字节），无法写入磁盘缓存", len(payload))
@@ -421,8 +464,20 @@ func (c *messageDiskCache) LoadTailWithSeq(maxBytes int64) ([]kafka.MessageRecor
 	startOffset := c.entries[start].offset
 	section := io.NewSectionReader(c.file, startOffset, c.fileSize-startOffset)
 	reader := bufio.NewReaderSize(section, 256<<10)
+	ns := c.aead.NonceSize()
 	for i := start; i < len(c.entries); i++ {
-		rec, err := readCachedMessage(reader)
+		sealed, err := readCachedBlock(reader)
+		if err != nil {
+			return nil, c.appended, fmt.Errorf("读取消息磁盘缓存失败：%w", err)
+		}
+		if len(sealed) < ns+c.aead.Overhead() {
+			return nil, c.appended, errors.New("读取消息磁盘缓存失败：记录长度异常")
+		}
+		plain, err := c.aead.Open(nil, sealed[:ns], sealed[ns:], []byte(messageCacheMagic))
+		if err != nil {
+			return nil, c.appended, errors.New("读取消息磁盘缓存失败：校验失败")
+		}
+		rec, err := decodeCachedMessage(plain)
 		if err != nil {
 			return nil, c.appended, fmt.Errorf("读取消息磁盘缓存失败：%w", err)
 		}
@@ -608,26 +663,33 @@ func decodeCachedMessage(payload []byte) (kafka.MessageRecord, error) {
 	return m, nil
 }
 
-func readCachedMessage(r *bufio.Reader) (kafka.MessageRecord, error) {
+func readCachedBlock(r *bufio.Reader) ([]byte, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return kafka.MessageRecord{}, err
+		return nil, err
 	}
 	size := binary.BigEndian.Uint32(hdr[:])
 	if size == 0 || size > messageCacheMaxRecord {
-		return kafka.MessageRecord{}, fmt.Errorf("消息缓存记录长度异常：%d", size)
+		return nil, fmt.Errorf("消息缓存记录长度异常：%d", size)
 	}
 	buf := make([]byte, size)
 	if _, err := io.ReadFull(r, buf); err != nil {
-		return kafka.MessageRecord{}, err
+		return nil, err
 	}
-	return decodeCachedMessage(buf)
+	return buf, nil
 }
 
 // hashMessageCacheFile derives an opaque filename from the owning profile and
 // tab IDs so user-controlled topic names never become path components and two
 // connections can never share a cache file.
 func hashMessageCacheFile(profileID, tabID string) string {
-	sum := sha256.Sum256([]byte(profileID + "\x00" + tabID))
-	return hex.EncodeToString(sum[:]) + ".kdc"
+	parts := []string{profileID, tabID}
+	h := sha256.New()
+	var lenBuf [8]byte
+	for _, part := range parts {
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(part)))
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write([]byte(part))
+	}
+	return hex.EncodeToString(h.Sum(nil)) + ".kdc"
 }

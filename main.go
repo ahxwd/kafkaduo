@@ -44,7 +44,10 @@ func main() {
 			// Inject settings into the macOS system menu bar (KafkaDuo ▸ 设置…).
 			mygo.App.SetMenu(appMenu(st))
 		}
-		mygo.NewWindow(windowOptions(prefs, st))
+		w := mygo.NewWindow(windowOptions(prefs, st))
+		// Clear every per-tab message cache when the window closes as well as
+		// on application quit; both handlers are idempotent.
+		w.OnClosed(st.CloseMessageCaches)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
