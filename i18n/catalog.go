@@ -2357,4 +2357,7 @@ func init() {
 	Catalog["打开 Topic "] = "Open Topic "
 	Catalog["点击打开该连接的消费组详情"] = "Click to open this connection's consumer-group detail"
 	Catalog["过滤全部 Topic"] = "Filter all Topics"
+	Catalog["文件超过 %d MB 上限"] = "File exceeds the %d MB limit"
+	Catalog["无法设置剖析文件权限"] = "Cannot set profile file permissions"
+	Catalog["分区数或副本因子超出允许范围"] = "Partition count or replication factor is out of range"
 }

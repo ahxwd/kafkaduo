@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"mygo-kafkatool/kafka"
 )
@@ -408,6 +409,108 @@ func TestExportedJSONShape(t *testing.T) {
 	}
 }
 
+func TestExportRedactsEverySensitiveExtraProperty(t *testing.T) {
+	p := testProfile()
+	p.ExtraProperties = []kafka.ExtraPropItem{
+		{Key: "sasl.jaas.config", Value: `password="jaas-secret"`, Enabled: true},
+		{Key: "ssl.keystore.password", Value: "keystore-secret", Enabled: true},
+		{Key: "ssl.key.password", Value: "key-secret", Enabled: true},
+		{Key: "sasl.oauthbearer.token.endpoint.url", Value: "oauth-secret", Enabled: true},
+		{Key: "custom.authorization.header", Value: "Bearer header-secret", Enabled: true},
+		{Key: "fetch.max.bytes", Value: "10485760", Enabled: true},
+	}
+	raw, err := Export([]kafka.ClusterProfile{p}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, secret := range []string{"s3cret", "jaas-secret", "keystore-secret", "key-secret", "oauth-secret", "header-secret"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("redacted export leaked %q: %s", secret, text)
+		}
+	}
+	if !strings.Contains(text, "fetch.max.bytes") || !strings.Contains(text, "10485760") {
+		t.Errorf("redacted export dropped non-sensitive extras: %s", text)
+	}
+	// Non-redacted export keeps credentials for local backup/export.
+	full, err := Export([]kafka.ClusterProfile{p}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), "keystore-secret") || !strings.Contains(string(full), "header-secret") {
+		t.Error("full export unexpectedly dropped extras")
+	}
+}
+
+func TestNewTightensConfigDirectoryPermissions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "config")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(dir); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Errorf("config dir mode = %o, want 700", got)
+	}
+}
+
+func TestBackupMetadataDoesNotDecodePayload(t *testing.T) {
+	raw, err := CreateBackup(backupTestData(), "pass", "0.1.8", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := BackupMetadata(raw)
+	if err != nil {
+		t.Fatalf("metadata: %v", err)
+	}
+	if !meta.Encrypted || meta.Encryption == nil || meta.Data != nil || meta.Payload != "" {
+		t.Errorf("metadata unexpectedly decoded payload: %+v", meta)
+	}
+}
+
+func TestLatestBackupTimeUsesDirectoryMetadata(t *testing.T) {
+	st, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := CreateBackup(backupTestData(), "", "0.1.8", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-2 * time.Hour)
+	if _, err := st.SaveBackup(raw, 10, base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveBackup(raw, 10, base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	// Corrupt the newest file: LatestBackupTime must still work since it only
+	// uses directory metadata, while LatestBackup metadata parsing degrades.
+	list, err := st.ListBackups()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list = %+v err=%v", list, err)
+	}
+	newestPath := list[0].Path
+	if err := os.WriteFile(newestPath, []byte("corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tm, ok := st.LatestBackupTime()
+	if !ok || tm.IsZero() {
+		t.Fatalf("LatestBackupTime = %v, %v; want newest modtime", tm, ok)
+	}
+	if latest, ok := st.LatestBackup(); !ok || latest.Path != newestPath {
+		t.Errorf("LatestBackup = %+v ok=%v, want %s", latest, ok, newestPath)
+	}
+}
+
 func TestLoadTightensLooseCredentialsPermissions(t *testing.T) {
 	dir := t.TempDir()
 	st, err := New(dir)
@@ -434,5 +537,24 @@ func TestLoadTightensLooseCredentialsPermissions(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Errorf("credentials.json mode after Load = %o, want 600", got)
+	}
+
+	// Even a corrupt credentials file is tightened before parsing so secrets
+	// in its bytes cannot remain group/world readable.
+	if err := os.WriteFile(credPath, []byte(`{"passwords":{"x":"corrupt-secret"`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(credPath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load accepted corrupt credentials.json")
+	}
+	info, err = os.Stat(credPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("corrupt credentials.json mode after Load = %o, want 600", got)
 	}
 }

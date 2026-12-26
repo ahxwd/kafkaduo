@@ -78,6 +78,14 @@ func TestBuildFetchRequestModes(t *testing.T) {
 		t.Error("expected error for invalid timestamp")
 	}
 
+	// Partition values must fit Kafka's signed int32 field; a huge value
+	// must not wrap to a valid-looking partition (for example 2^32 -> 0).
+	d.FetchPartition.Set("4294967296")
+	if _, err := BuildFetchRequest("orders", d); err == nil || !strings.Contains(err.Error(), "分区选择无效") {
+		t.Errorf("overflow partition error = %v, want 分区选择无效", err)
+	}
+	d.FetchPartition.Set("3")
+
 	// Limit bounds.
 	d.FetchStart.Set(string(kafka.StartLatest))
 	d.FetchTimestamp.Set("")
@@ -170,6 +178,12 @@ func TestBuildProduceRequest(t *testing.T) {
 		t.Errorf("batch = %+v err=%v", req, err)
 	}
 
+	d.SendPartition.Set("4294967296")
+	if _, err := BuildProduceRequest("orders", d); err == nil || !strings.Contains(err.Error(), "分区选择无效") {
+		t.Errorf("overflow send partition error = %v, want 分区选择无效", err)
+	}
+	d.SendPartition.Set("2")
+
 	d.SendCount.Set("0")
 	if _, err := BuildProduceRequest("orders", d); err == nil {
 		t.Error("expected count validation error")
@@ -185,6 +199,29 @@ func TestBuildProduceRequest(t *testing.T) {
 	d.SendKey.Set("zz")
 	if _, err := BuildProduceRequest("orders", d); err == nil {
 		t.Error("expected hex validation error")
+	}
+}
+
+func TestStartTailRejectsInvalidPartitionOverflow(t *testing.T) {
+	st := newStateWithStore(t)
+	p := kafka.NewProfile()
+	p.ID = "tail-overflow"
+	p.Name = "扩容分区边界"
+	p.BootstrapServers = "127.0.0.1:9092"
+	p.ClientID = "kafkaduo-tail-overflow"
+	st.Profiles.Set([]kafka.ClusterProfile{p})
+	st.setConnState(p.ID, ConnState{Status: StatusConnected, Message: "已连接"})
+	tab := WorkspaceTab{ID: "topic:" + p.ID + ":orders", Kind: TabTopic, Title: "orders", Topic: "orders", ProfileID: p.ID}
+	st.Tabs.Set([]WorkspaceTab{tab})
+	d := st.TopicDataFor(tab.ID, "orders")
+	d.FetchPartition.Set("4294967296")
+
+	st.StartTail(nil, tab.ID)
+	if d.TailRunning.Peek() {
+		t.Fatal("StartTail accepted an overflowing partition value")
+	}
+	if err := d.TailErr.Peek(); !strings.Contains(err, "分区选择无效") {
+		t.Fatalf("TailErr = %q, want 分区选择无效", err)
 	}
 }
 

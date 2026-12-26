@@ -429,7 +429,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 				part := int32(-1)
 				if ps := strings.TrimSpace(deleteRecordsPart.Peek()); ps != "" {
 					n, perr := strconv.Atoi(ps)
-					if perr != nil || n < 0 {
+					if perr != nil || n < 0 || n > 2147483647 {
 						deleteRecordsErr.Set(tr("分区选择无效"))
 						return
 					}

@@ -2734,12 +2734,12 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	}
 	req := kafka.TailRequest{Topic: tab.Topic, Partition: -1, Start: kafka.TailEnd}
 	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
-		n, err := parseInt64Field(ps, tr("分区"))
-		if err != nil || n < 0 {
-			d.TailErr.Set(tr("分区选择无效"))
+		part, err := parsePartitionField(ps)
+		if err != nil {
+			d.TailErr.Set(err.Error())
 			return
 		}
-		req.Partition = int32(n)
+		req.Partition = part
 	}
 	limit, err := tailLimitFrom(d)
 	if err != nil {
@@ -3263,6 +3263,21 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 	return out, re, nil
 }
 
+// maxKafkaInt32 is the largest positive value of a Kafka int32 partition /
+// count field. Parsing helpers reject larger input instead of wrapping when
+// converting from int64.
+const maxKafkaInt32 = int64(^uint32(0) >> 1)
+
+// parsePartitionField parses a non-negative Kafka partition number, rejecting
+// values that would overflow int32 when converted.
+func parsePartitionField(raw string) (int32, error) {
+	n, err := parseInt64Field(raw, tr("分区"))
+	if err != nil || n < 0 || n > maxKafkaInt32 {
+		return 0, errors.New(tr("分区选择无效"))
+	}
+	return int32(n), nil
+}
+
 // BuildFetchRequest turns the topic tab's form signals into a FetchRequest.
 func BuildFetchRequest(topic string, d *TopicData) (kafka.FetchRequest, error) {
 	req := kafka.FetchRequest{
@@ -3271,11 +3286,11 @@ func BuildFetchRequest(topic string, d *TopicData) (kafka.FetchRequest, error) {
 		Limit:     100,
 	}
 	if ps := strings.TrimSpace(d.FetchPartition.Peek()); ps != "" {
-		n, err := parseInt64Field(ps, tr("分区"))
-		if err != nil || n < 0 {
-			return req, errors.New(tr("分区选择无效"))
+		part, err := parsePartitionField(ps)
+		if err != nil {
+			return req, err
 		}
-		req.Partition = int32(n)
+		req.Partition = part
 	}
 	switch kafka.StartMode(d.FetchStart.Peek()) {
 	case kafka.StartEarliest:
@@ -3421,11 +3436,11 @@ func BuildProduceRequest(topic string, d *TopicData) (kafka.ProduceRequest, erro
 		Count:     1,
 	}
 	if ps := strings.TrimSpace(d.SendPartition.Peek()); ps != "" {
-		n, err := parseInt64Field(ps, tr("分区"))
-		if err != nil || n < 0 {
-			return req, errors.New(tr("分区选择无效"))
+		part, err := parsePartitionField(ps)
+		if err != nil {
+			return req, err
 		}
-		req.Partition = int32(n)
+		req.Partition = part
 	}
 	if s := strings.TrimSpace(d.SendCount.Peek()); s != "" {
 		n, err := parseInt64Field(s, tr("发送条数"))
@@ -3480,9 +3495,9 @@ func (s *AppState) CreateTopicFor(c *ui.Context, profileID, name string, partiti
 	if s.writeBlocked(c, p, kafka.WriteCreateTopic) {
 		return
 	}
-	if partitions < 1 || replication < 1 {
+	if partitions < 1 || replication < 1 || int64(partitions) > maxKafkaInt32 || replication > 32767 {
 		if c != nil {
-			c.AddToast(ui.Toast{Title: tr("分区数与副本因子必须大于 0"), Type: "error"})
+			c.AddToast(ui.Toast{Title: tr("分区数或副本因子超出允许范围"), Type: "error"})
 		}
 		return
 	}
@@ -3509,6 +3524,12 @@ func (s *AppState) CreateTopicFor(c *ui.Context, profileID, name string, partiti
 // CreateTopicWithRetention creates a topic and applies retention.ms from the
 // given retention period in hours (0 or less keeps the cluster default).
 func (s *AppState) CreateTopicWithRetention(c *ui.Context, name string, partitions, replication, retentionHours int) {
+	if retentionHours > storage.MaxTopicRetentionHours {
+		if c != nil {
+			c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("保存周期需为 1–%d 小时的整数"), storage.MaxTopicRetentionHours), Type: "error"})
+		}
+		return
+	}
 	var configs map[string]string
 	if retentionHours > 0 {
 		configs = map[string]string{"retention.ms": strconv.FormatInt(int64(retentionHours)*int64(time.Hour/time.Millisecond), 10)}
@@ -3544,9 +3565,9 @@ func (s *AppState) CreateTopicWithConfigFor(c *ui.Context, profileID, name strin
 	if s.writeBlocked(c, p, kafka.WriteCreateTopic) {
 		return
 	}
-	if partitions < 1 || replication < 1 {
+	if partitions < 1 || replication < 1 || int64(partitions) > maxKafkaInt32 || replication > 32767 {
 		if c != nil {
-			c.AddToast(ui.Toast{Title: tr("分区数与副本因子必须大于 0"), Type: "error"})
+			c.AddToast(ui.Toast{Title: tr("分区数或副本因子超出允许范围"), Type: "error"})
 		}
 		return
 	}
@@ -3696,8 +3717,8 @@ func (s *AppState) AddPartitions(c *ui.Context, tabID string, total int) {
 	if s.writeBlocked(c, p, kafka.WriteAddPartitions) {
 		return
 	}
-	if total <= 0 {
-		c.AddToast(ui.Toast{Title: tr("分区总数必须大于 0"), Type: "error"})
+	if total <= 0 || int64(total) > maxKafkaInt32 {
+		c.AddToast(ui.Toast{Title: tr("分区总数必须为正整数"), Type: "error"})
 		return
 	}
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (int, error) {

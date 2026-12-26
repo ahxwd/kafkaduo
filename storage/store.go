@@ -717,6 +717,9 @@ func New(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("创建配置目录 %s 失败：%w", dir, err)
 	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("设置配置目录 %s 权限失败：%w", dir, err)
+	}
 	return &Store{Dir: dir}, nil
 }
 
@@ -737,12 +740,14 @@ func (s *Store) Load() (*Data, error) {
 		return nil, fmt.Errorf("读取 %s 失败：%w", connectionsName, err)
 	}
 
-	if creds, err := readCredentialsFile(s.path(credentialsName)); err == nil {
-		// Tighten a credentials file that was created or copied with looser
-		// permissions so stored passwords never stay world/group readable.
-		if info, serr := os.Stat(s.path(credentialsName)); serr == nil && info.Mode().Perm()&0o077 != 0 {
-			_ = os.Chmod(s.path(credentialsName), 0o600)
-		}
+	credPath := s.path(credentialsName)
+	// Tighten a credentials file that was created or copied with looser
+	// permissions before reading it, so stored passwords never stay
+	// world/group readable even when the file turns out to be corrupt.
+	if info, serr := os.Stat(credPath); serr == nil && info.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(credPath, 0o600)
+	}
+	if creds, err := readCredentialsFile(credPath); err == nil {
 		for i := range data.Profiles {
 			if pw, ok := creds.Passwords[data.Profiles[i].ID]; ok {
 				data.Profiles[i].SASLPassword = pw
@@ -952,7 +957,7 @@ func Export(profiles []kafka.ClusterProfile, redact bool) ([]byte, error) {
 			c.SASLPassword = ""
 			c.KSQLDBPassword = ""
 			for j := range c.ExtraProperties {
-				if strings.EqualFold(strings.TrimSpace(c.ExtraProperties[j].Key), "sasl.jaas.config") {
+				if kafka.SensitiveExtraKey(c.ExtraProperties[j].Key) {
 					c.ExtraProperties[j].Value = ""
 				}
 			}

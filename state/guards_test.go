@@ -128,6 +128,33 @@ func TestDisconnectClosesTabsAndBlocksReopen(t *testing.T) {
 	}
 }
 
+func TestDebugLogTightensExistingFilePermissions(t *testing.T) {
+	st, _ := newGuardState(t)
+	path := st.Debug.Path()
+	if err := os.WriteFile(path, []byte("preexisting\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st.Debug.SetEnabled(true)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("debug.log mode = %o, want 600", got)
+	}
+}
+
+func TestReleaseMemoryNilContextDoesNotPanic(t *testing.T) {
+	st, _ := newGuardState(t)
+	st.ReleaseMemory(nil)
+	if st.MemoryReleaseBusy.Peek() {
+		t.Error("ReleaseMemory(nil) should be a no-op")
+	}
+}
+
 func TestDebugLogWritesFileAndPersists(t *testing.T) {
 	st, _ := newGuardState(t)
 	if st.Debug == nil {

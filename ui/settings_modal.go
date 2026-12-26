@@ -739,7 +739,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				if derr != nil || len(paths) == 0 {
 					return
 				}
-				data, rerr := os.ReadFile(paths[0])
+				data, rerr := readFileLimited(paths[0], maxCustomIconInput)
 				if rerr == nil {
 					rerr = saveCustomIcon(st.Store.Dir, data)
 				}
@@ -775,7 +775,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				if derr != nil || path == "" {
 					return
 				}
-				werr := os.WriteFile(path, data, 0o600)
+				werr := writePrivateFile(path, data)
 				c.Post(func() {
 					if werr != nil {
 						c.AddToast(ui.Toast{Title: tr("写入设置文件失败"), Description: werr.Error(), Type: "error"})
@@ -798,7 +798,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				if derr != nil || len(paths) == 0 {
 					return
 				}
-				data, rerr := os.ReadFile(paths[0])
+				data, rerr := readFileLimited(paths[0], maxSettingsImportBytes)
 				c.Post(func() {
 					if rerr != nil {
 						c.AddToast(ui.Toast{Title: tr("读取设置文件失败"), Description: rerr.Error(), Type: "error"})
@@ -833,12 +833,8 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				// Prefer the on-disk debug.log so the bundle holds the full
 				// session history, falling back to the in-memory ring.
 				if path := st.Debug.Path(); path != "" {
-					if data, rerr := os.ReadFile(path); rerr == nil && len(data) > 0 {
+					if data, rerr := readFileTail(path, 5<<20); rerr == nil && len(data) > 0 {
 						logText = string(data)
-						const maxBundleLog = 5 << 20
-						if len(logText) > maxBundleLog {
-							logText = logText[len(logText)-maxBundleLog:]
-						}
 					}
 				}
 				if strings.TrimSpace(logText) == "" {
@@ -1301,7 +1297,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 											if derr != nil || path == "" {
 												return
 											}
-											werr := os.WriteFile(path, []byte(snap), 0o600)
+											werr := writePrivateFile(path, []byte(snap))
 											c.Post(func() {
 												if werr != nil {
 													c.AddToast(ui.Toast{Title: tr("写入调试日志失败"), Description: werr.Error(), Type: "error"})

@@ -303,6 +303,104 @@ func TestRestoreBackupReplacesStateAndCredentials(t *testing.T) {
 // TestRestoreBackupClampsLegacyFetchLimit verifies a backup written by an
 // older version with the former 10,000,000 fetch limit is silently clamped to
 // 100,000 when restored, both in memory and in the persisted preferences.
+func TestRestoreBackupValidationFailureKeepsLiveState(t *testing.T) {
+	st := newStateWithStore(t)
+	old := backupProfile()
+	old.ID = "live-old"
+	old.Name = "现有连接"
+	st.Profiles.Set([]kafka.ClusterProfile{old})
+	st.ActiveProfileID.Set(old.ID)
+	st.setConnState(old.ID, ConnState{Status: StatusConnected, Message: "已连接", Brokers: 1, Topics: 1})
+	tab := WorkspaceTab{ID: "topic:" + old.ID + ":orders", Kind: TabTopic, Title: "orders", Topic: "orders", ProfileID: old.ID}
+	st.Tabs.Set([]WorkspaceTab{tab})
+	st.ActiveTabID.Set(tab.ID)
+	st.TopicDataFor(tab.ID, "orders").Messages.Set([]kafka.MessageRecord{{Partition: 0, Offset: 1, Value: []byte("keep")}})
+	oldRT := st.Runtime(old.ID)
+
+	bad := backupProfile()
+	bad.ID = "bad-folder"
+	bad.Folder = "a/b/c/d" // deeper than MaxFolderDepth
+	raw, err := storage.CreateBackup(storage.BackupData{
+		Profiles:    []kafka.ClusterProfile{bad},
+		Preferences: storage.Preferences{LastTopic: map[string]string{}},
+	}, "", "0.1.8", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RestoreBackup(nil, raw, ""); err == nil {
+		t.Fatal("RestoreBackup accepted an invalid folder depth")
+	}
+	if got := st.ConnStateOf(old.ID).Status; got != StatusConnected {
+		t.Fatalf("invalid backup cleared live connection status: %q", got)
+	}
+	if profiles := st.Profiles.Peek(); len(profiles) != 1 || profiles[0].ID != old.ID {
+		t.Fatalf("invalid backup replaced profiles: %+v", profiles)
+	}
+	if tabs := st.Tabs.Peek(); len(tabs) != 1 || tabs[0].ID != tab.ID {
+		t.Fatalf("invalid backup closed workspace tabs: %+v", tabs)
+	}
+	if st.ActiveTabID.Peek() != tab.ID {
+		t.Fatalf("invalid backup changed active tab: %q", st.ActiveTabID.Peek())
+	}
+	if got := st.TopicDataFor(tab.ID, "orders").Messages.Peek(); len(got) != 1 {
+		t.Fatalf("invalid backup dropped message data: %+v", got)
+	}
+	if st.Runtime(old.ID) != oldRT {
+		t.Fatal("invalid backup discarded the live runtime")
+	}
+}
+
+func TestRestoreBackupClearsStaleRuntimeCachesAndSnapshots(t *testing.T) {
+	st := newStateWithStore(t)
+	old := backupProfile()
+	old.ID = "old-cache"
+	old.Name = "旧缓存连接"
+	st.Profiles.Set([]kafka.ClusterProfile{old})
+	st.ActiveProfileID.Set(old.ID)
+	st.setConnState(old.ID, ConnState{Status: StatusConnected, Message: "已连接", Brokers: 1, Topics: 1})
+	oldRT := st.Runtime(old.ID)
+	cl := newIdleTestClient(t)
+	oldRT.clientPool.seedSession(cl)
+	st.TopicHealthFilterFor(old.ID).Set(kafka.TopicAnomalyOffline)
+	st.VizStore().Append(old.ID, TopicVizScope("orders"), kafka.SamplePoint{AtMs: 1, MsgPerSec: 1})
+	st.VizStore().SwapTopicTotal(old.ID, TopicVizScope("orders"), 5)
+	st.setGroupSnapshots(old.ID, "legacy-group", []*kafka.GroupLagSnapshot{{Group: "legacy-group", TotalLag: 7}})
+	st.saveLagSnapshots(nil)
+
+	restored := backupProfile()
+	restored.ID = "new-cache"
+	restored.Name = "恢复连接"
+	raw, err := storage.CreateBackup(storage.BackupData{
+		Profiles:    []kafka.ClusterProfile{restored},
+		Preferences: storage.Preferences{ActiveProfileID: restored.ID, LastTopic: map[string]string{}},
+	}, "", "0.1.8", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RestoreBackup(nil, raw, ""); err != nil {
+		t.Fatalf("RestoreBackup: %v", err)
+	}
+	if got := st.VizStore().BytesByCluster(); len(got) != 0 {
+		t.Errorf("visualization store kept stale cluster data: %v", got)
+	}
+	if len(st.VizStore().Samples(old.ID, TopicVizScope("orders"))) != 0 {
+		t.Error("old cluster viz samples survived restore")
+	}
+	if got := st.TopicHealthFilterFor(old.ID).Peek(); got != "" {
+		t.Errorf("old health filter survived restore: %q", got)
+	}
+	if _, _, ok := oldRT.clientPool.borrowShared(); ok {
+		t.Error("old warmed session client was not retired on restore")
+	}
+	snaps, err := st.Store.LoadLagSnapshots()
+	if err != nil || len(snaps) != 0 {
+		t.Errorf("lag snapshots survived restore: %+v err=%v", snaps, err)
+	}
+	if got := st.Profiles.Peek(); len(got) != 1 || got[0].ID != restored.ID {
+		t.Errorf("profiles after restore = %+v", got)
+	}
+}
+
 func TestRestoreBackupClampsLegacyFetchLimit(t *testing.T) {
 	st := newStateWithStore(t)
 	raw, err := json.Marshal(storage.BackupFile{

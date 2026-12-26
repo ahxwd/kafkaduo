@@ -141,7 +141,7 @@ func backupDialog(st *state.AppState, open *ui.Signal[bool]) {
 					if derr != nil || path == "" {
 						return
 					}
-					werr := os.WriteFile(path, data, 0o600)
+					werr := writePrivateFile(path, data)
 					c.Post(func() {
 						if werr != nil {
 							errSig.Set(tr("写入文件失败：") + werr.Error())
@@ -227,7 +227,7 @@ func restoreDialog(st *state.AppState, open *ui.Signal[bool]) {
 					if err != nil || len(paths) == 0 {
 						return
 					}
-					data, rerr := os.ReadFile(paths[0])
+					data, rerr := readFileLimited(paths[0], state.MaxBackupBytes)
 					c.Post(func() {
 						if rerr != nil {
 							errSig.Set(tr("读取文件失败：") + rerr.Error())

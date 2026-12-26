@@ -57,6 +57,9 @@ func (s *AppState) topicCachePath(profileID, tabID string) string {
 // previous process. Cache keys are per-process and never persisted, so files
 // from an earlier run are both unreadable and unnecessary.
 func cleanupStaleMessageCaches(storeDir string) {
+	if strings.TrimSpace(storeDir) == "" {
+		return
+	}
 	_ = os.RemoveAll(filepath.Join(storeDir, "cache", "messages"))
 }
 

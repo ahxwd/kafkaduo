@@ -61,6 +61,10 @@ func CaptureCPUProfile(path string, seconds int) error {
 	if err != nil {
 		return fmt.Errorf("%s：%w", tr("无法创建剖析文件"), err)
 	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("%s：%w", tr("无法设置剖析文件权限"), err)
+	}
 	if err := pprof.StartCPUProfile(f); err != nil {
 		_ = f.Close()
 		return fmt.Errorf("%s：%w", tr("CPU 采样启动失败"), err)
@@ -86,6 +90,10 @@ func CaptureNamedProfile(path, name string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("%s：%w", tr("无法创建剖析文件"), err)
+	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("%s：%w", tr("无法设置剖析文件权限"), err)
 	}
 	debug := 0
 	if name == ProfileKindGoroutine {

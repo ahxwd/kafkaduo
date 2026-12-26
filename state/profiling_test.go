@@ -57,6 +57,37 @@ func TestClampProfileSeconds(t *testing.T) {
 	}
 }
 
+func TestProfileExportsTightenExistingFilePermissions(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name  string
+		write func(path string) error
+	}{
+		{"heap", func(path string) error { return CaptureNamedProfile(path, ProfileKindHeap) }},
+		{"cpu", func(path string) error { return CaptureCPUProfile(path, MinProfileSeconds) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, tc.name+".pprof")
+			if err := os.WriteFile(path, []byte("preexisting"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.write(path); err != nil {
+				t.Fatalf("%s export: %v", tc.name, err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != 0o600 {
+				t.Errorf("%s profile mode = %o, want 600", tc.name, got)
+			}
+		})
+	}
+}
+
 func TestValidateProfileFileRejectsGarbage(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad.pprof")

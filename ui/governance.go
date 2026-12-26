@@ -251,7 +251,7 @@ func exportTemplates(st *state.AppState, c *ui.Context, ids []string, defaultBas
 		if derr != nil || path == "" {
 			return
 		}
-		if werr := os.WriteFile(path, raw, 0o600); werr != nil {
+		if werr := writePrivateFile(path, raw); werr != nil {
 			c.Post(func() {
 				c.AddToast(ui.Toast{Title: tr("写入模板文件失败"), Description: werr.Error(), Type: "error"})
 			})

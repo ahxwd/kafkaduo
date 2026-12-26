@@ -263,7 +263,7 @@ func appIconPNG(variant string, dirs ...string) ([]byte, error) {
 		if path == "" {
 			return nil, errors.New(tr("未设置自定义图标"))
 		}
-		data, err := os.ReadFile(path)
+		data, err := readFileLimited(path, maxCustomIconInput)
 		if err != nil {
 			return nil, err
 		}

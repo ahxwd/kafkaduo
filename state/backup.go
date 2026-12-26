@@ -98,9 +98,9 @@ func (s *AppState) AutoBackupIfDue(c *ui.Context) bool {
 	if !prefs.BackupAutoEnabled() {
 		return false
 	}
-	if latest, ok := s.Store.LatestBackup(); ok {
+	if latest, ok := s.Store.LatestBackupTime(); ok {
 		interval := time.Duration(prefs.EffectiveBackupIntervalHours()) * time.Hour
-		if time.Since(latest.ModTime) < interval {
+		if time.Since(latest) < interval {
 			return false
 		}
 	}
@@ -152,32 +152,9 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 	if len(data.Profiles) > MaxConnections {
 		return nil, fmt.Errorf(tr("备份包含 %d 个连接，超过上限 %d 个，已拒绝恢复"), len(data.Profiles), MaxConnections)
 	}
-	if bf.Format == storage.BackupFormat && len(data.Profiles) == 0 && len(data.Preferences.LastTopic) == 0 && data.UpdateToken == "" {
-		// A valid but empty backup is allowed (restores an empty workspace).
-	}
 
-	// Tear down every live session and cached runtime before swapping data.
-	s.stopAllTails()
-	for id := range s.ConnStates.Peek() {
-		s.stopKSQLFor(id)
-	}
-	for _, t := range s.Tabs.Peek() {
-		s.DropTopicData(t.ID)
-	}
-	s.ConnStates.Set(map[string]ConnState{})
-	s.Tabs.Set([]WorkspaceTab{})
-	s.ActiveTabID.Set("")
-	// Cancel every profile's in-flight background tasks before discarding
-	// their runtimes.
-	for _, rt := range s.runtimes {
-		if rt != nil && rt.cancel != nil {
-			rt.cancel()
-		}
-	}
-	s.runtimes = map[string]*ProfileRuntime{}
-	s.topicData = map[string]*TopicData{}
-	s.groupsData = newGroupsData()
-
+	// Validate and normalize every profile and folder before touching any
+	// live state: a malformed backup must leave the current workspace intact.
 	profiles := make([]kafka.ClusterProfile, 0, len(data.Profiles))
 	seen := map[string]bool{}
 	seenClientIDs := map[string]bool{}
@@ -196,14 +173,18 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 		}
 		profiles = append(profiles, p)
 	}
-
 	prefs := data.Preferences
 	// Nested folder paths restored from a backup must stay within the 3-level
-	// and 2000-folder limits; invalid backups are rejected before anything
+	// and 200-folder limits; invalid backups are rejected before anything
 	// is swapped in.
 	allFolderPaths := append([]string(nil), prefs.ConnectionFolders...)
-	for _, p := range profiles {
-		allFolderPaths = append(allFolderPaths, p.Folder)
+	for i := range profiles {
+		cleanFolder, ferr := NormalizeFolderPath(profiles[i].Folder)
+		if ferr != nil {
+			return nil, fmt.Errorf(tr("备份中的文件夹超出限制：%v"), ferr)
+		}
+		profiles[i].Folder = cleanFolder
+		allFolderPaths = append(allFolderPaths, cleanFolder)
 	}
 	cleanFolders, err := NormalizeFolderSet(allFolderPaths)
 	if err != nil {
@@ -228,6 +209,38 @@ func (s *AppState) RestoreBackup(c *ui.Context, raw []byte, passphrase string) (
 	// Never auto-connect straight after restoring a backup.
 	prefs.AutoConnect = false
 	prefs.ActiveProfileID = active
+
+	// Validation passed: tear down every live session, close warmed session
+	// clients, release per-connection visualization rings, message caches and
+	// saved lag snapshots, then swap in the restored configuration.
+	s.stopAllTails()
+	for _, t := range s.Tabs.Peek() {
+		s.DropTopicData(t.ID)
+	}
+	for id := range s.runtimes {
+		s.dropRuntime(id)
+	}
+	if sched := s.MemoryScheduler(); sched != nil {
+		for _, p := range s.Profiles.Peek() {
+			sched.Remove(p.ID)
+		}
+	}
+	s.VizStore().ClearAll()
+	s.lagSnapshotsMu.Lock()
+	s.lagSnapshots = map[string]map[string][]*kafka.GroupLagSnapshot{}
+	s.lagSnapshotsMu.Unlock()
+	if s.Store != nil {
+		_ = s.Store.SaveLagSnapshots(nil)
+	}
+	s.ConnStates.Set(map[string]ConnState{})
+	s.Tabs.Set([]WorkspaceTab{})
+	s.ActiveTabID.Set("")
+	s.runtimes = map[string]*ProfileRuntime{}
+	s.topicData = map[string]*TopicData{}
+	s.groupsData = newGroupsData()
+	s.aclData = newACLData()
+	s.logDirsData = newLogDirsData()
+	s.reassignData = newReassignData()
 
 	s.Profiles.Set(profiles)
 	s.Prefs.Set(prefs)

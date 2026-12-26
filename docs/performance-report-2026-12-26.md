@@ -121,3 +121,15 @@
 - **安全与关闭/多集群**：`TestMessageDiskCacheEncryptsAtRestAndRejectsTamper` 验证缓存文件不含明文且篡改被拒；`TestCloseMessageCachesRemovesAllFilesAndStartupCleansLeftovers` 验证关闭窗口/程序路径清除全部文件（含孤儿文件）与进程密钥，启动清除遗留缓存；`TestSimultaneousClustersLiveTailCachesStayIsolated` 同时连接两个 kfake 集群消费同名 Topic，验证各自缓存路径/内容独立、切换与关闭互不串扰且数据可正常恢复；`TestLiveTailSummaryOmitsDiskCacheHint` 验证实时消费摘要不显示缓存提示。
 
 预期效果：打开 N 个标签页时仅活动标签的预览窗口在内存（其余在磁盘），实时消费每个活动标签热数据上限从 48 MiB 降到约 8 MiB，后台实时消费标签不保留热内存；磁盘数据在关闭标签后立即清理。
+
+## 8. 备份元数据/自动备份 I/O 与文件读取上限（2026-12-26 审查补充）
+
+| 优化项 | 之前 | 之后 |
+| --- | --- | --- |
+| 大备份元数据解析 | `BackupMetadata` 解码完整 `data` / `payload` | 仅解析轻量元数据 envelope，不保留载荷 |
+| 备份列表 | 每个文件 `os.ReadFile` 整文件后解析 | `json.Decoder` 按文件流式读取元数据 |
+| 自动备份周期检查 | 每 30 秒经 `LatestBackup` 读取并解析全部备份 | `LatestBackupTime` 只读取目录项元数据/ModTime |
+| 恢复/设置/图标/JAAS 文件导入 | `os.ReadFile` 无上限整文件读入 | `readFileLimited` 先限额再读取（64/16/16/1 MiB） |
+| 反馈日志读取 | 读取完整 debug.log 后保留尾部 5 MiB | `readFileTail` 直接 seek 读取尾部 5 MiB |
+
+状态层基准（`go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms`，Linux amd64，4 核 AMD EPYC 样本）本轮复测：`BenchmarkFilterKeyword` 约 5.4 ms/op、`BenchmarkFilterRegex` 约 156 ms/op（受共享机器负载波动影响，相比第 3 节基线未改变算法路径与分配数量：关键词过滤 11 allocs/op、正则 35 allocs/op、消息窗口 add/snapshot 0 allocs/op）。本轮改动不触及过滤与消息窗口热路径；性能回归以新增元数据/IO 优化与 2000 连接侧栏容量门禁为准。

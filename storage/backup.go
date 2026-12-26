@@ -231,48 +231,88 @@ func CreateBackup(data BackupData, passphrase, appVersion string, now time.Time)
 	return json.MarshalIndent(bf, "", "  ")
 }
 
-// BackupMetadata parses the backup envelope without decrypting its payload.
-func BackupMetadata(raw []byte) (*BackupFile, error) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" {
-		return nil, errors.New("备份内容为空")
-	}
-	var bf BackupFile
-	if err := json.Unmarshal([]byte(trimmed), &bf); err != nil {
-		return nil, fmt.Errorf("解析备份文件失败：%w", err)
+// backupMetadataEnvelope mirrors only the unencrypted metadata fields of a
+// backup document, so inspecting the timestamp/format of a large backup never
+// decodes or retains its connection payload.
+type backupMetadataEnvelope struct {
+	Format     string            `json:"format"`
+	Version    int               `json:"version"`
+	CreatedAt  string            `json:"created_at"`
+	AppVersion string            `json:"app_version,omitempty"`
+	Encrypted  bool              `json:"encrypted"`
+	Encryption *BackupEncryption `json:"encryption,omitempty"`
+}
+
+func normalizeBackupMetadata(meta backupMetadataEnvelope, rawForLegacy []byte) (*BackupFile, error) {
+	bf := &BackupFile{
+		Format: meta.Format, Version: meta.Version, CreatedAt: meta.CreatedAt,
+		AppVersion: meta.AppVersion, Encrypted: meta.Encrypted, Encryption: meta.Encryption,
 	}
 	if bf.Format != BackupFormat {
-		if bf.Format == "" && strings.Contains(trimmed, "\"connections\"") {
+		if bf.Format == "" && rawForLegacy != nil && strings.Contains(string(rawForLegacy), "\"connections\"") {
 			bf.Format = "kafkaduo-export"
-			return &bf, nil
+			return bf, nil
 		}
 		return nil, errors.New("不是有效的 KafkaDuo 备份文件")
 	}
 	if bf.Version > BackupVersion {
 		return nil, fmt.Errorf("备份文件版本 %d 高于当前支持的版本 %d", bf.Version, BackupVersion)
 	}
-	return &bf, nil
+	return bf, nil
+}
+
+// BackupMetadata parses the unencrypted metadata envelope of a backup
+// document without decoding its payload into memory.
+func BackupMetadata(raw []byte) (*BackupFile, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return nil, errors.New("备份内容为空")
+	}
+	var meta backupMetadataEnvelope
+	if err := json.Unmarshal([]byte(trimmed), &meta); err != nil {
+		return nil, fmt.Errorf("解析备份文件失败：%w", err)
+	}
+	return normalizeBackupMetadata(meta, raw)
+}
+
+// backupMetadataFromFile streams only the metadata envelope from path.
+func backupMetadataFromFile(path string) (*BackupFile, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var meta backupMetadataEnvelope
+	if err := json.NewDecoder(f).Decode(&meta); err != nil {
+		return nil, err
+	}
+	return normalizeBackupMetadata(meta, nil)
 }
 
 // ParseBackup validates and decodes a backup document. Encrypted backups
 // require the same passphrase used when creating them; legacy plain export
 // bundles (connections array) are accepted as plaintext backups.
 func ParseBackup(raw []byte, passphrase string) (*BackupFile, *BackupData, error) {
-	bf, err := BackupMetadata(raw)
+	meta, err := BackupMetadata(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	if bf.Format == "kafkaduo-export" {
+	if meta.Format == "kafkaduo-export" {
 		profiles, ierr := Import(raw)
 		if ierr != nil {
 			return nil, nil, ierr
 		}
 		data := &BackupData{Profiles: profiles, Preferences: Preferences{LastTopic: map[string]string{}}}
-		return bf, data, nil
+		return meta, data, nil
+	}
+	trimmed := []byte(strings.TrimSpace(string(raw)))
+	var bf BackupFile
+	if err := json.Unmarshal(trimmed, &bf); err != nil {
+		return nil, nil, fmt.Errorf("解析备份文件失败：%w", err)
 	}
 	var data *BackupData
 	if bf.Encrypted {
-		data, err = decryptBackupData(bf, passphrase)
+		data, err = decryptBackupData(&bf, passphrase)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -296,7 +336,7 @@ func ParseBackup(raw []byte, passphrase string) (*BackupFile, *BackupData, error
 	if data.Preferences.DefaultFetchLimit > MaxFetchLimit {
 		data.Preferences.DefaultFetchLimit = MaxFetchLimit
 	}
-	return bf, data, nil
+	return &bf, data, nil
 }
 
 func decryptBackupData(bf *BackupFile, passphrase string) (*BackupData, error) {
@@ -398,15 +438,20 @@ func (s *Store) SaveBackup(raw []byte, keep int, now time.Time) (string, error) 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("创建备份目录 %s 失败：%w", dir, err)
 	}
+	_ = os.Chmod(dir, 0o700)
 	base := BackupFilePrefix + now.Format("20060102-150405")
 	name := base + ".json"
 	for i := 1; ; i++ {
 		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		_, statErr := os.Stat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
 			if err := writeFileAtomic(path, raw, 0o600); err != nil {
 				return "", fmt.Errorf("写入备份文件失败：%w", err)
 			}
 			break
+		}
+		if statErr != nil {
+			return "", fmt.Errorf("检查备份文件 %s 失败：%w", name, statErr)
 		}
 		name = fmt.Sprintf("%s-%02d.json", base, i)
 	}
@@ -437,11 +482,9 @@ func (s *Store) ListBackups() ([]BackupFileInfo, error) {
 		}
 		path := filepath.Join(dir, e.Name())
 		bf := BackupFileInfo{Path: path, Name: e.Name(), Size: info.Size(), ModTime: info.ModTime()}
-		if raw, err := os.ReadFile(path); err == nil {
-			if meta, err := BackupMetadata(raw); err == nil {
-				bf.Encrypted = meta.Encrypted
-				bf.CreatedAt = meta.CreatedAt
-			}
+		if meta, merr := backupMetadataFromFile(path); merr == nil {
+			bf.Encrypted = meta.Encrypted
+			bf.CreatedAt = meta.CreatedAt
 		}
 		out = append(out, bf)
 	}
@@ -475,6 +518,35 @@ func (s *Store) PruneBackups(keep int) ([]string, error) {
 		removed = append(removed, f.Path)
 	}
 	return removed, nil
+}
+
+// LatestBackupTime returns the modification time of the newest backup file
+// using directory metadata only, so periodic auto-backup checks never parse
+// backup contents on the UI thread.
+func (s *Store) LatestBackupTime() (time.Time, bool) {
+	entries, err := os.ReadDir(s.BackupsDir())
+	if err != nil {
+		return time.Time{}, false
+	}
+	var newest time.Time
+	newestName := ""
+	found := false
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), BackupFilePrefix) || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if !found || info.ModTime().After(newest) ||
+			(info.ModTime().Equal(newest) && e.Name() > newestName) {
+			newest = info.ModTime()
+			newestName = e.Name()
+			found = true
+		}
+	}
+	return newest, found
 }
 
 // LatestBackup returns the newest backup file, if any.

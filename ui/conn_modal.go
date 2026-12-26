@@ -9,7 +9,6 @@ package uiapp
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -775,7 +774,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 										if err != nil || len(paths) == 0 {
 											return
 										}
-										data, rerr := os.ReadFile(paths[0])
+										data, rerr := readFileLimited(paths[0], 1<<20)
 										c.Post(func() {
 											if rerr != nil {
 												jaasErr.Set(tr("读取文件失败：") + rerr.Error())

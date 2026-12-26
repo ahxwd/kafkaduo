@@ -6,7 +6,11 @@
 
 package uiapp
 
-import "os"
+import (
+	"fmt"
+	"io"
+	"os"
+)
 
 // openPrivateFile creates or truncates path with owner-only permissions and
 // tightens an existing file's mode as well. Exported message payloads, detail
@@ -35,4 +39,47 @@ func writePrivateFile(path string, data []byte) error {
 		return err
 	}
 	return f.Close()
+}
+
+// readFileLimited reads at most limit bytes from path, rejecting larger files
+// instead of loading an unbounded config/backup/template selection into memory.
+func readFileLimited(path string, limit int64) ([]byte, error) {
+	if limit < 0 {
+		limit = 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if info, serr := f.Stat(); serr == nil && info.Size() > limit {
+		return nil, fmt.Errorf(tr("文件超过 %d MB 上限"), limit>>20)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf(tr("文件超过 %d MB 上限"), limit>>20)
+	}
+	return data, nil
+}
+
+// readFileTail returns at most the last limit bytes of path, so reading a
+// large log for a feedback bundle does not load the whole file first.
+func readFileTail(path string, limit int64) ([]byte, error) {
+	if limit < 0 {
+		limit = 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if info, serr := f.Stat(); serr == nil && info.Size() > limit {
+		if _, serr := f.Seek(info.Size()-limit, io.SeekStart); serr != nil {
+			return nil, serr
+		}
+	}
+	return io.ReadAll(io.LimitReader(f, limit))
 }

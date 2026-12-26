@@ -149,3 +149,25 @@
 | 截图与官网 | `KAFKADUO_SCREENSHOTS=1 go test ./ui -run TestGenerateScreenshots -count=1` 重新生成 20 张中英文截图；`python3 scripts/build-site-docs.py` 生成 `/docs` 与 `/zh/docs`；首页版本、更新日志、JSON-LD、CSP 哈希与 sitemap 同步 v0.1.8 | 通过 |
 
 **v0.1.8 结论：** 255 条用例全部通过，P0 93 条无阻塞；审查修复 D-17/D-18 已关闭，可发布 v0.1.8。
+
+## 10. 2026-12-26 代码审查修复与全量验证补充
+
+本轮在 v0.1.8 基线上继续做代码审查、边界/安全/性能回归，发现并修复以下问题（均补充自动化回归用例，不改变已发布用例计数）。
+
+| 编号 | 缺陷标题 | 复现步骤 | 预期结果 | 实际结果 | 严重程度 | 优先级 | 影响范围 | 证据 / 回归测试 | 处置 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D-19 | 文件夹非法的备份导致现有工作区被提前清空 | 1. 连接集群并打开 Topic 标签<br>2. 恢复 `Folder="a/b/c/d"`（超过 3 层）的备份 | 校验失败返回错误，现有连接/标签/消息/运行时保持不变 | 备份解析通过后先断开全部会话并清空 Tab/运行时，随后文件夹校验才失败，工作区被破坏 | 严重 | P0 | 备份恢复 / 数据完整性 | `state/backup_test.go: TestRestoreBackupValidationFailureKeepsLiveState` | 已修复：连接规范化、文件夹限制、活动连接解析全部提前到拆毁现有状态之前 |
+| D-20 | 恢复备份遗留旧集群可视化样本、快照与预热客户端 | 1. 旧连接写入 visualization 样本与 Lag 快照并持有预热会话客户端<br>2. 恢复新备份 | 旧样本、快照清空，旧运行时客户端关闭 | 仅清空部分 map，`VizStore`、`lag_snapshots.json` 与 `clientPool` 未清理 | 严重 | P1 | 备份恢复 / 多集群隔离 / 资源泄漏 | `state/backup_test.go: TestRestoreBackupClearsStaleRuntimeCachesAndSnapshots` | 已修复：`dropRuntime` 关闭客户端并清理运行态，`ClearAll`、Lag 快照清空与 scheduler slot 移除 |
+| D-21 | 分区输入越过 int32 上限后回绕为有效分区 | 1. 在拉取消息/实时消费/发送消息/消费组重置分区的输入中填写 `4294967296` | 拒绝并提示分区无效 | `int32(4294967296)` 回绕为 `0`（或负数导致实时消费误选全部分区） | 严重 | P0 | 分区输入边界 / 多入口状态层 | `state/app_state_test.go`（BuildFetchRequest / BuildProduceRequest / StartTail 溢出回归）、`ui/boundary_parse_test.go`（parsePartitionsField） | 已修复：拉取/实时消费/发送/消费组重置与删除记录入口统一 int32 上限校验 |
+| D-22 | 恢复备份/导入设置/导入 JAAS/自定义图标读取整文件造成内存峰值 | 1. 选择超大文件作为备份/设置/JAAS/图标<br>2. 观察内存 | 超限文件读取前拒绝，不产生整文件内存峰值 | `os.ReadFile` 未限流，备份 64MB 限制在读取后才生效；反馈日志读取整个 debug.log 再截断 | 一般 | P1 | 本地文件导入 / 反馈导出 | `ui/private_file_test.go`、各调用点限额 | 已修复：统一 `readFileLimited` / `readFileTail`，备份 64MB、设置/图标 16MB、JAAS 1MB、日志仅读尾部 5MB |
+| D-23 | 已有文件导出/日志/剖析文件权限未收紧 | 1. 预创建 0644 的目标文件<br>2. 导出备份/日志/Heap/CPU 剖析并覆盖 | 文件权限变为 0600 | `os.WriteFile` / `os.OpenFile` 仅对新建文件应用 0600，已有文件保留宽松权限；配置目录与凭据也可能是旧权限 | 一般 | P1 | 凭据备份 / 日志 / 剖析 / 配置目录 | `ui/private_file_test.go`、`state/profiling_test.go`、`state/guards_test.go`、`storage/store_test.go` | 已修复：私有写入 `Chmod`、配置/备份目录 0700、凭据加载前收紧、剖析与日志 0600 |
+| D-24 | 脱敏连接导出仅清除 JAAS，敏感扩展属性仍泄漏 | 1. 连接含 `ssl.keystore.password`、`ssl.key.password`、OAuth token、认证头等扩展属性<br>2. 调用 `storage.Export(..., true)` | 所有敏感扩展属性值被清空 | 仅 `sasl.jaas.config` 被清空，其它密钥/Token/认证头仍输出 | 严重 | P0 | 导出脱敏 / 凭据安全 | `storage/store_test.go: TestExportRedactsEverySensitiveExtraProperty` | 已修复：统一复用 `kafka.SensitiveExtraKey` 清空所有敏感扩展属性值 |
+| D-25 | 备份元数据查询解码完整载荷且自动备份每 30 秒读取全部备份 | 1. 生成大备份<br>2. 打开备份列表或等待自动备份 tick | 仅解析元数据，自动备份检查不读备份内容 | `BackupMetadata` 解码完整 `Data/Payload`；`AutoBackupIfDue` 每 30 秒通过 `LatestBackup` 全量读取并解析所有备份 | 一般 | P1 | 备份恢复 / 大配置性能 | `storage/store_test.go` 元数据与 `LatestBackupTime` 回归；benchmark / 全量门禁 | 已修复：轻量元数据 envelope、列表按文件流式解析、`LatestBackupTime` 使用目录元数据 |
+| D-26 | 数值边界溢出与空值健壮性 | 1. 分区输入超过 int32（已并入 D-21 回归）<br>2. 创建 Topic/保留小时/扩容输入超范围<br>3. `ReleaseMemory(nil)` 或空 `Store.Dir` 启动清理 | 拒绝非法输入 / 安全空操作 | 部分 int 转 int32/int16 回绕；`ReleaseMemory` 无 c 时解引用 panic；空 storeDir 清理相对 `cache/messages` | 一般 | P1 | 状态层边界 / 启动健壮性 | `state/app_state_test.go`、`state/guards_test.go`、`ui/boundary_parse_test.go` | 已修复：int32/int16/retention 上限校验、`cleanupStaleMessageCaches` 空目录保护、`ReleaseMemory` nil context 保护 |
+| D-27 | 文档要求的 `./scripts/qa-gate.sh` 不可执行 | 1. 运行 `./scripts/qa-gate.sh` | 直接执行门禁 | `Permission denied`（文件模式 0644） | 轻微 | P2 | 发布门禁 | `git ls-files -s scripts/qa-gate.sh` / `./scripts/qa-gate.sh` | 已修复：文件与 Git 索引均设为可执行 0755 |
+
+**补充验证（2026-12-26）：**
+- 全量功能/竞态门禁：`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）通过。
+- 交叉构建：`GOOS=windows GOARCH=amd64 go build ./...`、`GOOS=linux GOARCH=amd64 go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` 通过。
+- 性能回归：`go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms` 重跑（过滤/消息窗口路径无回退）；详情补充到 `docs/performance-report-2026-12-26.md` 第 8 节。
+- 新增回归用例覆盖上述 D-19–D-27；未改动已发布 v0.1.8 的 255 条用例统计。

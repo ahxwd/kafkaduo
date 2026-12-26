@@ -95,6 +95,7 @@ func (d *DebugLog) openLocked() {
 	if err != nil {
 		return
 	}
+	_ = f.Chmod(0o600)
 	d.file = f
 }
 

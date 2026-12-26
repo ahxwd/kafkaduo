@@ -200,7 +200,7 @@ func (s *AppState) clearInactiveCaches() int64 {
 // Re-entry is prevented while a release is running and clicks within the
 // cooldown window are ignored (debounce).
 func (s *AppState) ReleaseMemory(c *ui.Context) {
-	if s == nil {
+	if s == nil || c == nil {
 		return
 	}
 	s.ProcessMonitorInit()
