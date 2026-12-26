@@ -100,6 +100,28 @@ func TestResourceListTabsBoundToExplicitProfile(t *testing.T) {
 	if n := countTabsOfKind(st, TabGroups, b.ID); n != 0 {
 		t.Fatalf("groups detail tab leaked to B: %d", n)
 	}
+
+	// Overview / ACL / ksqlDB navigation helpers also bind explicitly to the
+	// source profile and switch active connection before opening the tab.
+	rta.ACL.Loaded.Set(true)
+	st.SetActiveProfile(nil, b.ID)
+	st.OpenBrokersTabFor(nil, a.ID)
+	if st.ActiveProfileID.Peek() != a.ID || st.ActiveTabID.Peek() != "brokers:"+a.ID {
+		t.Fatalf("overview explicit open active=%q tab=%q", st.ActiveProfileID.Peek(), st.ActiveTabID.Peek())
+	}
+	st.SetActiveProfile(nil, b.ID)
+	st.OpenACLTabFor(nil, a.ID)
+	if st.ActiveProfileID.Peek() != a.ID || st.ActiveTabID.Peek() != "acl:"+a.ID {
+		t.Fatalf("ACL explicit open active=%q tab=%q", st.ActiveProfileID.Peek(), st.ActiveTabID.Peek())
+	}
+	st.SetActiveProfile(nil, b.ID)
+	st.OpenKSQLDBTabFor(nil, a.ID)
+	if st.ActiveProfileID.Peek() != a.ID || st.ActiveTabID.Peek() != "ksqldb:"+a.ID {
+		t.Fatalf("ksqlDB explicit open active=%q tab=%q", st.ActiveProfileID.Peek(), st.ActiveTabID.Peek())
+	}
+	if n := countTabsOfKind(st, TabBrokers, b.ID) + countTabsOfKind(st, TabACL, b.ID) + countTabsOfKind(st, TabKSQLDB, b.ID); n != 0 {
+		t.Fatalf("profile-specific tabs leaked to B: %d", n)
+	}
 	// The other cluster's runtime data is untouched by all these tab jumps.
 	if got := st.Runtime(b.ID).Topics.Peek(); len(got) != 1 || got[0].PartitionCount != 2 {
 		t.Errorf("B topics changed: %+v", got)

@@ -2119,15 +2119,24 @@ func (s *AppState) ensureSingletonTab(kind, profileID, id, title string) (string
 	return id, true
 }
 
-// OpenBrokersTab opens (or focuses) the cluster overview tab.
+// OpenBrokersTab opens (or focuses) the cluster overview tab of the active
+// profile.
 func (s *AppState) OpenBrokersTab(c *ui.Context) {
-	p, ok := s.connectedActiveProfile()
+	s.OpenBrokersTabFor(c, s.ActiveProfileID.Peek())
+}
+
+// OpenBrokersTabFor opens (or focuses) the cluster overview tab of one
+// explicit connected profile, switching the active connection to it so the
+// workspace always renders that cluster.
+func (s *AppState) OpenBrokersTabFor(c *ui.Context, profileID string) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("当前连接已断开，请先重新连接")})
 		}
 		return
 	}
+	s.ActivateProfile(c, p.ID)
 	s.SettingsOpen.Set(false)
 	if s.GovernanceOpen != nil {
 		s.GovernanceOpen.Set(false)

@@ -348,3 +348,36 @@ func TestSidebarSectionIndentResourceListsAndTopTabTooltip(t *testing.T) {
 	}
 	checkClean(t, tt)
 }
+
+// TestResourceListLoadingState verifies the all-Topics and all-groups lists
+// show a loading hint instead of a blank pane while their first fetch runs.
+func TestResourceListLoadingState(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	st.TopicsProfile.Set(p.ID)
+	rt := st.Runtime(p.ID)
+	rt.TopicsLoading.Set(true)
+	rt.Groups.Loading.Set(true)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if err := tt.Click("打开全部 Topics · " + p.Name); err != nil {
+		t.Fatalf("open Topics list: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("全部 Topics") || !tt.HasText("加载中…") {
+		t.Fatalf("Topics list loading state missing: texts=%q", tt.Texts())
+	}
+	if err := tt.Click("打开全部消费组 · " + p.Name); err != nil {
+		t.Fatalf("open groups list: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("全部消费组") || !tt.HasText("加载中…") {
+		t.Fatalf("groups list loading state missing: texts=%q", tt.Texts())
+	}
+	checkClean(t, tt)
+}

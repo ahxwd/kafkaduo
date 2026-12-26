@@ -67,24 +67,28 @@ func (s *AppState) ACLs() *ACLData {
 // OpenACLTab opens (or focuses) the ACL management tab of the active profile
 // and loads the current ACL bindings.
 func (s *AppState) OpenACLTab(c *ui.Context) {
-	p, ok := s.connectedActiveProfile()
+	s.OpenACLTabFor(c, s.ActiveProfileID.Peek())
+}
+
+// OpenACLTabFor opens (or focuses) the ACL management tab of one explicit
+// connected profile and loads ACL bindings into that profile's runtime only.
+func (s *AppState) OpenACLTabFor(c *ui.Context, profileID string) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
 		}
 		return
 	}
+	s.ActivateProfile(c, p.ID)
 	s.SettingsOpen.Set(false)
 	if s.GovernanceOpen != nil {
 		s.GovernanceOpen.Set(false)
 	}
-	if _, created := s.ensureSingletonTab(TabACL, p.ID, "acl:"+p.ID, tr("ACL 权限")); !created {
-		if acl := s.Runtime(p.ID).ACL; !acl.Loaded.Peek() && !acl.Loading.Peek() {
-			s.LoadACLs(c)
-		}
-		return
+	s.ensureSingletonTab(TabACL, p.ID, "acl:"+p.ID, tr("ACL 权限"))
+	if acl := s.Runtime(p.ID).ACL; !acl.Loaded.Peek() && !acl.Loading.Peek() {
+		s.loadACLsFor(c, p.ID)
 	}
-	s.LoadACLs(c)
 }
 
 // LoadACLs fetches every ACL binding of the active profile into its ACL

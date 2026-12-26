@@ -384,22 +384,26 @@ func (s *AppState) SetProfileKSQLDB(c *ui.Context, profileID string, cfg kafka.K
 // OpenKSQLDBTab opens (or focuses) the ksqlDB tab of the active connected
 // profile and loads its objects on first use.
 func (s *AppState) OpenKSQLDBTab(c *ui.Context) {
-	p, ok := s.connectedActiveProfile()
+	s.OpenKSQLDBTabFor(c, s.ActiveProfileID.Peek())
+}
+
+// OpenKSQLDBTabFor opens (or focuses) the ksqlDB tab of one explicit connected
+// profile and loads its objects into that profile's runtime on first use.
+func (s *AppState) OpenKSQLDBTabFor(c *ui.Context, profileID string) {
+	p, ok := s.connectedProfile(profileID)
 	if !ok {
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("请先连接集群"), Description: tr("在左侧选择一个连接并点击“连接”")})
 		}
 		return
 	}
+	s.ActivateProfile(c, p.ID)
 	s.SettingsOpen.Set(false)
 	if s.GovernanceOpen != nil {
 		s.GovernanceOpen.Set(false)
 	}
-	if _, created := s.ensureSingletonTab(TabKSQLDB, p.ID, "ksqldb:"+p.ID, "ksqlDB"); created {
-		s.maybeLoadKSQLDB(c, p)
-	} else {
-		s.maybeLoadKSQLDB(c, p)
-	}
+	s.ensureSingletonTab(TabKSQLDB, p.ID, "ksqldb:"+p.ID, "ksqlDB")
+	s.maybeLoadKSQLDB(c, p)
 }
 
 func (s *AppState) maybeLoadKSQLDB(c *ui.Context, p kafka.ClusterProfile) {

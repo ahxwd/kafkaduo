@@ -75,6 +75,12 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 			errorBanner(func() string { return topicsErrorForProfile(st, profileID) })
 		})
 		ui.Box().Style(s.Padding(space1, space4, space3, space4), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Show(func() bool { return rt.TopicsLoading.Get() && len(topicsForProfile(st, profileID)) == 0 }, func() {
+				ui.Row().Style(s.Padding(space3), s.Gap(space2), s.Align(s.Center)).Children(func() {
+					ui.Spinner().Style(s.Width(14), s.Height(14))
+					ui.Text(tr("加载中…")).Style(hintStyle)
+				})
+			})
 			ui.Show(func() bool {
 				return len(topicsForProfile(st, profileID)) == 0 && !rt.TopicsLoading.Get() && topicsErrorForProfile(st, profileID) == ""
 			}, func() {
@@ -176,6 +182,12 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 			errorBanner(func() string { return gd.Err.Get() })
 		})
 		ui.Box().Style(s.Padding(space1, space4, space3, space4), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Show(func() bool { return gd.Loading.Get() && len(groupsFor(gd, profileID)) == 0 }, func() {
+				ui.Row().Style(s.Padding(space3), s.Gap(space2), s.Align(s.Center)).Children(func() {
+					ui.Spinner().Style(s.Width(14), s.Height(14))
+					ui.Text(tr("加载中…")).Style(hintStyle)
+				})
+			})
 			ui.Show(func() bool {
 				return gd.Loaded.Get() && len(groupsFor(gd, profileID)) == 0 && gd.Err.Get() == ""
 			}, func() {

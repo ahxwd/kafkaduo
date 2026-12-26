@@ -683,7 +683,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		}
 		multi := mods&(ui.Ctrl|ui.Super) != 0
 		if mods&ui.Shift != 0 {
-			sel.selectRange(st, p.ID, visibleProfileIDs(), multi)
+			sel.selectRange(p.ID, visibleProfileIDs(), multi)
 			return
 		}
 		if multi {
@@ -1105,8 +1105,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 								tab, ok := st.TabByID(st.ActiveTabID.Get())
 								return ok && tab.Kind == state.TabBrokers && tab.ProfileID == p.ID
 							}, sidebarRowActive)).Label(tr("集群概览") + " · " + p.Name).OnClick(func() {
-								activate()
-								st.OpenBrokersTab(ui.Current())
+								st.OpenBrokersTabFor(ui.Current(), p.ID)
 							})
 							overviewEntry := metaAnchors.register(clusterAnchorKey, overviewRow)
 							ui.OnCleanup(func() { metaAnchors.unregister(clusterAnchorKey, overviewEntry) })
@@ -1127,8 +1126,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 						ui.Show(func() bool { return !sectionCollapsed("ksqldb") }, func() {
 							sectionBody(func() {
 								ui.Row().Style(clickRow).OnClick(func() {
-									activate()
-									st.OpenKSQLDBTab(ui.Current())
+									st.OpenKSQLDBTabFor(ui.Current(), p.ID)
 								}).Children(func() {
 									ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 									ui.Text(tr("对象浏览")).Style(small)
@@ -1156,8 +1154,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					ui.Show(func() bool { return !sectionCollapsed("acl") }, func() {
 						sectionBody(func() {
 							ui.Row().Style(clickRow).OnClick(func() {
-								activate()
-								st.OpenACLTab(ui.Current())
+								st.OpenACLTabFor(ui.Current(), p.ID)
 							}).Children(func() {
 								ui.Icon(iconShield).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 								ui.Text(tr("ACL 权限")).Style(small)
@@ -1297,8 +1294,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 												st.OpenReassignTabFor(ui.Current(), p.ID, t.Name)
 											})
 										}).OnClick(func() {
-											activate()
-											st.OpenTopicTab(ui.Current(), t.Name)
+											st.OpenTopicTabFor(ui.Current(), p.ID, t.Name)
 										}).Children(func() {
 											ui.Text(t.Name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).
 												Tooltip(fmt.Sprintf(tr("%s · %d 分区 · %s 条消息"), t.Name, t.PartitionCount, formatCount(t.MessageCount)))
@@ -1438,8 +1434,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 													ui.Current().Toast(tr("已复制消费组信息"))
 												})
 											}).OnClick(func() {
-												activate()
-												st.OpenGroupsTab(ui.Current(), g.Group)
+												st.OpenGroupsTabFor(ui.Current(), p.ID, g.Group)
 											}).Children(func() {
 												toneDot(stateTone(g.State))
 												ui.Text(g.Group).Style(s.Grow(1), small, s.SingleLine(true)).Tooltip(g.Group + " · " + g.State)
@@ -1657,8 +1652,8 @@ type sidebarEntry struct {
 }
 
 // folderDrag is the drag payload of a folder row being dragged into another
-// folder (or the top level). It is a distinct type from a dragged connection
-// ID (a plain string) so drop targets can tell the two apart.
+// folder (or the top level). It is a distinct type from profileDrag so drop
+// targets can tell folders and connections apart.
 type folderDrag string
 
 // folderMoveAllowed reports whether dragging folder into target is legal:
@@ -1798,7 +1793,7 @@ func (s *sidebarSelection) toggle(id string) {
 	s.anchor.Set(id)
 }
 
-func (s *sidebarSelection) selectRange(st *state.AppState, id string, visible []string, add bool) {
+func (s *sidebarSelection) selectRange(id string, visible []string, add bool) {
 	next := map[string]bool{}
 	if add {
 		next = maps.Clone(s.selected.Peek())
