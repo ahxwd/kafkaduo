@@ -1,6 +1,6 @@
 # KafkaDuo Architecture
 
-> 适用范围：KafkaDuo v0.1.8（main）
+> 适用范围：KafkaDuo v0.1.9（main）
 > 关联文档：[README](README.zh-CN.md)、[测试规则](docs/qa-test-case-rules.md)、[QA 测试方案](docs/qa-test-plan.md)
 
 ## 1. 技术栈与目录

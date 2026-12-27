@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
-  <script src="/assets/js/theme.js?v=0.1.8"></script>
-  <script src="/assets/js/main.js?v=0.1.8" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.9">
+  <script src="/assets/js/theme.js?v=0.1.9"></script>
+  <script src="/assets/js/main.js?v=0.1.9" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.8",
-    "datePublished": "2026-12-26",
-    "dateModified": "2026-12-26",
+    "softwareVersion": "0.1.9",
+    "datePublished": "2026-12-27",
+    "dateModified": "2026-12-27",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["zh-CN", "en"],
@@ -146,9 +146,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.8 已发布</span>
+            <span class="pill-strong">v0.1.9 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">侧栏多选 · 完整资源列表 · 标签悬浮信息</span>
+            <span class="pill-extra">消息导出 · Topic/消费组 XLSX · INT32 分区</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>下载 KafkaDuo</h2>
-          <p class="download-lead">v0.1.8 带来按标签隔离的加密磁盘缓存与更低内存占用、更顺手的侧栏操作（Ctrl/Shift 多选并批量拖入文件夹、文件夹计数实时含嵌套连接、按显式连接打开的完整可搜索 Topics/消费组列表、顶部标签连接/集群悬浮信息与更清晰的子项缩进），并完成代码审查修复、多集群隔离验证，同时更新可安装包、便携包与自包含单文件产物。每个平台均提供可安装包、便携免安装包与单文件可执行程序，界面资源内嵌且不附带独立的 <code>kafkaduo.icon</code> / <code>icon.png</code> 资源文件。</p>
+          <p class="download-lead">v0.1.9 带来消息列表多选与右键导出（保存选中消息为文本或 JSON，或保存单条消息的 Key / Value）、全部 Topics 与消费组列表的勾选及 XLSX 导出，以及与 Kafka 协议一致的 INT32 分区解析。Topic 工作簿包含分区数、副本数、老化时间、同步复制或落盘、时间戳类型、批处理最大值与描述信息；消费组工作簿包含状态、成员数、Topic 数、总积压、协议详情、Coordinator 与错误信息。每个平台均提供可安装包、便携免安装包与自包含单文件可执行程序，界面资源内嵌且不附带独立的 <code>kafkaduo.icon</code> / <code>icon.png</code> 资源文件。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -551,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.1.8</span>
+            <span>当前版本 v0.1.9</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -576,26 +576,25 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.8</span>
-            <span class="release-date">2026-12-26</span>
+            <span class="release-ver">v0.1.9</span>
+            <span class="release-date">2026-12-27</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>侧栏多选与批量拖入文件夹</strong>：Ctrl/Cmd 点击切换选择、Shift 点击选择连续可见范围，状态行实时显示已选数量；从任一已选行拖到文件夹或空白区域，可一次原子移动全部已选连接（或回到顶层）；文件夹右上角计数实时包含所有嵌套连接。</li>
-            <li><strong>完整 Topics 与消费组列表</strong>：点击侧栏 Topics / 消费组标题，在右侧打开绑定该显式连接的可搜索完整列表；点击列表项跳转到对应详情标签并定位侧栏行；首次加载显示加载提示，列表标签按连接单例去重。</li>
-            <li><strong>顶部标签悬浮信息与更清晰缩进</strong>：悬停顶部标签显示标签类型/标题、所属连接/集群（同名时带地址消歧）、环境、地址、<code>client.id</code>、连接状态与连接 ID；展开后的 Topics、消费组、集群、ksqlDB 与 ACL 子项向右缩进到分组箭头右侧，同时保留多级文件夹深度缩进。</li>
-            <li><strong>审查修复与多集群隔离</strong>：侧栏概览 / Topics / 消费组 / ksqlDB / ACL 全部改用显式 <code>Open*For(profileID)</code> 导航接口，切换激活连接不会改变目标；新增双 kfake 同时在线同名资源的黑盒测试，验证列表、行跳转与批量拖文件夹始终绑定来源集群，不串扰会话、运行时数据、标签或 Broker 数据。</li>
-            <li><strong>内存、磁盘缓存与打包</strong>：离线侧栏运行时按需创建（2000 连接上限测试常驻堆内存降低约 77%）；非活跃 Topic 标签页将消息窗口写入加密的按标签独立磁盘缓存（目录 0700 / 文件 0600，AES-256-GCM，密钥仅存于进程内存），实时消费在内存只保留 8 MiB 热窗口并在磁盘保留完整逻辑窗口。每个平台同时提供可安装包、便携免安装包与自包含可执行程序，界面资源全部内嵌。</li>
-            <li><strong>安全与稳定性</strong>：恢复备份先校验后断开现有会话并清空旧运行时/缓存/快照；本地文件导入先限额再读取；备份、日志、剖析、配置文件与目录权限收紧到 0600/0700；脱敏导出清空所有敏感扩展属性；备份元数据读取不再解码完整载荷；分区输入按 Kafka 有符号 INT32 协议范围解析，统一拒绝负数与超范围输入；<code>scripts/qa-gate.sh</code> 恢复可执行。</li>
-            <li><strong>质量与文档</strong>：执行 255 条用例（P0 93 / P1 137 / P2 25），并补充备份原子性、文件限额/权限、脱敏、备份 I/O 与分区解析回归测试；<code>./scripts/qa-gate.sh</code> 全绿（build / vet / mygo vet / test / race / licenses）；20 张中英文截图（1440×900）、双语文档页、JSON-LD、CSP 哈希与 sitemap 同步更新至 v0.1.8。</li>
+            <li><strong>消息多选与右键导出</strong>：消息列表支持单击、Shift 连续多选、Ctrl/Cmd 点击切换与 Ctrl/Cmd+A 全选；右键可保存选中消息为文本或无损 JSON，或保存单条消息的 Key / Value。被过滤隐藏或失效的选择不会混入，实时消费缓冲会先复制快照，导出文件使用 <code>0600</code> 私有权限。</li>
+            <li><strong>Topic 列表 XLSX 导出</strong>：在全部 Topics 列表勾选待导出 Topic，使用「导出 &gt; 导出已选中数据到XLSX」或「导出全部数据到XLSX」。工作簿包含 Topic 名称、分区数、副本数、老化时间、是否同步复制或同步落盘、消息时间戳类型、批处理消息最大值与描述信息（配置 ksqlDB 时读取其 Topic 元数据），配置通过预热会话批量 <code>DescribeConfigs</code> 获取。</li>
+            <li><strong>消费组列表 XLSX 导出</strong>：全部消费组列表提供相同的逐行复选框、已选计数与导出菜单，工作簿包含消费组 ID、状态、成员数、Topic 数、总积压 (Lag)、协议类型、协议、组类型、Coordinator 与错误信息列。</li>
+            <li><strong>零依赖 XLSX 写入器</strong>：两类导出均由标准库 OOXML 写入器生成，支持冻结表头、自动筛选、列宽与 XML 1.0 字符清理（移除控制字符并保留 emoji）。勾选状态按连接运行时隔离，断开/重置时清空。</li>
+            <li><strong>Kafka INT32 分区解析</strong>：分区输入直接按有符号 32 位 <code>INT32</code>（<code>0..2147483647</code>）解析，与 Kafka 协议字段一致，负数、溢出及超大值均被拒绝且不会回绕。</li>
+            <li><strong>质量门禁与文档</strong>：执行 258 条用例（P0 93 / P1 140 / P2 25）；<code>./scripts/qa-gate.sh</code> 全绿（build / vet / mygo vet / test / race / licenses）；完成跨平台构建与 Linux 打包实测；双语使用指南、测试用例与测试报告、官网独立文档页、JSON-LD、CSP 哈希与 sitemap 同步更新至 v0.1.9。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
-              本次更新日志
+              当前版本更新日志
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-external"/></svg>
             </a>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">
-              历史更新日志
+              历史版本说明
               <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-external"/></svg>
             </a>
           </div>
@@ -673,7 +672,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的 GPU 原生 Kafka 桌面客户端。无 Electron、无 WebView、低内存占用，把完整 Kafka 工具箱装进一个快速的可执行文件。</p>
           <div class="footer-badges">
-            <span>v0.1.8</span>
+            <span>v0.1.9</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

@@ -2,7 +2,7 @@
 
 **A fast, native cross-platform Apache Kafka desktop client, built with Go and MyGo Native UI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.8-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.1.9-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -96,7 +96,7 @@ Backups can be encrypted with a key you hold; without that key the ciphertext ca
 - [User Guide](docs/guide.en.md) — every screen and workflow in detail (also published as a standalone page at [kafkaduo.pages.dev/docs](https://kafkaduo.pages.dev/docs); Chinese guide: [docs/guide.md](docs/guide.md) and [/zh/docs](https://kafkaduo.pages.dev/zh/docs)).
 - [Architecture](ARCHITECTURE.md) — project layering, per-cluster session/memory isolation, safety guards and release flow.
 - [QA Test Plan](docs/qa-test-plan.md) — test matrix, 2/20/200-cluster isolation matrix, guard anti-bypass gates and release blocking rules.
-- [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.1.8 test cases](docs/test-cases-v0.1.8.md) and [v0.1.8 test report](docs/test-report-v0.1.8.md).
+- [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.1.9 test cases](docs/test-cases-v0.1.9.md) and [v0.1.9 test report](docs/test-report-v0.1.9.md).
 - [Changelog](CHANGELOG.md) — also available inside the app (Settings → About → Changelog).
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — bug reports and feature requests. When debug mode is on, Settings → Logs can bundle logs and system info into a zip and open a prefilled issue.
 

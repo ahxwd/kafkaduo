@@ -228,12 +228,23 @@ func xmlEscape(s string) string {
 	return b.String()
 }
 
+// validXMLRune reports whether r is legal in XML 1.0 character data:
+// #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF].
+// Supplementary characters such as emoji must be preserved, while control
+// characters and surrogates are dropped before escaping.
+func validXMLRune(r rune) bool {
+	return r == '\t' || r == '\n' || r == '\r' ||
+		(r >= 0x20 && r <= 0xD7FF) ||
+		(r >= 0xE000 && r <= 0xFFFD) ||
+		(r >= 0x10000 && r <= 0x10FFFF)
+}
+
 func sanitizeXMLText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	count := 0
 	for _, r := range s {
-		if r == '\t' || r == '\n' || r == '\r' || (r >= 0x20 && r != 0x7f && r <= 0xfffd) {
+		if validXMLRune(r) {
 			if count >= 32000 {
 				break
 			}

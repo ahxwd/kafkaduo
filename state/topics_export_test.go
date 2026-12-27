@@ -79,7 +79,7 @@ func TestTopicListXLSXIsValidWorkbookWithEscapedCells(t *testing.T) {
 		SyncMode:          "同步复制：是；同步落盘：否",
 		TimestampType:     "LogAppendTime",
 		MaxMessageBytes:   "1048576",
-		Description:       "订单 <events>\x00",
+		Description:       "订单 <events> 🚀\x00",
 	}}
 	data, err := TopicListXLSX(rows)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestTopicListXLSXIsValidWorkbookWithEscapedCells(t *testing.T) {
 		"Topic 名称", "分区数", "副本数", "老化时间", "是否同步复制或同步落盘",
 		"消息时间戳类型", "批处理消息最大值", "描述信息",
 		"orders&lt;&amp;&gt;", "7 天（604800000 ms）", "LogAppendTime",
-		"1048576", "订单 &lt;events&gt;",
+		"1048576", "订单 &lt;events&gt; 🚀",
 	} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("sheet missing %q:\n%s", want, sheet)

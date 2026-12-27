@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.8">
-  <script src="/assets/js/theme.js?v=0.1.8"></script>
-  <script src="/assets/js/main.js?v=0.1.8" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.9">
+  <script src="/assets/js/theme.js?v=0.1.9"></script>
+  <script src="/assets/js/main.js?v=0.1.9" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.8",
-    "datePublished": "2026-12-26",
-    "dateModified": "2026-12-26",
+    "softwareVersion": "0.1.9",
+    "datePublished": "2026-12-27",
+    "dateModified": "2026-12-27",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
@@ -146,9 +146,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.8 released</span>
+            <span class="pill-strong">v0.1.9 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Sidebar multi-select · Full resource lists · Tab tooltips</span>
+            <span class="pill-extra">Message exports · Topic &amp; group XLSX · INT32 partitions</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Download KafkaDuo</h2>
-          <p class="download-lead">v0.1.8 brings encrypted per-tab disk caches and leaner memory use, faster sidebar workflows (Ctrl/Shift multi-select with batch drag, reactive folder counts, searchable all-Topics and all-groups lists, top-tab tooltips, clearer child indentation), review fixes, multi-cluster isolation tests, and refreshed installers, portable packages and standalone binaries. Every platform provides both an installable package and a portable no-install package alongside the self-contained executable, with the UI assets embedded and no separate <code>kafkaduo.icon</code> / <code>icon.png</code> resource files.</p>
+          <p class="download-lead">v0.1.9 brings multi-select message export from the right-click menu (Save selected messages as TXT or JSON, or save a single Key / Value), checkbox-driven XLSX export for selected or all Topics and consumer groups, and Kafka protocol-aligned INT32 partition parsing. Topic workbooks include partitions, replicas, retention, sync replication or flush, timestamp type, max batch bytes and description; consumer-group workbooks include state, members, Topics, lag, protocol details, coordinator and errors. Every platform ships an installer, a portable no-install package and a self-contained executable with the UI assets embedded and no separate <code>kafkaduo.icon</code> / <code>icon.png</code> resource files.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -551,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.8</span>
+            <span>Current version v0.1.9</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -576,18 +576,17 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.8</span>
-            <span class="release-date">2026-12-26</span>
+            <span class="release-ver">v0.1.9</span>
+            <span class="release-date">2026-12-27</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Multi-select and batch folder drag</strong>: Ctrl/Cmd-click toggles connection rows, Shift-click selects a visible contiguous range, and the status line shows the live selected count. Dragging any selected row moves every selected connection into a folder (or back to the top level) in one atomic update; folder counts reactively include nested descendants.</li>
-            <li><strong>Full Topics and consumer-group lists</strong>: clicking a sidebar Topics / consumer group header opens a searchable right-hand list bound to that explicit connection; clicking a row jumps to the matching detail tab and locates its sidebar row. Lists show loading feedback on first load and stay singleton per connection.</li>
-            <li><strong>Top-tab tooltips and clearer indentation</strong>: hovering any top tab shows the tab type/title plus owning connection/cluster name, environment, address, <code>client.id</code>, connection status and connection ID. Expanded Topics, consumer-group, cluster, ksqlDB and ACL rows indent right of their section chevron while preserving nested-folder depth.</li>
-            <li><strong>Review fixes and multi-cluster isolation</strong>: every sidebar navigation entry (overview, Topics, consumer groups, ksqlDB, ACL) now uses explicit profile-bound <code>Open*For</code> APIs, so switching active connections can never retarget a tab or list; automated black-box tests connect two clusters with same-named resources and verify lists, jumps and batch folder drags keep sessions, runtimes, tabs and broker data isolated.</li>
-            <li><strong>Memory, disk cache and packaging</strong>: offline sidebar runtimes are created lazily (-77% retained heap in the 2000-connection cap test); inactive Topic tabs spill messages to encrypted per-tab disk caches (0700/0600, AES-256-GCM with an in-memory key) and live tails keep an 8 MiB hot window while preserving the full logical window on disk. Every platform ships an installer, a portable no-install package and a self-contained executable with the UI assets embedded.</li>
-            <li><strong>Security and stabilization</strong>: backup restore validates everything before tearing down live sessions and clears stale runtime data; file imports are size-limited; existing exports, logs, profiles, backups and config files are tightened to 0600/0700; redacted exports strip every sensitive extra property; backup metadata checks avoid decoding payloads; partition inputs are parsed with Kafka's signed INT32 protocol range and reject negatives and out-of-range values; <code>scripts/qa-gate.sh</code> is executable.</li>
-            <li><strong>Quality gates &amp; docs</strong>: 255 test cases executed (P0 93 / P1 137 / P2 25), plus review regressions for backup atomicity, file limits/permissions, redaction, backup I/O and partition parsing; <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses); 20 English / Chinese screenshots at 1440×900, bilingual guides, standalone documentation pages, JSON-LD, CSP hashes and sitemap updated for v0.1.8.</li>
+            <li><strong>Message multi-select and context export</strong>: the message table supports single click, Shift-click range selection, Ctrl/Cmd-click toggling and Ctrl/Cmd+A select-all. Right-click opens <strong>Save selected messages</strong> (TXT or lossless JSON) and <strong>Save single message</strong> (Key or Value); hidden/stale selection keys are ignored, live-tail buffers are snapshotted and files are written privately with <code>0600</code> permissions.</li>
+            <li><strong>Topic list XLSX export</strong>: check Topics in the all-Topics list and use <strong>Export &gt; Export selected data to XLSX</strong> or <strong>Export all data to XLSX</strong>. Workbooks include Topic name, partition count, replica count, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (from ksqlDB metadata when configured), fetched through batched <code>DescribeConfigs</code> requests.</li>
+            <li><strong>Consumer-group list XLSX export</strong>: the all-consumer-groups list provides the same checkboxes, live selected count and Export menu, producing workbooks with group ID, state, members, Topic count, total lag, protocol type, protocol, group type, coordinator and error columns.</li>
+            <li><strong>Dependency-free XLSX writer</strong>: both exports use a standard-library OOXML workbook writer with frozen headers, auto-filter, column widths and XML 1.0 sanitization (control characters removed, emoji preserved). Selection state is isolated per connection runtime and cleared on disconnect/reset.</li>
+            <li><strong>Kafka INT32 partition parsing</strong>: partition inputs are parsed directly as signed 32-bit <code>INT32</code> (<code>0..2147483647</code>), matching the Kafka protocol field and rejecting negative, overflow and oversized values without wrap-around.</li>
+            <li><strong>Quality gates &amp; docs</strong>: 258 test cases executed (P0 93 / P1 140 / P2 25); <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses); cross-platform builds and Linux packaging verified; bilingual guides, test cases/report, standalone documentation pages, JSON-LD, CSP hashes and sitemap updated for v0.1.9.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -673,7 +672,7 @@
           </a>
           <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
           <div class="footer-badges">
-            <span>v0.1.8</span>
+            <span>v0.1.9</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

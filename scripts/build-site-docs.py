@@ -11,9 +11,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.1.8"
-ASSET_VERSION = "0.1.8"
-UPDATED = "2026-12-26"
+VERSION = "0.1.9"
+ASSET_VERSION = "0.1.9"
+UPDATED = "2026-12-27"
 GITHUB = "https://github.com/ahxwd/kafkaduo"
 
 INLINE_RE = re.compile(
@@ -199,15 +199,15 @@ LANGS = {
         "alt_hreflang": "zh-CN",
         "alt_label": "中文",
         "alt_lang": "zh-CN",
-        "eyebrow": "Documentation · v0.1.8",
+        "eyebrow": "Documentation · v0.1.9",
         "toc_title": "On this page",
-        "toc_extra": [("中文文档", "/zh/docs", ""), ("Markdown source", GITHUB + "/blob/main/docs/guide.en.md", "_blank"), ("README", GITHUB + "/blob/main/README.md", "_blank"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.8.md", "_blank")],
+        "toc_extra": [("中文文档", "/zh/docs", ""), ("Markdown source", GITHUB + "/blob/main/docs/guide.en.md", "_blank"), ("README", GITHUB + "/blob/main/README.md", "_blank"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.9.md", "_blank")],
         "nav": [("Features", "/#features"), ("Screenshots", "/#gallery"), ("Download", "/#download"), ("Changelog", "/#changelog"), ("Docs", "/docs")],
         "download": "Download",
         "download_href": "/#download",
         "cta_download": "Download latest",
         "cta_repo": "GitHub repository",
-        "doc_end": [("User guide Markdown", GITHUB + "/blob/main/docs/guide.en.md"), ("README", GITHUB + "/blob/main/README.md"), ("Changelog", GITHUB + "/blob/main/CHANGELOG.md"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.8.md")],
+        "doc_end": [("User guide Markdown", GITHUB + "/blob/main/docs/guide.en.md"), ("README", GITHUB + "/blob/main/README.md"), ("Changelog", GITHUB + "/blob/main/CHANGELOG.md"), ("QA test report", GITHUB + "/blob/main/docs/test-report-v0.1.9.md")],
         "footer_blurb": "A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo.",
         "footer_cols": [
             ("Product", [("Core features", "/#features"), ("Screenshots", "/#gallery"), ("Download", "/#download")]),
@@ -228,15 +228,15 @@ LANGS = {
         "alt_hreflang": "en",
         "alt_label": "EN",
         "alt_lang": "en",
-        "eyebrow": "使用文档 · v0.1.8",
+        "eyebrow": "使用文档 · v0.1.9",
         "toc_title": "本页目录",
-        "toc_extra": [("English docs", "/docs", ""), ("Markdown 原文", GITHUB + "/blob/main/docs/guide.md", "_blank"), ("README", GITHUB + "/blob/main/README.zh-CN.md", "_blank"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.8.md", "_blank")],
+        "toc_extra": [("English docs", "/docs", ""), ("Markdown 原文", GITHUB + "/blob/main/docs/guide.md", "_blank"), ("README", GITHUB + "/blob/main/README.zh-CN.md", "_blank"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.9.md", "_blank")],
         "nav": [("特性", "/zh/#features"), ("界面", "/zh/#gallery"), ("下载", "/zh/#download"), ("更新", "/zh/#changelog"), ("文档", "/zh/docs")],
         "download": "下载",
         "download_href": "/zh/#download",
         "cta_download": "下载最新版",
         "cta_repo": "GitHub 仓库",
-        "doc_end": [("使用指南 Markdown", GITHUB + "/blob/main/docs/guide.md"), ("README", GITHUB + "/blob/main/README.zh-CN.md"), ("更新日志", GITHUB + "/blob/main/CHANGELOG.md"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.8.md")],
+        "doc_end": [("使用指南 Markdown", GITHUB + "/blob/main/docs/guide.md"), ("README", GITHUB + "/blob/main/README.zh-CN.md"), ("更新日志", GITHUB + "/blob/main/CHANGELOG.md"), ("测试报告", GITHUB + "/blob/main/docs/test-report-v0.1.9.md")],
         "footer_blurb": "基于 Go 与 MyGo Native UI 构建的跨平台 Kafka 桌面客户端。原生 GPU 渲染、零 WebView、纯 Go 无 cgo。",
         "footer_cols": [
             ("产品", [("核心特性", "/zh/#features"), ("界面预览", "/zh/#gallery"), ("下载安装", "/zh/#download")]),
@@ -373,7 +373,7 @@ __JSONLD__
           </a>
           <p>__FOOTER_BLURB__</p>
           <div class="footer-badges">
-            <span>v0.1.8</span>
+            <span>v0.1.9</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>
