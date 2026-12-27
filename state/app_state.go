@@ -3268,17 +3268,17 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 // converting from int64.
 const maxKafkaInt32 = int64(^uint32(0) >> 1)
 
-// ParsePartition parses a non-negative Kafka partition input as a base-10
-// int64. Values that overflow int64 are rejected uniformly at every entry
-// point, and values outside Kafka's signed int32 partition field are rejected
-// as well so an oversized number can never wrap into a valid partition.
+// ParsePartition parses a non-negative Kafka partition input with the same
+// signed 32-bit range as the Kafka protocol partition field (INT32,
+// 0..2147483647). Out-of-range input, including values above INT32, is
+// rejected before conversion so it can never wrap into a valid partition.
 func ParsePartition(raw string) (int32, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return 0, errors.New(tr("分区选择无效"))
 	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 || n > maxKafkaInt32 {
+	n, err := strconv.ParseInt(s, 10, 32)
+	if err != nil || n < 0 {
 		return 0, errors.New(tr("分区选择无效"))
 	}
 	return int32(n), nil

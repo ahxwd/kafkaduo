@@ -228,7 +228,7 @@ func TestStartTailRejectsInvalidPartitionOverflow(t *testing.T) {
 	}
 }
 
-func TestParsePartitionUniformInt64AndProtocolBounds(t *testing.T) {
+func TestParsePartitionKafkaInt32ProtocolBounds(t *testing.T) {
 	for _, raw := range []string{"0", "1", "2147483647"} {
 		got, err := ParsePartition(raw)
 		if err != nil {
@@ -241,10 +241,10 @@ func TestParsePartitionUniformInt64AndProtocolBounds(t *testing.T) {
 	}
 	for _, raw := range []string{
 		"", " ", "-1", "abc", "1.5",
-		"2147483648", // int32 overflow
+		"2147483648", // INT32 overflow at the Kafka protocol boundary
 		"4294967296", // 2^32, previously wrapped to partition 0
 		"9223372036854775807",
-		"9223372036854775808",  // int64 overflow
+		"9223372036854775808",  // beyond int64, also beyond INT32
 		"18446744073709551616", // uint64 overflow
 		"999999999999999999999999999",
 	} {
