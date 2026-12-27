@@ -2413,4 +2413,12 @@ func init() {
 	Catalog["移动到文件夹"] = "Move to folder"
 	Catalog["侧边栏快捷菜单"] = "Sidebar shortcut menu"
 	Catalog["右键打开侧边栏快捷菜单"] = "Right-click to open the sidebar shortcut menu"
+	Catalog["查看集群概览中的 Brokers 列表"] = "View the Brokers list in the cluster overview"
+	Catalog["查看全部 Topics 列表"] = "View all Topics"
+	Catalog["查看全部 Topics 及其分区数"] = "View all Topics and their partition counts"
+	Catalog["查看副本不足的 Topic"] = "View Topics with under-replicated partitions"
+	Catalog["查看存在离线分区的 Topic"] = "View Topics with offline partitions"
+	Catalog["查看 "] = "View "
+	Catalog["集群工具"] = "Cluster tools"
+	Catalog["打开该连接的日志目录分析"] = "Open log directory analysis for this connection"
 }

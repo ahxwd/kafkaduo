@@ -476,6 +476,7 @@ func Sidebar(st *state.AppState) {
 						})
 						sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
 						sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
+						sm.Item(tr("日志目录分析")).OnClick(func() { st.OpenLogDirsTabFor(ui.Current(), p.ID) })
 					}).Disabled(!connected)
 					m.Separator()
 					m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
@@ -725,6 +726,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	metaAnchors := newAnchorRegistry()
 	profileAnchorKey := "profile:" + p.ID
 	clusterAnchorKey := "cluster:" + p.ID
+	logDirsAnchorKey := "logdirs:" + p.ID
 	topicsAnchorKey := "topics:" + p.ID
 	groupsAnchorKey := "groups:" + p.ID
 	topicRowKey := func(t kafka.TopicSummary) string { return p.ID + ":" + t.Name }
@@ -795,7 +797,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			if sectionCollapsed("groups") {
 				toggleSection("groups")
 			}
-		case state.TabBrokers, sidebarLocateCluster:
+		case state.TabBrokers, sidebarLocateCluster, sidebarLocateLogDirs:
 			if sectionCollapsed("cluster") {
 				toggleSection("cluster")
 			}
@@ -844,6 +846,10 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			}
 		case state.TabBrokers, sidebarLocateCluster:
 			if el, ok := metaAnchors.element(clusterAnchorKey); ok {
+				target, found = el, true
+			}
+		case sidebarLocateLogDirs:
+			if el, ok := metaAnchors.element(logDirsAnchorKey); ok {
 				target, found = el, true
 			}
 		case sidebarLocateTopics:
@@ -895,6 +901,16 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			}
 		})
 	}
+	clusterItems := func(m *ui.Menu) {
+		connected := st.ConnStateOf(p.ID).Status == state.StatusConnected
+		m.Submenu(tr("集群工具"), func(sm *ui.Menu) {
+			sm.Item(tr("集群概览")).Disabled(!connected).OnClick(func() { st.OpenBrokersTabFor(ui.Current(), p.ID) })
+			sm.Item(tr("日志目录分析")).Disabled(!connected).OnClick(func() { st.OpenLogDirsTabFor(ui.Current(), p.ID) })
+			sm.Separator()
+			sm.Item("Topics").Disabled(!connected).OnClick(func() { st.OpenTopicsListFor(ui.Current(), p.ID) })
+			sm.Item(tr("消费组")).Disabled(!connected).OnClick(func() { st.OpenGroupsListFor(ui.Current(), p.ID) })
+		})
+	}
 	moreMenu := func(m *ui.Menu) {
 		// Connection lifecycle lives here (and in the right-click menu) so
 		// the row itself only carries the environment and read-only badges.
@@ -921,6 +937,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 		m.Item(tr("编辑连接")).Disabled(busy).OnClick(func() { edit(p) })
 		m.Item(tr("复制连接")).Disabled(busy).OnClick(func() { st.DuplicateProfile(ui.Current(), p.ID) })
 		folderItems(m)
+		clusterItems(m)
 		m.Separator()
 		m.Item(tr("批量治理此连接…")).OnClick(func() {
 			openGovernance(st, &governanceRequest{Tab: "edit", IDs: []string{p.ID}})
@@ -975,6 +992,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			ui.Current().Toast(tr("已复制 client.id"))
 		})
 		folderItems(m)
+		clusterItems(m)
 		m.Separator()
 		m.Item(tr("批量治理此连接…")).OnClick(func() {
 			openGovernance(st, &governanceRequest{Tab: "edit", IDs: []string{p.ID}})
@@ -1142,6 +1160,29 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							ui.OnCleanup(func() { metaAnchors.unregister(clusterAnchorKey, overviewEntry) })
 							overviewRow.Children(func() {
 								ui.Text(tr("集群概览")).Style(small)
+							})
+							logDirsRow := ui.Row().Style(clickRow, s.When(func() bool {
+								tab, ok := st.TabByID(st.ActiveTabID.Get())
+								return ok && tab.Kind == state.TabLogDirs && tab.ProfileID == p.ID
+							}, sidebarRowActive)).Label(tr("日志目录分析") + " · " + p.Name).
+								Tooltip(tr("打开该连接的日志目录分析")).OnClick(func() {
+								st.OpenLogDirsTabFor(ui.Current(), p.ID)
+							})
+							logDirsEntry := metaAnchors.register(logDirsAnchorKey, logDirsRow)
+							ui.OnCleanup(func() { metaAnchors.unregister(logDirsAnchorKey, logDirsEntry) })
+							logDirsRow.Children(func() {
+								ui.Text(tr("日志目录分析")).Style(small)
+								ui.Spacer()
+								ui.Dynamic(func() {
+									snap := rt.LogDirs.Snapshot.Get()
+									if snap != nil {
+										ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(snap.Dirs), formatBytes(snap.Disk.LogBytes))).Style(tiny, muted, s.SingleLine(true))
+										return
+									}
+									if rt.LogDirs.Loading.Get() {
+										ui.Text(tr("加载中…")).Style(tiny, muted)
+									}
+								})
 							})
 						})
 					})

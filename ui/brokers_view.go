@@ -30,6 +30,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 	}
 	eff := p.Effective("")
 
+	var brokerCard ui.Element
 	ui.Column().Style(fillCol).Children(func() {
 		ui.Row().Style(topBar).Children(func() {
 			ui.Text(tr("集群概览")).Style(pageTitle)
@@ -53,11 +54,15 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 		})
 
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
-			healthCard(st, tab.ProfileID)
+			healthCard(st, tab.ProfileID, func() {
+				if brokerCard.Valid() {
+					brokerCard.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+				}
+			})
 			resourceCard(st)
 			// Disk/log directories and the Brokers table share a responsive
 			// 1.35fr : 1fr grid on wide windows and stack on narrow ones.
-			overviewGrid(st, tab.ProfileID)
+			overviewGrid(st, tab.ProfileID, &brokerCard)
 			topicsCard(st, tab)
 
 			// Connection summary.
@@ -133,7 +138,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 }
 
 // healthCard shows the protocol-derived cluster health summary and issues.
-func healthCard(st *state.AppState, profileID string) {
+func healthCard(st *state.AppState, profileID string, focusBrokers func()) {
 	ui.Column().Style(cardCol).Label("card:health").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("集群健康")).Style(cardTitle).Tooltip(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集"))
@@ -199,18 +204,51 @@ func healthCard(st *state.AppState, profileID string) {
 				diskSub = fmt.Sprintf(tr("已用 %s / %s"), formatBytes(h.Disk.UsedBytes), formatBytes(h.Disk.TotalBytes))
 				diskTone = usageTone(h.Disk.Usage)
 			}
+			clearHealthFilter := func() {
+				if f := st.TopicHealthFilterFor(profileID); f != nil {
+					f.Set("")
+				}
+			}
+			openHealthTopics := func(filter string) {
+				if f := st.TopicHealthFilterFor(profileID); f != nil {
+					f.Set(filter)
+				}
+				st.OpenTopicsListFor(ui.Current(), profileID)
+			}
 			ui.Row().Style(s.Gap(space2), s.Wrap(true)).Children(func() {
-				statTile("Brokers", fmt.Sprintf("%d", h.Brokers),
-					fmt.Sprintf(tr("期望 %d · Controller %s"), h.ExpectedBrokers, ctrl), brokerTone)
-				statTile("Topics", fmt.Sprintf("%d", h.Topics),
-					fmt.Sprintf(tr("内部 Topic %d"), h.InternalTopics), "")
-				statTile(tr("分区"), fmt.Sprintf("%d", h.Partitions),
-					fmt.Sprintf(tr("有 Leader %d"), h.LeaderPartitions), "")
-				statTile(tr("副本不足"), fmt.Sprintf("%d", h.UnderReplicated),
-					fmt.Sprintf(tr("ISR 覆盖率 %.1f%%"), isrCoverage(h)), underTone)
-				statTile(tr("离线分区"), fmt.Sprintf("%d", h.OfflinePartitions),
-					fmt.Sprintf(tr("离线副本 %d"), h.OfflineReplicas), offTone)
-				statTile(tr("磁盘使用率"), diskVal, diskSub, diskTone)
+				statTileAction("Brokers", fmt.Sprintf("%d", h.Brokers),
+					fmt.Sprintf(tr("期望 %d · Controller %s"), h.ExpectedBrokers, ctrl), brokerTone,
+					tr("查看集群概览中的 Brokers 列表"), func() {
+						if focusBrokers != nil {
+							focusBrokers()
+						}
+					})
+				statTileAction("Topics", fmt.Sprintf("%d", h.Topics),
+					fmt.Sprintf(tr("内部 Topic %d"), h.InternalTopics), "",
+					tr("查看全部 Topics 列表"), func() {
+						clearHealthFilter()
+						st.OpenTopicsListFor(ui.Current(), profileID)
+					})
+				statTileAction(tr("分区"), fmt.Sprintf("%d", h.Partitions),
+					fmt.Sprintf(tr("有 Leader %d"), h.LeaderPartitions), "",
+					tr("查看全部 Topics 及其分区数"), func() {
+						clearHealthFilter()
+						st.OpenTopicsListFor(ui.Current(), profileID)
+					})
+				statTileAction(tr("副本不足"), fmt.Sprintf("%d", h.UnderReplicated),
+					fmt.Sprintf(tr("ISR 覆盖率 %.1f%%"), isrCoverage(h)), underTone,
+					tr("查看副本不足的 Topic"), func() {
+						openHealthTopics(kafka.TopicAnomalyUnderReplicated)
+					})
+				statTileAction(tr("离线分区"), fmt.Sprintf("%d", h.OfflinePartitions),
+					fmt.Sprintf(tr("离线副本 %d"), h.OfflineReplicas), offTone,
+					tr("查看存在离线分区的 Topic"), func() {
+						openHealthTopics(kafka.TopicAnomalyOffline)
+					})
+				statTileAction(tr("磁盘使用率"), diskVal, diskSub, diskTone,
+					tr("打开日志目录分析"), func() {
+						st.OpenLogDirsTabFor(ui.Current(), profileID)
+					})
 			})
 
 			if len(h.Issues) > 0 {
@@ -521,13 +559,13 @@ func resourceCardBody(st *state.AppState) {
 
 // overviewGrid lays out the disk/log-directory card and the Brokers table
 // side by side on wide windows (1.35fr : 1fr) and stacks them when narrow.
-func overviewGrid(st *state.AppState, profileID string) {
+func overviewGrid(st *state.AppState, profileID string, brokerCard *ui.Element) {
 	ui.Dynamic(func() {
 		width := ui.Current().Size().Get().Width
 		if width < 1340 {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(space3), s.MinWidth(0)).Children(func() {
 				diskCard(st, profileID, false)
-				brokerListCard(st, false)
+				*brokerCard = brokerListCard(st, false)
 			})
 			return
 		}
@@ -536,7 +574,7 @@ func overviewGrid(st *state.AppState, profileID string) {
 			s.Columns(s.Tracks(s.Fr(1.35).Min(300), s.Fr(1).Min(240))),
 		).Children(func() {
 			diskCard(st, profileID, true)
-			brokerListCard(st, true)
+			*brokerCard = brokerListCard(st, true)
 		})
 	})
 }
@@ -544,12 +582,13 @@ func overviewGrid(st *state.AppState, profileID string) {
 // brokerListCard is the overview's Brokers table card. It fills its grid cell
 // with numeric columns right-aligned and text columns kept at a readable
 // minimum width.
-func brokerListCard(st *state.AppState, compact bool) {
+func brokerListCard(st *state.AppState, compact bool) ui.Element {
 	style := cardCol
 	if compact {
 		style = s.Of(style, s.MinWidth(0), s.AlignSelf(s.Start))
 	}
-	ui.Column().Style(style).Label("card:brokers").Children(func() {
+	card := ui.Column().Style(style).Label("card:brokers")
+	card.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Text("Brokers").Style(cardTitle)
 			ui.Text(func() string {
@@ -635,6 +674,7 @@ func brokerListCard(st *state.AppState, compact bool) {
 			})
 		})
 	})
+	return card
 }
 
 // diskCard shows log directory sizes and volume capacity per broker.
@@ -965,18 +1005,42 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 // ---- small UI helpers for the overview ----
 
 func statTile(label, value, sub, tone string) {
+	statTileBox(label, value, sub, tone, "", nil)
+}
+
+// statTileAction renders a stat tile that is an interactive button. It is used
+// by the cluster health summary so each metric can open its result view.
+func statTileAction(label, value, sub, tone, tooltip string, onClick func()) {
+	statTileBox(label, value, sub, tone, tooltip, onClick)
+}
+
+func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 	valueColor := s.Palette.Text
 	if tone != "" {
 		valueColor = toneColor(tone)
 	}
-	ui.Column().Style(
+	style := []s.Attr{
 		s.Grow(1), s.MinWidth(150), s.Padding(space2, space3), s.Gap(space0), s.Radius(radiusMd),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-	).Children(func() {
+	}
+	if onClick != nil {
+		style = append(style,
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.BorderStrong)),
+		)
+	}
+	tile := ui.Column().Style(style...)
+	if onClick != nil {
+		tile = tile.Role(ui.RoleButton).Focusable().Label(tr("查看 ") + label).Tooltip(tooltip).OnClick(onClick)
+	}
+	tile.Children(func() {
 		ui.Text(label).Style(tiny, muted, s.NoWrap(true))
 		ui.Text(value).Style(pageTitle, s.TextColor(valueColor), s.NoWrap(true))
 		if sub != "" {
 			ui.Text(sub).Style(tiny, muted, s.NoWrap(true))
+		}
+		if onClick != nil {
+			ui.Text("›").Style(tiny, muted, s.NoWrap(true))
 		}
 	})
 }

@@ -9,7 +9,7 @@
 | --- | --- |
 | 测试版本 | v0.1.9（基线 v0.1.8 + Kafka INT32 分区解析 + 消息多选与右键导出 + Topic/消费组列表 XLSX 导出） |
 | 测试环境 | Linux amd64（Debian 13 容器）· Go 1.27.3 · MyGo v1.0.0-beta.14 |
-| 测试范围 | 全量 258 条用例（P0 93 / P1 140 / P2 25）：保留 v0.1.8 全部功能、修复回归、2/20/200 多集群隔离矩阵，并回归 v0.1.9 新增功能 |
+| 测试范围 | 全量 258 条用例（P0 93 / P1 140 / P2 25）：保留 v0.1.8 全部功能、修复回归、3/30 多集群隔离矩阵，并回归 v0.1.9 新增功能 |
 | 数据与隔离 | 所有测试使用 t.TempDir / 独立 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
 | 平台验证 | Linux amd64 本机构建、打包与测试；`GOOS=linux/windows/darwin`（amd64/arm64）交叉构建；MyGo 交叉构建 macOS arm64/amd64 `.app`（Info.plist 版本 0.1.9） |
 | 执行方式 | P0 → P1 → P2 顺序；Go 单元/集成测试、`ui.NewTester` 无窗口交互测试、`QA_PROFILE=1 ./scripts/qa-gate.sh`（含 race、pprof 与基准）、Linux 打包实测；按已确认决策 Q3 不做本地产物人工冒烟 |
@@ -74,7 +74,7 @@
 | 消息多选与右键导出 | `ui/message_export_test.go: TestMessageMultiSelectAndContextExport`（Shift 范围、Ctrl/Cmd+A 全选、选中 TXT/JSON、单条 Key/Value、未选中行保持选择集、路径 Toast）、`kafka/export_test.go`（TXT 流式输出） | 通过 |
 | Topic 列表 XLSX 导出 | `ui/topics_export_test.go: TestTopicsListSelectionAndXLSXExport`（kfake 两 Topic、勾选不跳转、选中/全部导出、跨连接勾选隔离）、`state/topics_export_test.go`（8 列字段、XML 转义/控制字符/emoji、ZIP/OOXML 结构）、`kafka/topic_configs_integration_test.go`（批量 `DescribeConfigs`） | 通过 |
 | 消费组列表 XLSX 导出 | `ui/groups_export_test.go: TestGroupsListSelectionAndXLSXExport`（勾选不跳转、选中/全部导出、跨连接勾选隔离）、`state/groups_export_test.go`（10 列字段、Coordinator、XML 转义/ZIP 结构） | 通过 |
-| 多集群隔离回归 | `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`（2/20/200 集群真实预热会话同时在线）、`ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go` | 通过 |
+| 多集群隔离回归 | `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`（3/30 集群真实预热会话同时在线）、`ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go` | 通过 |
 | 交叉编译 | `GOOS=linux GOARCH=amd64`、`GOOS=windows GOARCH=amd64`、`GOOS=darwin GOARCH=arm64`、`GOOS=darwin GOARCH=amd64` 执行 `go build ./...` | 均通过 |
 | macOS 应用构建 | `go tool mygo build -platform darwin/arm64,darwin/amd64 -skip-dmg -skip-installer` 生成两个 `KafkaDuo.app`，Info.plist `CFBundleShortVersionString=0.1.9` | 通过（dmg 由 macOS CI runner 产出） |
 | Linux 打包实测 | `./scripts/build-all.sh linux/amd64` 产出 v0.1.9 四件套；`dpkg-deb -I` 版本 0.1.9、依赖与文件布局正确；`tar -tzf` 含 `kafkaduo`/desktop/icon；`file` 为 ELF 64-bit x86-64 | 通过 |
@@ -98,7 +98,7 @@
 - [x] 已生成/更新 `docs/test-cases-v0.1.9.md`，保留 v0.1.8 全部 258 条用例并覆盖本版全部新增/变更功能
 - [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例；无废弃用例
 - [x] 边界值、异常、安全护栏、兼容性、性能容量维度均有对应用例
-- [x] 多集群独立性约束已覆盖：2/20/200 集群同名 Topic/消费组隔离、旧弹窗切换激活连接、只读目标 + 可写激活连接、prod 资源名确认、对话框资源名复制
+- [x] 多集群独立性约束已覆盖：3/30 集群同名 Topic/消费组隔离、旧弹窗切换激活连接、只读目标 + 可写激活连接、prod 资源名确认、对话框资源名复制
 - [x] 用例统计与实际行数一致（258 条，P0 93 / P1 140 / P2 25，已用脚本核对）
 - [x] 待确认问题沿用 Q1–Q6 结论并在用例文档记录
 - [x] 已按用户明确要求执行全量测试并产出本测试报告 + 缺陷清单

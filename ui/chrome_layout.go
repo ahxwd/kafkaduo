@@ -211,6 +211,8 @@ func locateSidebarForTab(st *state.AppState, tab state.WorkspaceTab) {
 		}
 	case state.TabBrokers:
 		kind = sidebarLocateCluster
+	case state.TabLogDirs:
+		kind = sidebarLocateLogDirs
 	case state.TabTopicsList:
 		kind = sidebarLocateTopics
 	case state.TabGroupsList:

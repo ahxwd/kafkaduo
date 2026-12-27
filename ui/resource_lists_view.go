@@ -52,6 +52,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 	}
 	selected := rt.SelectedTopics
 	sel := newListSelection(selected)
+	healthFilter := st.TopicHealthFilterFor(profileID)
 	exporting := ui.NewSignal(false)
 	query := ui.NewSignal("")
 	selectedCount := ui.NewMemoFunc(func() int {
@@ -65,6 +66,9 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 	}, nil)
 	filtered := ui.NewMemoFunc(func() []kafka.TopicSummary {
 		all := topicsForProfile(st, profileID)
+		if filter := strings.TrimSpace(healthFilter.Get()); filter != "" {
+			all = filteredTopicSummaries(all, healthForProfile(st, profileID), filter)
+		}
 		q := strings.ToLower(strings.TrimSpace(query.Get()))
 		if q == "" {
 			return all
@@ -139,10 +143,20 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 				m.Item(tr("导出全部数据到XLSX")).Disabled(exporting.Peek()).OnClick(exportAll)
 			})
 		})
-		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.SearchField(query).Placeholder(tr("搜索 Topic 主题…")).Label(tr("过滤全部 Topic")).Style(
 				s.Width(s.Fill), s.MinHeight(28), s.FontSize(fs(fontBody)),
 			)
+			ui.Dynamic(func() {
+				filter := strings.TrimSpace(healthFilter.Get())
+				if filter == "" {
+					return
+				}
+				pill(topicAnomalyKindLabel(filter), "warning")
+				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(ghostBtn).OnClick(func() {
+					healthFilter.Set("")
+				})
+			})
 		})
 		ui.Box().Style(s.Padding(0, space4, 0, space4)).Children(func() {
 			errorBanner(func() string { return topicsErrorForProfile(st, profileID) })

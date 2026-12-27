@@ -125,6 +125,7 @@ func (n *notificationCenter) clear() {
 // requested from the scrollbar shortcut menu.
 const (
 	sidebarLocateCluster = "sidebar-cluster"
+	sidebarLocateLogDirs = "sidebar-logdirs"
 	sidebarLocateTopics  = "sidebar-topics"
 	sidebarLocateGroups  = "sidebar-groups"
 )

@@ -12,6 +12,11 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Save selected messages (TXT / JSON)**: exports the selected records in display order as readable TXT blocks (Topic, Partition, Offset, Timestamp, Key, Headers, Value) or as lossless JSON with raw Base64 payloads. Hidden/filtered or stale selection keys are ignored, live-tail buffers are snapshotted before the dialog opens, and exports stream to `0600` files.
 - **Save single message (Key / Value)**: saves the clicked row's decoded Key or Value using the current decode mode and suitable `.txt` / `.json` / `.xml` filename; the existing multi-row selection is preserved when right-clicking another row.
 
+#### Cluster health navigation and LogDirs entry
+- **Clickable cluster health tiles**: Brokers scrolls to the Brokers table card; Topics and Partitions open the connection's all-Topics list; Under-replicated and Offline partitions open that list with the shared `under_replicated` / `offline` health filter applied and a clearable filter chip; Disk usage opens the LogDirs analysis tab. Every action uses the card's explicit profile ID so multi-cluster state stays isolated.
+- **LogDirs analysis entry points**: the expanded sidebar **Cluster** group now has a visible **Log Directory Analysis** row (with directory count / log bytes summary) beside Cluster Overview, registered for tab-to-sidebar locating. Connection right-click and overflow menus add a **Cluster Tools** submenu with Cluster Overview, Log Directory Analysis, Topics and Consumer Groups, and the scrollbar Current Connection menu also exposes Log Directory Analysis.
+- **Isolation matrix update**: simultaneous multi-cluster isolation tests now run with **3 and 30 clusters** (health filter / LogDirs tab isolation and per-cluster reset/delete mutations).
+
 #### List selection, context menus and sidebar polish
 - **All-Topics / all-consumer-groups multi-selection**: both lists now have a select-all checkbox with mixed state, Ctrl/Cmd+A select-all, Shift-click range selection, Ctrl/Cmd-click toggling and row-level Ctrl/Shift selection without opening the detail tab. Selected rows are highlighted and the right-click menu on rows and blank list space exposes open/copy, select all, clear selection and export actions (including macOS two-finger press).
 - **Sidebar folder move submenu and scrollbar summon**: connection context menus now merge every folder target into one **Move to folder** submenu instead of repeating one item per folder. The right-edge scrollbar strip shows a hover rail/tooltip for short connection lists, keeps scrollbars visible for overflowing lists, and reliably opens the sidebar shortcut menu from the right edge at any list length.
@@ -34,6 +39,11 @@ English release notes come first, followed by the Chinese version. This file onl
 - **消息列表多选**：单击选择单条，Shift 点击选择连续范围，Ctrl/Cmd 点击切换单条选择，Ctrl/Cmd+A 全选当前可见消息；右键菜单提供「保存选中消息」与「保存单条消息」。
 - **保存选中消息（文本 / JSON）**：按列表顺序将选中记录导出为可读文本块（Topic、Partition、Offset、Timestamp、Key、Headers、Value）或保留原始 Base64 载荷的无损 JSON。被过滤隐藏或已失效的选择键不会混入，打开保存对话框前会复制记录快照以隔离实时消费更新，文件以 `0600` 流式写入。
 - **保存单条消息（Key / Value）**：按当前解码方式保存所点击行的 Key 或 Value，并使用对应的 `.txt` / `.json` / `.xml` 文件名；右键其它行时保持已有选择集不变。
+
+#### 集群健康跳转与日志目录入口
+- **集群健康指标可点击**：Brokers 滚动定位到 Brokers 表；Topics 与分区打开当前连接的全部 Topics 列表；副本不足与离线分区按共享健康筛选 `under_replicated` / `offline` 打开该列表并显示可清除的筛选标签；磁盘使用率打开日志目录分析标签页。所有动作均显式绑定所属连接，多集群状态互不串扰。
+- **日志目录分析多入口**：展开的侧边栏「集群」分组在「集群概览」旁新增可见的「日志目录分析」行（显示目录数量 / 日志大小摘要）并注册标签定位；连接右键与更多菜单新增「集群工具」子菜单（集群概览 / 日志目录分析 / Topics / 消费组），滚动条「当前连接」菜单也提供日志目录分析入口。
+- **隔离矩阵调整**：多集群同时在线隔离测试改为 **3 与 30 集群**（健康筛选 / LogDirs 标签隔离及逐集群重置、删除操作）。
 
 #### 列表多选、右键菜单与侧栏优化
 - **全部 Topics / 消费组列表多选**：两个列表均新增带半选态的全选复选框、Ctrl/Cmd+A 全选、Shift 点击范围选择、Ctrl/Cmd 点击切换以及行级 Ctrl/Shift 多选（不打开详情标签），选中行高亮显示；行与列表空白处的右键菜单提供打开/复制、全选、清空选择和导出操作（支持 macOS 双指按压）。
