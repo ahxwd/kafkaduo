@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Download KafkaDuo</h2>
-          <p class="download-lead">v0.1.8 brings encrypted per-tab disk caches and leaner memory use, faster sidebar workflows (Ctrl/Shift multi-select with batch drag, reactive folder counts, searchable all-Topics and all-groups lists, top-tab tooltips, clearer child indentation), review fixes, multi-cluster isolation tests and updated standalone binaries. Each platform is published as one self-contained executable: the icon and UI assets are embedded in the binary, with no installer, archive or separate <code>kafkaduo.icon</code> / <code>icon.png</code> resource files.</p>
+          <p class="download-lead">v0.1.8 brings encrypted per-tab disk caches and leaner memory use, faster sidebar workflows (Ctrl/Shift multi-select with batch drag, reactive folder counts, searchable all-Topics and all-groups lists, top-tab tooltips, clearer child indentation), review fixes, multi-cluster isolation tests, and refreshed installers, portable packages and standalone binaries. Every platform provides both an installable package and a portable no-install package alongside the self-contained executable, with the UI assets embedded and no separate <code>kafkaduo.icon</code> / <code>icon.png</code> resource files.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -505,12 +505,12 @@
                 </div>
                 <div>
                   <h3>macOS</h3>
-                  <div class="platform-format">arm64 / amd64 · single executable</div>
+                  <div class="platform-format">arm64 / amd64 · dmg + portable zip + single binary</div>
                 </div>
               </div>
-              <p class="platform-desc">One standalone executable each for Apple Silicon and Intel — mark it executable with <code>chmod +x</code> and run directly. No installer, archive or separate icon file is needed.</p>
+              <p class="platform-desc">Install with the <code>.dmg</code>, or unzip the portable package containing <code>KafkaDuo.app</code>; a standalone executable is also provided for each architecture.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>Download standalone binaries</span>
+                <span>Download installers &amp; portable packages</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -522,12 +522,12 @@
                 </div>
                 <div>
                   <h3>Windows</h3>
-                  <div class="platform-format">amd64 · single .exe</div>
+                  <div class="platform-format">amd64 · setup exe + portable zip + single exe</div>
                 </div>
               </div>
-              <p class="platform-desc">One self-contained .exe — download and run directly. Nothing else to install or extract, and no separate icon or resource files.</p>
+              <p class="platform-desc">Run the setup installer or unzip the portable package; a standalone <code>.exe</code> is also available. No separate icon or resource files.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>Download standalone .exe</span>
+                <span>Download Windows packages</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -539,12 +539,12 @@
                 </div>
                 <div>
                   <h3>Linux</h3>
-                  <div class="platform-format">amd64 · single executable</div>
+                  <div class="platform-format">amd64 · deb + rpm + tar.gz + single binary</div>
                 </div>
               </div>
-              <p class="platform-desc">One self-contained executable for x86_64 Linux — <code>chmod +x</code> and run directly. No .deb, .rpm or tar.gz package is required.</p>
+              <p class="platform-desc">Install the <code>.deb</code> or <code>.rpm</code> package, or extract the portable <code>.tar.gz</code>; a standalone executable is also provided for x86_64 Linux.</p>
               <a class="platform-link" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
-                <span>Download standalone binary</span>
+                <span>Download Linux packages</span>
                 <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
               </a>
             </article>
@@ -585,7 +585,7 @@
             <li><strong>Full Topics and consumer-group lists</strong>: clicking a sidebar Topics / consumer group header opens a searchable right-hand list bound to that explicit connection; clicking a row jumps to the matching detail tab and locates its sidebar row. Lists show loading feedback on first load and stay singleton per connection.</li>
             <li><strong>Top-tab tooltips and clearer indentation</strong>: hovering any top tab shows the tab type/title plus owning connection/cluster name, environment, address, <code>client.id</code>, connection status and connection ID. Expanded Topics, consumer-group, cluster, ksqlDB and ACL rows indent right of their section chevron while preserving nested-folder depth.</li>
             <li><strong>Review fixes and multi-cluster isolation</strong>: every sidebar navigation entry (overview, Topics, consumer groups, ksqlDB, ACL) now uses explicit profile-bound <code>Open*For</code> APIs, so switching active connections can never retarget a tab or list; automated black-box tests connect two clusters with same-named resources and verify lists, jumps and batch folder drags keep sessions, runtimes, tabs and broker data isolated.</li>
-            <li><strong>Memory, disk cache and packaging</strong>: offline sidebar runtimes are created lazily (-77% retained heap in the 2000-connection cap test); inactive Topic tabs spill messages to encrypted per-tab disk caches (0700/0600, AES-256-GCM with an in-memory key) and live tails keep an 8 MiB hot window while preserving the full logical window on disk. Each platform ships one self-contained executable with the icon and UI assets embedded.</li>
+            <li><strong>Memory, disk cache and packaging</strong>: offline sidebar runtimes are created lazily (-77% retained heap in the 2000-connection cap test); inactive Topic tabs spill messages to encrypted per-tab disk caches (0700/0600, AES-256-GCM with an in-memory key) and live tails keep an 8 MiB hot window while preserving the full logical window on disk. Every platform ships an installer, a portable no-install package and a self-contained executable with the UI assets embedded.</li>
             <li><strong>Security and stabilization</strong>: backup restore validates everything before tearing down live sessions and clears stale runtime data; file imports are size-limited; existing exports, logs, profiles, backups and config files are tightened to 0600/0700; redacted exports strip every sensitive extra property; backup metadata checks avoid decoding payloads; partition inputs uniformly reject int64 overflow and out-of-range int32 values; <code>scripts/qa-gate.sh</code> is executable.</li>
             <li><strong>Quality gates &amp; docs</strong>: 255 test cases executed (P0 93 / P1 137 / P2 25), plus review regressions for backup atomicity, file limits/permissions, redaction, backup I/O and partition parsing; <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses); 20 English / Chinese screenshots at 1440×900, bilingual guides, standalone documentation pages, JSON-LD, CSP hashes and sitemap updated for v0.1.8.</li>
           </ul>

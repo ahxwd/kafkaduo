@@ -117,7 +117,7 @@
 
 | 验证项 | 证据（自动化与命令） | 结果 |
 | --- | --- | --- |
-| 多集群同名资源隔离 | `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`（5/10/100 集群同名 Topic / 消费组逐集群重置与删除，非目标集群不变） | 通过 |
+| 多集群同名资源隔离 | `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`（2/20/200 集群建立真实预热会话同时在线，同名 Topic / 消费组逐集群重置与删除，独立 Topic 与运行时客户端不串集群，非目标集群不变） | 通过 |
 | 旧弹窗与激活连接切换 | `ui/blackbox_mutation_isolation_test.go`（删除 Topic / 删除消费组 / 重置 Offset 弹窗打开后切换激活连接到另一集群，仅来源集群变化） | 通过 |
 | 只读目标 + 可写激活连接 | `state/mutation_isolation_test.go`（只读 A 的全部写操作在激活可写 B 时仍全部被拦截，A/B Broker 数据均不变） | 通过 |
 | 资源名复制与生产确认 | `ui/v014_test.go`、`ui/delete_confirm_test.go`、`ui/blackbox_safety_test.go`（生产删除必须精确资源名；复制按钮写入剪贴板并可粘贴） | 通过 |
@@ -171,3 +171,13 @@
 - 交叉构建：`GOOS=windows GOARCH=amd64 go build ./...`、`GOOS=linux GOARCH=amd64 go build ./...`、`GOOS=darwin GOARCH=arm64 go build ./...` 通过。
 - 性能回归：`go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms` 重跑（过滤/消息窗口路径无回退）；详情补充到 `docs/performance-report-2026-12-26.md` 第 8 节。
 - 新增回归用例覆盖上述 D-19–D-27；未改动已发布 v0.1.8 的 255 条用例统计。
+
+## 11. 2026-12-27 多集群同时在线隔离补充（2 / 20 / 200 集群）
+
+| 验证项 | 证据（自动化与命令） | 结果 |
+| --- | --- | --- |
+| 2 集群同时在线隔离 | `state/multi_cluster_scale_test.go: TestMultiClusterSameNameTopicAndGroupIsolation2And20/clusters=2`：2 个真实 kfake 集群与 2 个 profile 建立真实预热会话同时在线，逐集群 Offset 重置、删除同名消费组、删除同名 Topic，并验证每集群独立 Topic 与客户端不串 | 通过 |
+| 20 集群同时在线隔离 | 同测试 `clusters=20`：20 个真实 kfake 集群、20 个同时在线预热会话，逐集群执行重置/删组/删 Topic，验证所有非目标集群、独立 Topic 与会话保持隔离 | 通过 |
+| 200 集群同时在线隔离 | `TestTwoHundredClustersSameNameTopicAndGroupDeleteIsolation`：200 个真实 kfake 集群、200 个同时在线预热会话，每集群含 `orders`、`keep` 与唯一 `only-i` Topic，逐集群执行 Offset 重置、删除消费组、删除 Topic；验证全部目标仅删除一次、非目标 Topic/独立 Topic/运行时客户端存活且不串集群 | 通过 |
+| Kafka 分区协议范围核对 | Kafka 协议的分区号字段（Metadata / Fetch / Produce 等）在 Kafka 官方协议中为 signed `INT32`（范围 0..2147483647）；`INT64` 用于 Offset / Timestamp 等。`state.ParsePartition` 统一以十进制 `int64` 解析以拒绝超过 int64 的输入，并按 Kafka `int32` 分区范围做最终校验 | 已确认并按 int32 协议范围实现 |
+| 门禁复测 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / -race / licenses） | 通过 |

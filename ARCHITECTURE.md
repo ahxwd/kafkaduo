@@ -88,7 +88,7 @@
 
 ## 6. 测试与发布门禁
 
-- **规则**：`docs/qa-test-case-rules.md`（v1.1）包含强制的多集群独立性与破坏性操作约束（2/5/10/100 集群同名 Topic/消费组隔离、旧弹窗切换激活连接、只读目标+可写激活连接、生产资源名确认、资源名复制）。
+- **规则**：`docs/qa-test-case-rules.md`（v1.1）包含强制的多集群独立性与破坏性操作约束（2/20/200 集群同名 Topic/消费组隔离（真实预热会话同时在线）、旧弹窗切换激活连接、只读目标+可写激活连接、生产资源名确认、资源名复制）。
 - **自动化用例**：
   - `state/mutation_isolation_test.go`、`state/multi_cluster_scale_test.go`；
   - `ui/blackbox_mutation_isolation_test.go`、`ui/blackbox_multi_cluster_test.go`、`ui/blackbox_safety_test.go`；
@@ -97,4 +97,4 @@
   - `update/extract_security_test.go`、`kafka/http_guard_test.go`、`state/session_client_test.go`。
 - **门禁**：`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）。
 - **发布**：推送 `v*` tag 触发 `.github/workflows/build-release.yml` 三端构建并创建/更新 GitHub Release 与 `SHA256SUMS.txt`；发布前须按测试规则更新版本用例与测试报告，工作流支持覆盖同名发布资产。
-- **单文件发布**：`scripts/build-all.sh` 每个目标只保留 `kafkaduo-<version>-<goos>-<arch>[.exe]`，MyGo 中间应用包、安装包、桌面入口与独立图标全部在临时目录中丢弃；`mygo.json` 的 `resourcesExclude: ["icon.png"]` 防止 `resources/icon.png` 被复制到产物，图标仅作为原生图标生成源与内嵌 `ui/assets/icon.png`（512×512 索引色 PNG）。更新器同时支持旧安装包与新单文件二进制。
+- **发布产物（单文件 + 便携 + 安装包）**：`scripts/build-all.sh` 每个目标同时保留自包含单文件 `kafkaduo-<version>-<goos>-<arch>[.exe]`、便携免安装包（macOS `.zip` / Windows portable `.zip` / Linux `.tar.gz`）与安装包（macOS `.dmg` / Windows setup `.exe` / Linux `.deb`、`.rpm`）；`mygo.json` 保留 `linux.formats: ["deb","rpm"]`，并设置 `resourcesExclude: ["icon.png"]` 防止独立源图标被复制到产物，图标仅作为原生图标生成源与内嵌 `ui/assets/icon.png`（512×512 索引色 PNG）。更新器按便携包/安装包优先并兼容单文件二进制。

@@ -46,16 +46,16 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 ## 下载
 
-预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。每个平台只提供一个自包含单文件可执行程序：界面、应用图标与资源全部内嵌在该二进制中，不再附带安装包、压缩包或独立的 `kafkaduo.icon` / `icon.png` 资源文件。
+预编译产物发布在 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。每个平台同时发布可安装包、便携免安装包与自包含单文件可执行程序。
 
-| 平台 | 单文件可执行程序 | 运行方式 |
-| --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-<version>-darwin-arm64` | `chmod +x` 后直接运行 |
-| macOS（Intel） | `kafkaduo-<version>-darwin-amd64` | `chmod +x` 后直接运行 |
-| Windows | `kafkaduo-<version>-windows-amd64.exe` | 直接运行 |
-| Linux | `kafkaduo-<version>-linux-amd64` | `chmod +x` 后直接运行 |
+| 平台 | 可安装包 | 便携免安装包 | 单文件可执行程序 |
+| --- | --- | --- | --- |
+| macOS（Apple Silicon） | `kafkaduo-<version>-arm64.dmg` | `kafkaduo-<version>-arm64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-darwin-arm64` |
+| macOS（Intel） | `kafkaduo-<version>-amd64.dmg` | `kafkaduo-<version>-amd64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-darwin-amd64` |
+| Windows | `kafkaduo-setup-<version>-amd64.exe` | `kafkaduo-<version>-windows-amd64-portable.zip` | `kafkaduo-<version>-windows-amd64.exe` |
+| Linux | `kafkaduo_<version>_amd64.deb` / `kafkaduo-<version>-1.x86_64.rpm` | `kafkaduo-<version>-linux-amd64.tar.gz` | `kafkaduo-<version>-linux-amd64` |
 
-历史版本仍保留原有的安装包与便携包产物，其更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
+历史版本与更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
 ## 快速开始
 
@@ -74,11 +74,11 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 go mod download
 go run .                          # 直接运行
 go test ./...                     # 单元、协议与无窗口 UI 测试
-./scripts/build-all.sh            # 仅构建当前平台的单文件可执行程序
+./scripts/build-all.sh            # 构建当前平台的单文件、便携包与安装包
 ./scripts/build-all.sh linux/amd64  # 仅构建指定目标（可选）
 ```
 
-每个目标只在 `build/<goos>-<arch>/` 下产出一个自包含可执行文件，例如 `build/darwin-arm64/kafkaduo-<version>-darwin-arm64`、`build/darwin-amd64/kafkaduo-<version>-darwin-amd64`、`build/windows-amd64/kafkaduo-<version>-windows-amd64.exe` 与 `build/linux-amd64/kafkaduo-<version>-linux-amd64`。MyGo 生成的中间应用包、桌面入口、安装包、压缩包与独立图标文件都会在临时目录中构建后丢弃，因此 `build/` 下只有可下载的单文件二进制，不再包含 `kafkaduo.icon`、`icon.png` 或其他资源文件。
+每个目标在 `build/<goos>-<arch>/` 下同时产出单文件可执行程序、便携免安装包与安装包：macOS 产出 `.dmg` 安装包、含 `KafkaDuo.app` 的便携 `.zip` 与单文件二进制；Windows 产出 setup `.exe` 安装包、便携 `.zip` 与单文件 `.exe`；Linux 产出 `.deb`/`.rpm` 安装包、便携 `.tar.gz` 与单文件二进制。MyGo 的临时打包文件、桌面入口与独立图标会被丢弃，因此不额外附带 `kafkaduo.icon`/`icon.png`。
 
 ## 数据与安全
 
@@ -95,7 +95,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明（官网独立文档页：[kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs)；English: [docs/guide.en.md](docs/guide.en.md) / [/docs](https://kafkaduo.pages.dev/docs)）。
 - [架构说明](ARCHITECTURE.md) — 项目分层、按连接会话与内存隔离、安全护栏与发布流程。
-- [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、2/5/10/100 集群隔离矩阵、护栏防绕过门禁与发布阻断红线。
+- [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、2/20/200 集群隔离矩阵、护栏防绕过门禁与发布阻断红线。
 - [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.1.8 测试用例](docs/test-cases-v0.1.8.md) 与 [v0.1.8 测试报告](docs/test-report-v0.1.8.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。

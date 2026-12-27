@@ -133,3 +133,16 @@
 | 反馈日志读取 | 读取完整 debug.log 后保留尾部 5 MiB | `readFileTail` 直接 seek 读取尾部 5 MiB |
 
 状态层基准（`go test ./state -run '^$' -bench 'Benchmark' -benchmem -benchtime=200ms`，Linux amd64，4 核 AMD EPYC 样本）本轮复测：`BenchmarkFilterKeyword` 约 5.4 ms/op、`BenchmarkFilterRegex` 约 156 ms/op（受共享机器负载波动影响，相比第 3 节基线未改变算法路径与分配数量：关键词过滤 11 allocs/op、正则 35 allocs/op、消息窗口 add/snapshot 0 allocs/op）。本轮改动不触及过滤与消息窗口热路径；性能回归以新增元数据/IO 优化与 2000 连接侧栏容量门禁为准。
+
+## 9. 2026-12-27 发布打包补充（便携 + 安装包 + 单文件）
+
+按发布要求恢复并保留三类产物：便携免安装包、可安装包与单文件可执行程序。`./scripts/build-all.sh linux/amd64` 本地构建实测产出：
+
+| 产物 | 类型 | 大小 |
+| --- | --- | ---: |
+| `kafkaduo-0.1.8-linux-amd64` | 单文件可执行程序 | 28,709,127 B |
+| `kafkaduo-0.1.8-linux-amd64.tar.gz` | 便携免安装包 | 10,848,812 B |
+| `kafkaduo_0.1.8_amd64.deb` | Debian 安装包 | 10,938,014 B |
+| `kafkaduo-0.1.8-1.x86_64.rpm` | RPM 安装包 | 10,939,829 B |
+
+macOS 由 workflow 的 macOS runner 构建 `.dmg`、`portable.zip` 与单文件；Windows 构建 setup `.exe`、`portable.zip` 与单文件；Linux 构建 `.deb`、`.rpm`、`.tar.gz` 与单文件。

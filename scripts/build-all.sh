@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
-# Build KafkaDuo standalone single-file binaries for the current platform or
-# the GOOS/GOARCH targets given on the command line, with the pinned MyGo CLI.
+# Build KafkaDuo's standalone binary, portable (no-install) package and
+# installer package for the current platform or the GOOS/GOARCH targets given
+# on the command line, with the pinned MyGo CLI.
 #
 # Usage:
 #   ./scripts/build-all.sh                 # build every target of the host platform
 #   ./scripts/build-all.sh darwin/arm64    # build just the given target(s)
 #
-# Output (one self-contained executable per target, nothing else):
-#   macOS   -> build/darwin-<arch>/kafkaduo-<version>-darwin-<arch>
-#   Windows -> build/windows-amd64/kafkaduo-<version>-windows-amd64.exe
-#   Linux   -> build/linux-<arch>/kafkaduo-<version>-linux-<arch>
+# Outputs per target under build/<goos>-<arch>/:
+#   macOS   -> kafkaduo-<version>-<arch>.dmg                 (installer)
+#              kafkaduo-<version>-<arch>-portable.zip        (portable .app)
+#              kafkaduo-<version>-darwin-<arch>             (standalone binary)
+#   Windows -> kafkaduo-setup-<version>-<arch>.exe           (installer)
+#              kafkaduo-<version>-windows-<arch>-portable.zip (portable folder)
+#              kafkaduo-<version>-windows-<arch>.exe        (standalone binary)
+#   Linux   -> kafkaduo_<version>_<arch>.deb                 (installer)
+#              kafkaduo-<version>-1.<rpm-arch>.rpm          (installer)
+#              kafkaduo-<version>-linux-<arch>.tar.gz       (portable package)
+#              kafkaduo-<version>-linux-<arch>              (standalone binary)
 #
-# The executable embeds the application icon and all UI assets. MyGo's
-# intermediate app bundles / desktop files / icons / installers are staged in
-# a temporary directory and discarded, so no extra resource files are shipped
-# or left under build/.
+# MyGo's intermediate app bundles, install scripts, update file lists, desktop
+# entries and other staging files are discarded after packaging.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -96,21 +102,149 @@ single_binary() {
   printf '%s\n' "$bin"
 }
 
+# copy_required <stage-dir> <dest-dir> <pattern>...
+# Copies every file matching each pattern; fails if any pattern matches
+# nothing so a release can never silently miss a portable or installer asset.
+copy_required() {
+  local src="$1" dest="$2"
+  shift 2
+  mkdir -p "$dest"
+  local pattern file found
+  for pattern in "$@"; do
+    found=0
+    while IFS= read -r -d '' file; do
+      cp "$file" "$dest/"
+      found=1
+    done < <(find "$src" -maxdepth 1 -type f -name "$pattern" -print0)
+    if [ "$found" -ne 1 ]; then
+      echo "error: no package matching '$pattern' was produced in $src" >&2
+      exit 1
+    fi
+  done
+}
+
+# package_macos_portable <stage-dir> <zip-path>
+# Zips the .app bundle with ditto so permissions, symlinks and the code
+# signature are preserved; --keepParent keeps KafkaDuo.app at the archive root.
+package_macos_portable() {
+  local src="$1" zip="$2"
+  local app
+  app="$(find "$src" -mindepth 1 -maxdepth 1 -type d -name '*.app' | head -n 1)"
+  if [ -z "$app" ] || [ ! -d "$app" ]; then
+    echo "error: no .app bundle was produced in $src" >&2
+    exit 1
+  fi
+  if ! command -v ditto >/dev/null 2>&1; then
+    echo "error: ditto is required to package $zip on macOS" >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$zip")"
+  rm -f "$zip"
+  ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
+}
+
+# package_windows_portable <stage-dir> <zip-path>
+# Stages the executable and the resources copied next to it into a KafkaDuo/
+# folder, leaving out the NSIS installer and MyGo's update file list, then
+# zips it with bsdtar or Compress-Archive.
+package_windows_portable() {
+  local src="$1" zip="$2"
+  local tmp="$STAGE/.portable-windows"
+  rm -rf "$tmp"
+  mkdir -p "$tmp/KafkaDuo"
+
+  local exe="" entry base
+  while IFS= read -r -d '' entry; do
+    base="$(basename "$entry")"
+    case "$base" in
+      *-setup-*.exe | .mygo-files) continue ;;
+      *.exe) exe="$base" ;;
+    esac
+    cp -R "$entry" "$tmp/KafkaDuo/"
+  done < <(find "$src" -mindepth 1 -maxdepth 1 -print0)
+
+  if [ -z "$exe" ]; then
+    echo "error: no portable .exe was produced in $src" >&2
+    exit 1
+  fi
+  if ! command -v cygpath >/dev/null 2>&1; then
+    echo "error: cygpath is required to package $zip on Windows" >&2
+    exit 1
+  fi
+
+  mkdir -p "$(dirname "$zip")"
+  rm -f "$zip"
+  # Prefer Windows' bsdtar (it writes standard forward-slash zip entries);
+  # fall back to PowerShell's Compress-Archive.
+  local bsdtar=""
+  if [ -n "${SYSTEMROOT:-}" ]; then
+    bsdtar="$(cygpath -u "${SYSTEMROOT}\\System32\\tar.exe" 2>/dev/null || true)"
+  fi
+  if [ -z "$bsdtar" ] || [ ! -x "$bsdtar" ]; then
+    bsdtar="/c/Windows/System32/tar.exe"
+  fi
+  if [ -x "$bsdtar" ]; then
+    "$bsdtar" -a -cf "$zip" -C "$tmp" KafkaDuo
+  else
+    local ps=""
+    local candidate
+    for candidate in powershell.exe pwsh powershell; do
+      if command -v "$candidate" >/dev/null 2>&1; then
+        ps="$candidate"
+        break
+      fi
+    done
+    if [ -z "$ps" ]; then
+      echo "error: neither bsdtar nor PowerShell is available to package $zip" >&2
+      exit 1
+    fi
+    local src_win dst_win
+    src_win="$(cygpath -w "$tmp/KafkaDuo")"
+    dst_win="$(cygpath -w "$(cd "$(dirname "$zip")" && pwd)/$(basename "$zip")")"
+    SRC="$src_win" DST="$dst_win" "$ps" -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+      -Command 'Compress-Archive -LiteralPath $env:SRC -DestinationPath $env:DST -Force'
+  fi
+  rm -rf "$tmp"
+}
+
 build_target() {
   local target="$1"
   local goos="${target%%/*}" goarch="${target##*/}"
-  echo "==> Building ${target}"
-  # Keep MyGo from spending time on installers / disk images we do not ship.
-  go tool mygo build -platform "$target" -o "$STAGE" -skip-dmg -skip-installer
+  echo "==> Building ${target} (standalone, portable, installer)"
+  go tool mygo build -platform "$target" -o "$STAGE"
+
   local platform_dir="$STAGE/$goos-$goarch"
+  local dest="$OUT/$goos-$goarch"
+  if [ ! -d "$platform_dir" ]; then
+    echo "error: MyGo did not produce $platform_dir for $target" >&2
+    exit 1
+  fi
+  mkdir -p "$dest"
+
+  case "$goos" in
+    darwin)
+      copy_required "$platform_dir" "$dest" "kafkaduo-${VERSION}-${goarch}.dmg"
+      package_macos_portable "$platform_dir" "$dest/kafkaduo-${VERSION}-${goarch}-portable.zip"
+      ;;
+    windows)
+      copy_required "$platform_dir" "$dest" "*-setup-${VERSION}-${goarch}.exe"
+      package_windows_portable "$platform_dir" "$dest/kafkaduo-${VERSION}-windows-${goarch}-portable.zip"
+      ;;
+    linux)
+      copy_required "$platform_dir" "$dest" "*.deb" "*.rpm" "kafkaduo-${VERSION}-linux-${goarch}.tar.gz"
+      ;;
+    *)
+      echo "error: unsupported target platform: $target" >&2
+      exit 1
+      ;;
+  esac
+
   local bin
   bin="$(single_binary "$platform_dir" "$goos")"
   if [ -z "$bin" ] || [ ! -f "$bin" ]; then
-    echo "error: no executable was produced for $target in $platform_dir" >&2
+    echo "error: no standalone executable was produced for $target in $platform_dir" >&2
     exit 1
   fi
-  local dest="$OUT/$goos-$goarch"
-  mkdir -p "$dest"
   local asset="kafkaduo-${VERSION}-${goos}-${goarch}"
   if [ "$goos" = "windows" ]; then
     asset="${asset}.exe"
@@ -128,7 +262,7 @@ $TARGETS
 EOF
 
 echo
-echo "Single-file binaries under build/:"
+echo "Standalone binaries, portable packages and installers under build/:"
 find "$OUT" -mindepth 2 -maxdepth 2 -type f | sort | while IFS= read -r file; do
   echo "  $file ($(du -h "$file" | cut -f1))"
 done

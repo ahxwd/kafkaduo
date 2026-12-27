@@ -73,7 +73,7 @@ npx wrangler pages deploy public --project-name kafkaduo
 
 - **站点域名**：`index.html` 与 `zh/index.html` 中的 `<link rel="canonical">`、`hreflang`、`og:url`、`og:image`、`twitter:image`，以及 `sitemap.xml`、`robots.txt` 目前使用 `https://kafkaduo.pages.dev/`；绑定自定义域名后请全局替换为正式域名。
 - **中英文与 SEO**：默认英文（`/`），中文为 `/zh/`；两页均需同步维护标题、描述、关键词、canonical、`hreflang`（en / zh-CN / x-default）、Open Graph（含 `og:locale` / `og:locale:alternate`）、Twitter Card 与 JSON-LD（`SoftwareApplication`）。修改 JSON-LD 后必须重新计算其 CSP sha256 并更新 `_headers` 的 `script-src`，否则内联结构化数据会被 CSP 拦截。
-- **版本与下载链接**：页面当前标注 `v0.1.8`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；每个平台只发布一个自包含单文件可执行程序（不包含安装包、压缩包或独立图标文件）。发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板说明、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
+- **版本与下载链接**：页面当前标注 `v0.1.8`，下载按钮统一指向 `https://github.com/ahxwd/kafkaduo/releases/latest`；每个平台同时发布可安装包、便携免安装包与自包含单文件可执行程序（不附带独立图标文件）。发布新版本时同步更新 `index.html` 与 `zh/index.html` 中的版本号、下载面板说明、仅本次的更新日志，以及 JSON-LD `softwareVersion` 和 `_headers` 中对应的 CSP sha256。
 - **界面截图**：`public/assets/img/screenshots/en/` 来自 `docs/screenshots/en/`，`zh-CN/` 来自 `docs/screenshots/zh-CN/`（当前截图拍摄于 v0.1.8，1440×900，中英文各 10 张：概览、Topic、消息、消费组、设置、批量治理、连接配置、LogDirs 分析、分区副本重分配与健康检查），两页分别引用对应语言版本；界面调整后同步替换这 20 张 PNG 与 `og:image`。
 - **独立文档页**：`/docs`（`docs.html`，英文）与 `/zh/docs`（`zh/docs.html`，中文）由 `scripts/build-site-docs.py` 从 `docs/guide.en.md` / `docs/guide.md` 生成为静态页面（含侧栏目录、10 张截图与网站导航 / 页脚）。更新指南或截图后运行：
 
