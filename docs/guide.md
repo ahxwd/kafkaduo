@@ -97,7 +97,7 @@ JAAS 配置支持粘贴或导入 `jaas.conf` / `sasl.jaas.config`，自动识别
 - **资源监控**：CPU 使用率与 Load、内存、磁盘 IO、磁盘容量与网络速率。指标来自可选的 Prometheus 文本格式指标源（JMX Exporter / node_exporter 等），URL 支持 `{host}` / `{broker}` 占位符按 Broker 抓取；未配置指标源时卡片显示「未配置指标源」并提供配置入口，完整说明在 Tooltip 中。
 - **磁盘与日志目录**：通过 `DescribeLogDirs` 展示每个 Broker 的日志目录、日志大小、分区数、卷容量 / 可用空间 / 使用率与 cordoned 标记（Kafka 3.3+ 返回容量）。
 - **Brokers**：Node ID、Host、Port、Rack、Controller、来源（Bootstrap / ZooKeeper）、chroot / Listener 与生效配置预览。
-- **Topics**：展示 Topic 列表、分区数与消息数，右上角提供「刷新 Topic」与「新建 Topic」。
+- **Topics**：展示 Topic 列表、分区数与消息数，右上角提供「刷新 Topic」与「新建 Topic」。点击侧栏 Topics 标题打开该连接的「全部 Topics」列表：每行可勾选待导出 Topic，工具栏显示已选数量与「导出」菜单，可选择「导出已选中数据到XLSX」或「导出全部数据到XLSX」。XLSX 包含 Topic 名称、分区数、副本数、老化时间、是否同步复制或同步落盘、消息时间戳类型、批处理消息最大值与描述信息（配置 ksqlDB 时读取其 Topic 描述）。
 
 宽屏下「磁盘与日志目录」与「Brokers」组成 `1.35fr : 1fr` 两列自适应网格，卡片高度随内容收缩并顶部对齐；窄窗自动堆叠并折叠次要列。右上角提供「刷新健康」「刷新 Brokers」「刷新 Topics」「重新连接」等操作；一个连接断开或刷新失败不会影响其他在线连接的数据。
 
@@ -151,7 +151,7 @@ Topic 标签页包含以下视图：
 
 ### 过滤与导出
 
-「过滤模式」支持 `关键字`（大小写不敏感子串）与 `正则`（Go 正则），按 Key / Value / Headers 实时过滤，并显示匹配数 / 总数；正则语法错误会给出友好提示。Value 还会按智能解码结果（JSON / Protobuf / Avro / MsgPack / Base64 / Gzip 等）尝试匹配，因此可以直接过滤压缩或二进制载荷中的文本。存在过滤条件时，导出按钮切换为「导出 JSON / 导出 CSV」，仅导出当前匹配结果。JSON 导出包含 Base64 原始值与解码值。
+「过滤模式」支持 `关键字`（大小写不敏感子串）与 `正则`（Go 正则），按 Key / Value / Headers 实时过滤，并显示匹配数 / 总数；正则语法错误会给出友好提示。Value 还会按智能解码结果（JSON / Protobuf / Avro / MsgPack / Base64 / Gzip 等）尝试匹配，因此可以直接过滤压缩或二进制载荷中的文本。存在过滤条件时，导出按钮切换为「导出 JSON / 导出 CSV」，仅导出当前匹配结果。JSON 导出包含 Base64 原始值与解码值。消息列表支持单击、Ctrl/Cmd 点击切换、Shift 点击连续范围多选与 Ctrl/Cmd+A 全选；右键菜单「保存选中消息」可将选中的记录导出为 TXT 或 JSON，「保存单条消息」可保存所点击消息的 Key 或 Value。
 
 ### 消息详情与检索
 

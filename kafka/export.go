@@ -41,10 +41,10 @@ type ExportedHeader struct {
 	Value string `json:"value"`
 }
 
-// ExportMessages renders fetched records as JSON or CSV into memory. Values
-// are decoded with the given mode; JSON and CSV exports always include the raw
-// Base64 so binary payloads survive a round trip. For large exports prefer
-// ExportMessagesTo, which streams chunks straight to a writer.
+// ExportMessages renders fetched records as JSON, CSV or readable text into
+// memory. Values are decoded with the given mode; JSON and CSV exports always
+// include the raw Base64 so binary payloads survive a round trip. For large
+// exports prefer ExportMessagesTo, which streams chunks straight to a writer.
 func ExportMessages(records []MessageRecord, format string, mode DecodeMode) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := ExportMessagesTo(&buf, records, format, mode); err != nil {
@@ -67,8 +67,10 @@ func ExportMessagesTo(w io.Writer, records []MessageRecord, format string, mode 
 		return exportMessagesJSON(w, records, mode)
 	case "csv":
 		return exportMessagesCSV(w, records, mode)
+	case "text", "txt":
+		return exportMessagesText(w, records, mode)
 	default:
-		return fmt.Errorf("不支持的导出格式 %q（可选 json / csv）", format)
+		return fmt.Errorf("不支持的导出格式 %q（可选 json / csv / txt）", format)
 	}
 }
 
@@ -149,6 +151,41 @@ func exportMessagesJSON(w io.Writer, records []MessageRecord, mode DecodeMode) e
 	}
 	if _, err := bw.WriteString("]\n}\n"); err != nil {
 		return err
+	}
+	return bw.Flush()
+}
+
+// exportMessagesText writes a human-readable block per record. JSON remains
+// the lossless export; text is intended for quick inspection or sharing.
+func exportMessagesText(w io.Writer, records []MessageRecord, mode DecodeMode) error {
+	bw, ok := w.(*bufio.Writer)
+	if !ok {
+		bw = bufio.NewWriterSize(w, 64*1024)
+	}
+	for i, r := range records {
+		if i > 0 {
+			if _, err := bw.WriteString("\n"); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintf(bw, "Topic: %s\nPartition: %d\nOffset: %d\nTimestamp: %s (%d)\nKey:\n%s\n",
+			r.Topic, r.Partition, r.Offset, time.UnixMilli(r.Timestamp).Format(time.RFC3339Nano), r.Timestamp,
+			DecodeBytes(r.Key, mode)); err != nil {
+			return err
+		}
+		if len(r.Headers) > 0 {
+			if _, err := bw.WriteString("Headers:\n"); err != nil {
+				return err
+			}
+			for _, h := range r.Headers {
+				if _, err := fmt.Fprintf(bw, "  %s: %s\n", h.Key, DecodeBytes(h.Value, mode)); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := fmt.Fprintf(bw, "Value:\n%s\n", DecodeBytes(r.Value, mode)); err != nil {
+			return err
+		}
 	}
 	return bw.Flush()
 }

@@ -77,6 +77,19 @@ func TestExportMessagesToMatchesWrapper(t *testing.T) {
 	if !strings.HasPrefix(csvBuf.String(), "topic,partition,offset") {
 		t.Errorf("empty csv export = %q", csvBuf.String())
 	}
+	var txtBuf bytes.Buffer
+	if err := ExportMessagesTo(&txtBuf, recs[:2], "txt", DecodeJSON); err != nil {
+		t.Fatal(err)
+	}
+	txt := txtBuf.String()
+	for _, want := range []string{"Topic: orders", "Partition: 0", "Offset: 0", "Key:", "Value:", "trace: t-1"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("text export missing %q: %s", want, txt)
+		}
+	}
+	if strings.Count(txt, "Topic: orders") != 2 {
+		t.Errorf("text export should contain one block per selected record: %s", txt)
+	}
 	if err := ExportMessagesTo(&bytes.Buffer{}, recs, "xml", DecodeText); err == nil {
 		t.Error("expected error for unknown format")
 	}

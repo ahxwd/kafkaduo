@@ -80,7 +80,7 @@ After connecting, KafkaDuo loads brokers, Topics and consumer groups and opens t
 - **Broker Controller marker**: the Brokers table marks the current Controller with a compact pill. Baselines are tracked per connection; a Controller change observed during refresh or reconnect posts one short notification-center entry (first observation only seeds the baseline).
 - **Disk and log directories**: `DescribeLogDirs` shows each broker's log directories, log size, partitions, volume capacity, usable space and usage, plus cordoned markers (Kafka 3.3+ returns capacity). The card keeps a dynamic-height summary capped at 8 rows, offers "View all directories" to drill into the standalone LogDirs tab, and lists failed brokers with a warning banner when some `DescribeLogDirs` shards fail while keeping the remaining directories.
 - **Brokers**: Node ID, Host, Port, Rack, Controller, source (Bootstrap / ZooKeeper), chroot / listener and effective config preview.
-- **Topics**: Topic list with partition and message counts plus "Refresh Topics" and "New Topic".
+- **Topics**: Topic list with partition and message counts plus "Refresh Topics" and "New Topic". Clicking the sidebar Topics header opens the full Topics list for that connection: check Topics to export, see the selected count and use the Export menu to choose "Export selected data to XLSX" or "Export all data to XLSX". The workbook contains Topic name, partitions, replicas, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (ksqlDB topic description when configured).
 
 On wide screens the disk card and Brokers card form a `1.35fr : 1fr` grid; narrow windows stack and fold secondary columns. The header offers Refresh health, Refresh Brokers, Refresh Topics and Reconnect. A disconnected or failing connection does not affect data for other online connections.
 
@@ -129,7 +129,7 @@ Browse messages is a read-only preview: it uses direct partition assignment, nev
 
 ### Filtering and export
 
-Filter mode supports Keyword (case-insensitive substring) and Regex (Go regex) over Key / Value / Headers, showing matched / total counts with live filtering and friendly regex errors. Value also tries matching the smart-decoded text (JSON, Protobuf, Avro, MsgPack, Base64, Gzip and more), so compressed or binary payload text can be filtered directly. With a filter active, export switches to "Export JSON / Export CSV" and covers only matches. JSON export includes Base64 raw values and decoded values.
+Filter mode supports Keyword (case-insensitive substring) and Regex (Go regex) over Key / Value / Headers, showing matched / total counts with live filtering and friendly regex errors. Value also tries matching the smart-decoded text (JSON, Protobuf, Avro, MsgPack, Base64, Gzip and more), so compressed or binary payload text can be filtered directly. With a filter active, export switches to "Export JSON / Export CSV" and covers only matches. JSON export includes Base64 raw values and decoded values. The message list supports single click, Ctrl/Cmd-click toggling, Shift-click range selection and Ctrl/Cmd+A select-all; right-click "Save selected messages" exports selected records as TXT or JSON, and "Save single message" saves the clicked record's Key or Value.
 
 ### Message detail and search
 

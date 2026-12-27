@@ -143,3 +143,31 @@ func TestTopicConfigValidationAndErrors(t *testing.T) {
 		t.Error("alter with no changes should fail")
 	}
 }
+
+// TestIntegrationDescribeTopicsConfigsBatchesTopics verifies the batch
+// describe path used by the Topic list export returns every requested topic.
+func TestIntegrationDescribeTopicsConfigsBatchesTopics(t *testing.T) {
+	cluster := kfake.MustCluster(kfake.SeedTopics(1, "orders", "payments"))
+	defer cluster.Close()
+	ctx := testCtx(t)
+	p := plainProfile(cluster.ListenAddrs())
+	configs, errs, err := DescribeTopicsConfigs(ctx, p, []string{"orders", "payments"})
+	if err != nil {
+		t.Fatalf("DescribeTopicsConfigs: %v", err)
+	}
+	for _, topic := range []string{"orders", "payments"} {
+		if e := errs[topic]; e != nil {
+			t.Errorf("%s error: %v", topic, e)
+		}
+		found := false
+		for _, c := range configs[topic] {
+			if c.Name == "retention.ms" && c.HasValue {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s configs missing retention.ms: %+v", topic, configs[topic])
+		}
+	}
+}

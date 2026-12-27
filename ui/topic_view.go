@@ -1078,7 +1078,27 @@ func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) 
 				case 5:
 					ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, muted, s.NoWrap(true))
 				}
-			}).Select(d.SelectedKey).RowHeight(32).Label(tr("消息列表")).Style(s.Grow(1), s.MinHeight(0))
+			}).Select(d.SelectedKey).SelectMany(d.SelectedMessages).MenuKeepsSelection().
+				CellMenu(func(m *ui.Menu, item kafka.MessageRecord, col int) {
+					selected := selectedMessageRecords(filtered.Peek(), d.SelectedMessages)
+					c := ui.Current()
+					m.Submenu(tr("保存选中消息"), func(sm *ui.Menu) {
+						sm.Item(tr("导出为文本…")).Disabled(len(selected) == 0).OnClick(func() {
+							saveSelectedMessages(c, d.Topic, d, selected, "txt")
+						})
+						sm.Item(tr("导出为 JSON…")).Disabled(len(selected) == 0).OnClick(func() {
+							saveSelectedMessages(c, d.Topic, d, selected, "json")
+						})
+					})
+					m.Submenu(tr("保存单条消息"), func(sm *ui.Menu) {
+						sm.Item("Key").OnClick(func() {
+							saveSingleMessageField(c, d.Topic, d, item, "key")
+						})
+						sm.Item("Value").OnClick(func() {
+							saveSingleMessageField(c, d.Topic, d, item, "value")
+						})
+					})
+				}).RowHeight(32).Label(tr("消息列表")).Style(s.Grow(1), s.MinHeight(0))
 			tbl.Rows.Selectable()
 			// A live tail follows the end so newly flushed records stay in
 			// view; scrolling up pauses following until the user returns to
@@ -1387,9 +1407,15 @@ func detailSaveExt(mode kafka.DecodeMode) string {
 // saveDetailText asks for a destination and writes the full detail body there
 // without blocking the UI thread.
 func saveDetailText(c *ui.Context, defaultName, content string) {
+	saveTextFile(c, tr("另存为"), defaultName, content)
+}
+
+// saveTextFile asks for a destination and writes content there with private
+// (0600) permissions without blocking the UI thread.
+func saveTextFile(c *ui.Context, title, defaultName, content string) {
 	go func() {
-		path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Title:       tr("另存为"),
+		path, derr := saveExportDialogPath(mygo.SaveDialogOptions{
+			Title:       title,
 			DefaultPath: defaultName,
 		})
 		if derr != nil || path == "" {
@@ -1459,7 +1485,7 @@ func exportMessages(c *ui.Context, topic string, d *state.TopicData, format stri
 		suffix = "filtered-messages"
 	}
 	go func() {
-		path, derr := mygo.Dialog.Save(mygo.SaveDialogOptions{
+		path, derr := saveExportDialogPath(mygo.SaveDialogOptions{
 			Title:       tr("导出消息"),
 			DefaultPath: fmt.Sprintf("%s-%s.%s", sanitizeFilename(topic), suffix, format),
 		})

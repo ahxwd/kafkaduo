@@ -111,8 +111,9 @@ type TopicData struct {
 	Err        *ui.Signal[string]
 	Fetched    *ui.Signal[bool]
 
-	SelectedKey   *ui.Signal[string]
-	MessageFilter *ui.Signal[string]
+	SelectedKey      *ui.Signal[string]
+	SelectedMessages *ui.Set[string]
+	MessageFilter    *ui.Signal[string]
 	// FilterMode is FilterKeyword or FilterRegex. FilterErr holds the last
 	// regex compile error so the UI can explain why the filter is inactive.
 	FilterMode *ui.Signal[string]
@@ -568,6 +569,9 @@ type ProfileRuntime struct {
 	// TopicHealthFilter is the shared Topic anomaly filter of this profile
 	// ("" = all topics, or one kafka.TopicAnomaly* kind).
 	TopicHealthFilter *ui.Signal[string]
+	// SelectedTopics holds the checked Topic names in the all-Topics list for
+	// bulk XLSX export. It survives switching workspace tabs for the profile.
+	SelectedTopics *ui.Set[string]
 
 	// lastController / hasController track the last observed controller
 	// broker of this connection for change detection. The first observation
@@ -611,6 +615,7 @@ func newProfileRuntime() *ProfileRuntime {
 		LogDirs:           newLogDirsData(),
 		Reassign:          newReassignData(),
 		TopicHealthFilter: ui.NewSignal(""),
+		SelectedTopics:    ui.NewSet[string](),
 		ctx:               ctx,
 		cancel:            cancel,
 	}
@@ -721,6 +726,9 @@ func (s *AppState) resetRuntime(id string) {
 	}
 	if rt.TopicHealthFilter != nil {
 		rt.TopicHealthFilter.Set("")
+	}
+	if rt.SelectedTopics != nil {
+		rt.SelectedTopics.Clear()
 	}
 	rt.lastController = 0
 	rt.hasController = false
@@ -874,8 +882,9 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		Loading:         ui.NewSignal(false),
 		Err:             ui.NewSignal(""),
 		Fetched:         ui.NewSignal(false),
-		SelectedKey:     ui.NewSignal(""),
-		MessageFilter:   ui.NewSignal(""),
+		SelectedKey:      ui.NewSignal(""),
+		SelectedMessages: ui.NewSet[string](),
+		MessageFilter:    ui.NewSignal(""),
 		FilterMode:      ui.NewSignal(prefs.EffectiveFilterMode()),
 		FilterErr:       ui.NewSignal(""),
 		DecodeMode:      ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
@@ -2595,6 +2604,9 @@ func (s *AppState) FetchMessages(c *ui.Context, tabID string) {
 			})
 			d.TailReceived.Set(0)
 			s.closeTopicDiskCache(d)
+			if d.SelectedMessages != nil {
+				d.SelectedMessages.Clear()
+			}
 			setTopicMessagesKnown(d, msgs, msgsBytes)
 			if sum.Canceled {
 				s.Debugf("fetch", tr("拉取已取消 %s：已扫描 %d 条，保留 %d 条"), tab.Topic, sum.Scanned, sum.Kept)
@@ -2776,6 +2788,9 @@ func (s *AppState) StartTail(c *ui.Context, tabID string) {
 	}
 	setTopicMessagesKnown(d, []kafka.MessageRecord{}, 0)
 	d.SelectedKey.Set("")
+	if d.SelectedMessages != nil {
+		d.SelectedMessages.Clear()
+	}
 	s.Debugf("tail", tr("开始实时消费 %s（分区=%d，保留最近 %d 条）"), tab.Topic, req.Partition, limit)
 
 	// The window is mutated only inside posted UI callbacks below; it keeps

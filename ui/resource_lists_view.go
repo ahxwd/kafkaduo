@@ -31,7 +31,21 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 		return
 	}
 	rt := st.Runtime(profileID)
+	if rt.SelectedTopics == nil {
+		rt.SelectedTopics = ui.NewSet[string]()
+	}
+	selected := rt.SelectedTopics
+	exporting := ui.NewSignal(false)
 	query := ui.NewSignal("")
+	selectedCount := ui.NewMemoFunc(func() int {
+		n := 0
+		for _, t := range topicsForProfile(st, profileID) {
+			if selected.Has(t.Name) {
+				n++
+			}
+		}
+		return n
+	}, nil)
 	filtered := ui.NewMemoFunc(func() []kafka.TopicSummary {
 		all := topicsForProfile(st, profileID)
 		q := strings.ToLower(strings.TrimSpace(query.Get()))
@@ -60,10 +74,25 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Text(func() string {
 				return fmt.Sprintf(tr("共 %d 个 Topic"), len(filtered.Get()))
 			}).Style(hintStyle)
+			ui.Text(func() string {
+				return fmt.Sprintf(tr("已选 %d 个"), selectedCount.Get())
+			}).Style(hintStyle)
 			ui.Spacer()
 			ui.Show(rt.TopicsLoading, func() { ui.Spinner().Style(s.Width(14), s.Height(14)) })
 			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return rt.TopicsLoading.Get() }).OnClick(func() {
 				st.RefreshTopicsFor(ui.Current(), profileID)
+			})
+			ui.Button(tr("导出")).Style(secondaryBtn).Disabled(func() bool {
+				return exporting.Get() || len(topicsForProfile(st, profileID)) == 0
+			}).PopoverMenuButton(func(m *ui.Menu) {
+				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedCount.Peek() == 0 || exporting.Peek()).OnClick(func() {
+					exportTopicsXLSX(st, ui.Current(), profileID,
+						selectedTopicsFor(st, profileID, selected), "selected", exporting)
+				})
+				m.Item(tr("导出全部数据到XLSX")).Disabled(exporting.Peek()).OnClick(func() {
+					all := append([]kafka.TopicSummary(nil), topicsForProfile(st, profileID)...)
+					exportTopicsXLSX(st, ui.Current(), profileID, all, "all", exporting)
+				})
 			})
 		})
 		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center)).Children(func() {
@@ -107,6 +136,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 								st.OpenTopicTabFor(c, profileID, name)
 								requestSidebarLocate(st, profileID, state.TabTopic, name)
 							}).Children(func() {
+								topicSelectionCheckbox(selected, name)
 								ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0)).Children(func() {
 									ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
 									if topic.Internal {

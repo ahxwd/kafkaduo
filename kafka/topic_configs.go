@@ -144,7 +144,103 @@ func describeTopicConfigsWithClient(ctx context.Context, cl *kgo.Client, topic s
 	if len(resp.Resources) == 0 {
 		return nil, fmt.Errorf("Topic %q 未返回任何配置", topic)
 	}
-	r := resp.Resources[0]
+	return parseTopicConfigsResource(resp.Resources[0])
+}
+
+// DescribeTopicsConfigs fetches configurations for several topics in one
+// connection. It is read-only and returns per-topic errors so one missing or
+// unauthorized topic does not hide the others. The returned error only
+// reports a failure to build the connection.
+func DescribeTopicsConfigs(ctx context.Context, p ClusterProfile, topics []string) (map[string][]TopicConfig, map[string]error, error) {
+	p.Normalize()
+	if problems := p.Validate(); len(problems) > 0 {
+		return nil, nil, errors.New(problems[0])
+	}
+	cl, _, err := BuildClient(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer cl.Close()
+	configs, errs := DescribeTopicsConfigsWithClient(ctx, cl, topics)
+	return configs, errs, nil
+}
+
+// DescribeTopicsConfigsWithClient fetches configurations for several topics
+// over an existing session client, batching resources to bound request size.
+// It never closes cl.
+func DescribeTopicsConfigsWithClient(ctx context.Context, cl *kgo.Client, topics []string) (map[string][]TopicConfig, map[string]error) {
+	configs := map[string][]TopicConfig{}
+	errs := map[string]error{}
+	if cl == nil {
+		for _, topic := range topics {
+			if name := strings.TrimSpace(topic); name != "" {
+				errs[name] = errors.New("Kafka 客户端未连接")
+			}
+		}
+		return configs, errs
+	}
+	names := make([]string, 0, len(topics))
+	seen := map[string]bool{}
+	for _, raw := range topics {
+		name := strings.TrimSpace(raw)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	const batchSize = 50
+	for start := 0; start < len(names); start += batchSize {
+		end := min(start+batchSize, len(names))
+		chunk := names[start:end]
+		req := kmsg.NewDescribeConfigsRequest()
+		req.IncludeSynonyms = true
+		req.IncludeDocumentation = true
+		for _, name := range chunk {
+			resource := kmsg.NewDescribeConfigsRequestResource()
+			resource.ResourceType = kmsg.ConfigResourceTypeTopic
+			resource.ResourceName = name
+			req.Resources = append(req.Resources, resource)
+		}
+		raw, err := cl.Request(ctx, &req)
+		if err != nil {
+			friendly := errors.New(FriendlyError(err))
+			for _, name := range chunk {
+				errs[name] = friendly
+			}
+			continue
+		}
+		resp, ok := raw.(*kmsg.DescribeConfigsResponse)
+		if !ok || resp == nil {
+			bad := errors.New("Broker 返回了无法识别的 DescribeConfigs 响应")
+			for _, name := range chunk {
+				errs[name] = bad
+			}
+			continue
+		}
+		answered := map[string]bool{}
+		for _, r := range resp.Resources {
+			name := strings.TrimSpace(r.ResourceName)
+			if name == "" {
+				continue
+			}
+			if list, perr := parseTopicConfigsResource(r); perr != nil {
+				errs[name] = perr
+			} else {
+				configs[name] = list
+			}
+			answered[name] = true
+		}
+		for _, name := range chunk {
+			if !answered[name] {
+				errs[name] = fmt.Errorf("Topic %q 未返回任何配置", name)
+			}
+		}
+	}
+	return configs, errs
+}
+
+func parseTopicConfigsResource(r kmsg.DescribeConfigsResponseResource) ([]TopicConfig, error) {
 	if err := kerr.ErrorForCode(r.ErrorCode); err != nil {
 		msg := FriendlyError(err)
 		if r.ErrorMessage != nil && strings.TrimSpace(*r.ErrorMessage) != "" {
@@ -152,7 +248,6 @@ func describeTopicConfigsWithClient(ctx context.Context, cl *kgo.Client, topic s
 		}
 		return nil, errors.New(msg)
 	}
-
 	out := make([]TopicConfig, 0, len(r.Configs))
 	for _, c := range r.Configs {
 		srcRaw, srcLabel := configSourceInfo(c.Source)

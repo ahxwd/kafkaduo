@@ -181,3 +181,15 @@
 | 200 集群同时在线隔离 | `TestTwoHundredClustersSameNameTopicAndGroupDeleteIsolation`：200 个真实 kfake 集群、200 个同时在线预热会话，每集群含 `orders`、`keep` 与唯一 `only-i` Topic，逐集群执行 Offset 重置、删除消费组、删除 Topic；验证全部目标仅删除一次、非目标 Topic/独立 Topic/运行时客户端存活且不串集群 | 通过 |
 | Kafka 分区协议范围核对 | Kafka 协议的分区号字段（Metadata / Fetch / Produce 等）在 Kafka 官方协议中为 signed `INT32`（范围 0..2147483647）；`INT64` 用于 Offset / Timestamp 等。`state.ParsePartition` 直接按 Kafka 协议 signed `INT32`（0..2147483647）解析，超范围输入统一拒绝且不会回绕 | 已确认并与 Kafka INT32 协议范围一致 |
 | 门禁复测 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / -race / licenses） | 通过 |
+
+## 12. 2026-12-27 消息多选导出与 Topic 列表 XLSX 导出
+
+| 验证项 | 证据（自动化与命令） | 结果 |
+| --- | --- | --- |
+| 消息 Shift 多选与 Ctrl/Cmd+A 全选 | `ui/message_export_test.go: TestMessageMultiSelectAndContextExport`（单击首行、Shift 点击次行得 2 条；Ctrl/Cmd+A 全选 3 条；右键菜单存在「保存选中消息」「保存单条消息」） | 通过 |
+| 右键导出选中消息 TXT / JSON | 同测试：通过临时保存对话框执行「保存选中消息 > 导出为文本…」与「导出为 JSON…」，断言 TXT 仅含选中 2 条、JSON `count=2` 且 Offset 为 0/1，未选第 3 条不混入；`kafka/export_test.go` 验证文本导出流式分块 | 通过 |
+| 右键导出单条 Key / Value | 同测试：右键未选中的第 3 行保持原多选集合不变，并保存该行 Value（`third-msg`）与 Key（`key-c`），内容及路径 Toast 均正确 | 通过 |
+| Topic 列表勾选与 XLSX 导出 | `ui/topics_export_test.go: TestTopicsListSelectionAndXLSXExport`（真实 kfake 两 Topic；勾选 orders 不跳转且已选计数=1；「导出 > 导出已选中数据到XLSX」仅含 orders；「导出全部数据到XLSX」含 orders 与 payments；其它连接 runtime 无勾选） | 通过 |
+| XLSX 结构与字段 | `state/topics_export_test.go: TestBuildTopicExportRowsDerivesConfigFields`、`TestTopicListXLSXIsValidWorkbookWithEscapedCells`（8 列表头、老化时间、同步复制或同步落盘、时间戳类型、max.message.bytes、描述信息、XML 转义与控制字符清理、ZIP 包内 6 个 OOXML 部件齐全） | 通过 |
+| 批量读取 Topic 配置 | `kafka/topic_configs_integration_test.go: TestIntegrationDescribeTopicsConfigsBatchesTopics`（kfake 多 Topic 批量 `DescribeConfigs` 返回 `retention.ms`） | 通过 |
+| 门禁 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / -race / licenses） | 通过 |
