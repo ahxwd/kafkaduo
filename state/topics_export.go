@@ -263,9 +263,7 @@ func xlsxInlineCell(ref, value string, style int) string {
 }
 
 func buildTopicListXLSX(rows []TopicExportRow) ([]byte, error) {
-	headers := topicExportHeaders()
-	rawRows := make([][]string, 0, len(rows)+1)
-	rawRows = append(rawRows, headers)
+	rawRows := make([][]string, 0, len(rows))
 	for _, r := range rows {
 		rawRows = append(rawRows, []string{
 			r.Name,
@@ -278,6 +276,13 @@ func buildTopicListXLSX(rows []TopicExportRow) ([]byte, error) {
 			r.Description,
 		})
 	}
+	return buildXLSXWorkbook(tr("Topic 列表"), topicExportHeaders(), rawRows, []int{30, 10, 10, 22, 46, 20, 20, 40})
+}
+
+func buildXLSXWorkbook(sheetName string, headers []string, dataRows [][]string, widths []int) ([]byte, error) {
+	rawRows := make([][]string, 0, len(dataRows)+1)
+	rawRows = append(rawRows, headers)
+	rawRows = append(rawRows, dataRows...)
 	lastCol := xlsxColumnName(len(headers) - 1)
 	lastRow := len(rawRows)
 	var sheet strings.Builder
@@ -287,7 +292,6 @@ func buildTopicListXLSX(rows []TopicExportRow) ([]byte, error) {
 	sheet.WriteString(`<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`)
 	sheet.WriteString(`<sheetFormatPr defaultRowHeight="18"/>`)
 	sheet.WriteString(`<cols>`)
-	widths := []int{30, 10, 10, 22, 46, 20, 20, 40}
 	for i, width := range widths {
 		col := i + 1
 		sheet.WriteString(fmt.Sprintf(`<col min="%d" max="%d" width="%d" customWidth="1"/>`, col, col, width))
@@ -325,7 +329,7 @@ func buildTopicListXLSX(rows []TopicExportRow) ([]byte, error) {
 		`</Relationships>`
 	workbook := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
 		`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-		`<sheets><sheet name="` + xmlEscape(tr("Topic 列表")) + `" sheetId="1" r:id="rId1"/></sheets>` +
+		`<sheets><sheet name="` + xmlEscape(sheetName) + `" sheetId="1" r:id="rId1"/></sheets>` +
 		`</workbook>`
 	workbookRels := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
 		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +

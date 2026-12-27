@@ -182,7 +182,7 @@
 | Kafka 分区协议范围核对 | Kafka 协议的分区号字段（Metadata / Fetch / Produce 等）在 Kafka 官方协议中为 signed `INT32`（范围 0..2147483647）；`INT64` 用于 Offset / Timestamp 等。`state.ParsePartition` 直接按 Kafka 协议 signed `INT32`（0..2147483647）解析，超范围输入统一拒绝且不会回绕 | 已确认并与 Kafka INT32 协议范围一致 |
 | 门禁复测 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / -race / licenses） | 通过 |
 
-## 12. 2026-12-27 消息多选导出与 Topic 列表 XLSX 导出
+## 12. 2026-12-27 消息多选导出与 Topic / 消费组列表 XLSX 导出
 
 | 验证项 | 证据（自动化与命令） | 结果 |
 | --- | --- | --- |
@@ -192,4 +192,6 @@
 | Topic 列表勾选与 XLSX 导出 | `ui/topics_export_test.go: TestTopicsListSelectionAndXLSXExport`（真实 kfake 两 Topic；勾选 orders 不跳转且已选计数=1；「导出 > 导出已选中数据到XLSX」仅含 orders；「导出全部数据到XLSX」含 orders 与 payments；其它连接 runtime 无勾选） | 通过 |
 | XLSX 结构与字段 | `state/topics_export_test.go: TestBuildTopicExportRowsDerivesConfigFields`、`TestTopicListXLSXIsValidWorkbookWithEscapedCells`（8 列表头、老化时间、同步复制或同步落盘、时间戳类型、max.message.bytes、描述信息、XML 转义与控制字符清理、ZIP 包内 6 个 OOXML 部件齐全） | 通过 |
 | 批量读取 Topic 配置 | `kafka/topic_configs_integration_test.go: TestIntegrationDescribeTopicsConfigsBatchesTopics`（kfake 多 Topic 批量 `DescribeConfigs` 返回 `retention.ms`） | 通过 |
+| 消费组列表勾选与 XLSX 导出 | `ui/groups_export_test.go: TestGroupsListSelectionAndXLSXExport`（勾选 order-group 不跳转、已选计数=1；选中导出仅含 order-group，全部导出含 order-group 与 payments-group；其它连接 runtime 无勾选） | 通过 |
+| 消费组 XLSX 结构与字段 | `state/groups_export_test.go: TestBuildGroupExportRowsAndGroupListXLSX`（消费组 ID、状态、成员数、Topic 数、总积压、协议类型、协议、组类型、Coordinator、错误信息；XML 转义与 ZIP 结构正确） | 通过 |
 | 门禁 | `./scripts/qa-gate.sh`（build / vet / mygo vet / test / -race / licenses） | 通过 |

@@ -23,7 +23,7 @@ import (
 	"mygo-kafkatool/state"
 )
 
-func waitXLSXSheet(t *testing.T, tt *ui.Tester, path string) string {
+func waitXLSXSheetHeader(t *testing.T, tt *ui.Tester, path, header string) string {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -41,8 +41,8 @@ func waitXLSXSheet(t *testing.T, tt *ui.Tester, path string) string {
 					}
 					b, rerr := io.ReadAll(rc)
 					_ = rc.Close()
-					if rerr == nil && bytes.Contains(b, []byte("Topic 名称")) {
-						waitFor(t, tt, "topic export toast", func() bool {
+					if rerr == nil && bytes.Contains(b, []byte(header)) {
+						waitFor(t, tt, "export toast", func() bool {
 							return strings.Contains(strings.Join(tt.Texts(), "\n"), path)
 						})
 						return string(b)
@@ -54,6 +54,11 @@ func waitXLSXSheet(t *testing.T, tt *ui.Tester, path string) string {
 	}
 	t.Fatalf("XLSX export %s not written; texts=%q", path, tt.Texts())
 	return ""
+}
+
+func waitXLSXSheet(t *testing.T, tt *ui.Tester, path string) string {
+	t.Helper()
+	return waitXLSXSheetHeader(t, tt, path, "Topic 名称")
 }
 
 func TestTopicsListSelectionAndXLSXExport(t *testing.T) {

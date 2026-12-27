@@ -136,7 +136,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 								st.OpenTopicTabFor(c, profileID, name)
 								requestSidebarLocate(st, profileID, state.TabTopic, name)
 							}).Children(func() {
-								topicSelectionCheckbox(selected, name)
+								selectionCheckbox(selected, tr("选择 Topic ")+name, name)
 								ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0)).Children(func() {
 									ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
 									if topic.Internal {
@@ -167,8 +167,23 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 		})
 		return
 	}
-	gd := st.Runtime(profileID).Groups
+	rt := st.Runtime(profileID)
+	gd := rt.Groups
+	if rt.SelectedGroups == nil {
+		rt.SelectedGroups = ui.NewSet[string]()
+	}
+	selectedGroups := rt.SelectedGroups
+	exportingGroups := ui.NewSignal(false)
 	query := ui.NewSignal("")
+	selectedGroupCount := ui.NewMemoFunc(func() int {
+		n := 0
+		for _, g := range groupsFor(gd, profileID) {
+			if selectedGroups.Has(g.Group) {
+				n++
+			}
+		}
+		return n
+	}, nil)
 	filtered := ui.NewMemoFunc(func() []kafka.GroupSummary {
 		all := groupsFor(gd, profileID)
 		q := strings.ToLower(strings.TrimSpace(query.Get()))
@@ -197,10 +212,25 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Text(func() string {
 				return fmt.Sprintf(tr("共 %d 个消费组"), len(filtered.Get()))
 			}).Style(hintStyle)
+			ui.Text(func() string {
+				return fmt.Sprintf(tr("已选 %d 个"), selectedGroupCount.Get())
+			}).Style(hintStyle)
 			ui.Spacer()
 			ui.Show(gd.Loading, func() { ui.Spinner().Style(s.Width(14), s.Height(14)) })
 			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return gd.Loading.Get() }).OnClick(func() {
 				st.LoadGroupsFor(ui.Current(), profileID)
+			})
+			ui.Button(tr("导出")).Style(secondaryBtn).Disabled(func() bool {
+				return exportingGroups.Get() || len(groupsFor(gd, profileID)) == 0
+			}).PopoverMenuButton(func(m *ui.Menu) {
+				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedGroupCount.Peek() == 0 || exportingGroups.Peek()).OnClick(func() {
+					exportGroupsXLSX(st, ui.Current(), profileID,
+						selectedGroupsFor(gd, profileID, selectedGroups), "selected", exportingGroups)
+				})
+				m.Item(tr("导出全部数据到XLSX")).Disabled(exportingGroups.Peek()).OnClick(func() {
+					all := append([]kafka.GroupSummary(nil), groupsFor(gd, profileID)...)
+					exportGroupsXLSX(st, ui.Current(), profileID, all, "all", exportingGroups)
+				})
 			})
 		})
 		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center)).Children(func() {
@@ -244,6 +274,7 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 								st.OpenGroupsTabFor(c, profileID, name)
 								requestSidebarLocate(st, profileID, state.TabGroups, name)
 							}).Children(func() {
+								selectionCheckbox(selectedGroups, tr("选择消费组 ")+name, name)
 								toneDot(stateTone(group.State))
 								ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
 								if group.State != "" {

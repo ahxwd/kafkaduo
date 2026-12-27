@@ -19,10 +19,10 @@ import (
 	"mygo-kafkatool/state"
 )
 
-func topicSelectionCheckbox(selected *ui.Set[string], name string) ui.Element {
+func selectionCheckbox(selected *ui.Set[string], label, name string) ui.Element {
 	checked := func() bool { return selected.Has(name) }
 	return ui.Box().Role(ui.RoleCheckBox).Focusable().
-		Label(tr("选择 Topic ")+name).
+		Label(label).
 		Checked(checked).
 		OnClick(func() { selected.Toggle(name) }).
 		Style(

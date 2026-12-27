@@ -572,6 +572,9 @@ type ProfileRuntime struct {
 	// SelectedTopics holds the checked Topic names in the all-Topics list for
 	// bulk XLSX export. It survives switching workspace tabs for the profile.
 	SelectedTopics *ui.Set[string]
+	// SelectedGroups holds the checked consumer-group IDs in the all-groups
+	// list for bulk XLSX export, isolated per profile runtime.
+	SelectedGroups *ui.Set[string]
 
 	// lastController / hasController track the last observed controller
 	// broker of this connection for change detection. The first observation
@@ -616,6 +619,7 @@ func newProfileRuntime() *ProfileRuntime {
 		Reassign:          newReassignData(),
 		TopicHealthFilter: ui.NewSignal(""),
 		SelectedTopics:    ui.NewSet[string](),
+		SelectedGroups:    ui.NewSet[string](),
 		ctx:               ctx,
 		cancel:            cancel,
 	}
@@ -729,6 +733,9 @@ func (s *AppState) resetRuntime(id string) {
 	}
 	if rt.SelectedTopics != nil {
 		rt.SelectedTopics.Clear()
+	}
+	if rt.SelectedGroups != nil {
+		rt.SelectedGroups.Clear()
 	}
 	rt.lastController = 0
 	rt.hasController = false

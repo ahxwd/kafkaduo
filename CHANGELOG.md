@@ -29,9 +29,10 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Updater compatibility**: `update.PickAsset` / `PickUpdateAsset` support portable packages and installers (portable zip / setup exe / tar.gz preferred for in-app updates; dmg/deb/rpm and standalone binaries supported as fallbacks), and `update.SelfInstall` installs them in place (macOS `.app` swap or standalone replacement, Linux portable directory or standalone replacement, Windows setup/portable helper or standalone `.exe` replacement).
 - **Docs and site copy**: README, website download panels and architecture notes describe installable packages, portable no-install packages and standalone binaries; no independent `kafkaduo.icon`/`icon.png` file is shipped.
 
-#### Message export, Topic XLSX and protocol alignment
+#### Message export, Topic/Group XLSX and protocol alignment
 - **Message multi-select and context export**: the message table supports single selection, Shift-click range selection and Ctrl/Cmd+A select-all. Right-clicking opens "Save selected messages" (export the selected records as TXT or JSON) and "Save single message" (save the clicked record's Key or Value). Exports preserve display order, ignore hidden/stale selection keys, stream through 0600 private files, and snapshot records before opening the save dialog so live tails keep updating safely.
 - **Topic list checkboxes and XLSX export**: the all-Topics list adds per-Topic checkboxes, a live selected count and an Export menu with "Export selected data to XLSX" and "Export all data to XLSX". The XLSX includes Topic name, partition count, replica count, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (ksqlDB topic metadata when configured). Configs are fetched in batched DescribeConfigs requests over the connection session, selection is isolated per connection runtime, and the workbook is written by a dependency-free standard-library XLSX writer.
+- **Consumer-group list checkboxes and XLSX export**: the all-consumer-groups list adds the same per-row checkboxes, live selected count and Export menu ("Export selected data to XLSX" / "Export all data to XLSX"). The XLSX includes group ID, state, members, Topic count, total lag, protocol type, protocol, group type, coordinator and error message; checked group IDs are isolated per connection runtime and cleared on disconnect/reset.
 - **Kafka INT32 partition parsing**: `state.ParsePartition` now parses directly as signed 32-bit INT32 (0..2147483647), matching the Kafka partition protocol field and rejecting negative/overflow input without wrap-around.
 
 #### Sidebar workflows and resource navigation
@@ -45,7 +46,7 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Multi-cluster verification**: automated black-box and state tests connect two clusters with same-named Topics and consumer groups and verify the new lists, row jumps, explicit navigation helpers and multi-select folder drags remain bound to their own clusters, preserving sessions, runtimes, tabs and broker data.
 
 #### Quality and release
-- **Automated coverage**: 257 test cases (P0 93 / P1 139 / P2 25) pass, including regression tests for sidebar multi-select/batch drag, reactive folder counts, resource lists, tab hover tooltips, child indentation, loading states, dual-cluster isolation, message multi-select/context export and Topic list XLSX export; `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
+- **Automated coverage**: 258 test cases (P0 93 / P1 140 / P2 25) pass, including regression tests for sidebar multi-select/batch drag, reactive folder counts, resource lists, tab hover tooltips, child indentation, loading states, dual-cluster isolation, message multi-select/context export and Topic/consumer-group list XLSX export; `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
 - **Release assets and site**: `mygo.json` / runtime version updated to 0.1.8; documentation screenshots, bilingual user guides, standalone `/docs` and `/zh/docs` pages, homepage changelog/download copy, JSON-LD, CSP hashes and sitemap refreshed for v0.1.8.
 
 ### 中文
@@ -72,9 +73,10 @@ English release notes come first, followed by the Chinese version. This file onl
 - **更新器兼容**：`update.PickAsset` / `PickUpdateAsset` 支持便携包与安装包（应用内更新优先选择 macOS 便携 zip、Windows setup exe、Linux tar.gz，并兼容 dmg/deb/rpm 与单文件二进制），`update.SelfInstall` 支持原地覆盖安装（macOS 替换 `.app` 或单文件、Linux 更新便携目录或单文件、Windows 静默安装/解压便携包或替换 `.exe`）。
 - **文档与官网**：README、官网下载面板与架构说明同步说明安装包、便携免安装包与单文件可执行程序，并说明不附带独立 `kafkaduo.icon`/`icon.png`。
 
-#### 消息导出、Topic XLSX 与协议对齐
+#### 消息导出、Topic/消费组 XLSX 与协议对齐
 - **消息多选与右键导出**：消息列表支持单击、Shift 点击连续多选与 Ctrl/Cmd+A 全选；右键菜单提供「保存选中消息」（按 TXT 或 JSON 导出已选记录）与「保存单条消息」（保存所点击记录的 Key 或 Value）。导出保持列表顺序、忽略被过滤或已失效的选择键，通过 0600 私有文件流式写入，并在打开保存对话框前复制记录快照，实时消费继续更新也不会串改导出数据。
 - **Topic 列表勾选与 XLSX 导出**：全部 Topics 列表增加逐行复选框、已选计数与「导出」菜单（「导出已选中数据到XLSX」/「导出全部数据到XLSX」）。XLSX 包含 Topic 名称、分区数、副本数、老化时间、是否同步复制或同步落盘、消息时间戳类型、批处理消息最大值与描述信息（配置 ksqlDB 时填充其 Topic 描述）。配置通过预热会话批量 `DescribeConfigs` 获取，勾选状态按连接运行时隔离，工作簿由零依赖标准库 XLSX 写入器生成。
+- **消费组列表勾选与 XLSX 导出**：全部消费组列表同样增加逐行复选框、已选计数与「导出」菜单（「导出已选中数据到XLSX」/「导出全部数据到XLSX」）。XLSX 包含消费组 ID、状态、成员数、Topic 数、总积压 (Lag)、协议类型、协议、组类型、Coordinator 与错误信息；勾选状态按连接运行时隔离，并在断开/重置时清空。
 - **Kafka INT32 分区解析**：`state.ParsePartition` 直接按有符号 32 位 INT32（0..2147483647）解析，与 Kafka 分区协议字段一致，负数与超范围输入统一拒绝且不回绕。
 
 #### 侧栏操作与资源导航
@@ -88,5 +90,5 @@ English release notes come first, followed by the Chinese version. This file onl
 - **多集群隔离验证**：新增黑盒与状态层测试，同时连接两个含同名 Topic 与消费组的集群，验证新列表、行跳转、显式导航接口与多选拖文件夹均绑定各自集群，不串扰会话、运行时数据、标签或 Broker 数据。
 
 #### 质量与发布
-- **自动化验证**：257 条测试用例（P0 93 / P1 139 / P2 25）全部通过，覆盖侧栏多选与批量拖拽、文件夹计数实时刷新、资源列表、标签悬浮信息、子项缩进、加载状态、双集群隔离、消息多选/右键导出与 Topic 列表 XLSX 导出；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
+- **自动化验证**：258 条测试用例（P0 93 / P1 140 / P2 25）全部通过，覆盖侧栏多选与批量拖拽、文件夹计数实时刷新、资源列表、标签悬浮信息、子项缩进、加载状态、双集群隔离、消息多选/右键导出与 Topic / 消费组列表 XLSX 导出；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
 - **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.1.8；文档截图、中英文使用指南、官网独立 `/docs` 与 `/zh/docs` 页面、首页更新日志/下载说明、JSON-LD、CSP 哈希与 sitemap 全部同步至 v0.1.8。
