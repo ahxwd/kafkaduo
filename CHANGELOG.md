@@ -12,6 +12,10 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Save selected messages (TXT / JSON)**: exports the selected records in display order as readable TXT blocks (Topic, Partition, Offset, Timestamp, Key, Headers, Value) or as lossless JSON with raw Base64 payloads. Hidden/filtered or stale selection keys are ignored, live-tail buffers are snapshotted before the dialog opens, and exports stream to `0600` files.
 - **Save single message (Key / Value)**: saves the clicked row's decoded Key or Value using the current decode mode and suitable `.txt` / `.json` / `.xml` filename; the existing multi-row selection is preserved when right-clicking another row.
 
+#### List selection, context menus and sidebar polish
+- **All-Topics / all-consumer-groups multi-selection**: both lists now have a select-all checkbox with mixed state, Ctrl/Cmd+A select-all, Shift-click range selection, Ctrl/Cmd-click toggling and row-level Ctrl/Shift selection without opening the detail tab. Selected rows are highlighted and the right-click menu on rows and blank list space exposes open/copy, select all, clear selection and export actions (including macOS two-finger press).
+- **Sidebar folder move submenu and scrollbar summon**: connection context menus now merge every folder target into one **Move to folder** submenu instead of repeating one item per folder. The right-edge scrollbar strip shows a hover rail/tooltip for short connection lists, keeps scrollbars visible for overflowing lists, and reliably opens the sidebar shortcut menu from the right edge at any list length.
+
 #### Topic and consumer-group XLSX export
 - **All-Topics list export**: each row has a checkbox, the toolbar shows the live selected count, and the **Export** menu provides **Export selected data to XLSX** and **Export all data to XLSX**. The workbook includes Topic name, partition count, replica count, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (filled from ksqlDB topic metadata when configured). Configs are fetched in batched `DescribeConfigs` requests over the warmed session client.
 - **All-consumer-groups list export**: the same checkbox, selected-count and Export menu workflow exports selected or all consumer groups to XLSX with group ID, state, member count, Topic count, total lag, protocol type, protocol, group type, coordinator and error columns.
@@ -30,6 +34,10 @@ English release notes come first, followed by the Chinese version. This file onl
 - **消息列表多选**：单击选择单条，Shift 点击选择连续范围，Ctrl/Cmd 点击切换单条选择，Ctrl/Cmd+A 全选当前可见消息；右键菜单提供「保存选中消息」与「保存单条消息」。
 - **保存选中消息（文本 / JSON）**：按列表顺序将选中记录导出为可读文本块（Topic、Partition、Offset、Timestamp、Key、Headers、Value）或保留原始 Base64 载荷的无损 JSON。被过滤隐藏或已失效的选择键不会混入，打开保存对话框前会复制记录快照以隔离实时消费更新，文件以 `0600` 流式写入。
 - **保存单条消息（Key / Value）**：按当前解码方式保存所点击行的 Key 或 Value，并使用对应的 `.txt` / `.json` / `.xml` 文件名；右键其它行时保持已有选择集不变。
+
+#### 列表多选、右键菜单与侧栏优化
+- **全部 Topics / 消费组列表多选**：两个列表均新增带半选态的全选复选框、Ctrl/Cmd+A 全选、Shift 点击范围选择、Ctrl/Cmd 点击切换以及行级 Ctrl/Shift 多选（不打开详情标签），选中行高亮显示；行与列表空白处的右键菜单提供打开/复制、全选、清空选择和导出操作（支持 macOS 双指按压）。
+- **侧栏文件夹移动子菜单与滚动条唤出**：连接右键菜单将所有文件夹目标合并为一个「移动到文件夹」子菜单，不再逐个平铺。短连接列表下侧栏右缘滚动条悬停显示轨道与提示，溢出列表保持滚动条可见，任意长度均可从右缘可靠呼出侧栏快捷菜单。
 
 #### Topic 与消费组 XLSX 导出
 - **全部 Topics 列表导出**：每行提供复选框，工具栏显示实时已选数量，「导出」菜单提供「导出已选中数据到XLSX」与「导出全部数据到XLSX」。工作簿包含 Topic 名称、分区数、副本数、老化时间、是否同步复制或同步落盘、消息时间戳类型、批处理消息最大值与描述信息（配置 ksqlDB 时从其 Topic 元数据读取）。配置通过预热会话客户端批量 `DescribeConfigs` 获取。

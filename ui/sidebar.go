@@ -57,6 +57,7 @@ func Sidebar(st *state.AppState) {
 	sel := newSidebarSelection()
 	blankMenu := ui.NewSignal(false)
 	blankMenuPos := ui.NewSignal(ui.Point{})
+	scrollbarHover := ui.NewSignal(false)
 	var treeScrollEl ui.Element
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
@@ -385,7 +386,7 @@ func Sidebar(st *state.AppState) {
 				st.MoveFolder(ui.Current(), string(id), "")
 			})
 			treeScrollEl = treeScroll
-			treeScroll.ScrollbarStyle(sidebarScrollbarStyle())
+			treeScroll.ScrollbarStyle(sidebarScrollbarStyle()).KeepScrollbars(true)
 			treeScroll.Children(func() {
 				// The entries column takes the pointer over its own rows so
 				// clicks on non-interactive labels do not fall through to the
@@ -446,32 +447,40 @@ func Sidebar(st *state.AppState) {
 			// the tree underneath; right-click deep-hit opens this menu.
 			ui.Box().Style(
 				s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0),
-				s.Width(sidebarScrollbarTrackWidth), s.Background(s.Transparent),
-			).ContextMenu(func(m *ui.Menu) {
-				activeTab, hasTab := st.TabByID(st.ActiveTabID.Peek())
-				hasTargetTab := hasTab && activeTab.ProfileID != ""
-				p, hasProfile := st.ActiveProfile()
-				connected := hasProfile && st.ConnStateOf(p.ID).Status == state.StatusConnected
-				hasProfiles := len(st.Profiles.Peek()) > 0
-				m.Item(tr("回到顶部")).OnClick(func() { treeScrollEl.ScrollTo(0, 0) })
-				m.Item(tr("回到底部")).OnClick(func() { treeScrollEl.ScrollTo(0, math.MaxFloat32) })
-				m.Separator()
-				m.Item(tr("定位当前标签")).Disabled(!hasTargetTab).OnClick(func() { locateSidebarForTab(st, activeTab) })
-				m.Separator()
-				m.Submenu(tr("当前连接"), func(sm *ui.Menu) {
-					sm.Item(tr("集群概览")).OnClick(func() {
-						st.OpenBrokersTab(ui.Current())
-						if tab, ok := st.TabByID("brokers:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
-							locateSidebarForTab(st, tab)
-						}
-					})
-					sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
-					sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
-				}).Disabled(!connected)
-				m.Separator()
-				m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
-				m.Item(tr("全部收起")).Disabled(!hasProfiles).OnClick(collapseAll)
-			})
+				s.Width(sidebarScrollbarTrackWidth), s.Cursor(s.CursorPointer),
+				s.Dynamic(func() s.Attr {
+					if scrollbarHover.Get() {
+						return s.Background(s.Palette.Scrollbar.Alpha(0.10))
+					}
+					return s.Background(s.Transparent)
+				}),
+			).Label(tr("侧边栏快捷菜单")).Tooltip(tr("右键打开侧边栏快捷菜单")).
+				OnHover(func(in bool) { scrollbarHover.Set(in) }).
+				ContextMenu(func(m *ui.Menu) {
+					activeTab, hasTab := st.TabByID(st.ActiveTabID.Peek())
+					hasTargetTab := hasTab && activeTab.ProfileID != ""
+					p, hasProfile := st.ActiveProfile()
+					connected := hasProfile && st.ConnStateOf(p.ID).Status == state.StatusConnected
+					hasProfiles := len(st.Profiles.Peek()) > 0
+					m.Item(tr("回到顶部")).OnClick(func() { treeScrollEl.ScrollTo(0, 0) })
+					m.Item(tr("回到底部")).OnClick(func() { treeScrollEl.ScrollTo(0, math.MaxFloat32) })
+					m.Separator()
+					m.Item(tr("定位当前标签")).Disabled(!hasTargetTab).OnClick(func() { locateSidebarForTab(st, activeTab) })
+					m.Separator()
+					m.Submenu(tr("当前连接"), func(sm *ui.Menu) {
+						sm.Item(tr("集群概览")).OnClick(func() {
+							st.OpenBrokersTab(ui.Current())
+							if tab, ok := st.TabByID("brokers:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
+								locateSidebarForTab(st, tab)
+							}
+						})
+						sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
+						sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
+					}).Disabled(!connected)
+					m.Separator()
+					m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
+					m.Item(tr("全部收起")).Disabled(!hasProfiles).OnClick(collapseAll)
+				})
 		})
 
 		// Inline folder creation lives at the bottom of the sidebar (not in
@@ -863,20 +872,28 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 	})
 	folderItems := func(m *ui.Menu) {
 		folders := st.FolderList()
-		if len(folders) == 0 && p.Folder == "" {
+		targets := make([]string, 0, len(folders))
+		for _, f := range folders {
+			if f != p.Folder {
+				targets = append(targets, f)
+			}
+		}
+		if len(targets) == 0 && p.Folder == "" {
 			return
 		}
 		m.Separator()
-		for _, f := range folders {
-			folder := f
-			if folder == p.Folder {
-				continue
+		m.Submenu(tr("移动到文件夹"), func(sm *ui.Menu) {
+			if p.Folder != "" {
+				sm.Item(tr("移出文件夹")).OnClick(func() { st.MoveProfileToFolder(ui.Current(), p.ID, "") })
+				if len(targets) > 0 {
+					sm.Separator()
+				}
 			}
-			m.Item(tr("移动到文件夹：") + folder).OnClick(func() { st.MoveProfileToFolder(ui.Current(), p.ID, folder) })
-		}
-		if p.Folder != "" {
-			m.Item(tr("移出文件夹")).OnClick(func() { st.MoveProfileToFolder(ui.Current(), p.ID, "") })
-		}
+			for _, f := range targets {
+				folder := f
+				sm.Item(folder).OnClick(func() { st.MoveProfileToFolder(ui.Current(), p.ID, folder) })
+			}
+		})
 	}
 	moreMenu := func(m *ui.Menu) {
 		// Connection lifecycle lives here (and in the right-click menu) so

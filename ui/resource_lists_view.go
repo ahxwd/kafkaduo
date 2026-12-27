@@ -17,6 +17,22 @@ import (
 	"mygo-kafkatool/state"
 )
 
+func topicListNames(list []kafka.TopicSummary) []string {
+	out := make([]string, 0, len(list))
+	for _, t := range list {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
+func groupListNames(list []kafka.GroupSummary) []string {
+	out := make([]string, 0, len(list))
+	for _, g := range list {
+		out = append(out, g.Group)
+	}
+	return out
+}
+
 // TopicsListView renders the all-Topics overview of one explicit connection.
 // The list reads only that profile's runtime data and every row opens the
 // Topic tab for the same connection, so same-named Topics in other clusters
@@ -35,6 +51,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 		rt.SelectedTopics = ui.NewSet[string]()
 	}
 	selected := rt.SelectedTopics
+	sel := newListSelection(selected)
 	exporting := ui.NewSignal(false)
 	query := ui.NewSignal("")
 	selectedCount := ui.NewMemoFunc(func() int {
@@ -60,6 +77,39 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 		}
 		return out
 	}, nil)
+	visibleNames := func() []string { return topicListNames(filtered.Peek()) }
+	openTopic := func(name string) {
+		c := ui.Current()
+		st.OpenTopicTabFor(c, profileID, name)
+		requestSidebarLocate(st, profileID, state.TabTopic, name)
+	}
+	exportSelected := func() {
+		exportTopicsXLSX(st, ui.Current(), profileID,
+			selectedTopicsFor(st, profileID, selected), "selected", exporting)
+	}
+	exportAll := func() {
+		all := append([]kafka.TopicSummary(nil), topicsForProfile(st, profileID)...)
+		exportTopicsXLSX(st, ui.Current(), profileID, all, "all", exporting)
+	}
+	buildMenu := func(m *ui.Menu, name string) {
+		if name != "" {
+			m.Item(tr("打开 Topic 详情")).OnClick(func() { openTopic(name) })
+			m.Item(tr("复制 Topic 名称")).OnClick(func() {
+				c := ui.Current()
+				c.WriteClipboard(name)
+				c.Toast(tr("已复制 Topic 名称"))
+			})
+			m.Separator()
+		}
+		m.Item(tr("全选")).OnClick(func() { sel.selectAll(visibleNames()) })
+		m.Item(tr("清空选择")).Disabled(selectedCount.Peek() == 0).OnClick(func() { sel.clear() })
+		m.Separator()
+		m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedCount.Peek() == 0 || exporting.Peek()).OnClick(exportSelected)
+		m.Item(tr("导出全部数据到XLSX")).Disabled(exporting.Peek()).OnClick(exportAll)
+	}
+	// Cmd/Ctrl+A selects every row currently visible in the list; MyGo skips
+	// this shortcut while a text field (such as the search box) takes the key.
+	ui.Shortcut(ui.Cmd, ui.KeyA, func() { sel.selectAll(visibleNames()) })
 
 	ui.Column().Style(fillCol).Label(tr("全部 Topics 列表")).Children(func() {
 		ui.Row().Style(topBar).Children(func() {
@@ -85,14 +135,8 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Button(tr("导出")).Style(secondaryBtn).Disabled(func() bool {
 				return exporting.Get() || len(topicsForProfile(st, profileID)) == 0
 			}).PopoverMenuButton(func(m *ui.Menu) {
-				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedCount.Peek() == 0 || exporting.Peek()).OnClick(func() {
-					exportTopicsXLSX(st, ui.Current(), profileID,
-						selectedTopicsFor(st, profileID, selected), "selected", exporting)
-				})
-				m.Item(tr("导出全部数据到XLSX")).Disabled(exporting.Peek()).OnClick(func() {
-					all := append([]kafka.TopicSummary(nil), topicsForProfile(st, profileID)...)
-					exportTopicsXLSX(st, ui.Current(), profileID, all, "all", exporting)
-				})
+				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedCount.Peek() == 0 || exporting.Peek()).OnClick(exportSelected)
+				m.Item(tr("导出全部数据到XLSX")).Disabled(exporting.Peek()).OnClick(exportAll)
 			})
 		})
 		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center)).Children(func() {
@@ -125,27 +169,50 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 				})
 			})
 			ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
-				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space1), s.Gap(space0)).Children(func() {
-						ui.For(filtered, func(t kafka.TopicSummary) string { return t.Name }, func(t kafka.TopicSummary) {
-							topic := t
-							name := topic.Name
-							ui.Row().Style(clickRow, s.Width(s.Fill), s.Padding(space1, space2), s.Justify(s.SpaceBetween)).
-								Label(tr("打开 Topic ") + name).Tooltip(tr("点击打开该连接的 Topic 详情") + "：" + name).OnClick(func() {
-								c := ui.Current()
-								st.OpenTopicTabFor(c, profileID, name)
-								requestSidebarLocate(st, profileID, state.TabTopic, name)
-							}).Children(func() {
-								selectionCheckbox(selected, tr("选择 Topic ")+name, name)
-								ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0)).Children(func() {
-									ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
-									if topic.Internal {
-										pill(tr("内部"), "")
-									}
+				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(s.Fill)).ContextMenu(func(m *ui.Menu) {
+					buildMenu(m, "")
+				}).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center),
+							s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+							selectionBox(
+								func() bool { return sel.allSelected(visibleNames()) },
+								func() bool { return sel.someSelected(visibleNames()) && !sel.allSelected(visibleNames()) },
+								tr("全选当前列表"),
+								func() { sel.toggleAll(visibleNames()) },
+							)
+							ui.Text(tr("全选")).Style(small, muted)
+						})
+						ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(space1), s.Gap(space0)).Children(func() {
+							ui.For(filtered, func(t kafka.TopicSummary) string { return t.Name }, func(t kafka.TopicSummary) {
+								topic := t
+								name := topic.Name
+								rowSelected := func() bool { return selected.Has(name) }
+								onSelect := func() {
+									sel.click(visibleNames(), name, ui.Current().Modifiers())
+								}
+								ui.Row().Style(clickRow, s.Width(s.Fill), s.Padding(space1, space2), s.Justify(s.SpaceBetween),
+									s.When(rowSelected, sidebarRowSelected)).
+									Label(tr("打开 Topic ") + name).Tooltip(tr("点击打开该连接的 Topic 详情") + "：" + name).
+									ContextMenu(func(m *ui.Menu) { buildMenu(m, name) }).
+									OnClick(func() {
+										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Ctrl|ui.Super) != 0 {
+											sel.click(visibleNames(), name, mods)
+											return
+										}
+										openTopic(name)
+									}).Children(func() {
+									selectionCheckbox(selected, tr("选择 Topic ")+name, name, onSelect)
+									ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0)).Children(func() {
+										ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
+										if topic.Internal {
+											pill(tr("内部"), "")
+										}
+									})
+									ui.Text(fmt.Sprintf(tr("%d 分区"), topic.PartitionCount)).Style(tiny, muted, s.NoWrap(true), s.Width(88), s.Align(s.End))
+									ui.Text(fmt.Sprintf(tr("%s 条消息"), formatCount(topic.MessageCount))).Style(tiny, muted, s.NoWrap(true), s.Width(112), s.Align(s.End))
+									ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 								})
-								ui.Text(fmt.Sprintf(tr("%d 分区"), topic.PartitionCount)).Style(tiny, muted, s.NoWrap(true), s.Width(88), s.Align(s.End))
-								ui.Text(fmt.Sprintf(tr("%s 条消息"), formatCount(topic.MessageCount))).Style(tiny, muted, s.NoWrap(true), s.Width(112), s.Align(s.End))
-								ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 							})
 						})
 					})
@@ -173,6 +240,7 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 		rt.SelectedGroups = ui.NewSet[string]()
 	}
 	selectedGroups := rt.SelectedGroups
+	sel := newListSelection(selectedGroups)
 	exportingGroups := ui.NewSignal(false)
 	query := ui.NewSignal("")
 	selectedGroupCount := ui.NewMemoFunc(func() int {
@@ -198,6 +266,37 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 		}
 		return out
 	}, nil)
+	visibleNames := func() []string { return groupListNames(filtered.Peek()) }
+	openGroup := func(name string) {
+		c := ui.Current()
+		st.OpenGroupsTabFor(c, profileID, name)
+		requestSidebarLocate(st, profileID, state.TabGroups, name)
+	}
+	exportSelected := func() {
+		exportGroupsXLSX(st, ui.Current(), profileID,
+			selectedGroupsFor(gd, profileID, selectedGroups), "selected", exportingGroups)
+	}
+	exportAll := func() {
+		all := append([]kafka.GroupSummary(nil), groupsFor(gd, profileID)...)
+		exportGroupsXLSX(st, ui.Current(), profileID, all, "all", exportingGroups)
+	}
+	buildMenu := func(m *ui.Menu, name string) {
+		if name != "" {
+			m.Item(tr("打开消费组详情")).OnClick(func() { openGroup(name) })
+			m.Item(tr("复制消费组 ID")).OnClick(func() {
+				c := ui.Current()
+				c.WriteClipboard(name)
+				c.Toast(tr("已复制消费组 ID"))
+			})
+			m.Separator()
+		}
+		m.Item(tr("全选")).OnClick(func() { sel.selectAll(visibleNames()) })
+		m.Item(tr("清空选择")).Disabled(selectedGroupCount.Peek() == 0).OnClick(func() { sel.clear() })
+		m.Separator()
+		m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedGroupCount.Peek() == 0 || exportingGroups.Peek()).OnClick(exportSelected)
+		m.Item(tr("导出全部数据到XLSX")).Disabled(exportingGroups.Peek()).OnClick(exportAll)
+	}
+	ui.Shortcut(ui.Cmd, ui.KeyA, func() { sel.selectAll(visibleNames()) })
 
 	ui.Column().Style(fillCol).Label(tr("全部消费组列表")).Children(func() {
 		ui.Row().Style(topBar).Children(func() {
@@ -223,14 +322,8 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Button(tr("导出")).Style(secondaryBtn).Disabled(func() bool {
 				return exportingGroups.Get() || len(groupsFor(gd, profileID)) == 0
 			}).PopoverMenuButton(func(m *ui.Menu) {
-				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedGroupCount.Peek() == 0 || exportingGroups.Peek()).OnClick(func() {
-					exportGroupsXLSX(st, ui.Current(), profileID,
-						selectedGroupsFor(gd, profileID, selectedGroups), "selected", exportingGroups)
-				})
-				m.Item(tr("导出全部数据到XLSX")).Disabled(exportingGroups.Peek()).OnClick(func() {
-					all := append([]kafka.GroupSummary(nil), groupsFor(gd, profileID)...)
-					exportGroupsXLSX(st, ui.Current(), profileID, all, "all", exportingGroups)
-				})
+				m.Item(tr("导出已选中数据到XLSX")).Disabled(selectedGroupCount.Peek() == 0 || exportingGroups.Peek()).OnClick(exportSelected)
+				m.Item(tr("导出全部数据到XLSX")).Disabled(exportingGroups.Peek()).OnClick(exportAll)
 			})
 		})
 		ui.Row().Style(s.Padding(space2, space4, space2, space4), s.Gap(space2), s.Align(s.Center)).Children(func() {
@@ -263,26 +356,49 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 				})
 			})
 			ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
-				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(space1), s.Gap(space0)).Children(func() {
-						ui.For(filtered, func(g kafka.GroupSummary) string { return g.Group }, func(g kafka.GroupSummary) {
-							group := g
-							name := group.Group
-							ui.Row().Style(clickRow, s.Width(s.Fill), s.Padding(space1, space2), s.Justify(s.SpaceBetween)).
-								Label(tr("打开消费组 ") + name).Tooltip(tr("点击打开该连接的消费组详情") + "：" + name).OnClick(func() {
-								c := ui.Current()
-								st.OpenGroupsTabFor(c, profileID, name)
-								requestSidebarLocate(st, profileID, state.TabGroups, name)
-							}).Children(func() {
-								selectionCheckbox(selectedGroups, tr("选择消费组 ")+name, name)
-								toneDot(stateTone(group.State))
-								ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
-								if group.State != "" {
-									pill(group.State, stateTone(group.State))
+				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(s.Fill)).ContextMenu(func(m *ui.Menu) {
+					buildMenu(m, "")
+				}).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center),
+							s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+							selectionBox(
+								func() bool { return sel.allSelected(visibleNames()) },
+								func() bool { return sel.someSelected(visibleNames()) && !sel.allSelected(visibleNames()) },
+								tr("全选当前列表"),
+								func() { sel.toggleAll(visibleNames()) },
+							)
+							ui.Text(tr("全选")).Style(small, muted)
+						})
+						ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(space1), s.Gap(space0)).Children(func() {
+							ui.For(filtered, func(g kafka.GroupSummary) string { return g.Group }, func(g kafka.GroupSummary) {
+								group := g
+								name := group.Group
+								rowSelected := func() bool { return selectedGroups.Has(name) }
+								onSelect := func() {
+									sel.click(visibleNames(), name, ui.Current().Modifiers())
 								}
-								ui.Text(fmt.Sprintf(tr("%d 成员"), group.Members)).Style(tiny, muted, s.NoWrap(true), s.Width(72), s.Align(s.End))
-								ui.Text(fmt.Sprintf(tr("Lag %s"), formatCount(group.TotalLag))).Style(tiny, muted, s.NoWrap(true), s.Width(96), s.Align(s.End))
-								ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+								ui.Row().Style(clickRow, s.Width(s.Fill), s.Padding(space1, space2), s.Justify(s.SpaceBetween),
+									s.When(rowSelected, sidebarRowSelected)).
+									Label(tr("打开消费组 ") + name).Tooltip(tr("点击打开该连接的消费组详情") + "：" + name).
+									ContextMenu(func(m *ui.Menu) { buildMenu(m, name) }).
+									OnClick(func() {
+										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Ctrl|ui.Super) != 0 {
+											sel.click(visibleNames(), name, mods)
+											return
+										}
+										openGroup(name)
+									}).Children(func() {
+									selectionCheckbox(selectedGroups, tr("选择消费组 ")+name, name, onSelect)
+									toneDot(stateTone(group.State))
+									ui.Text(name).Style(s.Grow(1), small, s.FontWeight(s.Medium), s.SingleLine(true)).Tooltip(name)
+									if group.State != "" {
+										pill(group.State, stateTone(group.State))
+									}
+									ui.Text(fmt.Sprintf(tr("%d 成员"), group.Members)).Style(tiny, muted, s.NoWrap(true), s.Width(72), s.Align(s.End))
+									ui.Text(fmt.Sprintf(tr("Lag %s"), formatCount(group.TotalLag))).Style(tiny, muted, s.NoWrap(true), s.Width(96), s.Align(s.End))
+									ui.Icon(iconChevronRight).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+								})
 							})
 						})
 					})

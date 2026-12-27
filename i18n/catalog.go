@@ -2406,4 +2406,11 @@ func init() {
 	Catalog["已导出消费组列表：%d 个消费组 → %s"] = "Exported consumer group list: %d consumer groups → %s"
 	Catalog["已导出 %d 个消费组到 %s"] = "Exported %d consumer groups to %s"
 	Catalog["消费组列表"] = "Consumer group list"
+	Catalog["打开 Topic 详情"] = "Open Topic details"
+	Catalog["打开消费组详情"] = "Open consumer group details"
+	Catalog["清空选择"] = "Clear selection"
+	Catalog["全选当前列表"] = "Select all in current list"
+	Catalog["移动到文件夹"] = "Move to folder"
+	Catalog["侧边栏快捷菜单"] = "Sidebar shortcut menu"
+	Catalog["右键打开侧边栏快捷菜单"] = "Right-click to open the sidebar shortcut menu"
 }

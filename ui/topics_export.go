@@ -19,18 +19,22 @@ import (
 	"mygo-kafkatool/state"
 )
 
-func selectionCheckbox(selected *ui.Set[string], label, name string) ui.Element {
-	checked := func() bool { return selected.Has(name) }
-	return ui.Box().Role(ui.RoleCheckBox).Focusable().
+// selectionBox renders a themed checkbox whose checked/mixed states follow
+// reactive predicates. onClick receives the click with its current modifiers so
+// callers can implement click/Ctrl/Shift range selection.
+func selectionBox(checked, mixed func() bool, label string, onClick func()) ui.Element {
+	isMixed := func() bool { return mixed != nil && mixed() }
+	box := ui.Box().Role(ui.RoleCheckBox).Focusable().
 		Label(label).
 		Checked(checked).
-		OnClick(func() { selected.Toggle(name) }).
+		AccessMixed(isMixed).
+		OnClick(onClick).
 		Style(
 			s.Width(17), s.Height(17), s.NoShrink(true),
 			s.Align(s.Center), s.Justify(s.Center),
 			s.BorderWidth(1), s.Radius(4), s.Cursor(s.CursorPointer),
 			s.Dynamic(func() s.Attr {
-				if checked() {
+				if checked() || isMixed() {
 					return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent))
 				}
 				return s.Of(s.Background(s.Palette.Background), s.BorderColor(s.Palette.BorderStrong))
@@ -39,7 +43,15 @@ func selectionCheckbox(selected *ui.Set[string], label, name string) ui.Element 
 		ui.Show(checked, func() {
 			ui.Text("✓").Style(s.FontSize(12), s.FontWeight(s.Bold), s.LineHeight(1), s.TextColor(s.Palette.AccentText))
 		})
+		ui.Show(func() bool { return !checked() && isMixed() }, func() {
+			ui.Text("–").Style(s.FontSize(12), s.FontWeight(s.Bold), s.LineHeight(1), s.TextColor(s.Palette.AccentText))
+		})
 	})
+	return box
+}
+
+func selectionCheckbox(selected *ui.Set[string], label, name string, onClick func()) ui.Element {
+	return selectionBox(func() bool { return selected.Has(name) }, nil, label, onClick)
 }
 
 func selectedTopicsFor(st *state.AppState, profileID string, selected *ui.Set[string]) []kafka.TopicSummary {
