@@ -314,15 +314,35 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 								ui.Box().Style(s.Width(20), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.45)))
 							}
 						})
-						// Content column.
+						// Content column: title line, body line, primary action
+						// and tiny semantic swatches so themes differing mainly in
+						// accent / success / warning colors read at a glance.
 						ui.Column().Style(s.Grow(1), s.Gap(space1), s.Padding(space2, space2), s.Background(bg)).Children(func() {
 							ui.Box().Style(s.Width(42), s.Height(6), s.Radius(radiusSm), s.Background(text.Alpha(0.78)))
 							ui.Box().Style(s.Width(60), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
 							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(space1), s.Align(s.Center)).Children(func() {
-								ui.Box().Style(s.Width(30), s.Height(10), s.Radius(5), s.Background(accent))
-								ui.Box().Style(s.Width(22), s.Height(4), s.Radius(2), s.Background(muted.Alpha(0.5)))
+								ui.Box().Style(s.Width(26), s.Height(10), s.Radius(5), s.Background(accent))
+								ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(preview.Success))
+								ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(preview.Warning))
+								ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(preview.Danger))
 							})
 						})
+					})
+				})
+				ui.Dynamic(func() {
+					if !selectedAttr() {
+						return
+					}
+					// Non-color selection cue: accent check badge at the card's
+					// top-right corner, clickable like the card itself.
+					ui.Box().Style(
+						s.Position(s.Absolute), s.Right(6), s.Top(6),
+						s.Width(18), s.Height(18), s.Radius(9),
+						s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.AccentText),
+						s.Align(s.Center), s.Justify(s.Center),
+						s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: s.RGBA(0, 0, 0, 0.25)}),
+					).OnClick(func() { selected.Set(key) }).Children(func() {
+						ui.Text("✓").Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.LineHeight(1), s.TextColor(s.Palette.AccentText))
 					})
 				})
 				ui.Text(themeLabel(key)).Style(
@@ -344,6 +364,9 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(space4)).Children(func() {
 			themeGroup(tr("系统主题"), []string{themeSystem})
+			ui.Show(func() bool { return selected.Get() == themeSystem }, func() {
+				ui.Text(tr("跟随系统：按系统外观自动在浅色 / 深色主题间切换")).Style(hintStyle).Tooltip(tr("系统切换浅色 / 深色外观时，应用标题栏、菜单与界面配色同步切换。"))
+			})
 			themeGroup(tr("浅色主题"), lightThemeModes)
 			themeGroup(tr("深色主题"), darkThemeModes)
 		})

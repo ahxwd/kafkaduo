@@ -676,7 +676,7 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 					}).Label(tr("批量设置只读开关")).Style(s.Width(s.Fill))
 				})
 				ui.Column().Style(s.Grow(1), s.Gap(space1)).Children(func() {
-					ui.Text("ZooKeeper 超时（毫秒）").Style(fieldLabelStyle)
+					ui.Text(tr("ZooKeeper 超时（毫秒）")).Style(fieldLabelStyle)
 					ui.TextInput(zkText).Placeholder(tr("保持不变（1000–600000）")).Label(tr("批量设置 ZooKeeper 超时")).Style(s.Width(s.Fill))
 				})
 			})
@@ -759,11 +759,11 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 					return
 				}
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space0, space1)).Children(func() {
-					ui.Text(tr("名称")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(140))
-					ui.Text(tr("环境")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(64), s.NoShrink(true))
-					ui.Text(tr("只读")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(64), s.NoShrink(true))
-					ui.Text(tr("ZooKeeper 超时")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(110), s.NoShrink(true))
-					ui.Text(tr("文件夹")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(130), s.NoShrink(true))
+					ui.Text(tr("名称")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(120), s.NoWrap(true))
+					ui.Text(tr("环境")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(88), s.NoShrink(true), s.NoWrap(true))
+					ui.Text(tr("只读")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(86), s.NoShrink(true), s.NoWrap(true))
+					ui.Text(tr("ZooKeeper 超时")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(140), s.NoShrink(true), s.NoWrap(true))
+					ui.Text(tr("文件夹")).Style(tiny, s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Width(150), s.NoShrink(true), s.NoWrap(true))
 				})
 				ui.Box().Style(
 					s.Width(s.Fill), s.Height(fitRowsHeight(len(chosen), 1, 8, 26, 34, 60)),
@@ -774,15 +774,17 @@ func governanceEditPanel(st *state.AppState, c *ui.Context, selection *ui.Signal
 						for _, p := range chosen {
 							p := p
 							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space0, space1)).Children(func() {
-								ui.Text(p.Name).Style(small, s.Grow(1), s.MinWidth(140), s.SingleLine(true)).Tooltip(p.Name)
-								envBadge(p)
-								if p.ReadOnly {
-									pill(tr("只读"), "warning")
-								} else {
-									pill(tr("可写"), "")
-								}
-								ui.Text(fmt.Sprintf("%d ms", p.ZKTimeoutMs)).Style(tiny, muted, s.Width(110), s.NoShrink(true))
-								ui.Text(p.Folder).Style(tiny, muted, s.Width(130), s.SingleLine(true), s.NoShrink(true)).Tooltip(p.Folder)
+								ui.Text(p.Name).Style(small, s.Grow(1), s.MinWidth(120), s.SingleLine(true)).Tooltip(p.Name)
+								ui.Row().Style(s.Width(88), s.NoShrink(true)).Children(func() { envBadge(p) })
+								ui.Row().Style(s.Width(86), s.NoShrink(true)).Children(func() {
+									if p.ReadOnly {
+										pill(tr("只读"), "warning")
+									} else {
+										pill(tr("可写"), "")
+									}
+								})
+								ui.Text(fmt.Sprintf("%d ms", p.ZKTimeoutMs)).Style(tiny, muted, s.Width(140), s.NoShrink(true), s.NoWrap(true))
+								ui.Text(p.Folder).Style(tiny, muted, s.Width(150), s.SingleLine(true), s.NoShrink(true)).Tooltip(p.Folder)
 							})
 						}
 					})

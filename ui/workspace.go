@@ -53,8 +53,8 @@ func Root(st *state.AppState) {
 
 	// Restore sidebar width and collapsed state.
 	width := prefs.SidebarWidth
-	if width < 220 {
-		width = 290
+	if width < 240 {
+		width = 312
 	}
 	sidebarWidth := ui.NewSignal[float32](width)
 	ui.Watch(sidebarWidth.Get, func(v, prev float32) {
@@ -188,6 +188,12 @@ func Root(st *state.AppState) {
 			i18n.Set(p.EffectiveLanguage())
 			setFontScale(p.EffectiveFontScale())
 			sidebarOnRight := p.EffectiveSidebarPosition() == "right"
+			// Cmd/Ctrl+K opens the command palette (platform primary modifier).
+			ui.Shortcut(ui.Cmd, ui.KeyK, func() {
+				shell.paletteQuery.Set("")
+				shell.paletteIndex.Set(0)
+				shell.paletteOpen.Set(true)
+			})
 			ui.Column().Style(fillCol, ui.Animate(lockScreenMotion), s.Enter(s.Opacity(0))).
 				OnPointerMove(func(float32, float32) { touchActivity() }).
 				OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
@@ -206,13 +212,13 @@ func Root(st *state.AppState) {
 					sidebarPane := func() { Sidebar(st) }
 					workspacePane := func() { Workspace(st, showBackup, showRestore) }
 					if sidebarOnRight {
-						ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(290).
+						ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(312).
 							Second().
 							Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
 							Collapsed(sidebarCollapsed).
 							Style(s.Width(s.Fill), s.Height(s.Fill))
 					} else {
-						ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(290).
+						ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(312).
 							Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
 							Collapsed(sidebarCollapsed).
 							Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -227,6 +233,7 @@ func Root(st *state.AppState) {
 				restoreDialog(st, showRestore)
 				allTabsOverlay(st, sidebarCollapsed)
 				notificationCenterOverlay(st)
+				commandPaletteOverlay(st, sidebarCollapsed)
 			})
 		})
 	})
@@ -491,7 +498,7 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 		ui.Row().Style(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.NoShrink(true),
 		).Children(func() {
-			ui.Button("").Label(tr("全部标签")).Tooltip(tr("按连接 / 环境 / 类型 / 名称搜索并一键切换到已打开的标签")).
+			ui.Button("").Label(tr("全部标签")).Tooltip(trf("按连接 / 环境 / 类型 / 名称搜索并一键切换；%s+K 打开命令面板", primaryShortcutModifier())).
 				Style(statusAnchorBtn).OnClick(func() {
 				shell.allTabsQuery.Set("")
 				shell.allTabsOpen.Set(true)

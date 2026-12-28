@@ -2,7 +2,7 @@
 
 **A fast, native cross-platform Apache Kafka desktop client, built with Go and MyGo Native UI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.9-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#download)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -15,7 +15,7 @@ KafkaDuo brings everyday Kafka operations into one native desktop window: inspec
 
 ## Why KafkaDuo
 
-- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo; merged top chrome row with aligned icon actions and a workspace-top environment guard line, compact status bar with live RSS / CPU and one-click memory release, and a two-column overview grid that adapts from 1040px windows upward. Cards, tables and detail panels size to their content — empty and single-row states collapse instead of leaving blank space, long lists cap and scroll, and narrow windows fold secondary rows first — with concise action-first copy whose explanations live in tooltips.
+- **Native and lightweight** — Go + [MyGo](https://github.com/egoist/mygo) Native UI, GPU-rendered, pure Go without cgo; merged top chrome row with aligned icon actions and a workspace-top environment guard line, compact status bar with live RSS / CPU and one-click memory release, a Cmd/Ctrl+K command palette for connections, Topics, groups, tabs and actions, and a two-column overview grid that adapts from 1040px windows upward. Cards, tables and detail panels size to their content — empty and single-row states collapse instead of leaving blank space, long lists cap and scroll, and narrow windows fold secondary rows first — with concise action-first copy whose explanations live in tooltips.
 - **Connect your way** — Broker bootstrap or ZooKeeper discovery, `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), JAAS import, TLS options and Kafka `0.10.0`–`3.7`; organize up to 2000 connections and 200 folders in three-level nested folders with batch connect / one-click disconnect (session data discarded without saving), inline folder creation at the sidebar bottom, progress and cancel.
 - **Efficient sidebar workflows** — Ctrl/Shift multi-select connection rows and batch-drag the selection into folders, with reactive folder counts that include nested descendants; click sidebar Topics / consumer groups to open a full searchable list for that connection and jump from a row to its detail, or check Topics / consumer groups and export selected/all rows to XLSX; hover top tabs to see the owning cluster/connection details, and read expanded child rows indented clearly past their section chevron.
 - **Batch governance** — a dedicated workspace page for bulk connection operations: batch environment / read-only / ZooKeeper-timeout edits with affected preview and risk confirmation, batch rename (prefix, suffix, sequence template or find-replace) with live conflict checks, bounded connectivity checks that report to the notification center, read-only Topic config comparison across two connections, invalid connection cleanup, and credential-free JSON template import / export with skip / rename / merge conflict strategies.
@@ -96,7 +96,7 @@ Backups can be encrypted with a key you hold; without that key the ciphertext ca
 - [User Guide](docs/guide.en.md) — every screen and workflow in detail (also published as a standalone page at [kafkaduo.pages.dev/docs](https://kafkaduo.pages.dev/docs); Chinese guide: [docs/guide.md](docs/guide.md) and [/zh/docs](https://kafkaduo.pages.dev/zh/docs)).
 - [Architecture](ARCHITECTURE.md) — project layering, per-cluster session/memory isolation, safety guards and release flow.
 - [QA Test Plan](docs/qa-test-plan.md) — test matrix, 2/20/200-cluster isolation matrix, guard anti-bypass gates and release blocking rules.
-- [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.1.9 test cases](docs/test-cases-v0.1.9.md) and [v0.1.9 test report](docs/test-report-v0.1.9.md).
+- [Test Case Generation & Pre-release Testing Rules](docs/qa-test-case-rules.md) — test cases must be generated/updated before every release or update, and can also be triggered by users on demand; current cases: [v0.2.0 test cases](docs/test-cases-v0.2.0.md) and [v0.2.0 test report](docs/test-report-v0.2.0.md).
 - [Changelog](CHANGELOG.md) — also available inside the app (Settings → About → Changelog).
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — bug reports and feature requests. When debug mode is on, Settings → Logs can bundle logs and system info into a zip and open a prefilled issue.
 

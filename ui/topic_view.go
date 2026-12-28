@@ -516,19 +516,19 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 				return fmt.Sprintf(tr("共 %d 个分区"), len(d.Partitions.Get()))
 			}).Style(hintStyle)
 			ui.Spacer()
-			ui.Button(tr("增加分区")).Style(ghostBtn).Disabled(readOnly).Tooltip(addTip).OnClick(func() {
+			ui.Button(tr("增加分区")).Style(chipBtn).Disabled(readOnly).Tooltip(addTip).OnClick(func() {
 				addPartOpen.Set(true)
 			})
-			ui.Button(tr("删除记录…")).Style(ghostBtn).Disabled(readOnly).Tooltip(delRecTip).OnClick(func() {
+			ui.Button(tr("删除记录…")).Style(s.Of(chipBtn, chipDangerBtn)).Disabled(readOnly).Tooltip(delRecTip).OnClick(func() {
 				deleteRecordsOpen.Set(true)
 			})
-			ui.Button(tr("重分配副本…")).Label(tr("重分配副本")).Style(ghostBtn).Disabled(readOnly).Tooltip(reassignTip).OnClick(func() {
+			ui.Button(tr("重分配副本…")).Label(tr("重分配副本")).Style(chipBtn).Disabled(readOnly).Tooltip(reassignTip).OnClick(func() {
 				if readOnly {
 					return
 				}
 				st.OpenReassignTabFor(ui.Current(), tab.ProfileID, tab.Topic)
 			})
-			ui.Button(tr("倾斜诊断")).Style(ghostBtn).Tooltip(tr("统计各分区消息条数与磁盘大小分布，发现数据倾斜并提示可能的 Key 分布问题")).Disabled(func() bool { return d.SkewLoading.Get() }).OnClick(func() {
+			ui.Button(tr("倾斜诊断")).Style(chipBtn).Tooltip(tr("统计各分区消息条数与磁盘大小分布，发现数据倾斜并提示可能的 Key 分布问题")).Disabled(func() bool { return d.SkewLoading.Get() }).OnClick(func() {
 				st.DiagnoseTopicSkew(ui.Current(), tab.ID)
 			})
 			ui.Show(d.SkewLoading, func() { ui.Spinner().Style(s.Width(iconMd), s.Height(iconMd)) })
@@ -547,13 +547,13 @@ func partitionsPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicDa
 			height := fitTableHeight(len(parts), 30, 1, fitCap(detailTableMaxRows, detailTableMaxRowsNarrow))
 			ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 				cols := []ui.TableColumn{
-					{Title: "Partition", Width: 86, MinWidth: 86, Align: s.End},
-					{Title: "Leader", Width: 70, Align: s.End},
-					{Title: "Replicas", Width: 110},
-					{Title: "ISR", Width: 110},
-					{Title: tr("ISR 健康状态"), Width: 130},
-					{Title: "Start Offset", Width: 110, Align: s.End},
-					{Title: "End Offset", Width: 110, Align: s.End},
+					{Title: "Partition", Width: 88, MinWidth: 84, Align: s.End},
+					{Title: "Leader", Width: 74, MinWidth: 66, Align: s.End},
+					{Title: "Replicas", Width: 96, MinWidth: 88},
+					{Title: "ISR", Width: 96, MinWidth: 88},
+					{Title: tr("ISR 健康状态"), Width: 124, MinWidth: 112},
+					{Title: "Start Offset", Width: 114, MinWidth: 104, Align: s.End},
+					{Title: "End Offset", Width: 114, MinWidth: 104, Align: s.End},
 					{Title: tr("消息数"), Width: 0, Align: s.End},
 				}
 				tbl := ui.Table(d.Partitions, func(p kafka.PartitionWatermark) int32 { return p.Partition }, cols, func(p kafka.PartitionWatermark, col int) {
@@ -894,9 +894,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.Text(tr("拉取控制")).Style(toolbarGroupLabel)
 				vDivider()
 				ui.Text(tr("分区")).Style(fieldLabelStyle)
-				ui.SelectNamed(d.FetchPartition, partitionOptions(d), partitionLabel(tr("全部分区"))).Label(tr("分区")).Style(s.Width(118))
+				ui.SelectNamed(d.FetchPartition, partitionOptions(d), partitionLabel(tr("全部分区"))).Label(tr("分区")).Style(s.Width(110))
 				ui.Text(tr("起始")).Style(fieldLabelStyle)
-				ui.SelectNamed(d.FetchStart, startModes, startModeLabel).Label(tr("起始位置")).Style(s.Width(220))
+				ui.SelectNamed(d.FetchStart, startModes, startModeLabel).Label(tr("起始位置")).Style(s.Width(190))
 				ui.Show(func() bool { return d.FetchStart.Get() == string(kafka.StartOffset) }, func() {
 					ui.TextInput(d.FetchOffset).Placeholder(tr("Offset，如 1000")).Label(tr("指定 Offset")).Style(s.Width(130))
 				})
@@ -906,7 +906,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.Text(tr("条数")).Style(fieldLabelStyle)
 				ui.TextInput(d.FetchLimit).Placeholder("1–100000").Label(tr("拉取条数")).Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).Style(s.Width(96))
 				ui.SelectNamed(d.FetchLimit, fetchLimitPresets, fetchLimitPresetLabel).Label(tr("条数预设")).Style(s.Width(104))
-				ui.Button(tr("拉取消息")).Style(secondaryBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
+				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
 				ui.Show(d.ScanRunning, func() {
@@ -970,7 +970,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				vDivider()
 				ui.Text(tr("过滤")).Style(fieldLabelStyle)
 				ui.SelectNamed(d.FilterMode, filterModes, filterModeLabel).Label(tr("过滤模式")).Style(s.Width(92))
-				ui.TextInput(d.MessageFilter).Placeholder(tr("按 Key / Value / Headers 过滤；正则如 orderId.*1")).Label(tr("消息关键字过滤")).Style(s.Width(360))
+				ui.TextInput(d.MessageFilter).Placeholder(tr("按 Key / Value / Headers 过滤；正则如 orderId.*1")).Label(tr("消息关键字过滤")).Style(s.Width(300))
 				ui.Text(func() string {
 					if e := filterErr.Get(); e != "" {
 						return e

@@ -3,7 +3,7 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
-## v0.1.9 (2026-12-27)
+## v0.2.0 (2026-12-29)
 
 ### English
 
@@ -19,6 +19,15 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Platform-named release assets**: every installer, portable package and standalone binary now includes its platform and architecture (`macos`, `windows`, `linux`) in the filename, e.g. `kafkaduo-<version>-macos-arm64.dmg`, `kafkaduo-<version>-windows-amd64-setup.exe`, `kafkaduo-<version>-linux-amd64.deb` and `kafkaduo-<version>-linux-amd64-portable.tar.gz`; the in-app updater accepts both the new names and legacy assets.
 - **Platform shortcut hints**: copy feedback and multi-select tooltips now show the primary shortcut modifier for the host platform (Cmd on macOS, Ctrl on Windows/Linux), and modifier-click tests use the platform primary modifier.
 
+#### Design system and interaction polish
+- **Screenshot and CJK rendering**: the headless screenshot pipeline now registers a CJK-capable font and verifies painted glyphs, so Chinese documentation screenshots and website assets render every label correctly; all ten screenshots were regenerated.
+- **Table clarity**: overview Brokers, compact log directories, Topic partitions, LogDirs and batch-governance tables now use explicit column priorities, minimum widths and aligned headers so English and Chinese headers no longer truncate or overlap.
+- **Interaction affordances**: clickable health tiles gained chevrons, hover/pressed/focus styles and filter chips; Topic maintenance actions use outlined chips (destructive actions in danger style); table selection and active rows use a consistent accent tint and left indicator; message fetch is the primary action.
+- **Sidebar density**: default width increased to 312px, environment/read-only/writable badges are compact and neutral, ACL rows stay single-line, and the footer adds a visible shortcut-menu button beside New folder.
+- **Copy and dialog cleanup**: proper singular/plural wording for directory and anomaly counts, consistent offline replica fixtures, a single Refresh menu with last-collected time, and a streamlined connection dialog with one footer action row and live test/connectivity status.
+- **Theme and accessibility**: theme previews show semantic color swatches, selected themes carry a check badge, system-follow mode explains its behavior, One Light Flat accent contrast meets WCAG AA, an automated contrast audit covers every palette, and typography minimums and hit targets were raised.
+- **Command palette and semantics**: Cmd/Ctrl+K opens a keyboard-navigable command palette across actions, connections, tabs, Topics and consumer groups; Leader vs Replica and safe/ warning/danger usage colors are visually distinct.
+
 #### List selection, context menus and sidebar polish
 - **All-Topics / all-consumer-groups multi-selection**: both lists now have a select-all checkbox with mixed state, Ctrl/Cmd+A select-all, Shift-click range selection, Ctrl/Cmd-click toggling and row-level Ctrl/Shift selection without opening the detail tab. Selected rows are highlighted and the right-click menu on rows and blank list space exposes open/copy, select all, clear selection and export actions (including macOS two-finger press).
 - **Sidebar folder move submenu and scrollbar summon**: connection context menus now merge every folder target into one **Move to folder** submenu instead of repeating one item per folder. The right-edge scrollbar strip shows a hover rail/tooltip for short connection lists, keeps scrollbars visible for overflowing lists, and reliably opens the sidebar shortcut menu from the right edge at any list length.
@@ -32,8 +41,8 @@ English release notes come first, followed by the Chinese version. This file onl
 - **INT32 partition parsing**: `state.ParsePartition` now parses partition input directly as signed 32-bit `INT32` (`0..2147483647`), matching the Kafka protocol partition field. Negative, overflow and oversized values such as `4294967296` or `999999999999999999999999` are rejected as `分区选择无效` and can never wrap to partition 0.
 
 #### Quality and release
-- **Automated coverage**: 258 test cases (P0 93 / P1 140 / P2 25) pass, including new state/UI tests for message multi-select and TXT/JSON/Key/Value context exports, Topic/group XLSX selection, workbook structure and escaping, batched topic configs, and INT32 partition boundaries. `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
-- **Release assets and site**: `mygo.json` and runtime fallback version updated to 0.1.9; README badges, bilingual guides, test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages refreshed for v0.1.9, with refreshed installers, portable packages and standalone binaries for macOS, Windows and Linux.
+- **Automated coverage**: 268 test cases (P0 94 / P1 148 / P2 26) pass, including new state/UI tests for message multi-select and TXT/JSON/Key/Value context exports, Topic/group XLSX selection, workbook structure and escaping, batched topic configs, and INT32 partition boundaries. `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
+- **Release assets and site**: `mygo.json` and runtime fallback version updated to 0.2.0; README badges, bilingual guides, v0.2.0 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages refreshed for v0.2.0, with refreshed platform-named installers, portable packages and standalone binaries for macOS, Windows and Linux.
 
 ### 中文
 
@@ -49,6 +58,15 @@ English release notes come first, followed by the Chinese version. This file onl
 - **发布产物明确标注平台**：所有安装包、便携包与单文件可执行程序的文件名均包含平台与架构（`macos` / `windows` / `linux`），例如 `kafkaduo-<version>-macos-arm64.dmg`、`kafkaduo-<version>-windows-amd64-setup.exe`、`kafkaduo-<version>-linux-amd64.deb` 与 `kafkaduo-<version>-linux-amd64-portable.tar.gz`；应用内更新器同时兼容新命名与历史产物。
 - **平台快捷键提示**：复制反馈与多选提示会按宿主平台显示主快捷键修饰键（macOS 为 Cmd，Windows/Linux 为 Ctrl），修饰键点击测试统一使用平台主修饰键。
 
+#### 设计系统与交互细节打磨
+- **截图与中文字体**：离屏截图管线注册可用的 CJK 字体并校验实际绘制像素，中文文档截图与官网资源不再缺失字形；10 张中英文截图全部重新生成。
+- **表格可读性**：概览 Brokers、紧凑型日志目录、Topic 分区、LogDirs 与批量治理表格采用明确的列优先级、最小宽度与表头对齐，中英文表头不再截断或重叠。
+- **交互可发现性**：可点击健康指标加入箭头、悬停/按下/焦点样式与筛选 chip；Topic 维护操作改为带边框 chip（破坏性操作为危险色）；表格选中行与活动行统一为强调色底纹与左侧指示条；拉取消息作为主按钮。
+- **侧栏密度**：默认宽度调整为 312px，环境 / 只读 / 可写徽标更紧凑且可写不再使用危险红，ACL 行保持单行，底部新建文件夹旁新增可见的快捷菜单按钮。
+- **文案与弹窗整理**：目录与异常数量支持英文单复数，离线副本示例数据保持一致，概览合并为单个刷新菜单并显示最近采集时间，新建连接弹窗仅保留底部操作栏并实时展示测试/连通性状态。
+- **主题与可访问性**：主题预览显示语义色板，选中主题带勾选标记，跟随系统模式补充行为说明，One Light Flat 强调色对比度达到 WCAG AA，新增覆盖全部配色的对比度审计；同时提高最小字号与点击命中区。
+- **命令面板与语义**：Cmd/Ctrl+K 打开可用键盘导航的命令面板，覆盖操作、连接、标签、Topic 与消费组；Leader 与副本按钮、安全/警告/危险使用率配色进一步区分。
+
 #### 列表多选、右键菜单与侧栏优化
 - **全部 Topics / 消费组列表多选**：两个列表均新增带半选态的全选复选框、Ctrl/Cmd+A 全选、Shift 点击范围选择、Ctrl/Cmd 点击切换以及行级 Ctrl/Shift 多选（不打开详情标签），选中行高亮显示；行与列表空白处的右键菜单提供打开/复制、全选、清空选择和导出操作（支持 macOS 双指按压）。
 - **侧栏文件夹移动子菜单与滚动条唤出**：连接右键菜单将所有文件夹目标合并为一个「移动到文件夹」子菜单，不再逐个平铺。短连接列表下侧栏右缘滚动条悬停显示轨道与提示，溢出列表保持滚动条可见，任意长度均可从右缘可靠呼出侧栏快捷菜单。
@@ -62,5 +80,5 @@ English release notes come first, followed by the Chinese version. This file onl
 - **INT32 分区解析**：`state.ParsePartition` 直接按 Kafka 协议分区字段的有符号 32 位 `INT32`（`0..2147483647`）解析。负数、溢出及超范围值（如 `4294967296`、`999999999999999999999999`）统一提示「分区选择无效」，不会再回绕为分区 0。
 
 #### 质量与发布
-- **自动化验证**：258 条测试用例（P0 93 / P1 140 / P2 25）全部通过，新增消息多选与 TXT/JSON/Key/Value 右键导出、Topic/消费组 XLSX 勾选与工作簿结构/转义、批量 Topic 配置读取、INT32 分区边界等状态层与 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
-- **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.1.9；README 徽章、双语使用指南、测试用例与测试报告、官网版本/JSON-LD、CSP 哈希、sitemap 与独立文档页同步至 v0.1.9，并重新产出 macOS / Windows / Linux 安装包、便携包与单文件产物。
+- **自动化验证**：268 条测试用例（P0 94 / P1 148 / P2 26）全部通过，新增消息多选与 TXT/JSON/Key/Value 右键导出、Topic/消费组 XLSX 勾选与工作簿结构/转义、批量 Topic 配置读取、INT32 分区边界等状态层与 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
+- **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.2.0；README 徽章、双语使用指南、v0.2.0 测试用例与测试报告、官网版本/JSON-LD、CSP 哈希、sitemap 与独立文档页同步至 v0.2.0，并重新产出带平台命名的 macOS / Windows / Linux 安装包、便携包与单文件产物。

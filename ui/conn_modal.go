@@ -530,11 +530,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 				}
 				ui.Text(title).Style(pageTitle)
 				ui.Spacer()
-				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(closeDialog)
-				if existing {
-					ui.Button(tr("保存并重连")).Label(tr("保存并重连")).Style(secondaryBtn).Disabled(testing).OnClick(func() { save(true) })
-				}
-				ui.PrimaryButton(tr("保存")).Style(smallBtn).Disabled(testing).OnClick(func() { save(false) })
+				ui.Button("×").Label(tr("关闭连接配置")).Tooltip(tr("关闭（不保存）")).Style(sidebarIconBtn).OnClick(closeDialog)
 			})
 
 			// Body.
@@ -569,7 +565,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							ui.SelectNamed(envColor, kafka.EnvColorOptions(), envColorLabel).Label(tr("顶部警戒边框颜色"))
 						})
 						ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(space1)).Children(func() {
-							ui.Text(tr("写操作权限")).Style(fieldLabelStyle)
+							ui.Text(tr("写权限")).Style(fieldLabelStyle)
 							ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 								ui.Switch(readOnly, tr("只读模式（拦截所有写操作）"))
 								ui.Show(func() bool { return readOnly.Get() }, func() { pill(tr("只读"), "warning") })
@@ -1007,7 +1003,40 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 						ui.Text(msg).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(msg)
 						return
 					}
-					ui.Text(tr("双击连接行即可连接")).Style(hintStyle).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))
+					if testing.Get() || connTesting.Get() {
+						ui.Text(tr("正在测试连接…")).Style(hintStyle, s.SingleLine(true))
+						return
+					}
+					if testRan.Get() {
+						summary := testSummary.Get()
+						tone := s.Palette.Success
+						if !testOK.Get() {
+							tone = s.Palette.Danger
+						}
+						ui.Text(summary).Style(hintStyle, s.TextColor(tone), s.SingleLine(true), s.MaxWidth(520)).Tooltip(summary)
+						return
+					}
+					if connRan.Get() {
+						rep := connReport.Get()
+						if rep.Error != "" {
+							ui.Text(tr("连通性测试失败：")+rep.Error).Style(hintStyle, s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(rep.Error)
+							return
+						}
+						ok := 0
+						for _, r := range rep.Results {
+							if r.OK {
+								ok++
+							}
+						}
+						summary := fmt.Sprintf(tr("连通性测试：%d/%d 个地址可达"), ok, len(rep.Results))
+						tone := s.Palette.Success
+						if !rep.OK {
+							tone = s.Palette.Danger
+						}
+						ui.Text(summary).Style(hintStyle, s.TextColor(tone), s.SingleLine(true)).Tooltip(tr("仅 TCP 端口连通性测试，不校验 SASL、TLS 或 Kafka 协议握手；密码单独保存到 0600 权限的凭据文件。"))
+						return
+					}
+					ui.Text(tr("保存后配置写入本地；密码单独存入凭据文件")).Style(hintStyle, s.SingleLine(true)).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))
 				})
 				ui.Spacer()
 				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(closeDialog)

@@ -41,7 +41,7 @@ func TestConnectionDialogEnvColorPersists(t *testing.T) {
 		t.Fatalf("open env color select: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, opt := range []string{"跟随环境默认", "红色警戒", "绿色安全", "蓝色标识"} {
+	for _, opt := range []string{"环境默认", "红色警戒", "绿色安全", "蓝色标识"} {
 		if !tt.HasText(opt) {
 			t.Errorf("env color option %q missing; texts=%q", opt, tt.Texts())
 		}

@@ -184,7 +184,11 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 						}
 					})
 				})
-				vizKPI(tr("均衡度"), fmt.Sprintf("%d", snap.SkewScore), skewLevelShortLabel(snap.SkewLevel), skewLevelTone(snap.SkewLevel))
+				balanceSub := "/ 100"
+				if snap.SkewLevel != kafka.SkewLevelBalanced {
+					balanceSub = "/ 100 · " + skewLevelShortLabel(snap.SkewLevel)
+				}
+				vizKPI(tr("均衡度"), fmt.Sprintf("%d", snap.SkewScore), balanceSub, skewLevelTone(snap.SkewLevel))
 				isrTone := "success"
 				switch {
 				case snap.OfflinePartitions > 0:
@@ -248,12 +252,28 @@ func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
 						roleLabel = tr("落后副本")
 					}
 					label := fmt.Sprintf(tr("Broker %d · 分区 %d · %s"), broker, part, roleLabel)
-					ui.Box().Style(
-						s.Width(iconMd), s.Height(iconMd), s.Radius(radiusSm), s.NoShrink(true),
+					cellStyle := []s.Attr{
+						s.Width(iconMd + 2), s.Height(iconMd + 2), s.Radius(radiusSm), s.NoShrink(true),
 						s.Background(vizRoleColor(role)),
 						s.Cursor(s.CursorPointer),
 						s.Hover(s.BorderWidth(1), s.BorderColor(s.Palette.Text)),
-					).Label(label).Tooltip(label).OnClick(func() { jump(part) })
+						s.FocusVisible(s.BorderWidth(1), s.BorderColor(s.Palette.Accent)),
+					}
+					if role == kafka.VizRoleLeader {
+						cellStyle = append(cellStyle, s.BorderWidth(1), s.BorderColor(s.Palette.AccentPressed), s.FontWeight(s.Bold))
+					} else if role == kafka.VizRoleISR {
+						cellStyle = append(cellStyle, s.BorderWidth(1), s.BorderColor(s.Palette.Surface), s.BorderColor(s.Palette.Border))
+					}
+					cell := ui.Box().Style(cellStyle...).Label(label).Tooltip(label).Focusable().OnClick(func() { jump(part) })
+					if role == kafka.VizRoleLeader || role == kafka.VizRoleISR {
+						cell.Children(func() {
+							glyph := "L"
+							if role == kafka.VizRoleISR {
+								glyph = "I"
+							}
+							ui.Text(glyph).Style(s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.LineHeight(1), s.TextColor(s.Palette.AccentText), s.Align(s.Center))
+						})
+					}
 				}
 			})
 		}

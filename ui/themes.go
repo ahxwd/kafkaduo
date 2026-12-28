@@ -315,9 +315,11 @@ func oneLightFlatTheme() *ui.Theme {
 	t.BorderStrong = s.Hex("#c2c3c6")
 	t.Text = s.Hex("#383a42")
 	t.TextMuted = s.Hex("#696c74")
-	t.Accent = s.Hex("#4078f2")
-	t.AccentHover = s.Hex("#2f66e0")
-	t.AccentPressed = s.Hex("#2457cc")
+	// Accent is darkened from Atom One Light's #4078f2 so white text on
+	// filled accent controls clears WCAG AA 4.5:1.
+	t.Accent = s.Hex("#2f63d9")
+	t.AccentHover = s.Hex("#2554c4")
+	t.AccentPressed = s.Hex("#1e48ad")
 	t.AccentText = s.Hex("#ffffff")
 	t.InactiveAccent = s.Hex("#a0a1a7")
 	t.Danger = s.Hex("#d1382a")

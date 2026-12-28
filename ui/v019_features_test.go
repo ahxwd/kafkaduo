@@ -25,6 +25,7 @@ import (
 func v019AnomalyHealth() *kafka.ClusterHealth {
 	h := sampleClusterHealth()
 	h.OfflinePartitions = 1
+	h.OfflineReplicas = 1
 	h.UnderReplicated = 2
 	h.LeaderSkew = 1
 	h.TopicHealth = []kafka.TopicHealth{

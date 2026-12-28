@@ -153,6 +153,9 @@ type shellState struct {
 
 	allTabsOpen  *ui.Signal[bool]
 	allTabsQuery *ui.Signal[string]
+	paletteOpen  *ui.Signal[bool]
+	paletteQuery *ui.Signal[string]
+	paletteIndex *ui.Signal[int]
 	locate       *ui.Signal[sidebarLocate]
 	locateSeq    int
 	// locateRootSeq / locateTreeSeq remember which locate request each mounted
@@ -191,6 +194,9 @@ func shellFor(st *state.AppState) *shellState {
 			notif:        newNotificationCenter(),
 			allTabsOpen:  ui.NewSignal(false),
 			allTabsQuery: ui.NewSignal(""),
+			paletteOpen:  ui.NewSignal(false),
+			paletteQuery: ui.NewSignal(""),
+			paletteIndex: ui.NewSignal(0),
 			locate:       ui.NewSignal(sidebarLocate{}),
 			governance:   ui.NewSignal[*governanceRequest](nil),
 			importTpl:    ui.NewSignal[*templateImportRequest](nil),
@@ -206,6 +212,9 @@ func shellFor(st *state.AppState) *shellState {
 		notif:        newNotificationCenter(),
 		allTabsOpen:  ui.NewSignal(false),
 		allTabsQuery: ui.NewSignal(""),
+		paletteOpen:  ui.NewSignal(false),
+		paletteQuery: ui.NewSignal(""),
+		paletteIndex: ui.NewSignal(0),
 		locate:       ui.NewSignal(sidebarLocate{}),
 		governance:   ui.NewSignal[*governanceRequest](nil),
 		importTpl:    ui.NewSignal[*templateImportRequest](nil),

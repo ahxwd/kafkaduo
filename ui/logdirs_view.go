@@ -69,7 +69,7 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 				if snap == nil {
 					return
 				}
-				ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(snap.Dirs), formatBytes(snap.Disk.LogBytes))).Style(hintStyle)
+				ui.Text(dirSummaryText(len(snap.Dirs), snap.Disk.LogBytes)).Style(hintStyle)
 			})
 			ui.Button(tr("刷新")).Style(secondaryBtn).Disabled(func() bool { return ld.Loading.Get() }).OnClick(func() {
 				st.LoadLogDirsFor(ui.Current(), tab.ProfileID)
@@ -179,14 +179,14 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 				height := fitTableHeight(len(rows), 30, 1, fitCap(detailTableMaxRows, detailTableMaxRowsNarrow))
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 					cols := []ui.TableColumn{
-						{Title: "Broker", Width: 58, Align: s.End},
+						{Title: "Broker", Width: 66, MinWidth: 60, Align: s.End},
 						{Title: tr("目录"), Width: 0},
-						{Title: tr("日志大小"), Width: 92, Align: s.End},
-						{Title: tr("卷容量"), Width: 92, Align: s.End},
-						{Title: tr("可用"), Width: 92, Align: s.End},
-						{Title: tr("使用率"), Width: 72, Align: s.End},
-						{Title: tr("分区"), Width: 54, Align: s.End},
-						{Title: tr("状态"), Width: 66},
+						{Title: tr("日志大小"), Width: 96, MinWidth: 88, Align: s.End},
+						{Title: tr("卷容量"), Width: 132, MinWidth: 112, Align: s.End},
+						{Title: tr("可用"), Width: 100, MinWidth: 88, Align: s.End},
+						{Title: tr("使用率"), Width: 78, MinWidth: 72, Align: s.End},
+						{Title: tr("分区"), Width: 82, MinWidth: 72, Align: s.End},
+						{Title: tr("状态"), Width: 64, MinWidth: 60},
 					}
 					tbl := ui.Table(func() []kafka.DiskDir { return rows }, func(d kafka.DiskDir) string {
 						return fmt.Sprintf("%d|%s", d.Broker, d.Dir)

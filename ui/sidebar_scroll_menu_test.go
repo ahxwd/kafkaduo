@@ -194,3 +194,27 @@ func TestSidebarScrollbarMenuDisabledCurrentConnection(t *testing.T) {
 	}
 	checkClean(t, tt)
 }
+
+// TestSidebarFooterShortcutMenuButton verifies the visible footer "⋯" button
+// opens the same shortcut menu as right-clicking the scrollbar strip.
+func TestSidebarFooterShortcutMenuButton(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 760)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if err := tt.Click("打开侧边栏快捷菜单"); err != nil {
+		t.Fatalf("click footer shortcut menu: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	// PopoverMenuButton draws its menu in the window instead of using the
+	// native menu API, so assert the visible menu labels in the rendered text.
+	for _, want := range []string{"回到顶部", "回到底部", "定位当前标签", "当前连接", "全部展开", "全部收起"} {
+		if !tt.HasText(want) {
+			t.Errorf("footer shortcut menu missing %q; texts=%q", want, tt.Texts())
+		}
+	}
+	checkClean(t, tt)
+}

@@ -23,9 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.9">
-  <script src="/assets/js/theme.js?v=0.1.9"></script>
-  <script src="/assets/js/main.js?v=0.1.9" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.2.0">
+  <script src="/assets/js/theme.js?v=0.2.0"></script>
+  <script src="/assets/js/main.js?v=0.2.0" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -35,8 +35,8 @@
   "inLanguage": "en",
   "url": "https://kafkaduo.pages.dev/docs",
   "mainEntityOfPage": "https://kafkaduo.pages.dev/docs",
-  "datePublished": "2026-12-27",
-  "dateModified": "2026-12-27",
+  "datePublished": "2026-12-29",
+  "dateModified": "2026-12-29",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png",
   "author": {
     "@type": "Organization",
@@ -92,11 +92,11 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container">
-        <span class="eyebrow">Documentation · v0.1.9</span>
+        <span class="eyebrow">Documentation · v0.2.0</span>
         <h1>KafkaDuo User Guide</h1>
         <div class="doc-hero-lead"><p>This guide walks through KafkaDuo in everyday order: from creating your first connection to checking cluster health, browsing and sending messages, managing consumer lag, batch connection governance, ksqlDB, ACLs, settings and backup/restore. For the full feature list and implementation details see the <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md">README</a> and <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
 <blockquote class="doc-callout">
-<p>Screenshots were captured from v0.1.8 (2026-12-26) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
+<p>Screenshots were captured from v0.2.0 (2026-12-29) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -117,16 +117,16 @@
           <a href="/zh/docs">中文文档</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">Markdown source</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.9.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.0.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </aside>
       <article class="doc-content">
         <h2 id="chapter-1">Interface overview</h2>
 <ul>
 <li><strong>Merged chrome row</strong>: sidebar actions (new connection, collapse / expand sidebar), tabs and native window controls share the top row. macOS reserves the traffic-light safe area on the left; Windows and Linux reserve caption buttons on the right and place sidebar actions leftmost. Only empty chrome space drags the window.</li>
-<li><strong>Dockable sidebar</strong>: dock left or right in settings (default left). The top holds a connection search box (name / address / client.id) and a count row with Expand all / Collapse all, Govern and the sort menu (default / name ascending / name descending / connected first). The connection tree sits below with an inline &quot;+ New folder&quot; entry at the bottom. Each connection is one compact line: expander, single status dot (uniformly green once connected regardless of environment; connecting, error and idle keep warning, danger and muted colors; the status bar mirrors it), name, environment badge, Read-only or red Writable badge, connecting spinner and the <code>...</code> menu. Production warnings stay on the red top guard border and environment badge. Double-click a disconnected row to connect. Discovery mode, security protocol and client.id live in the tooltip.</li>
+<li><strong>Dockable sidebar</strong>: dock left or right in settings (default left). The top holds a connection search box (name / address / client.id) and a count row with Expand all / Collapse all, Govern and the sort menu (default / name ascending / name descending / connected first). The connection tree sits below with an inline &quot;+ New folder&quot; entry at the bottom. Each connection is one compact line: expander, single status dot (uniformly green once connected regardless of environment; connecting, error and idle keep warning, danger and muted colors; the status bar mirrors it), name, environment badge, Read-only or neutral Writable badge, connecting spinner and the <code>...</code> menu. Production warnings stay on the red top guard border and environment badge. Double-click a disconnected row to connect. Discovery mode, security protocol and client.id live in the tooltip.</li>
 <li><strong>Connection folders</strong>: up to 3 nested levels, 200 folders and 2000 connections. Right-click a folder to rename, delete, batch connect, disconnect all, open batch governance or import/export templates. Drag connection or folder rows onto another folder to move them (drop on empty space to move to the top level). Deleting a nested folder promotes its children one level instead of deleting connections. Right-click empty space to create a connection or folder, open governance or import / export templates. Searching connections hides non-matching folders and expands collapsed folders that contain matches.</li>
-<li><strong>Workspace</strong>: a 4px environment guard line sits at the top of the workspace (red for production, amber for staging, accent for development, transparent when unset). Below it is the tab bar: cluster overview, Topic, consumer groups, ksqlDB, ACL permissions, batch governance and settings. Overview, consumer groups, ksqlDB and ACL deduplicate per connection and tab kind; Topic detail tabs are multi-tab per connection (default 5, configurable 1–10 in Settings, evicting the least recently used tab past the cap). The tab strip has no horizontal scrollbar: tabs cap at 220 and shrink when more open, closed manually by the user; clicking a tab switches to its connection and expands, scrolls and highlights the matching Topic, consumer-group or cluster-overview row in the sidebar; hovering a top tab shows its type/title plus the owning connection, environment, address, client.id, connection status and connection ID. Clicking a sidebar Topics / consumer groups header opens the full searchable list for that connection on the right (singleton per connection), and clicking a list row jumps to the matching Topic / consumer-group detail and locates its sidebar row. The expanded Cluster group exposes both Cluster Overview and Log Directory Analysis entries; the connection context menu&#x27;s Cluster Tools submenu also opens Log Directory Analysis, Topics and Consumer Groups. Right-clicking the sidebar scrollbar opens shortcuts for top/bottom, reveal active tab, current connection (cluster overview and log directory analysis open, focus and locate their sidebar row; Topics and consumer groups reveal their sidebar sections), and expand/collapse all. Batch governance and settings are workspace pages rather than modal dialogs and are mutually exclusive.</li>
+<li><strong>Workspace</strong>: press Cmd+K on macOS or Ctrl+K on Windows/Linux to open the command palette for quick search across connections, Topics, consumer groups, open tabs and global actions. A 4px environment guard line sits at the top of the workspace (red for production, amber for staging, accent for development, transparent when unset). Below it is the tab bar: cluster overview, Topic, consumer groups, ksqlDB, ACL permissions, batch governance and settings. Overview, consumer groups, ksqlDB and ACL deduplicate per connection and tab kind; Topic detail tabs are multi-tab per connection (default 5, configurable 1–10 in Settings, evicting the least recently used tab past the cap). The tab strip has no horizontal scrollbar: tabs cap at 220 and shrink when more open, closed manually by the user; clicking a tab switches to its connection and expands, scrolls and highlights the matching Topic, consumer-group or cluster-overview row in the sidebar; hovering a top tab shows its type/title plus the owning connection, environment, address, client.id, connection status and connection ID. Clicking a sidebar Topics / consumer groups header opens the full searchable list for that connection on the right (singleton per connection), and clicking a list row jumps to the matching Topic / consumer-group detail and locates its sidebar row. The expanded Cluster group exposes both Cluster Overview and Log Directory Analysis entries; the connection context menu&#x27;s Cluster Tools submenu also opens Log Directory Analysis, Topics and Consumer Groups. Right-clicking the sidebar scrollbar (or clicking the visible footer <code>...</code> button) opens shortcuts for top/bottom, reveal active tab, current connection (cluster overview and log directory analysis open, focus and locate their sidebar row; Topics and consumer groups reveal their sidebar sections), and expand/collapse all. Batch governance and settings are workspace pages rather than modal dialogs and are mutually exclusive.</li>
 <li><strong>Content-driven heights and concise copy</strong>: overview cards, partition watermarks, consumer-group tables and skew diagnostics size to their content. Empty and single-row states collapse to a compact floor; long lists cap (overview 8 rows, detail 12 rows, or 5 / 7 when the window is narrower than 1180px) and scroll inside the table. Copy keeps action + state + number; explanations live in tooltips.</li>
 <li><strong>Bottom status bar</strong>: pinned to the bottom across tabs and pages, above dialogs. The left side shows the active connection status dot, name, environment badge and read-only state; the middle-right shows process RSS / CPU with a one-click Release memory action; the right pins All tabs, Notifications, Settings and Lock.</li>
 </ul>
@@ -143,7 +143,7 @@
 <tr><td>Kafka cluster version</td><td><code>0.10.0</code> to <code>0.10.2</code>, <code>0.11</code>, <code>1.0</code>, <code>1.1</code>, <code>2.0</code> to <code>2.8</code>, <code>3.0</code> to <code>3.7</code> (default <code>3.7</code>), enforced through <code>kgo.MaxVersions</code></td></tr>
 <tr><td>Environment</td><td><code>dev</code> / <code>test</code> / <code>staging</code> / <code>prod</code> (default <code>dev</code>); shown as a badge on the sidebar row, tabs and workspace context</td></tr>
 <tr><td>Top guard border</td><td>Follow environment default / red / orange / yellow / green / blue / purple / gray; rendered as a 4px line at the workspace top (production red, staging amber, development accent); the sidebar status dot stays green once connected, while production warnings remain on the guard border and environment badge</td></tr>
-<tr><td>Write access</td><td>&quot;Read-only mode (block every write action)&quot; is off by default; writable connections show a red Writable pill in the sidebar while read-only connections show Read-only. When on, it disables and blocks deleting Topics, editing configs, adding partitions, deleting records, sending messages, modifying or deleting consumer groups and editing ACLs</td></tr>
+<tr><td>Write access</td><td>&quot;Read-only mode (block every write action)&quot; is off by default; writable connections show a neutral Writable pill in the sidebar while read-only connections show Read-only. When on, it disables and blocks deleting Topics, editing configs, adding partitions, deleting records, sending messages, modifying or deleting consumer groups and editing ACLs</td></tr>
 <tr><td>Folder (optional)</td><td>Empty by default (top level); type a new folder name (supports <code>parent/child</code> paths) or pick one from existing folders; missing folders are created on save</td></tr>
 </tbody></table></div>
 <p>ExtraProperties has its own toggle allowing an enabled <code>client.id</code> entry to override the explicit ClientID (off by default).</p>
@@ -352,7 +352,7 @@
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">User guide Markdown</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.1.9.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.0.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </article>
     </div>
@@ -368,7 +368,7 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo.</p>
           <div class="footer-badges">
-            <span>v0.1.9</span>
+            <span>v0.2.0</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

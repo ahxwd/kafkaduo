@@ -41,7 +41,7 @@ const (
 
 	// Control metrics shared across the sidebar, toolbars and cards.
 	rowHeight     float32 = 28 // buttons, card header rows, top-level list rows
-	treeRowHeight float32 = 22 // nested sidebar tree rows (dense lists)
+	treeRowHeight float32 = 24 // nested sidebar tree rows (dense lists)
 	iconSm        float32 = 12
 	iconMd        float32 = 14
 	iconLg        float32 = 16
@@ -52,8 +52,8 @@ const (
 // through fs with one of these tokens; a regression test rejects raw numeric
 // sizes outside this file so views cannot drift into ad-hoc sizes again.
 const (
-	fontCaption float32 = 11 // hints, labels, badges, table headers
-	fontBody    float32 = 12 // body copy, table cells, controls
+	fontCaption float32 = 12 // hints, labels, badges, table headers
+	fontBody    float32 = 13 // body copy, table cells, controls
 	fontSection float32 = 13 // card and section titles
 	fontTitle   float32 = 16 // page / dialog titles, KPI values
 	fontHero    float32 = 22 // empty-state brand, lock screen
@@ -92,6 +92,9 @@ var (
 	clickRow           s.Attr
 	smallBtn           s.Attr
 	secondaryBtn       s.Attr
+	chipBtn            s.Attr
+	chipBtnActive      s.Attr
+	chipDangerBtn      s.Attr
 	iconBtn            s.Attr
 	sidebarIconBtn     s.Attr
 	chevronBtn         s.Attr
@@ -145,7 +148,7 @@ func rebuildStyles() {
 	// (拉取控制 / 过滤与导出) align their controls on the same vertical line.
 	toolbarGroupLabel = s.Of(
 		s.FontSize(fs(fontCaption)), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
-		s.LetterSpacing(0.3), s.Width(76), s.NoShrink(true),
+		s.LetterSpacing(0.3), s.Width(90), s.NoShrink(true), s.NoWrap(true),
 	)
 
 	// The top context bar and tab strip are deliberately slim: chrome stays
@@ -217,9 +220,9 @@ func rebuildStyles() {
 	// overlay, so the selected row stays in the same tonal family as the
 	// sidebar chrome.
 	rowSelected = s.Of(
-		s.Background(s.Palette.SurfacePressed),
-		s.BorderColor(s.Palette.BorderStrong.Alpha(0.55)),
-		s.Hover(s.Background(s.Palette.SurfacePressed)),
+		s.Background(s.Palette.Accent.Alpha(0.09)),
+		s.BorderColor(s.Palette.Accent.Alpha(0.45)),
+		s.Hover(s.Background(s.Palette.Accent.Alpha(0.13))),
 	)
 
 	// sidebarRowSelected marks Ctrl/Shift-selected connection rows so a batch
@@ -240,6 +243,7 @@ func rebuildStyles() {
 	// location in the tree.
 	sidebarRowActive = s.Of(
 		s.Background(s.Palette.Accent.Alpha(0.14)),
+		s.BorderWidth(0, 0, 0, 2), s.BorderColor(s.Palette.Accent),
 		s.Hover(s.Background(s.Palette.Accent.Alpha(0.20))),
 		s.TextColor(s.Palette.Accent),
 	)
@@ -307,14 +311,40 @@ func rebuildStyles() {
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
 	)
 	ghostBtn = s.Of(
-		s.Padding(space0, space2), s.FontSize(fs(fontCaption)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(22),
-		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Padding(space0, space2), s.FontSize(fs(fontCaption)), s.Radius(radiusSm), s.MinWidth(0), s.MinHeight(24),
+		s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent), s.TextColor(s.Palette.TextMuted),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Border), s.TextColor(s.Palette.Text)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+	// chipBtn is the explicit filter/action chip used by health filters and
+	// inline toolbars: a visible hairline border and hover/pressed surface make
+	// clickability obvious even before hovering.
+	chipBtn = s.Of(
+		s.Padding(space0, space2), s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.Radius(radiusMd), s.MinHeight(24),
+		s.NoShrink(true), s.NoWrap(true),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.TextColor(s.Palette.Text),
+		s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.BorderStrong)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.FocusVisible(s.BorderColor(s.Palette.Accent), s.Shadow(s.BoxShadow{Blur: 6, Color: s.Palette.Focus})),
+	)
+	chipBtnActive = s.Of(
+		s.Background(s.Palette.Accent.Alpha(0.14)),
+		s.BorderColor(s.Palette.Accent),
+		s.TextColor(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.Accent.Alpha(0.20)), s.BorderColor(s.Palette.Accent)),
+	)
+	chipDangerBtn = s.Of(
+		s.TextColor(s.Palette.Danger),
+		s.BorderColor(s.Palette.Danger.Alpha(0.35)),
+		s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)), s.BorderColor(s.Palette.Danger.Alpha(0.65)), s.TextColor(s.Palette.Danger)),
 	)
 	dangerBtn = s.Of(
 		s.Padding(space1, space2), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(26), s.NoShrink(true),
-		s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
-		s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)), s.TextColor(s.Palette.Danger)),
+		s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.35)), s.TextColor(s.Palette.Danger),
+		s.Hover(s.Background(s.Palette.Danger.Alpha(0.12)), s.BorderColor(s.Palette.Danger.Alpha(0.65)), s.TextColor(s.Palette.Danger)),
+		s.Pressed(s.Background(s.Palette.Danger.Alpha(0.18))),
+		s.FocusVisible(s.BorderColor(s.Palette.Danger), s.Shadow(s.BoxShadow{Blur: 6, Color: s.Palette.Focus})),
 	)
 	primaryDanger = s.Of(
 		s.Padding(space1, space3), s.FontSize(fs(fontBody)), s.Radius(radiusMd), s.MinHeight(28),
@@ -566,8 +596,24 @@ func envTone(env string) string {
 }
 
 // envBadge renders the environment tag pill of a connection.
+func compactPill(text, tone string) {
+	base := s.Of(s.Padding(0, space1), s.Radius(radiusSm), s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.NoWrap(true),
+		s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
+	switch tone {
+	case "accent":
+		base = s.Of(base, s.Background(s.Palette.Accent.Alpha(0.14)), s.TextColor(s.Palette.Accent))
+	case "success":
+		base = s.Of(base, s.Background(s.Palette.Success.Alpha(0.14)), s.TextColor(s.Palette.Success))
+	case "danger":
+		base = s.Of(base, s.Background(s.Palette.Danger.Alpha(0.14)), s.TextColor(s.Palette.Danger))
+	case "warning":
+		base = s.Of(base, s.Background(s.Palette.Warning.Alpha(0.16)), s.TextColor(s.Palette.Warning))
+	}
+	ui.Text(text).Style(base)
+}
+
 func envBadge(p kafka.ClusterProfile) {
-	pill(envLabel(p.Env), envTone(p.Env))
+	compactPill(envLabel(p.Env), envTone(p.Env))
 }
 
 // envColorLabel returns the localized label of a top-border warning color.
@@ -588,19 +634,20 @@ func envColorLabel(v string) string {
 	case "gray":
 		return tr("灰色标识")
 	default:
-		return tr("跟随环境默认")
+		return tr("环境默认")
 	}
 }
 
 // readOnlyBadge renders the read-only lock pill.
 func readOnlyBadge() {
-	pill(tr("只读"), "warning")
+	compactPill(tr("只读"), "warning")
 }
 
-// writableBadge renders the red write-access warning pill shown in the
-// sidebar for connections without read-only protection.
+// writableBadge renders the neutral write-access pill shown for connections
+// without read-only protection. Danger red stays reserved for production and
+// destructive actions instead of competing with this routine state badge.
 func writableBadge() {
-	pill(tr("可写"), "danger")
+	compactPill(tr("可写"), "")
 }
 
 // prodConfirmField renders the typed confirmation field required for

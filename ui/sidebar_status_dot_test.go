@@ -43,7 +43,7 @@ func TestConnectionDotColorMergesEnvColor(t *testing.T) {
 }
 
 // TestSidebarWritableBadge verifies every writable connection (production,
-// staging, test or dev) shows the red 可写 warning pill in the sidebar, while
+// staging, test or dev) shows the neutral 可写 pill in the sidebar, while
 // read-only connections show 只读 instead.
 func TestSidebarWritableBadge(t *testing.T) {
 	for _, env := range []string{kafka.EnvProd, kafka.EnvStaging, kafka.EnvTest, kafka.EnvDev} {

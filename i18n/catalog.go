@@ -19,6 +19,7 @@ var Catalog = map[string]string{
 	"%d 个 Table":       "%d Tables",
 	"%d 个 Topic":       "%d Topics",
 	"%d 个消费组 · 总积压 %s": "%d consumer groups · total lag %s",
+	"1 个目录 · 日志 %s":    "1 dir · log %s",
 	"%d 个目录 · 日志 %s":   "%d dirs · log %s",
 	"%d 个：%s":          "%d: %s",
 	"%d 分区":            "%d partitions",
@@ -920,7 +921,7 @@ var Catalog = map[string]string{
 	"搜索连接":                           "Search connections",
 	"搜索连接名称 / 地址 / client.id":        "Search connection name / address / client.id",
 	"匹配 %d / %d 个连接":                 "Matching %d / %d connections",
-	"%d 个连接 · %d 个在线":                "%d connections · %d online",
+	"%d 个连接 · %d 个在线":                "%d conn · %d online",
 	"全部收起":                           "Collapse all",
 	"全部展开":                           "Expand all",
 	"全部展开或收起连接":                      "Expand or collapse all connections",
@@ -1305,6 +1306,7 @@ var Catalog = map[string]string{
 	"资源名称":                      "Resource name",
 	"资源类型":                      "Resource type",
 	"跟随环境默认":                    "Follow environment default",
+	"环境默认":                      "Env default",
 	"过滤 ACL 权限":                 "Filter ACLs",
 	"过滤 Principal / Host / 资源…": "Filter Principal / Host / resource…",
 	"采样中：等待更多数据":                "Sampling…",
@@ -2175,6 +2177,7 @@ var Catalog = map[string]string{
 	"%d 个分区将变更 · 副本因子 %d · %d 个未变": "%d partitions will change · replication factor %d · %d unchanged",
 	"%d 个目录":                   "%d directories",
 	"%d 个进行中":                  "%d in progress",
+	"1 异常":                     "1 anomaly",
 	"%d 异常":                    "%d anomalies",
 	"%s 异常分区（%d）":              "%s anomalous partitions (%d)",
 	"%s：Broker %d → Broker %d": "%s: broker %d → broker %d",
@@ -2193,6 +2196,7 @@ var Catalog = map[string]string{
 	"仅显示前 %d 个目录，共 %d 个 · 点击“查看全部目录”下钻":  "Showing first %d of %d directories · click “View all directories” to drill down",
 	"健康筛选":           "Health filter",
 	"全部 Broker":      "All brokers",
+	"共 1 个异常 Topic": "1 anomalous topic",
 	"共 %d 个异常 Topic": "%d anomalous topics",
 	"写入 Broker · 将立即提交副本重分配":     "Writes to broker · submits replica reassignment immediately",
 	"分区 %d · Broker %d":          "Partition %d · Broker %d",
@@ -2422,4 +2426,48 @@ func init() {
 	Catalog["暂无健康数据"] = "No health data"
 	Catalog["集群工具"] = "Cluster tools"
 	Catalog["打开该连接的日志目录分析"] = "Open log directory analysis for this connection"
+	Catalog["新连接"] = "New connection"
+	Catalog["正在测试连接…"] = "Testing connection…"
+	Catalog["连通性测试失败："] = "Connectivity test failed: "
+	Catalog["连通性测试：%d/%d 个地址可达"] = "Connectivity test: %d/%d addresses reachable"
+	Catalog["仅 TCP 端口连通性测试，不校验 SASL、TLS 或 Kafka 协议握手；密码单独保存到 0600 权限的凭据文件。"] = "TCP port probe only; SASL, TLS and Kafka protocol handshakes are not checked. Credentials are stored separately in a 0600 credentials file."
+	Catalog["保存后配置写入本地；密码单独存入凭据文件"] = "Saved locally; credentials are stored in the separate credentials file"
+	Catalog["写权限"] = "Write access"
+
+	Catalog["命令面板"] = "Command palette"
+	Catalog["命令面板搜索"] = "Command palette search"
+	Catalog["关闭命令面板"] = "Close command palette"
+	Catalog["搜索连接 / Topic / 消费组 / 标签 / 操作…"] = "Search connections / Topics / consumer groups / tabs / actions…"
+	Catalog["没有匹配的结果"] = "No matching results"
+	Catalog["操作"] = "Action"
+	Catalog["执行 %s"] = "Run %s"
+	Catalog["外观、语言、监控与更新"] = "Appearance, language, monitoring and updates"
+	Catalog["属性、重命名、连通性与模板"] = "Properties, rename, connectivity and templates"
+	Catalog["创建 Kafka 连接配置"] = "Create a Kafka connection"
+	Catalog["折叠或展开左侧连接树"] = "Collapse or expand the sidebar tree"
+	Catalog["↑↓ 选择 · Enter 执行 · Esc 关闭"] = "Up/Down to select · Enter to run · Esc to close"
+	Catalog["按连接 / 环境 / 类型 / 名称搜索并一键切换；%s+K 打开命令面板"] = "Search and switch open tabs by connection / environment / type / name; press %s+K for the command palette"
+
+	Catalog["跟随系统：按系统外观自动在浅色 / 深色主题间切换"] = "Follows the system appearance and switches between light and dark themes automatically"
+	Catalog["系统切换浅色 / 深色外观时，应用标题栏、菜单与界面配色同步切换。"] = "When the system switches between light and dark appearance, the title bar, menus and interface palette follow automatically."
+
+	Catalog["刷新数据"] = "Refresh data"
+	Catalog["刷新健康 / Brokers / Topics 或重新连接当前集群"] = "Refresh health / Brokers / Topics or reconnect this cluster"
+	Catalog["采集于 %s"] = "Collected at %s"
+	Catalog["健康、Brokers 与 Topics 最近一次采集时间"] = "Last collection time for health, Brokers and Topics"
+	Catalog["关闭连接配置"] = "Close connection dialog"
+	Catalog["关闭（不保存）"] = "Close without saving"
+	Catalog["打开侧边栏快捷菜单"] = "Open sidebar shortcut menu"
+	Catalog["侧边栏快捷操作：回到顶部 / 底部、定位当前标签、当前连接与全部展开 / 收起"] = "Sidebar shortcuts: scroll top/bottom, reveal active tab, current connection and expand/collapse all"
+
+	Catalog["切换侧边栏"] = "Toggle sidebar"
+
+	Catalog["1 个目录 · %s"] = "1 dir · %s"
+	Catalog["%d 个目录 · %s"] = "%d dirs · %s"
+
+	Catalog["ZooKeeper 超时（毫秒）"] = "ZooKeeper timeout (ms)"
+
+	Catalog["1 个目录"] = "1 dir"
+	Catalog["%d 个目录"] = "%d dirs"
+
 }

@@ -241,10 +241,13 @@ func ReassignView(st *state.AppState, tab state.WorkspaceTab) {
 											base = s.Of(base, s.Background(s.Palette.Success.Alpha(0.14)), s.BorderColor(s.Palette.Success.Alpha(0.5)), s.TextColor(s.Palette.Success))
 										case inTarget && isLeader:
 											text = "Leader"
-											base = s.Of(base, s.Background(s.Palette.Accent.Alpha(0.18)), s.BorderColor(s.Palette.Accent.Alpha(0.55)), s.TextColor(s.Palette.Accent))
+											// Filled accent marks the leader; replicas below stay
+											// outlined so the two roles differ by shape/weight,
+											// not only by fill tint.
+											base = s.Of(base, s.Background(s.Palette.Accent), s.BorderColor(s.Palette.AccentPressed), s.TextColor(s.Palette.AccentText), s.FontWeight(s.Semibold))
 										case inTarget:
 											text = tr("副本")
-											base = s.Of(base, s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderColor(s.Palette.Accent.Alpha(0.30)), s.TextColor(s.Palette.Accent))
+											base = s.Of(base, s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Accent.Alpha(0.65)), s.TextColor(s.Palette.Accent))
 										}
 										tip := fmt.Sprintf(tr("分区 %d · Broker %d：点击切换目标副本"), part, broker)
 										if active {

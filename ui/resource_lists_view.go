@@ -153,7 +153,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 					return
 				}
 				pill(topicAnomalyKindLabel(filter), "warning")
-				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(ghostBtn).OnClick(func() {
+				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(chipBtn).OnClick(func() {
 					healthFilter.Set("")
 				})
 			})

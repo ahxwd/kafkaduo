@@ -339,6 +339,39 @@ func Sidebar(st *state.AppState) {
 			})
 		})
 
+		// Shared builder for the scrollbar context menu and the visible footer
+		// "⋯" button, so the hidden right-click shortcut stays discoverable.
+		sidebarShortcutMenu := func(m *ui.Menu) {
+			activeTab, hasTab := st.TabByID(st.ActiveTabID.Peek())
+			hasTargetTab := hasTab && activeTab.ProfileID != ""
+			p, hasProfile := st.ActiveProfile()
+			connected := hasProfile && st.ConnStateOf(p.ID).Status == state.StatusConnected
+			hasProfiles := len(st.Profiles.Peek()) > 0
+			m.Item(tr("回到顶部")).OnClick(func() { treeScrollEl.ScrollTo(0, 0) })
+			m.Item(tr("回到底部")).OnClick(func() { treeScrollEl.ScrollTo(0, math.MaxFloat32) })
+			m.Item(tr("定位当前标签")).Disabled(!hasTargetTab).OnClick(func() { locateSidebarForTab(st, activeTab) })
+			m.Separator()
+			m.Submenu(tr("当前连接"), func(sm *ui.Menu) {
+				sm.Item(tr("集群概览")).OnClick(func() {
+					st.OpenBrokersTab(ui.Current())
+					if tab, ok := st.TabByID("brokers:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
+						locateSidebarForTab(st, tab)
+					}
+				})
+				sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
+				sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
+				sm.Item(tr("日志目录分析")).OnClick(func() {
+					st.OpenLogDirsTabFor(ui.Current(), p.ID)
+					if tab, ok := st.TabByID("logdirs:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
+						locateSidebarForTab(st, tab)
+					}
+				})
+			}).Disabled(!connected)
+			m.Separator()
+			m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
+			m.Item(tr("全部收起")).Disabled(!hasProfiles).OnClick(collapseAll)
+		}
+
 		// ---- Connections as a tree ----
 		// The tree scrolls over a blank-area backdrop: right-clicking (or a
 		// two-finger press on a macOS trackpad) the empty space opens a small
@@ -456,43 +489,13 @@ func Sidebar(st *state.AppState) {
 				}),
 			).Label(tr("侧边栏快捷菜单")).Tooltip(tr("右键打开侧边栏快捷菜单")).
 				OnHover(func(in bool) { scrollbarHover.Set(in) }).
-				ContextMenu(func(m *ui.Menu) {
-					activeTab, hasTab := st.TabByID(st.ActiveTabID.Peek())
-					hasTargetTab := hasTab && activeTab.ProfileID != ""
-					p, hasProfile := st.ActiveProfile()
-					connected := hasProfile && st.ConnStateOf(p.ID).Status == state.StatusConnected
-					hasProfiles := len(st.Profiles.Peek()) > 0
-					m.Item(tr("回到顶部")).OnClick(func() { treeScrollEl.ScrollTo(0, 0) })
-					m.Item(tr("回到底部")).OnClick(func() { treeScrollEl.ScrollTo(0, math.MaxFloat32) })
-					m.Separator()
-					m.Item(tr("定位当前标签")).Disabled(!hasTargetTab).OnClick(func() { locateSidebarForTab(st, activeTab) })
-					m.Separator()
-					m.Submenu(tr("当前连接"), func(sm *ui.Menu) {
-						sm.Item(tr("集群概览")).OnClick(func() {
-							st.OpenBrokersTab(ui.Current())
-							if tab, ok := st.TabByID("brokers:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
-								locateSidebarForTab(st, tab)
-							}
-						})
-						sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
-						sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
-						sm.Item(tr("日志目录分析")).OnClick(func() {
-							st.OpenLogDirsTabFor(ui.Current(), p.ID)
-							if tab, ok := st.TabByID("logdirs:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
-								locateSidebarForTab(st, tab)
-							}
-						})
-					}).Disabled(!connected)
-					m.Separator()
-					m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
-					m.Item(tr("全部收起")).Disabled(!hasProfiles).OnClick(collapseAll)
-				})
+				ContextMenu(sidebarShortcutMenu)
 		})
 
 		// Inline folder creation lives at the bottom of the sidebar (not in
 		// a modal dialog) and disappears together with the sidebar when it
 		// is collapsed.
-		sidebarFolderCreator(st, folderEditor, newFolderName, newFolderErr)
+		sidebarFolderCreator(st, folderEditor, newFolderName, newFolderErr, sidebarShortcutMenu)
 
 		// Blank-area create menu drawn above the sidebar at the right-click
 		// point.
@@ -1176,12 +1179,13 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							logDirsEntry := metaAnchors.register(logDirsAnchorKey, logDirsRow)
 							ui.OnCleanup(func() { metaAnchors.unregister(logDirsAnchorKey, logDirsEntry) })
 							logDirsRow.Children(func() {
-								ui.Text(tr("日志目录分析")).Style(small)
+								ui.Text(tr("日志目录分析")).Style(small, s.SingleLine(true))
 								ui.Spacer()
 								ui.Dynamic(func() {
 									snap := rt.LogDirs.Snapshot.Get()
 									if snap != nil {
-										ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(snap.Dirs), formatBytes(snap.Disk.LogBytes))).Style(tiny, muted, s.SingleLine(true))
+										ui.Text(dirCountCompact(len(snap.Dirs))).Style(tiny, muted, s.SingleLine(true), s.NoShrink(true)).
+											Tooltip(dirSummaryText(len(snap.Dirs), snap.Disk.LogBytes))
 										return
 									}
 									if rt.LogDirs.Loading.Get() {
@@ -1230,12 +1234,11 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 					})
 					ui.Show(func() bool { return !sectionCollapsed("acl") }, func() {
 						sectionBody(func() {
-							ui.Row().Style(clickRow).OnClick(func() {
+							ui.Row().Style(clickRow).Tooltip(tr("权限矩阵与一键读写授权")).OnClick(func() {
 								st.OpenACLTabFor(ui.Current(), p.ID)
 							}).Children(func() {
 								ui.Icon(iconShield).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-								ui.Text(tr("ACL 权限")).Style(small)
-								ui.Text(tr("权限矩阵与一键读写授权")).Style(tiny, muted, s.SingleLine(true))
+								ui.Text(tr("ACL 权限")).Style(small, s.SingleLine(true))
 							})
 						})
 					})
@@ -1273,7 +1276,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 							}
 							ui.Box().Tooltip(fmt.Sprintf(tr("异常 Topic %d 个 · Offline %d · 副本不足 %d · Leader 倾斜 %d"),
 								n, h.OfflinePartitions, h.UnderReplicated, h.LeaderSkew)).Children(func() {
-								pill(fmt.Sprintf(tr("%d 异常"), n), tone)
+								pill(anomalyCountText(n), tone)
 							})
 						})
 						ui.Show(func() bool { return strings.TrimSpace(rt.TopicHealthFilter.Get()) != "" }, func() {
@@ -1387,7 +1390,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 													return
 												}
 												ui.Box().Tooltip(topicHealthTooltip(th)).Children(func() {
-													pill(fmt.Sprintf(tr("%d 异常"), th.AnomalyCount()), topicHealthTone(th))
+													pill(anomalyCountText(th.AnomalyCount()), topicHealthTone(th))
 												})
 											})
 											if t.Internal {
@@ -1629,7 +1632,10 @@ func letterStrip(letters *ui.Memo[[]string], target func(string) (ui.Element, bo
 			letter := l
 			ui.Button(letter).Tooltip(tr("跳转到 ") + letter).Style(letterStripBtn).OnClick(func() {
 				if el, ok := target(letter); ok {
-					el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+					// Scroll minimally so the first matching row enters the
+					// viewport while the letter strip itself stays reachable
+					// for the next jump.
+					el.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 			})
 		})
@@ -2105,21 +2111,27 @@ func sidebarMenuItem(label string, disabled bool, fn func()) {
 // sidebarFolderCreator renders the sidebar's bottom folder-creation area: a
 // compact "＋ 新建文件夹" action that expands into an inline name field with
 // validation right at the bottom of the sidebar, without a modal dialog.
-func sidebarFolderCreator(st *state.AppState, editor *ui.Signal[*folderEdit], name, errSig *ui.Signal[string]) {
+func sidebarFolderCreator(st *state.AppState, editor *ui.Signal[*folderEdit], name, errSig *ui.Signal[string], shortcutMenu func(*ui.Menu)) {
 	c := ui.Current()
 	ui.Column().Style(
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 		s.Padding(space1, space2, space1, space2), s.Gap(space1), s.NoShrink(true),
 	).Children(func() {
 		ui.Show(func() bool { return editor.Get() == nil }, func() {
-			ui.Button(tr("＋ 新建文件夹")).Label(tr("侧栏底部新建文件夹")).
-				Tooltip(tr("在侧栏底部内联创建文件夹，不弹出对话框；最多支持 3 层嵌套")).
-				Style(s.Of(ghostBtn, s.Width(s.Fill), s.Justify(s.Start), s.Gap(space1), s.Padding(space1, space2), s.MinHeight(26))).
-				OnClick(func() {
-					errSig.Set("")
-					name.Set("")
-					editor.Set(&folderEdit{})
-				})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space1)).Children(func() {
+				ui.Button(tr("＋ 新建文件夹")).Label(tr("侧栏底部新建文件夹")).
+					Tooltip(tr("在侧栏底部内联创建文件夹，不弹出对话框；最多支持 3 层嵌套")).
+					Style(s.Of(ghostBtn, s.Grow(1), s.Justify(s.Start), s.Gap(space1), s.Padding(space1, space2), s.MinHeight(26))).
+					OnClick(func() {
+						errSig.Set("")
+						name.Set("")
+						editor.Set(&folderEdit{})
+					})
+				if shortcutMenu != nil {
+					ui.Button("⋯").Label(tr("打开侧边栏快捷菜单")).Tooltip(tr("侧边栏快捷操作：回到顶部 / 底部、定位当前标签、当前连接与全部展开 / 收起")).
+						Style(sidebarIconBtn).PopoverMenuButton(shortcutMenu)
+				}
+			})
 		})
 		ui.Show(func() bool { return editor.Get() != nil }, func() {
 			ui.Dynamic(func() {

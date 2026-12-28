@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-kafkatool/kafka"
@@ -26,10 +27,82 @@ import (
 // LogDirs and reassignment views) in English and Chinese at 1440x900 against
 // deterministic in-memory state (no network), writing them to
 // docs/screenshots/<lang>/ and website/public/assets/img/screenshots/<lang>/.
+// registerScreenshotCJKFont registers a CJK-capable font with MyGo's headless
+// text engine under the first "sans" candidate family for the host platform.
+// The tester renderer does not inherit desktop font fallback, so without this
+// the Chinese documentation screenshots lose every CJK glyph.
+func registerScreenshotCJKFont(t *testing.T) bool {
+	t.Helper()
+	cands := fontFamilyCandidates("sans")
+	if len(cands) == 0 {
+		return false
+	}
+	family := cands[0]
+	paths := []string{
+		"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+		"/Library/Fonts/Arial Unicode.ttf",
+		"/System/Library/Fonts/Hiragino Sans GB.ttc",
+		"/System/Library/Fonts/PingFang.ttc",
+		"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+		"/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+		"/usr/share/fonts/truetype/noto/NotoSansSC-Regular.ttf",
+		"/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+		"/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+		`C:\Windows\Fonts\msyh.ttc`,
+		`C:\Windows\Fonts\msyh.ttf`,
+		`C:\Windows\Fonts\simhei.ttf`,
+		`C:\Windows\Fonts\arialuni.ttf`,
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		if err := ui.RegisterFont(data, family); err == nil {
+			return true
+		}
+	}
+	t.Log("no CJK font found for headless screenshots; Chinese glyphs may be missing")
+	return false
+}
+
+// TestScreenshotFontRendersCJK guards the documentation screenshot pipeline:
+// when a CJK font is available it must be drawn, not silently dropped.
+func TestScreenshotFontRendersCJK(t *testing.T) {
+	if !registerScreenshotCJKFont(t) {
+		t.Skip("no CJK font available on this host")
+	}
+	tt := ui.NewTester(func() {
+		ui.Text("中文渲染验证").Style(s.Font(fontFamilyCandidates("sans")[0]), s.FontSize(20))
+	}, 220, 60)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	r, ok := tt.Find("中文渲染验证")
+	if !ok || r.W < 40 || r.H < 10 {
+		t.Fatalf("CJK text box = %+v ok=%v, want visible glyphs", r, ok)
+	}
+	// Verify the glyphs actually paint dark pixels inside the text box.
+	img := tt.Image()
+	dark := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if x >= 0 && y >= 0 && x < img.Rect.Dx() && y < img.Rect.Dy() {
+				if img.RGBAAt(x, y).R < 128 && img.RGBAAt(x, y).G < 128 && img.RGBAAt(x, y).B < 128 {
+					dark++
+				}
+			}
+		}
+	}
+	if dark < 20 {
+		t.Fatalf("CJK test text painted only %d dark pixels; font fallback is not working", dark)
+	}
+}
+
 func TestGenerateScreenshots(t *testing.T) {
 	if os.Getenv("KAFKADUO_SCREENSHOTS") == "" {
 		t.Skip("set KAFKADUO_SCREENSHOTS=1 to regenerate documentation screenshots")
 	}
+	registerScreenshotCJKFont(t)
 	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatal(err)
@@ -125,8 +198,11 @@ func screenshotState(t *testing.T, lang, shot string) *state.AppState {
 	st := newTestState(t, p1, p2)
 	prefs := st.Prefs.Peek()
 	prefs.Language = lang
+	// Use the sans candidate family so the registered CJK font picked by the
+	// headless screenshot renderer is applied to every text element.
+	prefs.FontFamily = "sans"
 	prefs.Theme = themeGitHubLightFlat
-	prefs.SidebarWidth = 290
+	prefs.SidebarWidth = 312
 	prefs.ConnectionFolders = []string{"Production", "Staging"}
 	st.Prefs.Set(prefs)
 	p1.Folder = "Production"
@@ -351,6 +427,7 @@ func screenshotAnomalyHealth(lang string) *kafka.ClusterHealth {
 	h.Partitions = 18
 	h.LeaderPartitions = 17
 	h.OfflinePartitions = 1
+	h.OfflineReplicas = 1
 	h.UnderReplicated = 3
 	h.LeaderSkew = 2
 	h.Score = 78

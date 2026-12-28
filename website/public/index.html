@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.1.9">
-  <script src="/assets/js/theme.js?v=0.1.9"></script>
-  <script src="/assets/js/main.js?v=0.1.9" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.2.0">
+  <script src="/assets/js/theme.js?v=0.2.0"></script>
+  <script src="/assets/js/main.js?v=0.2.0" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.1.9",
-    "datePublished": "2026-12-27",
-    "dateModified": "2026-12-27",
+    "softwareVersion": "0.2.0",
+    "datePublished": "2026-12-29",
+    "dateModified": "2026-12-29",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
@@ -146,9 +146,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.1.9 released</span>
+            <span class="pill-strong">v0.2.0 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Message exports · Topic &amp; group XLSX · INT32 partitions</span>
+            <span class="pill-extra">Command palette · Health navigation · Platform-named assets</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Download KafkaDuo</h2>
-          <p class="download-lead">v0.1.9 brings multi-select message export from the right-click menu (Save selected messages as TXT or JSON, or save a single Key / Value), checkbox-driven XLSX export for selected or all Topics and consumer groups, and Kafka protocol-aligned INT32 partition parsing. Topic workbooks include partitions, replicas, retention, sync replication or flush, timestamp type, max batch bytes and description; consumer-group workbooks include state, members, Topics, lag, protocol details, coordinator and errors. Every platform ships an installer, a portable no-install package and a self-contained executable with the UI assets embedded and no separate <code>kafkaduo.icon</code> / <code>icon.png</code> resource files.</p>
+          <p class="download-lead">v0.2.0 brings clickable cluster-health navigation and LogDirs entry points, a Cmd/Ctrl+K command palette, message multi-select TXT/JSON/Key-Value export, Topic and consumer-group XLSX export, INT32-aligned partition parsing, and a broad design-system polish pass: clearer tables and badges, neutral writable badges, WCAG theme contrast checks, refreshed CJK screenshots and platform-specific shortcut hints. Every platform ships an unambiguous <code>kafkaduo-&lt;version&gt;-&lt;platform&gt;-&lt;arch&gt;</code> installer, portable package and standalone executable with UI assets embedded.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -551,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.1.9</span>
+            <span>Current version v0.2.0</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -576,17 +576,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.1.9</span>
-            <span class="release-date">2026-12-27</span>
+            <span class="release-ver">v0.2.0</span>
+            <span class="release-date">2026-12-29</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Message multi-select and context export</strong>: the message table supports single click, Shift-click range selection, Ctrl/Cmd-click toggling and Ctrl/Cmd+A select-all. Right-click opens <strong>Save selected messages</strong> (TXT or lossless JSON) and <strong>Save single message</strong> (Key or Value); hidden/stale selection keys are ignored, live-tail buffers are snapshotted and files are written privately with <code>0600</code> permissions.</li>
-            <li><strong>Topic list XLSX export</strong>: check Topics in the all-Topics list and use <strong>Export &gt; Export selected data to XLSX</strong> or <strong>Export all data to XLSX</strong>. Workbooks include Topic name, partition count, replica count, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (from ksqlDB metadata when configured), fetched through batched <code>DescribeConfigs</code> requests.</li>
-            <li><strong>Consumer-group list XLSX export</strong>: the all-consumer-groups list provides the same checkboxes, live selected count and Export menu, producing workbooks with group ID, state, members, Topic count, total lag, protocol type, protocol, group type, coordinator and error columns.</li>
-            <li><strong>Dependency-free XLSX writer</strong>: both exports use a standard-library OOXML workbook writer with frozen headers, auto-filter, column widths and XML 1.0 sanitization (control characters removed, emoji preserved). Selection state is isolated per connection runtime and cleared on disconnect/reset.</li>
-            <li><strong>Kafka INT32 partition parsing</strong>: partition inputs are parsed directly as signed 32-bit <code>INT32</code> (<code>0..2147483647</code>), matching the Kafka protocol field and rejecting negative, overflow and oversized values without wrap-around.</li>
-            <li><strong>Quality gates &amp; docs</strong>: 258 test cases executed (P0 93 / P1 140 / P2 25); <code>./scripts/qa-gate.sh</code> passed (build, vet, mygo vet, tests, race, licenses); cross-platform builds and Linux packaging verified; bilingual guides, test cases/report, standalone documentation pages, JSON-LD, CSP hashes and sitemap updated for v0.1.9.</li>
+            <li><strong>Clickable health navigation and LogDirs entry points</strong>: Brokers, Topics, partitions, under-replicated and offline health tiles scroll or open the connection's all-Topics list with the shared health filter applied; disk usage opens Log Directory Analysis; the sidebar Cluster group, Cluster Tools submenu, footer shortcut button and scrollbar menu expose LogDirs consistently; health filters fail closed and clear with evicted snapshots.</li>
+            <li><strong>Command palette and platform shortcuts</strong>: Cmd/Ctrl+K opens a keyboard-navigable palette over actions, connections, open tabs, Topics and consumer groups; copy feedback and multi-select tooltips show the host modifier (Cmd on macOS, Ctrl on Windows/Linux) and modifier-click behavior follows the platform primary modifier.</li>
+            <li><strong>Message and resource exports</strong>: multi-select messages and right-click Save selected messages as TXT/JSON or Save single message Key/Value; checkbox-driven XLSX export for selected or all Topics and consumer groups with a dependency-free OOXML writer; Kafka INT32 signed partition parsing rejects negative/overflow input without wrap-around.</li>
+            <li><strong>Design polish and accessibility</strong>: table column priorities and aligned headers fixes across Brokers, LogDirs, Topic partitions and governance; clearer interactive chips, hover/pressed/focus states and selection accents; compact neutral writable badges and a 312px default sidebar; theme swatches, check badges, contrast audit across all palettes; CJK screenshot font rendering verified with regenerated Chinese/English screenshots; plural-aware copy, a single Refresh menu with last-collected time and a streamlined connection dialog.</li>
+            <li><strong>Release reliability</strong>: every artifact is named with its platform and architecture (<code>kafkaduo-&lt;version&gt;-macos|windows|linux-&lt;arch&gt;...</code>) and the in-app updater accepts both new and legacy names; the real kfake 2/20/200-cluster mutation isolation matrix remains intact; 268 automated test cases pass with vet and MyGo vet clean.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -672,7 +671,7 @@
           </a>
           <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
           <div class="footer-badges">
-            <span>v0.1.9</span>
+            <span>v0.2.0</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

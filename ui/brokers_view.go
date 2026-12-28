@@ -46,11 +46,23 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 				}
 				pill(fmt.Sprintf("%s %d", h.StatusLabel, h.Score), clusterHealthTone(h.Status))
 			})
+			ui.Dynamic(func() {
+				h := st.Health.Get()
+				if h == nil || h.CheckedAt.IsZero() {
+					return
+				}
+				ui.Text(fmt.Sprintf(tr("采集于 %s"), h.CheckedAt.Local().Format("15:04:05"))).Style(hintStyle, s.NoWrap(true)).
+					Tooltip(tr("健康、Brokers 与 Topics 最近一次采集时间"))
+			})
 			ui.Spacer()
-			ui.Button(tr("刷新健康")).Style(secondaryBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
-			ui.Button(tr("刷新 Brokers")).Style(secondaryBtn).OnClick(func() { st.RefreshBrokers(ui.Current()) })
-			ui.Button(tr("刷新 Topics")).Style(secondaryBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
-			ui.Button(tr("重新连接")).Style(secondaryBtn).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
+			ui.Button(tr("刷新")).Label(tr("刷新数据")).Tooltip(tr("刷新健康 / Brokers / Topics 或重新连接当前集群")).Style(secondaryBtn).
+				PopoverMenuButton(func(m *ui.Menu) {
+					m.Item(tr("刷新健康")).OnClick(func() { st.RefreshHealth(ui.Current()) })
+					m.Item(tr("刷新 Brokers")).OnClick(func() { st.RefreshBrokers(ui.Current()) })
+					m.Item(tr("刷新 Topics")).OnClick(func() { st.RefreshTopics(ui.Current()) })
+					m.Separator()
+					m.Item(tr("重新连接")).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
+				})
 		})
 
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Padding(space4), s.Gap(space3)).Children(func() {
@@ -152,7 +164,6 @@ func healthCard(st *state.AppState, profileID string, focusBrokers func()) {
 					openSettingsPage(st)
 				})
 			})
-			ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
 		})
 		errorBanner(func() string { return st.HealthError.Get() })
 		ui.Dynamic(func() {
@@ -365,9 +376,9 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 			for _, kind := range []string{kafka.TopicAnomalyOffline, kafka.TopicAnomalyUnderReplicated, kafka.TopicAnomalyLeaderSkew} {
 				n := h.AnomalyCount(kind)
 				label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), n)
-				btnStyle := ghostBtn
+				btnStyle := chipBtn
 				if cur == kind {
-					btnStyle = secondaryBtn
+					btnStyle = chipBtnActive
 				}
 				k := kind
 				ui.Button(label).Label(label).Style(btnStyle).Tooltip(tr("点击按该异常筛选下方 Topics（再次点击清除）")).OnClick(func() {
@@ -379,7 +390,7 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 				})
 			}
 			if cur != "" {
-				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(ghostBtn).OnClick(func() {
+				ui.Button(tr("清除筛选")).Label(tr("清除异常筛选")).Style(chipBtn).OnClick(func() {
 					filter.Set("")
 				})
 			}
@@ -394,13 +405,13 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 				ui.Text(tr("异常 Topic")).Style(tiny, muted, s.NoShrink(true))
 				for _, th := range shown {
 					th := th
-					ui.Button(th.Topic).Label(tr("打开该 Topic 的副本重分配：") + th.Topic).Style(ghostBtn).
+					ui.Button(th.Topic).Label(tr("打开该 Topic 的副本重分配：") + th.Topic).Style(chipBtn).
 						Tooltip(topicHealthTooltip(th) + " · " + tr("点击打开副本重分配")).OnClick(func() {
 						st.OpenReassignTabFor(ui.Current(), profileID, th.Topic)
 					})
 				}
 				if rest := len(topics) - len(shown); rest > 0 {
-					ui.Text(fmt.Sprintf(tr("共 %d 个异常 Topic"), len(topics))).Style(tiny, muted)
+					ui.Text(anomalyTopicCountText(len(topics))).Style(tiny, muted)
 				}
 			})
 		}
@@ -461,7 +472,6 @@ func resourceCardBody(st *state.AppState) {
 						ui.Text(tr("未配置指标源")).Style(small, s.FontWeight(s.Medium)).Tooltip(tr("Kafka 协议不暴露 Broker 主机的 CPU、内存与磁盘 IO。可在设置中填写 Prometheus 文本格式的指标端点，例如 JMX Exporter（http://{host}:7071/metrics）或 node_exporter（http://{host}:9100/metrics）；URL 支持 {host} 与 {broker} 占位符，按 Broker 分别抓取。"))
 						ui.Row().Style(s.Gap(space2), s.Wrap(true), s.Align(s.Center)).Children(func() {
 							ui.Button(tr("配置指标源")).Style(secondaryBtn).OnClick(func() { openSettingsPage(st) })
-							ui.Button(tr("刷新健康")).Style(ghostBtn).OnClick(func() { st.RefreshHealth(ui.Current()) })
 						})
 					})
 				})
@@ -607,46 +617,47 @@ func brokerListCard(st *state.AppState, compact bool) ui.Element {
 			ui.Dynamic(func() {
 				height := fitTableHeight(len(st.Brokers.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.MinWidth(0), s.Height(height)).Children(func() {
+					// Compact (two-column overview) keeps only the essential
+					// columns so headers and values never truncate; the full
+					// column set remains available when the card is stacked.
 					cols := []ui.TableColumn{
-						{Title: "Node ID", Width: 56, Align: s.End},
-						{Title: "Host", Width: 112},
-						{Title: "Port", Width: 52, Align: s.End},
-						{Title: "Rack", Width: 64},
-						{Title: "Controller", Width: 78},
-						{Title: tr("来源"), Width: 76},
+						{Title: "Node ID", ID: "id", Width: 78, Align: s.End},
+						{Title: "Host", ID: "host", Width: 0},
+						{Title: "Controller", ID: "controller", Width: 92},
+						{Title: tr("来源"), ID: "source", Width: 92},
 					}
 					if !compact {
 						cols = []ui.TableColumn{
-							{Title: "Node ID", Width: 70, Align: s.End},
-							{Title: "Host", Width: 150},
-							{Title: "Port", Width: 64, Align: s.End},
-							{Title: "Rack", Width: 84},
-							{Title: "Controller", Width: 86},
-							{Title: tr("来源"), Width: 92},
-							{Title: "chroot / Listener", Width: 0},
+							{Title: "Node ID", ID: "id", Width: 70, Align: s.End},
+							{Title: "Host", ID: "host", Width: 140},
+							{Title: "Port", ID: "port", Width: 60, Align: s.End},
+							{Title: "Rack", ID: "rack", Width: 72},
+							{Title: "Controller", ID: "controller", Width: 92},
+							{Title: tr("来源"), ID: "source", Width: 92},
+							{Title: "chroot / Listener", ID: "detail", Width: 0},
 						}
 					}
 					tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
-						switch col {
-						case 0:
+						switch cols[col].ID {
+						case "id":
 							ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
-						case 1:
-							ui.Text(b.Host).Style(small, s.SingleLine(true), s.MinWidth(90)).Tooltip(b.Host)
-						case 2:
+						case "host":
+							ui.Text(b.Host).Style(small, s.SingleLine(true)).Tooltip(b.Host)
+						case "port":
 							ui.Textf("%d", b.Port).Style(small, s.NoWrap(true))
-						case 3:
+						case "rack":
 							if b.Rack == "" {
 								ui.Text("-").Style(small, muted)
 							} else {
 								ui.Text(b.Rack).Style(small)
 							}
-						case 4:
+						case "controller":
 							if b.IsController {
 								pill("Controller", "accent")
 							} else {
 								ui.Text("-").Style(small, muted)
 							}
-						case 5:
+						case "source":
 							label := "Bootstrap"
 							detail := ""
 							if b.Source == "zookeeper" {
@@ -662,7 +673,7 @@ func brokerListCard(st *state.AppState, compact bool) ui.Element {
 								}
 								return label
 							})
-						case 6:
+						case "detail":
 							detail := ""
 							if b.Source == "zookeeper" {
 								detail = "chroot " + b.Chroot
@@ -696,7 +707,7 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 				if h == nil || len(h.Dirs) == 0 {
 					return
 				}
-				ui.Text(fmt.Sprintf(tr("%d 个目录 · 日志 %s"), len(h.Dirs), formatBytes(h.Disk.LogBytes))).Style(hintStyle)
+				ui.Text(dirSummaryText(len(h.Dirs), h.Disk.LogBytes)).Style(hintStyle)
 			})
 			ui.Button(tr("查看全部目录")).Label(tr("打开日志目录分析")).Tooltip(tr("下钻查看全部日志目录，支持按 Broker 过滤、路径搜索与占用排序")).Style(ghostBtn).OnClick(func() {
 				st.OpenLogDirsTabFor(ui.Current(), profileID)
@@ -748,28 +759,40 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 				}
 			})
 
-			// Log directory detail grid. The compact (two-column) layout narrows
-			// secondary columns so headers and values never clip at desktop
-			// widths; the stacked layout keeps the full comfortable spacing.
+			// Log directory detail grid. The compact (two-column) layout drops
+			// the capacity columns already shown in the per-broker bars above
+			// and keeps enough width for every header; the stacked layout keeps
+			// the full set of columns.
 			gap := space2
-			brokerW, logW, totalW, availW, usageW, partsW, stateW := float32(48), float32(90), float32(90), float32(90), float32(76), float32(48), float32(60)
+			brokerW, logW, totalW, availW, usageW, partsW, stateW := float32(48), float32(90), float32(104), float32(96), float32(72), float32(58), float32(56)
 			dirMin := float32(120)
 			if compact {
 				gap = space1
-				brokerW, logW, totalW, availW, usageW, partsW, stateW = 34, 68, 68, 68, 52, 34, 44
-				dirMin = 96
+				brokerW, logW, usageW, partsW, stateW = 40, 74, 62, 70, 56
+				dirMin = 80
+			}
+			headerCell := func(text string, width float32) {
+				if width == 0 {
+					ui.Box().Style(s.Grow(1), s.MinWidth(dirMin)).Children(func() {
+						ui.Text(text).Style(tiny, muted, s.FontWeight(s.Medium), s.NoWrap(true))
+					})
+					return
+				}
+				gridCell(text, width, true)
 			}
 			ui.Box().Style(insetBox).Children(func() {
 				ui.Column().Style(s.Gap(space1)).Children(func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(gap)).Children(func() {
-						gridCell("Broker", brokerW, true)
-						gridCell(tr("目录"), 0, true)
-						gridCell(tr("日志大小"), logW, true)
-						gridCell(tr("卷容量"), totalW, true)
-						gridCell(tr("可用"), availW, true)
-						gridCell(tr("使用率"), usageW, true)
-						gridCell(tr("分区"), partsW, true)
-						gridCell(tr("状态"), stateW, true)
+						headerCell("Broker", brokerW)
+						headerCell(tr("目录"), 0)
+						headerCell(tr("日志大小"), logW)
+						if !compact {
+							headerCell(tr("卷容量"), totalW)
+							headerCell(tr("可用"), availW)
+						}
+						headerCell(tr("使用率"), usageW)
+						headerCell(tr("分区"), partsW)
+						headerCell(tr("状态"), stateW)
 					})
 					// The overview card is a dynamic-height summary: long directory
 					// lists are capped and the full table lives in the drill-down tab.
@@ -782,8 +805,10 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 							gridCell(fmt.Sprintf("%d", d.Broker), brokerW, false)
 							ui.Text(d.Dir).Style(small, s.Grow(1), s.MinWidth(dirMin), s.SingleLine(true)).Tooltip(d.Dir)
 							gridCell(formatBytes(d.LogBytes), logW, false)
-							gridCell(optBytes(d.TotalBytes), totalW, false)
-							gridCell(optBytes(d.UsableBytes), availW, false)
+							if !compact {
+								gridCell(optBytes(d.TotalBytes), totalW, false)
+								gridCell(optBytes(d.UsableBytes), availW, false)
+							}
 							usage := "-"
 							tone := ""
 							if d.Usage >= 0 {
@@ -851,7 +876,7 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				if filter != "" {
 					ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Wrap(true)).Children(func() {
 						ui.Text(tr("暂无健康数据")).Style(hintStyle)
-						ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(ghostBtn).OnClick(func() {
+						ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(chipBtn).OnClick(func() {
 							filterSig.Set("")
 						})
 					})
@@ -867,9 +892,9 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Text(tr("健康筛选")).Style(tiny, muted, s.NoShrink(true))
 				for _, kind := range []string{kafka.TopicAnomalyOffline, kafka.TopicAnomalyUnderReplicated, kafka.TopicAnomalyLeaderSkew} {
 					label := fmt.Sprintf("%s %d", topicAnomalyKindLabel(kind), h.AnomalyCount(kind))
-					btnStyle := ghostBtn
+					btnStyle := chipBtn
 					if filter == kind {
-						btnStyle = secondaryBtn
+						btnStyle = chipBtnActive
 					}
 					k := kind
 					ui.Button(label).Label(tr("按异常筛选 Topics：") + label).Style(btnStyle).
@@ -883,7 +908,7 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				}
 				if filter != "" {
 					ui.Text(tr("已按 ")+topicAnomalyKindLabel(filter)+tr(" 过滤")).Style(tiny, muted)
-					ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(ghostBtn).OnClick(func() {
+					ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(chipBtn).OnClick(func() {
 						filterSig.Set("")
 					})
 				}
@@ -908,10 +933,10 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 					cols := []ui.TableColumn{
 						{Title: "Topic", Width: 0},
-						{Title: tr("分区"), Width: 64, Align: s.End},
+						{Title: tr("分区"), Width: 84, Align: s.End},
 						{Title: tr("消息数"), Width: 104, Align: s.End},
-						{Title: tr("类型"), Width: 72},
-						{Title: tr("健康"), Width: 92},
+						{Title: tr("类型"), Width: 84},
+						{Title: tr("健康"), Width: 96},
 					}
 					tbl := ui.Table(func() []kafka.TopicSummary { return rows }, func(t kafka.TopicSummary) string { return t.Name }, cols, func(t kafka.TopicSummary, col int) {
 						switch col {
@@ -937,7 +962,7 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 								ui.Text("-").Style(small, muted)
 								return
 							}
-							label := fmt.Sprintf(tr("%d 异常"), th.AnomalyCount())
+							label := anomalyCountText(th.AnomalyCount())
 							ui.Button(label).Label(tr("展开或收起异常分区 ") + t.Name).Style(ghostBtn).
 								Tooltip(topicHealthTooltip(th) + " · " + tr("点击展开或收起异常分区")).OnClick(func() {
 								if expandedTopic.Peek() == t.Name {
@@ -1040,7 +1065,10 @@ func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 	if onClick != nil {
 		style = append(style,
 			s.Cursor(s.CursorPointer),
-			s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.BorderStrong)),
+			s.Background(s.Palette.Surface),
+			s.Hover(s.Background(s.Palette.SurfaceHover), s.BorderColor(s.Palette.Accent.Alpha(0.55))),
+			s.Pressed(s.Background(s.Palette.SurfacePressed), s.BorderColor(s.Palette.Accent)),
+			s.FocusVisible(s.BorderColor(s.Palette.Accent), s.Shadow(s.BoxShadow{Blur: 6, Color: s.Palette.Focus})),
 		)
 	}
 	tile := ui.Column().Style(style...)
@@ -1048,13 +1076,17 @@ func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 		tile = tile.Role(ui.RoleButton).Focusable().Label(trf("查看 %s", label)).Tooltip(tooltip).OnClick(onClick)
 	}
 	tile.Children(func() {
-		ui.Text(label).Style(tiny, muted, s.NoWrap(true))
+		if onClick != nil {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space1)).Children(func() {
+				ui.Text(label).Style(tiny, muted, s.NoWrap(true), s.Grow(1))
+				ui.Text("›").Style(small, s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent), s.NoWrap(true), s.NoShrink(true))
+			})
+		} else {
+			ui.Text(label).Style(tiny, muted, s.NoWrap(true))
+		}
 		ui.Text(value).Style(pageTitle, s.TextColor(valueColor), s.NoWrap(true))
 		if sub != "" {
 			ui.Text(sub).Style(tiny, muted, s.NoWrap(true))
-		}
-		if onClick != nil {
-			ui.Text("›").Style(tiny, muted, s.NoWrap(true))
 		}
 	})
 }
@@ -1113,7 +1145,7 @@ func usageTone(ratio float64) string {
 	case ratio >= 0.8:
 		return "warning"
 	default:
-		return "accent"
+		return "success"
 	}
 }
 
