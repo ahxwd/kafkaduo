@@ -368,6 +368,9 @@ func (s *AppState) releaseIdleProfileCaches(id string) int64 {
 			rt.Health.Set(nil)
 			rt.HealthError.Set("")
 		}
+		if rt.TopicHealthFilter != nil {
+			rt.TopicHealthFilter.Set("")
+		}
 		if rt.Groups != nil {
 			rt.Groups.Loaded.Set(false)
 			rt.Groups.Groups.Set(nil)

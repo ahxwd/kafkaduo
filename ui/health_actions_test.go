@@ -116,12 +116,78 @@ func TestClusterHealthTilesNavigateAndFilterTopics(t *testing.T) {
 	// Brokers tile scrolls to the overview Brokers card without changing tabs.
 	st.SelectTab(nil, overviewTab.ID)
 	tt.Frame()
+	before, ok := tt.Find("Bootstrap")
+	if !ok {
+		t.Fatalf("Brokers table marker missing before scroll; texts=%q", tt.Texts())
+	}
 	if err := tt.Click("查看 Brokers"); err != nil {
 		t.Fatalf("click Brokers tile: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
+	after, ok := tt.Find("Bootstrap")
+	if !ok {
+		t.Fatalf("Brokers table marker missing after scroll; texts=%q", tt.Texts())
+	}
+	if after.Y >= before.Y-20 {
+		t.Fatalf("Brokers tile did not scroll to the Brokers card: marker Y %.1f -> %.1f", before.Y, after.Y)
+	}
 	if got, ok := st.TabByID(st.ActiveTabID.Peek()); !ok || got.ID != overviewTab.ID {
 		t.Fatalf("Brokers tile changed active tab to %+v ok=%v", got, ok)
+	}
+	checkClean(t, tt)
+}
+
+// TestTopicsListHealthFilterFailsClosedWithoutSnapshot verifies an active
+// health filter never leaks unfiltered Topics when the health snapshot is
+// missing, and the clearable filter chip still restores the full list.
+func TestTopicsListHealthFilterFailsClosedWithoutSnapshot(t *testing.T) {
+	st, p, _ := healthActionState(t)
+	filter := st.TopicHealthFilterFor(p.ID)
+	filter.Set(kafka.TopicAnomalyOffline)
+	st.Health.Set(nil)
+	st.OpenTopicsListFor(nil, p.ID)
+	tt := ui.NewTester(func() { Root(st) }, 1380, 900)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if !tt.HasText("共 0 个 Topic") {
+		t.Fatalf("filter without health snapshot should fail closed; texts=%q", tt.Texts())
+	}
+	if tt.HasText("healthy") || tt.HasText("payments") {
+		t.Fatalf("unfiltered Topics leaked under active health filter; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("清除异常筛选"); err != nil {
+		t.Fatalf("clear health filter chip: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if filter.Peek() != "" || !tt.HasText("共 4 个 Topic") {
+		t.Fatalf("clear did not restore all Topics: filter=%q texts=%q", filter.Peek(), tt.Texts())
+	}
+	checkClean(t, tt)
+}
+
+// TestOverviewStaleHealthFilterCanBeCleared verifies the Topics card exposes a
+// clear action when a stale health filter survives without health data instead
+// of showing an empty table with no way out.
+func TestOverviewStaleHealthFilterCanBeCleared(t *testing.T) {
+	st, p, overviewTab := healthActionState(t)
+	filter := st.TopicHealthFilterFor(p.ID)
+	filter.Set(kafka.TopicAnomalyOffline)
+	st.Health.Set(nil)
+	tt := ui.NewTester(func() { BrokersView(st, overviewTab) }, 1440, 1000)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if !tt.HasText("暂无健康数据") {
+		t.Fatalf("stale health filter hint missing; texts=%q", tt.Texts())
+	}
+	if tt.HasText("healthy") {
+		t.Fatalf("Topics card leaked unfiltered Topics under stale filter; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("清除 Topics 异常筛选"); err != nil {
+		t.Fatalf("clear stale Topics filter: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if filter.Peek() != "" || !tt.HasText("healthy") {
+		t.Fatalf("stale filter clear failed: filter=%q texts=%q", filter.Peek(), tt.Texts())
 	}
 	checkClean(t, tt)
 }
@@ -179,7 +245,9 @@ func TestSidebarLogDirsEntryLocateAndClusterTools(t *testing.T) {
 		t.Fatalf("cluster tools LogDirs opened %+v ok=%v", got, ok)
 	}
 
-	// The scrollbar shortcut menu exposes the same LogDirs entry.
+	// The scrollbar shortcut menu exposes the same LogDirs entry and locates
+	// the sidebar row just like the Cluster Overview shortcut.
+	prevLocateSeq := shellFor(st).locate.Peek().Seq
 	tt.RightClickAt(sidebarScrollbarPoint(tt, 260))
 	tt.Frame()
 	if err := tt.ChooseMenuItem("当前连接", "日志目录分析"); err != nil {
@@ -188,6 +256,9 @@ func TestSidebarLogDirsEntryLocateAndClusterTools(t *testing.T) {
 	tt.Frame()
 	if got, ok := st.TabByID(st.ActiveTabID.Peek()); !ok || got.Kind != state.TabLogDirs || got.ProfileID != p.ID {
 		t.Fatalf("scrollbar LogDirs shortcut opened %+v ok=%v", got, ok)
+	}
+	if req := shellFor(st).locate.Peek(); req.Kind != sidebarLocateLogDirs || req.ProfileID != p.ID || req.Seq <= prevLocateSeq {
+		t.Fatalf("scrollbar LogDirs locate request = %+v, want sidebarLogDirs after seq %d", req, prevLocateSeq)
 	}
 	checkClean(t, tt)
 }

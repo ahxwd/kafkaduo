@@ -1865,6 +1865,12 @@ func (s *AppState) resetHealthFor(id string) {
 	rt.Health.Set(nil)
 	rt.HealthError.Set("")
 	rt.HealthLoading.Set(false)
+	// The shared Topic health filter is only meaningful with a health
+	// snapshot; clear it together with the snapshot so views never show a
+	// filter chip while rendering unfiltered Topics.
+	if rt.TopicHealthFilter != nil {
+		rt.TopicHealthFilter.Set("")
+	}
 	if s.ActiveProfileID.Peek() == id {
 		s.Health.Set(nil)
 		s.HealthError.Set("")

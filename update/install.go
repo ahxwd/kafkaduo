@@ -644,7 +644,8 @@ func dirWritable(dir string) bool {
 }
 
 // isRawBinaryNameForGoos matches the standalone binary asset names published
-// by the release pipeline, e.g. kafkaduo-0.1.9-linux-amd64.
+// by the release pipeline, e.g. kafkaduo-0.1.9-linux-amd64 or
+// kafkaduo-0.1.9-macos-arm64 (legacy darwin names are also accepted).
 func isRawBinaryNameForGoos(name, goos string) bool {
 	return isRawBinaryAsset(name, goos, "amd64") || isRawBinaryAsset(name, goos, "arm64")
 }

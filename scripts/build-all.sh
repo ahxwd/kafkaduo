@@ -7,17 +7,18 @@
 #   ./scripts/build-all.sh                 # build every target of the host platform
 #   ./scripts/build-all.sh darwin/arm64    # build just the given target(s)
 #
-# Outputs per target under build/<goos>-<arch>/:
-#   macOS   -> kafkaduo-<version>-<arch>.dmg                 (installer)
-#              kafkaduo-<version>-<arch>-portable.zip        (portable .app)
-#              kafkaduo-<version>-darwin-<arch>             (standalone binary)
-#   Windows -> kafkaduo-setup-<version>-<arch>.exe           (installer)
+# Outputs per target under build/<goos>-<arch>/ (every deliverable carries its
+# platform and architecture so assets in one release are unambiguous):
+#   macOS   -> kafkaduo-<version>-macos-<arch>.dmg            (installer)
+#              kafkaduo-<version>-macos-<arch>-portable.zip   (portable .app)
+#              kafkaduo-<version>-macos-<arch>                (standalone binary)
+#   Windows -> kafkaduo-<version>-windows-<arch>-setup.exe    (installer)
 #              kafkaduo-<version>-windows-<arch>-portable.zip (portable folder)
-#              kafkaduo-<version>-windows-<arch>.exe        (standalone binary)
-#   Linux   -> kafkaduo_<version>_<arch>.deb                 (installer)
-#              kafkaduo-<version>-1.<rpm-arch>.rpm          (installer)
-#              kafkaduo-<version>-linux-<arch>.tar.gz       (portable package)
-#              kafkaduo-<version>-linux-<arch>              (standalone binary)
+#              kafkaduo-<version>-windows-<arch>.exe          (standalone binary)
+#   Linux   -> kafkaduo-<version>-linux-<arch>.deb            (installer)
+#              kafkaduo-<version>-linux-<arch>.rpm            (installer)
+#              kafkaduo-<version>-linux-<arch>-portable.tar.gz (portable package)
+#              kafkaduo-<version>-linux-<arch>                (standalone binary)
 #
 # MyGo's intermediate app bundles, install scripts, update file lists, desktop
 # entries and other staging files are discarded after packaging.
@@ -102,25 +103,22 @@ single_binary() {
   printf '%s\n' "$bin"
 }
 
-# copy_required <stage-dir> <dest-dir> <pattern>...
-# Copies every file matching each pattern; fails if any pattern matches
-# nothing so a release can never silently miss a portable or installer asset.
-copy_required() {
-  local src="$1" dest="$2"
-  shift 2
+# copy_renamed <stage-dir> <dest-dir> <pattern> <new-name>
+# Copies the single staged package matching pattern to dest/new-name. Fails
+# when the pattern matches nothing or more than one file, so a release can
+# never silently miss a package or publish a misnamed asset.
+copy_renamed() {
+  local src="$1" dest="$2" pattern="$3" name="$4"
+  local matches=() file
+  while IFS= read -r -d '' file; do
+    matches+=("$file")
+  done < <(find "$src" -maxdepth 1 -type f -name "$pattern" -print0)
+  if [ "${#matches[@]}" -ne 1 ]; then
+    echo "error: expected exactly one package matching '$pattern' in $src, found ${#matches[@]}" >&2
+    exit 1
+  fi
   mkdir -p "$dest"
-  local pattern file found
-  for pattern in "$@"; do
-    found=0
-    while IFS= read -r -d '' file; do
-      cp "$file" "$dest/"
-      found=1
-    done < <(find "$src" -maxdepth 1 -type f -name "$pattern" -print0)
-    if [ "$found" -ne 1 ]; then
-      echo "error: no package matching '$pattern' was produced in $src" >&2
-      exit 1
-    fi
-  done
+  cp "${matches[0]}" "$dest/$name"
 }
 
 # package_macos_portable <stage-dir> <zip-path>
@@ -221,17 +219,26 @@ build_target() {
   fi
   mkdir -p "$dest"
 
+  local platform_name
   case "$goos" in
     darwin)
-      copy_required "$platform_dir" "$dest" "kafkaduo-${VERSION}-${goarch}.dmg"
-      package_macos_portable "$platform_dir" "$dest/kafkaduo-${VERSION}-${goarch}-portable.zip"
+      platform_name="macos"
+      copy_renamed "$platform_dir" "$dest" "kafkaduo-${VERSION}-${goarch}.dmg" \
+        "kafkaduo-${VERSION}-macos-${goarch}.dmg"
+      package_macos_portable "$platform_dir" "$dest/kafkaduo-${VERSION}-macos-${goarch}-portable.zip"
       ;;
     windows)
-      copy_required "$platform_dir" "$dest" "*-setup-${VERSION}-${goarch}.exe"
+      platform_name="windows"
+      copy_renamed "$platform_dir" "$dest" "*-setup-${VERSION}-${goarch}.exe" \
+        "kafkaduo-${VERSION}-windows-${goarch}-setup.exe"
       package_windows_portable "$platform_dir" "$dest/kafkaduo-${VERSION}-windows-${goarch}-portable.zip"
       ;;
     linux)
-      copy_required "$platform_dir" "$dest" "*.deb" "*.rpm" "kafkaduo-${VERSION}-linux-${goarch}.tar.gz"
+      platform_name="linux"
+      copy_renamed "$platform_dir" "$dest" "*.deb" "kafkaduo-${VERSION}-linux-${goarch}.deb"
+      copy_renamed "$platform_dir" "$dest" "*.rpm" "kafkaduo-${VERSION}-linux-${goarch}.rpm"
+      copy_renamed "$platform_dir" "$dest" "kafkaduo-${VERSION}-linux-${goarch}.tar.gz" \
+        "kafkaduo-${VERSION}-linux-${goarch}-portable.tar.gz"
       ;;
     *)
       echo "error: unsupported target platform: $target" >&2
@@ -245,7 +252,7 @@ build_target() {
     echo "error: no standalone executable was produced for $target in $platform_dir" >&2
     exit 1
   fi
-  local asset="kafkaduo-${VERSION}-${goos}-${goarch}"
+  local asset="kafkaduo-${VERSION}-${platform_name}-${goarch}"
   if [ "$goos" = "windows" ]; then
     asset="${asset}.exe"
   fi

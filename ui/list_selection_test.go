@@ -122,7 +122,7 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	}
 
 	// Ctrl/Cmd-click toggles an individual row without leaving the list.
-	tt.HoldModifiers(ui.Ctrl)
+	tt.HoldModifiers(ui.Cmd)
 	if err := tt.Click("选择 Topic payments"); err != nil {
 		tt.HoldModifiers(0)
 		t.Fatalf("ctrl-click checkbox: %v", err)
@@ -130,7 +130,7 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	tt.HoldModifiers(0)
 	tt.Frame()
 	if sel.PeekLen() != 2 || sel.PeekHas("payments") {
-		t.Fatalf("ctrl toggle = %v, want orders+users", sel.PeekKeys())
+		t.Fatalf("primary-modifier toggle = %v, want orders+users", sel.PeekKeys())
 	}
 	if got, ok := st.TabByID(st.ActiveTabID.Peek()); !ok || got.Kind != state.TabTopicsList {
 		t.Fatalf("checkbox selection navigated away: %+v ok=%v", got, ok)
@@ -143,10 +143,10 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	if err := tt.ChooseMenuItem("清空选择"); err != nil {
 		t.Fatalf("clear before row selection: %v", err)
 	}
-	tt.HoldModifiers(ui.Ctrl)
+	tt.HoldModifiers(ui.Cmd)
 	if err := tt.Click("打开 Topic payments"); err != nil {
 		tt.HoldModifiers(0)
-		t.Fatalf("ctrl-click row: %v", err)
+		t.Fatalf("primary-modifier click row: %v", err)
 	}
 	tt.HoldModifiers(0)
 	tt.Frame()
@@ -235,7 +235,7 @@ func TestGroupsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	if sel.PeekLen() != 3 || !sel.PeekHas("orders-group") || !sel.PeekHas("payments-group") || !sel.PeekHas("users-group") || sel.PeekHas("events-group") {
 		t.Fatalf("group shift range = %v", sel.PeekKeys())
 	}
-	tt.HoldModifiers(ui.Ctrl)
+	tt.HoldModifiers(ui.Cmd)
 	if err := tt.Click("选择消费组 payments-group"); err != nil {
 		tt.HoldModifiers(0)
 		t.Fatalf("ctrl-click group checkbox: %v", err)

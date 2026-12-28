@@ -346,7 +346,7 @@ var Catalog = map[string]string{
 	"已复制当前内容":                            "Copied current content",
 	"已复制生效配置 JSON":                       "Copied effective config JSON",
 	"已复制生效配置 JSON（密码已脱敏）":                "Copied effective config JSON (passwords masked)",
-	"已复制到剪贴板，可在下方粘贴（Ctrl+V）":             "Copied to clipboard — paste it below (Ctrl+V)",
+	"已复制到剪贴板，可在下方粘贴（%s）":             "Copied to clipboard — paste it below (%s)",
 	"复制资源名":                              "Copy resource name",
 	"已导出 %d 条分区积压到 %s":                   "Exported %d lag rows to %s",
 	"已导出 %d 条消息到 %s":                     "Exported %d messages to %s",
@@ -2346,7 +2346,7 @@ func init() {
 	Catalog["过滤全部消费组"] = "Filter all consumer groups"
 	Catalog["还没有消费组"] = "No consumer groups yet"
 	Catalog["Lag %s"] = "Lag %s"
-	Catalog["按住 Ctrl/Shift（macOS 为 Cmd/Shift）可多选连接，拖到文件夹可批量移动"] = "Hold Ctrl/Shift (Cmd/Shift on macOS) to multi-select connections and drag them together onto a folder"
+	Catalog["按住 %s/Shift 可多选连接，拖到文件夹可批量移动"] = "Hold %s/Shift to multi-select connections and drag them together onto a folder"
 	Catalog["移动 %d 个连接到文件夹：%s（%s）"] = "Moved %d connections to folder: %s (%s)"
 	Catalog["标签类型："] = "Tab type: "
 	Catalog["全部 Topics"] = "All Topics"
@@ -2418,7 +2418,8 @@ func init() {
 	Catalog["查看全部 Topics 及其分区数"] = "View all Topics and their partition counts"
 	Catalog["查看副本不足的 Topic"] = "View Topics with under-replicated partitions"
 	Catalog["查看存在离线分区的 Topic"] = "View Topics with offline partitions"
-	Catalog["查看 "] = "View "
+	Catalog["查看 %s"] = "View %s"
+	Catalog["暂无健康数据"] = "No health data"
 	Catalog["集群工具"] = "Cluster tools"
 	Catalog["打开该连接的日志目录分析"] = "Open log directory analysis for this connection"
 }

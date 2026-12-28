@@ -152,6 +152,66 @@ func TestPickUpdateAsset(t *testing.T) {
 	}
 }
 
+// TestPickPlatformNamedArtifacts verifies release artifacts whose filenames
+// include the platform (macos / windows / linux) and architecture are picked
+// correctly for both browser install and in-app self-update, including raw
+// standalone binaries.
+func TestPickPlatformNamedArtifacts(t *testing.T) {
+	assets := []Asset{
+		{Name: "kafkaduo-0.2.0-macos-arm64.dmg", URL: "macos-arm-dmg"},
+		{Name: "kafkaduo-0.2.0-macos-amd64.dmg", URL: "macos-amd-dmg"},
+		{Name: "kafkaduo-0.2.0-macos-arm64-portable.zip", URL: "macos-arm-zip"},
+		{Name: "kafkaduo-0.2.0-macos-amd64-portable.zip", URL: "macos-amd-zip"},
+		{Name: "kafkaduo-0.2.0-macos-arm64", URL: "macos-arm-bin"},
+		{Name: "kafkaduo-0.2.0-windows-amd64-setup.exe", URL: "win-setup"},
+		{Name: "kafkaduo-0.2.0-windows-amd64-portable.zip", URL: "win-zip"},
+		{Name: "kafkaduo-0.2.0-windows-amd64.exe", URL: "win-exe"},
+		{Name: "kafkaduo-0.2.0-linux-amd64.deb", URL: "deb"},
+		{Name: "kafkaduo-0.2.0-linux-amd64.rpm", URL: "rpm"},
+		{Name: "kafkaduo-0.2.0-linux-amd64-portable.tar.gz", URL: "tar"},
+		{Name: "kafkaduo-0.2.0-linux-amd64", URL: "linux-bin"},
+		{Name: "SHA256SUMS.txt", URL: "sums"},
+	}
+	for _, tc := range []struct {
+		goos, goarch            string
+		wantUpdate, wantBrowser string
+	}{
+		{"darwin", "arm64", "macos-arm-zip", "macos-arm-dmg"},
+		{"darwin", "amd64", "macos-amd-zip", "macos-amd-dmg"},
+		{"windows", "amd64", "win-setup", "win-setup"},
+		{"linux", "amd64", "tar", "deb"},
+	} {
+		if got := PickUpdateAsset(assets, tc.goos, tc.goarch); got == nil || got.URL != tc.wantUpdate {
+			t.Errorf("PickUpdateAsset(%s/%s) = %+v, want %s", tc.goos, tc.goarch, got, tc.wantUpdate)
+		}
+		if got := PickAsset(assets, tc.goos, tc.goarch); got == nil || got.URL != tc.wantBrowser {
+			t.Errorf("PickAsset(%s/%s) = %+v, want %s", tc.goos, tc.goarch, got, tc.wantBrowser)
+		}
+	}
+	raw := []Asset{
+		{Name: "kafkaduo-0.2.0-macos-arm64", URL: "macos-arm-bin"},
+		{Name: "kafkaduo-0.2.0-macos-amd64", URL: "macos-amd-bin"},
+		{Name: "kafkaduo-0.2.0-linux-amd64", URL: "linux-bin"},
+		{Name: "kafkaduo-0.2.0-windows-amd64.exe", URL: "win-exe"},
+		{Name: "SHA256SUMS.txt", URL: "sums"},
+	}
+	for _, tc := range []struct {
+		goos, goarch, want string
+	}{
+		{"darwin", "arm64", "macos-arm-bin"},
+		{"darwin", "amd64", "macos-amd-bin"},
+		{"linux", "amd64", "linux-bin"},
+		{"windows", "amd64", "win-exe"},
+	} {
+		if got := PickUpdateAsset(raw, tc.goos, tc.goarch); got == nil || got.URL != tc.want {
+			t.Errorf("PickUpdateAsset(raw, %s/%s) = %+v, want %s", tc.goos, tc.goarch, got, tc.want)
+		}
+		if got := PickAsset(raw, tc.goos, tc.goarch); got == nil || got.URL != tc.want {
+			t.Errorf("PickAsset(raw, %s/%s) = %+v, want %s", tc.goos, tc.goarch, got, tc.want)
+		}
+	}
+}
+
 func TestDownloadFallsBackToDirect(t *testing.T) {
 	payload := strings.Repeat("kafkaduo-update-", 4096)
 	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -306,12 +366,12 @@ func TestSelfInstallDarwinNeedsBundle(t *testing.T) {
 		t.Errorf("err = %v, want .app hint", err)
 	}
 
-	newBin := filepath.Join(t.TempDir(), "kafkaduo-0.2.0-darwin-arm64")
+	newBin := filepath.Join(t.TempDir(), "kafkaduo-0.2.0-macos-arm64")
 	if err := os.WriteFile(newBin, []byte("new-standalone"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	res, err := SelfInstall(InstallRequest{
-		AssetName:   "kafkaduo-0.2.0-darwin-arm64",
+		AssetName:   "kafkaduo-0.2.0-macos-arm64",
 		ArchivePath: newBin,
 		ExePath:     exe,
 		GOOS:        "darwin",
@@ -319,8 +379,8 @@ func TestSelfInstallDarwinNeedsBundle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SelfInstall raw darwin: %v", err)
 	}
-	if res.RelaunchPath != exe || res.QuitNow {
-		t.Errorf("result = %+v", res)
+	if !samePath(res.RelaunchPath, exe) || res.QuitNow {
+		t.Errorf("result = %+v, want relaunch %s", res, exe)
 	}
 	got, _ := os.ReadFile(exe)
 	if string(got) != "new-standalone" {
@@ -352,12 +412,12 @@ func TestInstallLinuxPortable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "res", "icon.png"), []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Join(base, "kafkaduo-0.2.0-linux-amd64.tar.gz")
+	archive := filepath.Join(base, "kafkaduo-0.2.0-linux-amd64-portable.tar.gz")
 	if out, err := exec.Command("tar", "-czf", archive, "-C", src, ".").CombinedOutput(); err != nil {
 		t.Skipf("tar unavailable: %v %s", err, out)
 	}
 	res, err := SelfInstall(InstallRequest{
-		AssetName:   "kafkaduo-0.2.0-linux-amd64.tar.gz",
+		AssetName:   "kafkaduo-0.2.0-linux-amd64-portable.tar.gz",
 		ArchivePath: archive,
 		ExePath:     exe,
 		GOOS:        "linux",
@@ -428,7 +488,7 @@ func TestInstallLinuxRawBinary(t *testing.T) {
 
 func TestInstallLinuxRejectsDeb(t *testing.T) {
 	_, err := SelfInstall(InstallRequest{
-		AssetName:   "kafkaduo_0.2.0_amd64.deb",
+		AssetName:   "kafkaduo-0.2.0-linux-amd64.deb",
 		ArchivePath: filepath.Join(t.TempDir(), "x.deb"),
 		ExePath:     "/usr/bin/kafkaduo",
 		GOOS:        "linux",
@@ -464,7 +524,7 @@ func samePath(a, b string) bool {
 // the installer's default one.
 func TestWindowsInstallerTargetsCurrentInstallDir(t *testing.T) {
 	base := t.TempDir()
-	archive := filepath.Join(base, "kafkaduo-setup-0.2.0-amd64.exe")
+	archive := filepath.Join(base, "kafkaduo-0.2.0-windows-amd64-setup.exe")
 	if err := os.WriteFile(archive, []byte("setup"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +548,7 @@ func TestWindowsInstallerTargetsCurrentInstallDir(t *testing.T) {
 	defer func() { spawnHelper = old }()
 
 	res, err := SelfInstall(InstallRequest{
-		AssetName:   "kafkaduo-setup-0.2.0-amd64.exe",
+		AssetName:   "kafkaduo-0.2.0-windows-amd64-setup.exe",
 		ArchivePath: archive,
 		ExePath:     `C:\Apps\KafkaDuo\KafkaDuo.exe`,
 		GOOS:        "windows",

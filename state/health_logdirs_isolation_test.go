@@ -9,14 +9,15 @@ package state
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"mygo-kafkatool/kafka"
 )
 
 // TestHealthFilterAndLogDirsTabsIsolated3And30 verifies per-profile health
-// filtering and LogDirs tab navigation across 3 and 30 simultaneously
-// connected profiles: every profile owns its filter and singleton tab, and
-// navigating/filtering one never changes another.
+// filtering and LogDirs tab navigation across 3 and 30 profile runtimes with
+// isolated local state fixtures: every profile owns its filter and singleton
+// tab, and navigating/filtering one never changes another.
 func TestHealthFilterAndLogDirsTabsIsolated3And30(t *testing.T) {
 	for _, n := range []int{3, 30} {
 		t.Run(fmt.Sprintf("clusters=%d", n), func(t *testing.T) {
@@ -98,5 +99,62 @@ func TestHealthFilterAndLogDirsTabsIsolated3And30(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestHealthSnapshotResetClearsSharedTopicFilter verifies clearing a profile's
+// health snapshot also clears its shared Topic filter, while other profiles
+// keep their own filter untouched.
+func TestHealthSnapshotResetClearsSharedTopicFilter(t *testing.T) {
+	a := v016Profile("hf-a", "连接A")
+	b := v016Profile("hf-b", "连接B")
+	st, _ := newV016State(t, a, b)
+	st.TopicHealthFilterFor(a.ID).Set(kafka.TopicAnomalyOffline)
+	st.TopicHealthFilterFor(b.ID).Set(kafka.TopicAnomalyUnderReplicated)
+
+	st.resetHealthFor(a.ID)
+	if got := st.TopicHealthFilterFor(a.ID).Peek(); got != "" {
+		t.Fatalf("A filter after health reset = %q, want empty", got)
+	}
+	if got := st.TopicHealthFilterFor(b.ID).Peek(); got != kafka.TopicAnomalyUnderReplicated {
+		t.Fatalf("B filter changed by A health reset: %q", got)
+	}
+}
+
+// TestIdleProfileEvictionClearsTopicHealthFilter verifies WSClock eviction
+// clears the inactive profile's health filter because its health snapshot is
+// released, while the active profile and its filter stay intact.
+func TestIdleProfileEvictionClearsTopicHealthFilter(t *testing.T) {
+	a := v016Profile("evict-hf-a", "连接A")
+	b := v016Profile("evict-hf-b", "连接B")
+	st, _ := newV016State(t, a, b)
+	st.setConnState(b.ID, ConnState{Status: StatusConnected, Message: "已连接"})
+	now := time.Unix(1_700_000_000, 0)
+	st.memorySched = NewMemoryScheduler(MemorySchedulerOptions{
+		WarmAfter:  5 * time.Second,
+		ColdAfter:  10 * time.Second,
+		EvictAfter: 15 * time.Second,
+		Now:        func() time.Time { return now },
+	})
+	st.SetActiveProfile(nil, a.ID)
+	rb := st.Runtime(b.ID)
+	rb.Health.Set(&kafka.ClusterHealth{TopicHealth: []kafka.TopicHealth{{Topic: "topic-b", Offline: 1}}})
+	st.TopicHealthFilterFor(a.ID).Set(kafka.TopicAnomalyUnderReplicated)
+	st.TopicHealthFilterFor(b.ID).Set(kafka.TopicAnomalyOffline)
+
+	for i := 0; i < 6; i++ {
+		st.TickMemoryScheduler(now.Add(20 * time.Second))
+	}
+	if tier := st.MemoryScheduler().Tier(b.ID); tier != MemoryEvicted {
+		t.Fatalf("B tier = %v, want evicted", tier)
+	}
+	if rb.Health.Peek() != nil {
+		t.Fatal("eviction should release B health snapshot")
+	}
+	if got := st.TopicHealthFilterFor(b.ID).Peek(); got != "" {
+		t.Fatalf("B health filter after eviction = %q, want empty", got)
+	}
+	if got := st.TopicHealthFilterFor(a.ID).Peek(); got != kafka.TopicAnomalyUnderReplicated {
+		t.Fatalf("A health filter changed by B eviction: %q", got)
 	}
 }

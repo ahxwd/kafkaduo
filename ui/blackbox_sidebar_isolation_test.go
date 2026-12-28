@@ -174,10 +174,10 @@ func TestBlackboxSidebarListsAndFolderMoveStayBoundToCluster(t *testing.T) {
 	}
 
 	// ---- Multi-select both connected rows and drag into a folder --
-	tt.HoldModifiers(ui.Ctrl)
+	tt.HoldModifiers(ui.Cmd)
 	if err := tt.Click("展开或收起 " + pA.Name); err != nil {
 		tt.HoldModifiers(0)
-		t.Fatalf("ctrl-select A: %v (texts=%q)", err, tt.Texts())
+		t.Fatalf("primary-modifier select A: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.HoldModifiers(0)
 	tt.Frame()

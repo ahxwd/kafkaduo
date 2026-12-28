@@ -312,7 +312,7 @@ func Sidebar(st *state.AppState) {
 						return fmt.Sprintf(tr("匹配 %d / %d 个连接"), matched, total)
 					}
 					return fmt.Sprintf(tr("%d 个连接 · %d 个在线"), total, onlineCount())
-				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true)).Tooltip(tr("按住 Ctrl/Shift（macOS 为 Cmd/Shift）可多选连接，拖到文件夹可批量移动"))
+				}).Style(tiny, muted, s.Grow(1), s.SingleLine(true)).Tooltip(trf("按住 %s/Shift 可多选连接，拖到文件夹可批量移动", primaryShortcutModifier()))
 				ui.Show(func() bool { return st.Debug != nil && st.Debug.Enabled.Get() }, func() {
 					pill(tr("调试中"), "warning")
 				})
@@ -476,7 +476,12 @@ func Sidebar(st *state.AppState) {
 						})
 						sm.Item("Topics").OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateTopics, "") })
 						sm.Item(tr("消费组")).OnClick(func() { requestSidebarLocate(st, p.ID, sidebarLocateGroups, "") })
-						sm.Item(tr("日志目录分析")).OnClick(func() { st.OpenLogDirsTabFor(ui.Current(), p.ID) })
+						sm.Item(tr("日志目录分析")).OnClick(func() {
+							st.OpenLogDirsTabFor(ui.Current(), p.ID)
+							if tab, ok := st.TabByID("logdirs:" + p.ID); ok && st.ActiveTabID.Peek() == tab.ID {
+								locateSidebarForTab(st, tab)
+							}
+						})
 					}).Disabled(!connected)
 					m.Separator()
 					m.Item(tr("全部展开")).Disabled(!hasProfiles).OnClick(expandAll)
@@ -696,7 +701,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			multiClick = false
 			return
 		}
-		multi := mods&(ui.Ctrl|ui.Super) != 0
+		multi := mods&ui.Cmd != 0
 		if mods&ui.Shift != 0 {
 			sel.selectRange(p.ID, visibleProfileIDs(), multi)
 			return
@@ -1066,7 +1071,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Grow(1), s.MinWidth(0), s.MinHeight(rowHeight),
 				s.Padding(0, space0), s.Radius(radiusMd), s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfacePressed)),
-			).Label(tr("展开或收起 ") + p.Name).Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，双击连接（断开时），右键或 ⋯ 菜单连接 / 断开 / 重连，拖到文件夹可移动"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID) + "\n" + tr("按住 Ctrl/Shift（macOS 为 Cmd/Shift）可多选连接，拖到文件夹可批量移动")).
+			).Label(tr("展开或收起 ") + p.Name).Tooltip(fmt.Sprintf(tr("%s\n%s · %s · client.id: %s\n左键展开或收起，双击连接（断开时），右键或 ⋯ 菜单连接 / 断开 / 重连，拖到文件夹可移动"), p.Name, discoveryLabel(p), securityShort(p.SecurityProtocol), p.ClientID) + "\n" + trf("按住 %s/Shift 可多选连接，拖到文件夹可批量移动", primaryShortcutModifier())).
 				OnPointer(func(ev ui.PointerEvent) {
 					if ev.Kind != ui.PointerPress || ev.Button != 0 {
 						return
@@ -1660,7 +1665,10 @@ func filteredFor(st *state.AppState, filter *ui.Signal[string], profileID string
 	// and the Topics card chips) narrows the sidebar list of the same cluster.
 	healthFilter := strings.TrimSpace(st.TopicHealthFilterFor(profileID).Get())
 	h := healthForProfile(st, profileID)
-	applyHealth := healthFilter != "" && h != nil
+	applyHealth := healthFilter != ""
+	if applyHealth && h == nil {
+		return nil
+	}
 	if q == "" && !hideInternal && !applyHealth {
 		return all
 	}

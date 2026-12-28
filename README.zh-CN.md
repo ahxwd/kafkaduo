@@ -50,10 +50,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 | 平台 | 可安装包 | 便携免安装包 | 单文件可执行程序 |
 | --- | --- | --- | --- |
-| macOS（Apple Silicon） | `kafkaduo-<version>-arm64.dmg` | `kafkaduo-<version>-arm64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-darwin-arm64` |
-| macOS（Intel） | `kafkaduo-<version>-amd64.dmg` | `kafkaduo-<version>-amd64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-darwin-amd64` |
-| Windows | `kafkaduo-setup-<version>-amd64.exe` | `kafkaduo-<version>-windows-amd64-portable.zip` | `kafkaduo-<version>-windows-amd64.exe` |
-| Linux | `kafkaduo_<version>_amd64.deb` / `kafkaduo-<version>-1.x86_64.rpm` | `kafkaduo-<version>-linux-amd64.tar.gz` | `kafkaduo-<version>-linux-amd64` |
+| macOS（Apple Silicon） | `kafkaduo-<version>-macos-arm64.dmg` | `kafkaduo-<version>-macos-arm64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-macos-arm64` |
+| macOS（Intel） | `kafkaduo-<version>-macos-amd64.dmg` | `kafkaduo-<version>-macos-amd64-portable.zip`（含 `KafkaDuo.app`） | `kafkaduo-<version>-macos-amd64` |
+| Windows | `kafkaduo-<version>-windows-amd64-setup.exe` | `kafkaduo-<version>-windows-amd64-portable.zip` | `kafkaduo-<version>-windows-amd64.exe` |
+| Linux | `kafkaduo-<version>-linux-amd64.deb` / `kafkaduo-<version>-linux-amd64.rpm` | `kafkaduo-<version>-linux-amd64-portable.tar.gz` | `kafkaduo-<version>-linux-amd64` |
 
 历史版本与更新日志见 [Releases](https://github.com/ahxwd/kafkaduo/releases) 页面。
 
@@ -78,7 +78,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 ./scripts/build-all.sh linux/amd64  # 仅构建指定目标（可选）
 ```
 
-每个目标在 `build/<goos>-<arch>/` 下同时产出单文件可执行程序、便携免安装包与安装包：macOS 产出 `.dmg` 安装包、含 `KafkaDuo.app` 的便携 `.zip` 与单文件二进制；Windows 产出 setup `.exe` 安装包、便携 `.zip` 与单文件 `.exe`；Linux 产出 `.deb`/`.rpm` 安装包、便携 `.tar.gz` 与单文件二进制。MyGo 的临时打包文件、桌面入口与独立图标会被丢弃，因此不额外附带 `kafkaduo.icon`/`icon.png`。
+每个目标在 `build/<goos>-<arch>/` 下同时产出单文件可执行程序、便携免安装包与安装包：macOS 产出 `.dmg` 安装包、含 `KafkaDuo.app` 的便携 `.zip` 与单文件二进制；Windows 产出 setup `.exe` 安装包、便携 `.zip` 与单文件 `.exe`；Linux 产出 `.deb`/`.rpm` 安装包、便携 `.tar.gz` 与单文件二进制。所有发布文件名均包含平台（`macos` / `windows` / `linux`）与架构，避免多平台产物混淆。MyGo 的临时打包文件、桌面入口与独立图标会被丢弃，因此不额外附带 `kafkaduo.icon`/`icon.png`。
 
 ## 数据与安全
 

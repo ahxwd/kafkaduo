@@ -191,7 +191,7 @@ func TestDeleteConfirmFieldCopyResourceName(t *testing.T) {
 	if got := tt.Clipboard(); got != "orders" {
 		t.Errorf("clipboard = %q, want orders", got)
 	}
-	if !tt.HasText("已复制到剪贴板，可在下方粘贴（Ctrl+V）") {
+	if !tt.HasText("已复制到剪贴板，可在下方粘贴（" + pasteShortcutLabel() + "）") {
 		t.Errorf("copy feedback missing; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)

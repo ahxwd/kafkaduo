@@ -50,10 +50,10 @@ Releases are published on the [Releases](https://github.com/ahxwd/kafkaduo/relea
 
 | Platform | Installer | Portable (no install) | Standalone binary |
 | --- | --- | --- | --- |
-| macOS (Apple Silicon) | `kafkaduo-<version>-arm64.dmg` | `kafkaduo-<version>-arm64-portable.zip` (`KafkaDuo.app`) | `kafkaduo-<version>-darwin-arm64` |
-| macOS (Intel) | `kafkaduo-<version>-amd64.dmg` | `kafkaduo-<version>-amd64-portable.zip` (`KafkaDuo.app`) | `kafkaduo-<version>-darwin-amd64` |
-| Windows | `kafkaduo-setup-<version>-amd64.exe` | `kafkaduo-<version>-windows-amd64-portable.zip` | `kafkaduo-<version>-windows-amd64.exe` |
-| Linux | `kafkaduo_<version>_amd64.deb` / `kafkaduo-<version>-1.x86_64.rpm` | `kafkaduo-<version>-linux-amd64.tar.gz` | `kafkaduo-<version>-linux-amd64` |
+| macOS (Apple Silicon) | `kafkaduo-<version>-macos-arm64.dmg` | `kafkaduo-<version>-macos-arm64-portable.zip` (`KafkaDuo.app`) | `kafkaduo-<version>-macos-arm64` |
+| macOS (Intel) | `kafkaduo-<version>-macos-amd64.dmg` | `kafkaduo-<version>-macos-amd64-portable.zip` (`KafkaDuo.app`) | `kafkaduo-<version>-macos-amd64` |
+| Windows | `kafkaduo-<version>-windows-amd64-setup.exe` | `kafkaduo-<version>-windows-amd64-portable.zip` | `kafkaduo-<version>-windows-amd64.exe` |
+| Linux | `kafkaduo-<version>-linux-amd64.deb` / `kafkaduo-<version>-linux-amd64.rpm` | `kafkaduo-<version>-linux-amd64-portable.tar.gz` | `kafkaduo-<version>-linux-amd64` |
 
 Older releases and release notes remain available on [Releases](https://github.com/ahxwd/kafkaduo/releases).
 
@@ -78,7 +78,7 @@ go test ./...                     # unit, protocol and headless UI tests
 ./scripts/build-all.sh linux/amd64  # build a single target only (optional)
 ```
 
-Every target produces the standalone binary, portable package and installer package under `build/<goos>-<arch>/`: macOS gets a `.dmg` installer, a portable `.zip` containing `KafkaDuo.app`, and a standalone binary; Windows gets a setup `.exe` installer, a portable `.zip`, and a standalone `.exe`; Linux gets `.deb`/`.rpm` installers, a portable `.tar.gz`, and a standalone binary. MyGo staging files, desktop entries and standalone icon files are discarded, so an independent `kafkaduo.icon`/`icon.png` is not shipped.
+Every target produces the standalone binary, portable package and installer package under `build/<goos>-<arch>/`: macOS gets a `.dmg` installer, a portable `.zip` containing `KafkaDuo.app`, and a standalone binary; Windows gets a setup `.exe` installer, a portable `.zip`, and a standalone `.exe`; Linux gets `.deb`/`.rpm` installers, a portable `.tar.gz`, and a standalone binary. Every published filename includes its platform (`macos`, `windows`, `linux`) and architecture so release assets are unambiguous. MyGo staging files, desktop entries and standalone icon files are discarded, so an independent `kafkaduo.icon`/`icon.png` is not shipped.
 
 ## Data and security
 

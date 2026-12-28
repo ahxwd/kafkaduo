@@ -15,7 +15,9 @@ English release notes come first, followed by the Chinese version. This file onl
 #### Cluster health navigation and LogDirs entry
 - **Clickable cluster health tiles**: Brokers scrolls to the Brokers table card; Topics and Partitions open the connection's all-Topics list; Under-replicated and Offline partitions open that list with the shared `under_replicated` / `offline` health filter applied and a clearable filter chip; Disk usage opens the LogDirs analysis tab. Every action uses the card's explicit profile ID so multi-cluster state stays isolated.
 - **LogDirs analysis entry points**: the expanded sidebar **Cluster** group now has a visible **Log Directory Analysis** row (with directory count / log bytes summary) beside Cluster Overview, registered for tab-to-sidebar locating. Connection right-click and overflow menus add a **Cluster Tools** submenu with Cluster Overview, Log Directory Analysis, Topics and Consumer Groups, and the scrollbar Current Connection menu also exposes Log Directory Analysis.
-- **Isolation matrix update**: simultaneous multi-cluster isolation tests now run with **3 and 30 clusters** (health filter / LogDirs tab isolation and per-cluster reset/delete mutations).
+- **Isolation coverage**: the real kfake mutation isolation matrix remains at **2 / 20 / 200 clusters** with simultaneous warmed sessions; a separate health-filter / LogDirs navigation isolation test covers 3 and 30 profile runtimes.
+- **Platform-named release assets**: every installer, portable package and standalone binary now includes its platform and architecture (`macos`, `windows`, `linux`) in the filename, e.g. `kafkaduo-<version>-macos-arm64.dmg`, `kafkaduo-<version>-windows-amd64-setup.exe`, `kafkaduo-<version>-linux-amd64.deb` and `kafkaduo-<version>-linux-amd64-portable.tar.gz`; the in-app updater accepts both the new names and legacy assets.
+- **Platform shortcut hints**: copy feedback and multi-select tooltips now show the primary shortcut modifier for the host platform (Cmd on macOS, Ctrl on Windows/Linux), and modifier-click tests use the platform primary modifier.
 
 #### List selection, context menus and sidebar polish
 - **All-Topics / all-consumer-groups multi-selection**: both lists now have a select-all checkbox with mixed state, Ctrl/Cmd+A select-all, Shift-click range selection, Ctrl/Cmd-click toggling and row-level Ctrl/Shift selection without opening the detail tab. Selected rows are highlighted and the right-click menu on rows and blank list space exposes open/copy, select all, clear selection and export actions (including macOS two-finger press).
@@ -43,7 +45,9 @@ English release notes come first, followed by the Chinese version. This file onl
 #### 集群健康跳转与日志目录入口
 - **集群健康指标可点击**：Brokers 滚动定位到 Brokers 表；Topics 与分区打开当前连接的全部 Topics 列表；副本不足与离线分区按共享健康筛选 `under_replicated` / `offline` 打开该列表并显示可清除的筛选标签；磁盘使用率打开日志目录分析标签页。所有动作均显式绑定所属连接，多集群状态互不串扰。
 - **日志目录分析多入口**：展开的侧边栏「集群」分组在「集群概览」旁新增可见的「日志目录分析」行（显示目录数量 / 日志大小摘要）并注册标签定位；连接右键与更多菜单新增「集群工具」子菜单（集群概览 / 日志目录分析 / Topics / 消费组），滚动条「当前连接」菜单也提供日志目录分析入口。
-- **隔离矩阵调整**：多集群同时在线隔离测试改为 **3 与 30 集群**（健康筛选 / LogDirs 标签隔离及逐集群重置、删除操作）。
+- **隔离覆盖**：真实 kfake 多集群变更隔离矩阵保持 **2 / 20 / 200 集群**（真实预热会话同时在线）；另新增 3 与 30 个 profile 运行时的健康筛选 / LogDirs 导航隔离测试。
+- **发布产物明确标注平台**：所有安装包、便携包与单文件可执行程序的文件名均包含平台与架构（`macos` / `windows` / `linux`），例如 `kafkaduo-<version>-macos-arm64.dmg`、`kafkaduo-<version>-windows-amd64-setup.exe`、`kafkaduo-<version>-linux-amd64.deb` 与 `kafkaduo-<version>-linux-amd64-portable.tar.gz`；应用内更新器同时兼容新命名与历史产物。
+- **平台快捷键提示**：复制反馈与多选提示会按宿主平台显示主快捷键修饰键（macOS 为 Cmd，Windows/Linux 为 Ctrl），修饰键点击测试统一使用平台主修饰键。
 
 #### 列表多选、右键菜单与侧栏优化
 - **全部 Topics / 消费组列表多选**：两个列表均新增带半选态的全选复选框、Ctrl/Cmd+A 全选、Shift 点击范围选择、Ctrl/Cmd 点击切换以及行级 Ctrl/Shift 多选（不打开详情标签），选中行高亮显示；行与列表空白处的右键菜单提供打开/复制、全选、清空选择和导出操作（支持 macOS 双指按压）。

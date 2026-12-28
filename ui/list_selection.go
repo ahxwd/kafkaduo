@@ -10,9 +10,10 @@ import "github.com/egoist/mygo/ui"
 
 // listSelection implements the checkbox selection model shared by the
 // all-Topics and all-consumer-groups lists: plain click toggles one row,
-// Ctrl/Cmd-click toggles one row, Shift-click selects a contiguous range from
-// the anchor, Ctrl/Cmd+Shift-click adds a range, and select-all/clear operate
-// on the visible (filtered) rows.
+// the platform primary modifier click (Cmd on macOS, Ctrl on Windows/Linux)
+// toggles one row, Shift-click selects a contiguous range from the anchor,
+// primary-modifier+Shift-click adds a range, and select-all/clear operate on
+// the visible (filtered) rows.
 type listSelection struct {
 	set    *ui.Set[string]
 	anchor *ui.Signal[string]
@@ -27,7 +28,7 @@ func newListSelection(set *ui.Set[string]) *listSelection {
 
 func (s *listSelection) click(visible []string, name string, mods ui.Modifiers) {
 	if mods&ui.Shift != 0 {
-		add := mods&(ui.Ctrl|ui.Super) != 0
+		add := mods&ui.Cmd != 0
 		s.selectRange(visible, name, add)
 		s.anchor.Set(name)
 		return

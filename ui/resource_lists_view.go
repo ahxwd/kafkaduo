@@ -210,7 +210,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 									Label(tr("打开 Topic ") + name).Tooltip(tr("点击打开该连接的 Topic 详情") + "：" + name).
 									ContextMenu(func(m *ui.Menu) { buildMenu(m, name) }).
 									OnClick(func() {
-										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Ctrl|ui.Super) != 0 {
+										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Cmd) != 0 {
 											sel.click(visibleNames(), name, mods)
 											return
 										}
@@ -397,7 +397,7 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 									Label(tr("打开消费组 ") + name).Tooltip(tr("点击打开该连接的消费组详情") + "：" + name).
 									ContextMenu(func(m *ui.Menu) { buildMenu(m, name) }).
 									OnClick(func() {
-										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Ctrl|ui.Super) != 0 {
+										if mods := ui.Current().Modifiers(); mods&(ui.Shift|ui.Cmd) != 0 {
 											sel.click(visibleNames(), name, mods)
 											return
 										}

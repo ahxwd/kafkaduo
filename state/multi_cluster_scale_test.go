@@ -234,10 +234,14 @@ func runScaleIsolationMatrix(t *testing.T, n int) {
 	}
 }
 
-func TestMultiClusterSameNameTopicAndGroupIsolation3And30(t *testing.T) {
-	for _, n := range []int{3, 30} {
+func TestMultiClusterSameNameTopicAndGroupIsolation2And20(t *testing.T) {
+	for _, n := range []int{2, 20} {
 		t.Run(fmt.Sprintf("clusters=%d", n), func(t *testing.T) {
 			runScaleIsolationMatrix(t, n)
 		})
 	}
+}
+
+func TestTwoHundredClustersSameNameTopicAndGroupDeleteIsolation(t *testing.T) {
+	runScaleIsolationMatrix(t, 200)
 }

@@ -475,11 +475,25 @@ func cmpInt(a, b int) int {
 	}
 }
 
+// assetPlatformMatches reports whether an asset filename names the platform
+// for goos. Current release artifacts use macos / windows / linux; legacy
+// macOS artifacts named darwin remain accepted so older releases stay
+// updatable.
+func assetPlatformMatches(name, goos string) bool {
+	name = strings.ToLower(name)
+	switch goos {
+	case "darwin":
+		return strings.Contains(name, "macos") || strings.Contains(name, "darwin") || strings.Contains(name, "osx")
+	default:
+		return strings.Contains(name, strings.ToLower(goos))
+	}
+}
+
 // isRawBinaryAsset reports whether name is a single-file executable release
 // asset for goos/goarch (rather than an archive or installer package). The
 // release pipeline publishes standalone binaries such as
 // kafkaduo-0.1.9-linux-amd64, kafkaduo-0.1.9-windows-amd64.exe and
-// kafkaduo-0.1.9-darwin-arm64.
+// kafkaduo-0.1.9-macos-arm64.
 func isRawBinaryAsset(name, goos, goarch string) bool {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" || strings.Contains(name, "sha256") || strings.Contains(name, "checksum") {
@@ -500,7 +514,7 @@ func isRawBinaryAsset(name, goos, goarch string) bool {
 	} else if strings.HasSuffix(name, ".exe") {
 		return false
 	}
-	if !strings.Contains(name, strings.ToLower(goos)) {
+	if !assetPlatformMatches(name, goos) {
 		return false
 	}
 	switch goarch {

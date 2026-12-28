@@ -335,10 +335,14 @@ func topicHealthTone(th kafka.TopicHealth) string {
 }
 
 // filteredTopicSummaries applies the shared health filter to the topic list.
-// An empty filter (or an unloaded health snapshot) keeps every topic.
+// An empty filter keeps every topic; an active filter without a health
+// snapshot fails closed instead of presenting unfiltered Topics as matches.
 func filteredTopicSummaries(all []kafka.TopicSummary, h *kafka.ClusterHealth, filter string) []kafka.TopicSummary {
-	if filter == "" || h == nil {
+	if filter == "" {
 		return all
+	}
+	if h == nil {
+		return nil
 	}
 	out := make([]kafka.TopicSummary, 0, len(all))
 	for _, t := range all {
@@ -840,10 +844,20 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 		// topics, so healthy or sparse data keeps the card height unchanged.
 		ui.Dynamic(func() {
 			h := healthForProfile(st, profileID)
+			filter := filterSig.Get()
 			if h == nil || len(h.TopicHealth) == 0 {
+				// Keep a way out if a stale filter survives after health data
+				// became unavailable; the table below fails closed.
+				if filter != "" {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.Wrap(true)).Children(func() {
+						ui.Text(tr("暂无健康数据")).Style(hintStyle)
+						ui.Button(tr("清除筛选")).Label(tr("清除 Topics 异常筛选")).Style(ghostBtn).OnClick(func() {
+							filterSig.Set("")
+						})
+					})
+				}
 				return
 			}
-			filter := filterSig.Get()
 			// Healthy clusters keep the card compact: the filter row appears
 			// only with anomalies (or while clearing a stale active filter).
 			if h.AnomalyTopicCount() == 0 && filter == "" {
@@ -1031,7 +1045,7 @@ func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 	}
 	tile := ui.Column().Style(style...)
 	if onClick != nil {
-		tile = tile.Role(ui.RoleButton).Focusable().Label(tr("查看 ") + label).Tooltip(tooltip).OnClick(onClick)
+		tile = tile.Role(ui.RoleButton).Focusable().Label(trf("查看 %s", label)).Tooltip(tooltip).OnClick(onClick)
 	}
 	tile.Children(func() {
 		ui.Text(label).Style(tiny, muted, s.NoWrap(true))

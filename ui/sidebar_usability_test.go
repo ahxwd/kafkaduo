@@ -62,7 +62,8 @@ func TestSidebarFolderCountUpdatesReactively(t *testing.T) {
 	checkClean(t, tt)
 }
 
-// TestSidebarCtrlShiftMultiSelectAndBatchDrag verifies Ctrl/Cmd toggle and
+// TestSidebarCtrlShiftMultiSelectAndBatchDrag verifies the platform primary
+// modifier (Cmd on macOS, Ctrl on Windows/Linux) toggle and
 // Shift range selection, the selected count indicator, dragging the whole
 // selection into a folder in one batch, and that the move only updates folder
 // fields without disturbing live cluster data.
@@ -98,12 +99,12 @@ func TestSidebarCtrlShiftMultiSelectAndBatchDrag(t *testing.T) {
 	tt.Frame()
 
 	rowLabel := func(i int) string { return "展开或收起 " + profiles[i].Name }
-	ctrlClick := func(label string) {
+	primaryClick := func(label string) {
 		t.Helper()
-		tt.HoldModifiers(ui.Ctrl)
+		tt.HoldModifiers(ui.Cmd)
 		if err := tt.Click(label); err != nil {
 			tt.HoldModifiers(0)
-			t.Fatalf("ctrl-click %q: %v (texts=%q)", label, err, tt.Texts())
+			t.Fatalf("primary-modifier click %q: %v (texts=%q)", label, err, tt.Texts())
 		}
 		tt.HoldModifiers(0)
 		tt.Frame()
@@ -119,20 +120,20 @@ func TestSidebarCtrlShiftMultiSelectAndBatchDrag(t *testing.T) {
 		tt.Frame()
 	}
 
-	// Ctrl-click toggles individual rows.
-	ctrlClick(rowLabel(0))
+	// Primary-modifier click toggles individual rows.
+	primaryClick(rowLabel(0))
 	if !tt.HasText("已选 1 个连接") {
-		t.Fatalf("missing selected count after ctrl-click: texts=%q", tt.Texts())
+		t.Fatalf("missing selected count after primary-modifier click: texts=%q", tt.Texts())
 	}
-	ctrlClick(rowLabel(1))
+	primaryClick(rowLabel(1))
 	if !tt.HasText("已选 2 个连接") {
-		t.Fatalf("missing selected count after second ctrl-click: texts=%q", tt.Texts())
+		t.Fatalf("missing selected count after second primary-modifier click: texts=%q", tt.Texts())
 	}
-	ctrlClick(rowLabel(1))
+	primaryClick(rowLabel(1))
 	if !tt.HasText("已选 1 个连接") {
-		t.Fatalf("ctrl-click did not deselect toggle: texts=%q", tt.Texts())
+		t.Fatalf("primary-modifier click did not deselect toggle: texts=%q", tt.Texts())
 	}
-	// Plain click clears the selection, then Ctrl #1 + Shift #4 selects the
+	// Plain click clears the selection, then primary-modifier #1 + Shift #4 selects the
 	// contiguous range 1..4 from the anchor.
 	if err := tt.Click(rowLabel(4)); err != nil {
 		t.Fatalf("plain click clear selection: %v (texts=%q)", err, tt.Texts())
@@ -141,7 +142,7 @@ func TestSidebarCtrlShiftMultiSelectAndBatchDrag(t *testing.T) {
 	if tt.HasText("已选 1 个连接") || !tt.HasText("5 个连接") {
 		t.Fatalf("plain click did not clear the previous selection: texts=%q", tt.Texts())
 	}
-	ctrlClick(rowLabel(0))
+	primaryClick(rowLabel(0))
 	shiftClick(rowLabel(3))
 	if !tt.HasText("已选 4 个连接") {
 		t.Fatalf("shift range should select 4 connections: texts=%q", tt.Texts())

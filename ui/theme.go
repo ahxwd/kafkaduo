@@ -605,8 +605,8 @@ func writableBadge() {
 
 // prodConfirmField renders the typed confirmation field required for
 // high-risk operations on production connections. A copy button puts the
-// exact resource name on the clipboard so long names can be pasted
-// (Ctrl/Cmd+V) instead of typed by hand.
+// exact resource name on the clipboard so long names can be pasted with the
+// platform paste shortcut instead of typed by hand.
 func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 	copiedNote := ui.NewSignal("")
 	ui.Column().Style(s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
@@ -615,7 +615,7 @@ func prodConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 				Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Width(s.Fill)).Selectable()
 			ui.Button(tr("复制资源名")).Style(secondaryBtn).OnClick(func() {
 				ui.Current().Clipboard().SetText(want)
-				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
+				copiedNote.Set(trf("已复制到剪贴板，可在下方粘贴（%s）", pasteShortcutLabel()))
 			})
 		})
 		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
@@ -646,7 +646,7 @@ func deleteConfirmField(input *ui.Signal[string], resourceLabel, want string) {
 				Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.Width(s.Fill)).Selectable()
 			ui.Button(tr("复制资源名")).Style(secondaryBtn).OnClick(func() {
 				ui.Current().Clipboard().SetText(want)
-				copiedNote.Set(tr("已复制到剪贴板，可在下方粘贴（Ctrl+V）"))
+				copiedNote.Set(trf("已复制到剪贴板，可在下方粘贴（%s）", pasteShortcutLabel()))
 			})
 		})
 		ui.Textf("%s", copiedNote).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Success))
