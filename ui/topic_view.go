@@ -1070,13 +1070,13 @@ func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) 
 				case 1:
 					ui.Textf("%d", m.Offset).Style(small, s.NoWrap(true))
 				case 2:
-					ui.Text(formatTime(m.Timestamp)).Style(small, muted, s.NoWrap(true))
+					ui.Text(formatTime(m.Timestamp)).Style(small, s.NoWrap(true))
 				case 3:
 					ui.Text(m.KeyPreview).Style(small, s.NoWrap(true))
 				case 4:
 					ui.Text(m.ValPreview).Style(small, s.SingleLine(true))
 				case 5:
-					ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, muted, s.NoWrap(true))
+					ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, s.NoWrap(true))
 				}
 			}).Select(d.SelectedKey).SelectMany(d.SelectedMessages).MenuKeepsSelection().
 				CellMenu(func(m *ui.Menu, item kafka.MessageRecord, col int) {

@@ -40,8 +40,16 @@ English release notes come first, followed by the Chinese version. This file onl
 #### Kafka protocol alignment
 - **INT32 partition parsing**: `state.ParsePartition` now parses partition input directly as signed 32-bit `INT32` (`0..2147483647`), matching the Kafka protocol partition field. Negative, overflow and oversized values such as `4294967296` or `999999999999999999999999` are rejected as `分区选择无效` and can never wrap to partition 0.
 
+#### Appearance, themes, log retention and message readability
+- **Custom background image**: Settings → General → Appearance can pick a local PNG / JPEG (max 32 MiB, max 8192×8192), preview it, clear it or reset it to default. The image is stored atomically as `background_image` (`0600`) in the config directory and renders behind translucent panels and chrome.
+- **Quieter frame borders**: Window chrome, sidebar, card, table and panel outlines were softened to low-alpha hairline separators; nested inset and visualization panels rely on tonal surfaces instead of extra borders.
+- **Validated display inputs**: Font size (80–140%), UI zoom (70–160%) and window opacity (50–100%) changed from drop-downs to text inputs with unit hints, range validation and explicit error messages; each has an individual Reset button and a trailing `%` is accepted.
+- **Additional themes**: Added Catppuccin Latte, Solarized Light, Nord, Dracula, Tokyo Night, Catppuccin Mocha and Gruvbox Dark, grouped by light / dark in the theme picker and covered by the automated contrast audit.
+- **Debug log archive retention**: `debug.log` rotates into `debug-<time>.log.gz` (`0600`) when it reaches 4 MiB or a new day starts; archives older than the configurable 1–90 day retention period (default 7), beyond 200 files or above 64 MiB total are pruned automatically. Settings → Logs adds retention input, archive statistics and Compress & clean now.
+- **Readable selected message rows**: Message list timestamp and size cells now inherit the row's primary text color instead of muted gray, so the selected blue row keeps every column legible and message content uses a consistent primary font color.
+
 #### Quality and release
-- **Automated coverage**: 268 test cases (P0 94 / P1 148 / P2 26) pass, including new state/UI tests for message multi-select and TXT/JSON/Key/Value context exports, Topic/group XLSX selection, workbook structure and escaping, batched topic configs, and INT32 partition boundaries. `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
+- **Automated coverage**: 280 test cases (P0 99 / P1 154 / P2 27) pass, including new state/UI tests for message multi-select and TXT/JSON/Key/Value context exports, Topic/group XLSX selection, workbook structure and escaping, batched topic configs, INT32 partition boundaries, custom background images, validated display inputs, curated theme contrast, debug log archive retention and selected message row readability. `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
 - **Release assets and site**: `mygo.json` and runtime fallback version updated to 0.2.0; README badges, bilingual guides, v0.2.0 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages refreshed for v0.2.0, with refreshed platform-named installers, portable packages and standalone binaries for macOS, Windows and Linux.
 
 ### 中文
@@ -79,6 +87,14 @@ English release notes come first, followed by the Chinese version. This file onl
 #### Kafka 协议对齐
 - **INT32 分区解析**：`state.ParsePartition` 直接按 Kafka 协议分区字段的有符号 32 位 `INT32`（`0..2147483647`）解析。负数、溢出及超范围值（如 `4294967296`、`999999999999999999999999`）统一提示「分区选择无效」，不会再回绕为分区 0。
 
+#### 外观、主题、日志保留与消息可读性
+- **自定义背景图**：设置 → 通用 → 外观可选择本地 PNG / JPEG（最大 32 MiB、最大 8192×8192）、预览、清除或恢复默认。图片以 `0600` 原子保存为配置目录的 `background_image`，启用后在半透明面板与窗口边框后方渲染。
+- **边框降噪**：窗口框架、侧栏、卡片、表格与面板描边统一改为低透明度细线；内嵌框与可视化子面板改用底色层次区分，不再叠加多余边框。
+- **显示参数输入校验**：字体大小（80–140%）、界面缩放（70–160%）与窗口透明度（50–100%）由下拉框改为带单位提示、上下限校验与明确错误提示的文本输入框，支持尾随 `%`、单项重置以及底部「恢复默认」。
+- **新增流行主题**：新增 Catppuccin Latte、Solarized Light、Nord、Dracula、Tokyo Night、Catppuccin Mocha 与 Gruvbox Dark，按浅色 / 深色分组展示并全部纳入自动对比度审计。
+- **调试日志压缩归档**：`debug.log` 达到 4 MiB 或跨天时自动压缩为 `debug-<时间>.log.gz`（`0600`）；超过可配置保留周期（1–90 天，默认 7 天）、归档数量 200 个或总大小 64 MiB 的旧归档自动清理。设置 → 日志新增保留周期、归档统计与「立即压缩并清理」。
+- **消息选中行可读性**：消息列表的时间戳与大小列改为继承当前行的主文字颜色，不再固定灰色；选中消息变蓝后所有列仍清晰可读，消息内容统一使用主文字字体颜色。
+
 #### 质量与发布
-- **自动化验证**：268 条测试用例（P0 94 / P1 148 / P2 26）全部通过，新增消息多选与 TXT/JSON/Key/Value 右键导出、Topic/消费组 XLSX 勾选与工作簿结构/转义、批量 Topic 配置读取、INT32 分区边界等状态层与 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
+- **自动化验证**：280 条测试用例（P0 99 / P1 154 / P2 27）全部通过，新增消息多选与 TXT/JSON/Key/Value 右键导出、Topic/消费组 XLSX 勾选与工作簿结构/转义、批量 Topic 配置读取、INT32 分区边界、自定义背景图、显示参数输入校验、流行主题对比度、调试日志归档保留与消息选中行可读性等状态层与 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
 - **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.2.0；README 徽章、双语使用指南、v0.2.0 测试用例与测试报告、官网版本/JSON-LD、CSP 哈希、sitemap 与独立文档页同步至 v0.2.0，并重新产出带平台命名的 macOS / Windows / Linux 安装包、便携包与单文件产物。

@@ -123,13 +123,13 @@ func rebuildStyles() {
 	sidebarBox = s.Of(
 		s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border),
+		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 	)
 	mainBox = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical), s.Background(s.Palette.Background))
 
 	sidebarHeader = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
-		s.Padding(space3, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Padding(space3, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
 	)
 	sectionHeader = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
@@ -156,18 +156,18 @@ func rebuildStyles() {
 	topBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 		s.Padding(space1, space4), s.MinHeight(40),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
 		s.Background(s.Palette.Background),
 	)
 	tabBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
-		s.Padding(space1, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
+		s.Padding(space1, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
 		s.Background(s.Palette.Surface),
 	)
 	statusBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 		s.Padding(0, space2, 0, space3), s.Height(statusBarHeight),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 		s.Background(s.Palette.Surface),
 	)
 	statusAnchorBtn = s.Of(
@@ -184,16 +184,15 @@ func rebuildStyles() {
 		s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(space2),
 		s.Padding(space3), s.Radius(radiusLg),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 	)
 	tableBox = s.Of(
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(radiusMd),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.45)), s.Radius(radiusMd),
 		s.Background(s.Palette.Surface), s.Overflow(s.Clip),
 	)
 	insetBox = s.Of(
 		s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
 		s.Background(s.Palette.Background),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	)
 	// vizPanel is the inset panel used by the Topic / Consumer
 	// visualization sub-blocks. Paired panels grow to share their row and
@@ -201,13 +200,11 @@ func rebuildStyles() {
 	vizPanel = s.Of(
 		s.Direction(s.Vertical), s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd),
 		s.Background(s.Palette.Background),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Grow(1), s.MinWidth(280),
 	)
 	vizPanelFull = s.Of(
 		s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(space1), s.Padding(space2, space3), s.Radius(radiusMd),
 		s.Background(s.Palette.Background),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 	)
 
 	muted = s.TextColor(s.Palette.TextMuted)

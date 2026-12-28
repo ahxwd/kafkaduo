@@ -1140,7 +1140,7 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			}
 			ui.Column().Style(
 				s.Padding(space0, 0, space0, childIndent),
-				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
+				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border.Alpha(0.35)),
 			).Children(func() {
 				ui.Show(keepTree, func() {
 					activate := func() { st.ActivateProfile(ui.Current(), p.ID) }

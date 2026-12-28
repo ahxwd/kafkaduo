@@ -8,6 +8,7 @@ package uiapp
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -36,9 +37,6 @@ var (
 	snapshotKeepOpts        = []string{"1", "3", "5", "10", "20"}
 	topicCompressionOptions = []string{"", "producer", "gzip", "snappy", "lz4", "zstd"}
 	topicCleanupOptions     = []string{"", "delete", "compact", "compact,delete"}
-	fontScaleOptions        = []string{"0.9", "1", "1.1", "1.2", "1.3"}
-	zoomOptions             = []string{"0.8", "0.9", "1", "1.1", "1.25", "1.5"}
-	opacityOptions          = []string{"1", "0.95", "0.9", "0.85", "0.8", "0.75"}
 	sidebarPositions        = []string{"left", "right"}
 	autoLockOptions         = []string{"0", "1", "5", "15", "30", "60"}
 	appIconOptions          = []string{"default", "dark", "light", "mono", "custom"}
@@ -186,6 +184,25 @@ func autoLockLabel(v string) string {
 
 func formatScaleKey(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+// formatPercentKey formats a scale multiplier as editable percent text.
+func formatPercentKey(v float64) string {
+	return fmt.Sprintf("%.0f", math.Round(v*100))
+}
+
+// parsePercentSetting parses a user-entered percent value (optionally with a
+// trailing %) into a multiplier, rejecting values outside [minPct, maxPct].
+func parsePercentSetting(raw string, minPct, maxPct float64) (float64, error) {
+	text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "%"))
+	if text == "" {
+		return 0, strconv.ErrSyntax
+	}
+	pct, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(pct) || math.IsInf(pct, 0) || pct < minPct || pct > maxPct {
+		return 0, strconv.ErrRange
+	}
+	return pct / 100, nil
 }
 
 // settingItem stacks one setting vertically: its label, its control and an
@@ -451,9 +468,12 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 		customIconVer := ui.NewSignal(0)
 		fontFamily := ui.NewSignal(prefs.EffectiveFontFamily())
 		language := ui.NewSignal(languageChoice(prefs))
-		fontScale := ui.NewSignal(formatScaleKey(prefs.EffectiveFontScale()))
-		zoom := ui.NewSignal(formatScaleKey(prefs.EffectiveZoom()))
-		opacity := ui.NewSignal(formatScaleKey(prefs.EffectiveWindowOpacity()))
+		fontScale := ui.NewSignal(formatPercentKey(prefs.EffectiveFontScale()))
+		zoom := ui.NewSignal(formatPercentKey(prefs.EffectiveZoom()))
+		opacity := ui.NewSignal(formatPercentKey(prefs.EffectiveWindowOpacity()))
+		backgroundImage := ui.NewSignal(prefs.BackgroundImage)
+		backgroundVer := ui.NewSignal(0)
+		logRetention := ui.NewSignal(strconv.Itoa(prefs.EffectiveLogRetentionDays()))
 		sidebarPos := ui.NewSignal(prefs.EffectiveSidebarPosition())
 		fetchLimit := ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit()))
 		fetchStart := ui.NewSignal(prefs.EffectiveFetchStart())
@@ -507,9 +527,12 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			customIconVer.Set(customIconVer.Peek() + 1)
 			fontFamily.Set(p.EffectiveFontFamily())
 			language.Set(languageChoice(p))
-			fontScale.Set(formatScaleKey(p.EffectiveFontScale()))
-			zoom.Set(formatScaleKey(p.EffectiveZoom()))
-			opacity.Set(formatScaleKey(p.EffectiveWindowOpacity()))
+			fontScale.Set(formatPercentKey(p.EffectiveFontScale()))
+			zoom.Set(formatPercentKey(p.EffectiveZoom()))
+			opacity.Set(formatPercentKey(p.EffectiveWindowOpacity()))
+			backgroundImage.Set(p.BackgroundImage)
+			backgroundVer.Set(backgroundVer.Peek() + 1)
+			logRetention.Set(strconv.Itoa(p.EffectiveLogRetentionDays()))
 			sidebarPos.Set(p.EffectiveSidebarPosition())
 			fetchLimit.Set(strconv.Itoa(p.EffectiveFetchLimit()))
 			fetchStart.Set(p.EffectiveFetchStart())
@@ -642,17 +665,29 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				formErr.Set(tr("请先设置应用锁密码，再开启自动锁定"))
 				return false
 			}
-			fScale, ferr := strconv.ParseFloat(fontScale.Peek(), 64)
+			fScale, ferr := parsePercentSetting(fontScale.Peek(), storage.MinFontScale*100, storage.MaxFontScale*100)
 			if ferr != nil {
-				fScale = storageDefaultFontScale
+				formErr.Set(fmt.Sprintf(tr("字体大小需为 %d–%d 的百分比"), int(math.Round(storage.MinFontScale*100)), int(math.Round(storage.MaxFontScale*100))))
+				return false
 			}
-			zVal, zerr := strconv.ParseFloat(zoom.Peek(), 64)
+			zVal, zerr := parsePercentSetting(zoom.Peek(), storage.MinZoom*100, storage.MaxZoom*100)
 			if zerr != nil {
-				zVal = storageDefaultZoom
+				formErr.Set(fmt.Sprintf(tr("界面缩放需为 %d–%d 的百分比"), int(math.Round(storage.MinZoom*100)), int(math.Round(storage.MaxZoom*100))))
+				return false
 			}
-			oVal, oerr := strconv.ParseFloat(opacity.Peek(), 64)
+			oVal, oerr := parsePercentSetting(opacity.Peek(), storage.MinWindowOpacity*100, 100)
 			if oerr != nil {
-				oVal = storageDefaultOpacity
+				formErr.Set(fmt.Sprintf(tr("窗口透明度需为 %d–%d 的百分比"), int(math.Round(storage.MinWindowOpacity*100)), 100))
+				return false
+			}
+			logDays, lerr := strconv.Atoi(strings.TrimSpace(logRetention.Peek()))
+			if lerr != nil || logDays < storage.MinLogRetentionDays || logDays > storage.MaxLogRetentionDays {
+				formErr.Set(fmt.Sprintf(tr("日志保留周期需为 %d–%d 天的整数"), storage.MinLogRetentionDays, storage.MaxLogRetentionDays))
+				return false
+			}
+			if backgroundImage.Peek() && !hasBackgroundImage(st.Store.Dir) {
+				formErr.Set(tr("请先选择背景图图片"))
+				return false
 			}
 			if appIcon.Peek() == appIconCustom && !hasCustomIcon(st.Store.Dir) {
 				formErr.Set(tr("请选择自定义图标图片"))
@@ -668,6 +703,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.FontScale = fScale
 			np.Zoom = zVal
 			np.WindowOpacity = oVal
+			np.BackgroundImage = backgroundImage.Peek()
 			np.SidebarPosition = sidebarPos.Peek()
 			np.DefaultFetchLimit = limit
 			np.DefaultFetchStart = fetchStart.Peek()
@@ -708,6 +744,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			np.UpdateMirror = mirrorVal
 			np.MetricsURL = strings.TrimSpace(metricsURL.Peek())
 			np.DebugMode = debugMode.Peek()
+			np.LogRetentionDays = logDays
 			np.AutoConnect = autoConnect.Peek()
 			ab := autoBackup.Peek()
 			np.BackupAuto = &ab
@@ -720,6 +757,9 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			st.ApplySnapshotKeep(c, np.EffectiveLagSnapshotKeep())
 			st.SetBackupKey(c, backupKey.Peek())
 			st.SetDebugEnabled(np.DebugMode)
+			if st.Debug != nil {
+				st.Debug.SetRetentionDays(np.EffectiveLogRetentionDays())
+			}
 			setMessageTimeMode(np.EffectiveMessageTimeMode())
 			setMessageTimeLocation(loadTimeZone(np.EffectiveTimeZone()))
 			st.Debugf("settings", tr("保存设置：主题=%s 默认条数=%d 默认起始=%s 解码=%s 时区=%s 监控窗口=%d分钟 快照保留=%d份 调试模式=%v 指标源=%q 自动连接=%v 自动备份=%v/%d小时/%d份 备份加密=%v 应用锁=%v 自动锁定=%d分钟"),
@@ -746,6 +786,47 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			}
 			settingsNotice.Set(tr("设置已应用"))
 			c.Toast(tr("设置已应用"))
+		}
+
+		// pickBackgroundImage asks for a local PNG / JPEG and stores it as the
+		// config-dir background image for the window backdrop.
+		pickBackgroundImage := func() {
+			go func() {
+				paths, derr := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Title: tr("选择背景图"),
+					Filters: []mygo.FileFilter{
+						{Name: tr("图片文件"), Extensions: []string{"png", "jpg", "jpeg"}},
+						{Name: tr("所有文件"), Extensions: []string{"*"}},
+					},
+				})
+				if derr != nil || len(paths) == 0 {
+					return
+				}
+				data, rerr := readFileLimited(paths[0], maxBackgroundImageInput)
+				if rerr == nil {
+					rerr = saveBackgroundImage(st.Store.Dir, data)
+				}
+				c.Post(func() {
+					if rerr != nil {
+						c.AddToast(ui.Toast{Title: tr("设置背景图失败"), Description: rerr.Error(), Type: "error"})
+						return
+					}
+					backgroundImage.Set(true)
+					backgroundVer.Set(backgroundVer.Peek() + 1)
+					settingsNotice.Set(tr("已选择背景图，点击应用或保存设置生效"))
+					c.Toast(tr("已选择背景图"))
+				})
+			}()
+		}
+		clearBackgroundImage := func() {
+			if err := removeBackgroundImage(st.Store.Dir); err != nil {
+				c.AddToast(ui.Toast{Title: tr("清除背景图失败"), Description: err.Error(), Type: "error"})
+				return
+			}
+			backgroundImage.Set(false)
+			backgroundVer.Set(backgroundVer.Peek() + 1)
+			settingsNotice.Set(tr("已清除背景图，点击应用或保存设置生效"))
+			c.Toast(tr("已清除背景图"))
 		}
 
 		// pickCustomIcon asks for a local PNG / JPEG, crops it to a square
@@ -1018,6 +1099,26 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										})
 									})
 								})
+								settingItem(tr("背景图"), tr("选择本地 PNG / JPEG 作为窗口背景；面板以半透明显示，保存或应用后生效。"), func() {
+									ui.Dynamic(func() {
+										_ = backgroundVer.Get()
+										hasImage := backgroundImage.Get() && hasBackgroundImage(st.Store.Dir)
+										ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+											if hasImage {
+												if bmp := backgroundImageBitmap(st.Store.Dir); bmp != nil {
+													ui.Image(bmp).Fit(ui.Cover).Style(s.Width(96), s.Height(54), s.Radius(radiusMd))
+												}
+												ui.Text(tr("已启用自定义背景图")).Style(hintStyle)
+											} else {
+												ui.Text(tr("未设置背景图")).Style(hintStyle)
+											}
+											ui.Button(tr("选择背景图…")).Label(tr("选择背景图")).OnClick(pickBackgroundImage)
+											if hasImage || hasBackgroundImage(st.Store.Dir) {
+												ui.Button(tr("清除背景图")).Label(tr("清除背景图")).Style(ghostBtn).OnClick(clearBackgroundImage)
+											}
+										})
+									})
+								})
 								settingItem(tr("界面语言"), "", func() {
 									ui.SelectNamed(language, languageOptions, languageLabel).Label(tr("界面语言")).Style(s.Width(220))
 								})
@@ -1028,14 +1129,26 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 								settingItem(tr("字体"), tr("可选系统默认、无衬线、衬线与等宽字体。"), func() {
 									ui.SelectNamed(fontFamily, fontFamilyOptions, fontFamilyLabel).Label(tr("字体")).Style(s.Width(220))
 								})
-								settingItem(tr("字体大小"), "", func() {
-									ui.SelectNamed(fontScale, fontScaleOptions, percentLabel).Label(tr("字体大小")).Style(s.Width(220))
+								settingItem(tr("字体大小"), tr("80–140，默认 100"), func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+										ui.TextInput(fontScale).Placeholder("80–140").Label(tr("字体大小")).Style(s.Width(140))
+										ui.Text("%").Style(hintStyle)
+										ui.Button(tr("重置")).Label(tr("重置字体大小为默认")).Style(ghostBtn).OnClick(func() { fontScale.Set("100") })
+									})
 								})
-								settingItem(tr("界面缩放"), "", func() {
-									ui.SelectNamed(zoom, zoomOptions, percentLabel).Label(tr("界面缩放")).Style(s.Width(220))
+								settingItem(tr("界面缩放"), tr("70–160，默认 100"), func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+										ui.TextInput(zoom).Placeholder("70–160").Label(tr("界面缩放")).Style(s.Width(140))
+										ui.Text("%").Style(hintStyle)
+										ui.Button(tr("重置")).Label(tr("重置界面缩放为默认")).Style(ghostBtn).OnClick(func() { zoom.Set("100") })
+									})
 								})
-								settingItem(tr("窗口透明度"), "", func() {
-									ui.SelectNamed(opacity, opacityOptions, percentLabel).Label(tr("窗口透明度")).Style(s.Width(220))
+								settingItem(tr("窗口透明度"), tr("50–100，默认 100"), func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+										ui.TextInput(opacity).Placeholder("50–100").Label(tr("窗口透明度")).Style(s.Width(140))
+										ui.Text("%").Style(hintStyle)
+										ui.Button(tr("重置")).Label(tr("重置窗口透明度为默认")).Style(ghostBtn).OnClick(func() { opacity.Set("100") })
+									})
 								})
 								settingItem(tr("侧边栏位置"), "", func() {
 									ui.SelectNamed(sidebarPos, sidebarPositions, sidebarPositionLabel).Label(tr("侧边栏位置")).Style(s.Width(220))
@@ -1288,8 +1401,31 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 										pill(tr("采集中"), "warning")
 									})
 								})
+								settingItem(tr("日志保留周期"), tr("压缩归档日志保留 1–90 天（默认 7 天）；当前 debug.log 超过 4 MiB 或跨天自动压缩归档，过期归档自动删除。"), func() {
+									ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+										ui.TextInput(logRetention).Placeholder("1–90").Label(tr("日志保留周期")).Style(s.Width(120))
+										ui.Text(tr("天")).Style(hintStyle)
+										ui.Button(tr("立即压缩并清理")).Label(tr("立即压缩并清理日志")).Style(secondaryBtn).OnClick(func() {
+											if st.Debug == nil {
+												return
+											}
+											archived, removed, _, _, err := st.Debug.Maintain(time.Now())
+											if err != nil {
+												c.AddToast(ui.Toast{Title: tr("清理日志失败"), Description: err.Error(), Type: "error"})
+												return
+											}
+											c.Toast(fmt.Sprintf(tr("日志压缩归档 %d 个，清理过期归档 %d 个"), archived, removed))
+										})
+									})
+								})
 								if st.Debug != nil {
 									kvRow(tr("日志文件"), st.Debug.Path())
+									ui.Dynamic(func() {
+										count, bytes, _ := st.Debug.ArchiveStats()
+										if count > 0 {
+											ui.Text(fmt.Sprintf(tr("压缩归档：%d 个，共 %s"), count, formatBytes(bytes))).Style(hintStyle)
+										}
+									})
 								}
 								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 									ui.Button(tr("复制日志")).Style(secondaryBtn).OnClick(func() {

@@ -7,22 +7,34 @@
 package state
 
 import (
+	"compress/gzip"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mygo-kafkatool/storage"
 )
 
 const (
-	debugLogFileName = "debug.log"
-	debugRingMax     = 1000
-	debugPreviewMax  = 200
+	debugLogFileName         = "debug.log"
+	debugArchivePrefix       = "debug-"
+	debugArchiveSuffix       = ".log.gz"
+	debugRingMax             = 1000
+	debugPreviewMax          = 200
+	debugLogMaxBytes         = 4 << 20
+	debugMaintenanceInterval = time.Hour
+	debugMaxArchiveFiles     = 200
+	debugMaxArchiveBytes     = 64 << 20
 )
 
 // DebugLog collects timestamped runtime diagnostics for troubleshooting when
@@ -34,19 +46,24 @@ type DebugLog struct {
 	Enabled *ui.Signal[bool]
 	Lines   *ui.Signal[[]string]
 
-	mu      sync.Mutex
-	dir     string
-	path    string
-	file    *os.File
-	ring    []string
-	enabled bool
+	mu            sync.Mutex
+	dir           string
+	path          string
+	file          *os.File
+	ring          []string
+	enabled       bool
+	retentionDays int
+	logDay        string
+	lastMaintain  time.Time
 }
 
 func newDebugLog(dir string) *DebugLog {
 	d := &DebugLog{
-		Enabled: ui.NewSignal(false),
-		Lines:   ui.NewSignalFunc([]string(nil), slices.Equal),
-		dir:     dir,
+		Enabled:       ui.NewSignal(false),
+		Lines:         ui.NewSignalFunc([]string(nil), slices.Equal),
+		dir:           dir,
+		retentionDays: storage.DefaultLogRetentionDays,
+		logDay:        time.Now().Format("2006-01-02"),
 	}
 	if dir != "" {
 		d.path = filepath.Join(dir, debugLogFileName)
@@ -73,6 +90,7 @@ func (d *DebugLog) SetEnabled(on bool) {
 	changed := d.enabled != on
 	d.enabled = on
 	if on {
+		_, _, _ = d.maintainLocked(time.Now(), false)
 		d.openLocked()
 	} else if d.file != nil {
 		_ = d.file.Close()
@@ -133,6 +151,17 @@ func (d *DebugLog) logf(notify bool, category, format string, args ...any) {
 			_, _ = d.file.WriteString(line + "\n")
 		}
 	}
+	now := time.Now()
+	today := now.Format("2006-01-02")
+	needMaintain := d.logDay != today || d.lastMaintain.IsZero() || now.Sub(d.lastMaintain) >= debugMaintenanceInterval
+	if !needMaintain && d.path != "" {
+		if info, err := os.Stat(d.path); err == nil && info.Size() >= debugLogMaxBytes {
+			needMaintain = true
+		}
+	}
+	if needMaintain {
+		_, _, _ = d.maintainLocked(now, false)
+	}
 	previewLen := len(d.ring)
 	if previewLen > debugPreviewMax {
 		previewLen = debugPreviewMax
@@ -172,11 +201,249 @@ func (d *DebugLog) Clear() {
 	if d.path != "" {
 		_ = os.Truncate(d.path, 0)
 	}
+	d.logDay = time.Now().Format("2006-01-02")
 	if d.enabled {
 		d.openLocked()
 	}
 	d.mu.Unlock()
 	d.Lines.Set(nil)
+}
+
+// SetRetentionDays configures how long compressed debug log archives are
+// kept (clamped to 1–90 days) and immediately prunes expired archives.
+func (d *DebugLog) SetRetentionDays(days int) {
+	if d == nil {
+		return
+	}
+	if days < storage.MinLogRetentionDays {
+		days = storage.DefaultLogRetentionDays
+	}
+	if days > storage.MaxLogRetentionDays {
+		days = storage.MaxLogRetentionDays
+	}
+	d.mu.Lock()
+	d.retentionDays = days
+	now := time.Now()
+	_, _, _ = d.maintainLocked(now, false)
+	d.mu.Unlock()
+}
+
+// Maintain immediately rotates/compresses the active log when needed, prunes
+// expired archives, and returns the archived/removed counts plus remaining
+// archive statistics.
+func (d *DebugLog) Maintain(now time.Time) (archived int, removed int, count int, bytes int64, err error) {
+	if d == nil {
+		return 0, 0, 0, 0, nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	archived, removed, err = d.maintainLocked(now, true)
+	count, bytes, _ = d.archiveStatsLocked()
+	return
+}
+
+// ArchiveStats reports the number and total byte size of compressed log
+// archives currently stored in the config directory.
+func (d *DebugLog) ArchiveStats() (count int, bytes int64, err error) {
+	if d == nil {
+		return 0, 0, nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.archiveStatsLocked()
+}
+
+func (d *DebugLog) archiveDir() string {
+	if d.dir != "" {
+		return d.dir
+	}
+	if d.path != "" {
+		return filepath.Dir(d.path)
+	}
+	return ""
+}
+
+func (d *DebugLog) archiveStatsLocked() (count int, bytes int64, err error) {
+	dir := d.archiveDir()
+	if dir == "" {
+		return 0, 0, nil
+	}
+	matches, gerr := filepath.Glob(filepath.Join(dir, debugArchivePrefix+"*"+debugArchiveSuffix))
+	if gerr != nil {
+		return 0, 0, gerr
+	}
+	for _, path := range matches {
+		info, ierr := os.Stat(path)
+		if ierr != nil || info.IsDir() {
+			continue
+		}
+		count++
+		bytes += info.Size()
+	}
+	return count, bytes, nil
+}
+
+func (d *DebugLog) nextArchivePathLocked(now time.Time) string {
+	dir := d.archiveDir()
+	if dir == "" {
+		return ""
+	}
+	base := debugArchivePrefix + now.Format("20060102-150405")
+	path := filepath.Join(dir, base+debugArchiveSuffix)
+	for i := 1; ; i++ {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return path
+		}
+		path = filepath.Join(dir, fmt.Sprintf("%s-%d%s", base, i, debugArchiveSuffix))
+	}
+}
+
+// maintainLocked rotates debug.log into a gzip archive when it is too large
+// or belongs to a previous day, then prunes archived logs older than the
+// configured retention window (and caps the archive count). d.mu is held.
+func (d *DebugLog) maintainLocked(now time.Time, force bool) (archived int, removed int, err error) {
+	if d.path == "" {
+		return 0, 0, nil
+	}
+	today := now.Format("2006-01-02")
+	needRotate := false
+	if info, statErr := os.Stat(d.path); statErr == nil && !info.IsDir() && info.Size() > 0 {
+		if force || d.logDay != today || info.Size() >= debugLogMaxBytes {
+			needRotate = true
+		}
+	}
+	if needRotate {
+		if a, rerr := d.rotateLocked(now); rerr == nil {
+			if a {
+				archived = 1
+			}
+		}
+	}
+	d.logDay = today
+	removed, err = d.pruneArchivesLocked(now)
+	d.lastMaintain = now
+	if d.enabled && d.file == nil {
+		d.openLocked()
+	}
+	return archived, removed, err
+}
+
+func (d *DebugLog) rotateLocked(now time.Time) (bool, error) {
+	if d.path == "" {
+		return false, nil
+	}
+	info, err := os.Stat(d.path)
+	if err != nil || info.IsDir() || info.Size() == 0 {
+		return false, nil
+	}
+	if d.file != nil {
+		_ = d.file.Close()
+		d.file = nil
+	}
+	archive := d.nextArchivePathLocked(now)
+	if archive == "" {
+		return false, errors.New("no log archive directory")
+	}
+	src, err := os.Open(d.path)
+	if err != nil {
+		if d.enabled {
+			d.openLocked()
+		}
+		return false, err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(archive), ".debug-archive-*")
+	if err != nil {
+		src.Close()
+		if d.enabled {
+			d.openLocked()
+		}
+		return false, err
+	}
+	tmpName := tmp.Name()
+	gz := gzip.NewWriter(tmp)
+	_, copyErr := io.Copy(gz, src)
+	closeErr := gz.Close()
+	src.Close()
+	chmodErr := tmp.Chmod(0o600)
+	closeFileErr := tmp.Close()
+	if copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr == nil {
+		copyErr = chmodErr
+	}
+	if copyErr == nil {
+		copyErr = closeFileErr
+	}
+	if copyErr == nil {
+		copyErr = os.Rename(tmpName, archive)
+	}
+	if copyErr != nil {
+		_ = os.Remove(tmpName)
+		if d.enabled {
+			d.openLocked()
+		}
+		return false, copyErr
+	}
+	if err := os.Truncate(d.path, 0); err != nil {
+		_ = os.Remove(archive)
+		if d.enabled {
+			d.openLocked()
+		}
+		return false, err
+	}
+	if d.enabled {
+		d.openLocked()
+	}
+	return true, nil
+}
+
+func (d *DebugLog) pruneArchivesLocked(now time.Time) (removed int, err error) {
+	dir := d.archiveDir()
+	if dir == "" {
+		return 0, nil
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, debugArchivePrefix+"*"+debugArchiveSuffix))
+	type archiveFile struct {
+		path    string
+		modTime time.Time
+		size    int64
+	}
+	files := make([]archiveFile, 0, len(matches))
+	retention := d.retentionDays
+	if retention < storage.MinLogRetentionDays {
+		retention = storage.DefaultLogRetentionDays
+	}
+	keepCutoff := now.Add(-time.Duration(retention) * 24 * time.Hour)
+	for _, path := range matches {
+		info, ierr := os.Stat(path)
+		if ierr != nil || info.IsDir() {
+			continue
+		}
+		if info.ModTime().Before(keepCutoff) {
+			if os.Remove(path) == nil {
+				removed++
+			}
+			continue
+		}
+		files = append(files, archiveFile{path: path, modTime: info.ModTime(), size: info.Size()})
+	}
+	// Keep the archive count and total size bounded even under heavy
+	// rotation/backlog, always retaining the newest archives first.
+	sort.Slice(files, func(i, j int) bool { return files[i].modTime.After(files[j].modTime) })
+	var kept int
+	var keptBytes int64
+	for _, f := range files {
+		if kept >= debugMaxArchiveFiles || keptBytes+f.size > debugMaxArchiveBytes {
+			if os.Remove(f.path) == nil {
+				removed++
+			}
+			continue
+		}
+		kept++
+		keptBytes += f.size
+	}
+	return removed, nil
 }
 
 // Close releases the log file handle.

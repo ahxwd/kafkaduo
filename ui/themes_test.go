@@ -44,6 +44,7 @@ func TestThemeModesAndLabels(t *testing.T) {
 	// The new palettes are offered alongside the built-in modes.
 	for _, want := range []string{
 		themeOneDarkProFlat, themeOneDarkProNightFlat, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat,
+		themeNord, themeDracula, themeTokyoNight, themeCatppuccinMocha, themeCatppuccinLatte, themeSolarizedLight, themeGruvboxDark,
 	} {
 		if !seen[want] {
 			t.Errorf("themeModes is missing %q", want)
@@ -65,6 +66,13 @@ func TestCustomThemePalettes(t *testing.T) {
 		{themeOneLightFlat, false, "#fafafa", "#f2f2f3", "#383a42", "#2f63d9"},
 		{themeGitHubLight, false, "#ffffff", "#f6f8fa", "#24292e", "#0969da"},
 		{themeGitHubLightFlat, false, "#ffffff", "#ffffff", "#1f2328", "#0969da"},
+		{themeNord, true, "#2e3440", "#3b4252", "#eceff4", "#88c0d0"},
+		{themeDracula, true, "#282a36", "#343746", "#f8f8f2", "#bd93f9"},
+		{themeTokyoNight, true, "#1a1b26", "#24283b", "#c0caf5", "#7aa2f7"},
+		{themeCatppuccinMocha, true, "#1e1e2e", "#313244", "#cdd6f4", "#89b4fa"},
+		{themeCatppuccinLatte, false, "#eff1f5", "#e6e9ef", "#4c4f69", "#1d5bd6"},
+		{themeSolarizedLight, false, "#fdf6e3", "#eee8d5", "#4f646b", "#1c6fb0"},
+		{themeGruvboxDark, true, "#282828", "#3c3836", "#ebdbb2", "#fabd2f"},
 	}
 	for _, tc := range cases {
 		th := customTheme(tc.key)
@@ -137,6 +145,13 @@ func TestThemeSourceFor(t *testing.T) {
 		themeOneLightFlat:        "light",
 		themeGitHubLight:         "light",
 		themeGitHubLightFlat:     "light",
+		themeNord:                "dark",
+		themeDracula:             "dark",
+		themeTokyoNight:          "dark",
+		themeCatppuccinMocha:     "dark",
+		themeCatppuccinLatte:     "light",
+		themeSolarizedLight:      "light",
+		themeGruvboxDark:         "dark",
 	}
 	for key, src := range want {
 		if got := string(ThemeSourceFor(key)); got != src {
@@ -170,7 +185,7 @@ func TestSettingsSelectCustomTheme(t *testing.T) {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	for _, label := range []string{"One Dark Pro Flat", "One Dark Pro Night Flat", "One Light Flat", "GitHub Light", "GitHub Light Flat"} {
+	for _, label := range []string{"One Dark Pro Flat", "One Dark Pro Night Flat", "One Light Flat", "GitHub Light", "GitHub Light Flat", "Nord", "Dracula", "Tokyo Night", "Catppuccin Mocha", "Catppuccin Latte", "Solarized Light", "Gruvbox Dark"} {
 		if !tt.HasText(label) {
 			t.Fatalf("theme option %q missing; texts=%q", label, tt.Texts())
 		}
@@ -382,12 +397,12 @@ func TestThemePreviewGroupsLightAndDark(t *testing.T) {
 	if r := rect("主题：跟随系统"); !(r.Y >= systemHead.Y && r.Y < lightHead.Y) {
 		t.Errorf("follow-system card y=%.0f should sit in the system section", r.Y)
 	}
-	for _, label := range []string{"浅色", "One Light Flat", "GitHub Light", "GitHub Light Flat"} {
+	for _, label := range []string{"浅色", "One Light Flat", "GitHub Light", "GitHub Light Flat", "Catppuccin Latte", "Solarized Light"} {
 		if r := rect("主题：" + label); !(r.Y > lightHead.Y && r.Y < darkHead.Y) {
 			t.Errorf("light card %q y=%.0f should sit between light and dark headings", label, r.Y)
 		}
 	}
-	for _, label := range []string{"深色", "One Dark Pro Flat", "One Dark Pro Night Flat"} {
+	for _, label := range []string{"深色", "One Dark Pro Flat", "One Dark Pro Night Flat", "Nord", "Dracula", "Tokyo Night", "Catppuccin Mocha", "Gruvbox Dark"} {
 		if r := rect("主题：" + label); !(r.Y > darkHead.Y) {
 			t.Errorf("dark card %q y=%.0f should sit below the dark heading", label, r.Y)
 		}

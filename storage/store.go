@@ -45,8 +45,11 @@ type Preferences struct {
 	// Zoom scales the whole interface (1 = 100%).
 	Zoom float64 `json:"zoom,omitempty"`
 	// WindowOpacity is the window opacity between 0.5 and 1 (1 = opaque).
-	WindowOpacity float64           `json:"window_opacity,omitempty"`
-	Theme         string            `json:"theme,omitempty"` // "system" | "light" | "dark" | "one-dark-pro-flat" | "one-dark-pro-night-flat" | "one-light-flat" | "github-light" | "github-light-flat"
+	WindowOpacity float64 `json:"window_opacity,omitempty"`
+	// BackgroundImage enables the custom window background image saved in
+	// the config directory (background_image).
+	BackgroundImage bool   `json:"background_image,omitempty"`
+	Theme           string `json:"theme,omitempty"` // "system" | "light" | "dark" | curated palette keys
 	LastTopic     map[string]string `json:"last_topic,omitempty"`
 	LastTab       string            `json:"last_tab,omitempty"`
 
@@ -122,6 +125,9 @@ type Preferences struct {
 	// DebugMode collects runtime diagnostics into <config dir>/debug.log so
 	// issues can be reproduced and shared for troubleshooting.
 	DebugMode bool `json:"debug_mode,omitempty"`
+	// LogRetentionDays is how many days compressed debug log archives are
+	// kept (default 7, range 1–90).
+	LogRetentionDays int `json:"log_retention_days,omitempty"`
 
 	// AutoConnect controls whether the last active profile is connected
 	// automatically when the app opens. It is off by default: the user
@@ -400,6 +406,27 @@ func (p Preferences) EffectiveWindowOpacity() float64 {
 		return 1
 	default:
 		return p.WindowOpacity
+	}
+}
+
+// Log archive retention defaults and bounds.
+const (
+	DefaultLogRetentionDays = 7
+	MinLogRetentionDays     = 1
+	MaxLogRetentionDays     = 90
+)
+
+// EffectiveLogRetentionDays clamps the debug log archive retention period.
+func (p Preferences) EffectiveLogRetentionDays() int {
+	switch {
+	case p.LogRetentionDays <= 0:
+		return DefaultLogRetentionDays
+	case p.LogRetentionDays < MinLogRetentionDays:
+		return MinLogRetentionDays
+	case p.LogRetentionDays > MaxLogRetentionDays:
+		return MaxLogRetentionDays
+	default:
+		return p.LogRetentionDays
 	}
 }
 

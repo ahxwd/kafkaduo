@@ -29,6 +29,13 @@ const (
 	themeOneLightFlat        = "one-light-flat"
 	themeGitHubLight         = "github-light"
 	themeGitHubLightFlat     = "github-light-flat"
+	themeNord                = "nord"
+	themeDracula             = "dracula"
+	themeTokyoNight          = "tokyo-night"
+	themeCatppuccinMocha     = "catppuccin-mocha"
+	themeCatppuccinLatte     = "catppuccin-latte"
+	themeSolarizedLight      = "solarized-light"
+	themeGruvboxDark         = "gruvbox-dark"
 
 	// defaultTheme is used when no theme preference is stored yet (and for
 	// unknown legacy values), so new installs open in GitHub Light Flat.
@@ -53,12 +60,19 @@ var lightThemeModes = []string{
 	themeOneLightFlat,
 	themeGitHubLight,
 	themeGitHubLightFlat,
+	themeCatppuccinLatte,
+	themeSolarizedLight,
 }
 
 var darkThemeModes = []string{
 	themeDark,
 	themeOneDarkProFlat,
 	themeOneDarkProNightFlat,
+	themeNord,
+	themeDracula,
+	themeTokyoNight,
+	themeCatppuccinMocha,
+	themeGruvboxDark,
 }
 
 // themeModes lists every theme in selector order: follow-system first, then
@@ -97,6 +111,20 @@ func themeLabel(v string) string {
 		return "GitHub Light"
 	case themeGitHubLightFlat:
 		return "GitHub Light Flat"
+	case themeNord:
+		return "Nord"
+	case themeDracula:
+		return "Dracula"
+	case themeTokyoNight:
+		return "Tokyo Night"
+	case themeCatppuccinMocha:
+		return "Catppuccin Mocha"
+	case themeCatppuccinLatte:
+		return "Catppuccin Latte"
+	case themeSolarizedLight:
+		return "Solarized Light"
+	case themeGruvboxDark:
+		return "Gruvbox Dark"
 	default:
 		return "GitHub Light Flat"
 	}
@@ -111,6 +139,13 @@ var customThemes = map[string]*ui.Theme{
 	themeOneLightFlat:        oneLightFlatTheme(),
 	themeGitHubLight:         githubLightTheme(),
 	themeGitHubLightFlat:     githubLightFlatTheme(),
+	themeNord:                nordTheme(),
+	themeDracula:             draculaTheme(),
+	themeTokyoNight:          tokyoNightTheme(),
+	themeCatppuccinMocha:     catppuccinMochaTheme(),
+	themeCatppuccinLatte:     catppuccinLatteTheme(),
+	themeSolarizedLight:      solarizedLightTheme(),
+	themeGruvboxDark:         gruvboxDarkTheme(),
 }
 
 // customTheme returns the app-defined theme for key, or nil for the built-in
@@ -123,9 +158,9 @@ func customTheme(key string) *ui.Theme { return customThemes[key] }
 // buttons and native menus match the palette.
 func ThemeSourceFor(key string) mygo.ThemeSource {
 	switch normalizeThemeKey(key) {
-	case themeLight, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat:
+	case themeLight, themeOneLightFlat, themeGitHubLight, themeGitHubLightFlat, themeCatppuccinLatte, themeSolarizedLight:
 		return mygo.ThemeLight
-	case themeDark, themeOneDarkProFlat, themeOneDarkProNightFlat:
+	case themeDark, themeOneDarkProFlat, themeOneDarkProNightFlat, themeNord, themeDracula, themeTokyoNight, themeCatppuccinMocha, themeGruvboxDark:
 		return mygo.ThemeDark
 	default:
 		return mygo.ThemeSystem
@@ -387,5 +422,189 @@ func githubLightFlatTheme() *ui.Theme {
 	t.Scrollbar = s.RGBA(140, 149, 159, 0.60)
 	t.Inverse = s.Hex("#24292f")
 	t.InverseText = s.Hex("#ffffff")
+	return &t
+}
+
+// Popular community palettes. Each palette sets every token the views paint
+// with so theming never falls back to partially inherited colors.
+func nordTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#2e3440")
+	t.Surface = s.Hex("#3b4252")
+	t.SurfaceHover = s.Hex("#434c5e")
+	t.SurfacePressed = s.Hex("#4c566a")
+	t.Border = s.Hex("#4c566a")
+	t.BorderStrong = s.Hex("#5e6779")
+	t.Text = s.Hex("#eceff4")
+	t.TextMuted = s.Hex("#b8c1d0")
+	t.Accent = s.Hex("#88c0d0")
+	t.AccentHover = s.Hex("#9bd0de")
+	t.AccentPressed = s.Hex("#7aaebe")
+	t.AccentText = s.Hex("#1c232d")
+	t.InactiveAccent = s.Hex("#62728a")
+	t.Danger = s.Hex("#e06c75")
+	t.Warning = s.Hex("#ebcb8b")
+	t.Success = s.Hex("#a3be8c")
+	t.Selection = s.RGBA(136, 192, 208, 0.32)
+	t.Focus = s.RGBA(136, 192, 208, 0.65)
+	t.Scrollbar = s.RGBA(160, 174, 192, 0.55)
+	t.Inverse = s.Hex("#e5e9f0")
+	t.InverseText = s.Hex("#2e3440")
+	return &t
+}
+
+func draculaTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#282a36")
+	t.Surface = s.Hex("#343746")
+	t.SurfaceHover = s.Hex("#44475a")
+	t.SurfacePressed = s.Hex("#55596e")
+	t.Border = s.Hex("#44475a")
+	t.BorderStrong = s.Hex("#6272a4")
+	t.Text = s.Hex("#f8f8f2")
+	t.TextMuted = s.Hex("#b8bdd0")
+	t.Accent = s.Hex("#bd93f9")
+	t.AccentHover = s.Hex("#cdb0ff")
+	t.AccentPressed = s.Hex("#a87ff0")
+	t.AccentText = s.Hex("#21222c")
+	t.InactiveAccent = s.Hex("#6272a4")
+	t.Danger = s.Hex("#ff6e7a")
+	t.Warning = s.Hex("#ffb86c")
+	t.Success = s.Hex("#50fa7b")
+	t.Selection = s.RGBA(189, 147, 249, 0.34)
+	t.Focus = s.RGBA(189, 147, 249, 0.65)
+	t.Scrollbar = s.RGBA(189, 147, 249, 0.45)
+	t.Inverse = s.Hex("#f8f8f2")
+	t.InverseText = s.Hex("#282a36")
+	return &t
+}
+
+func tokyoNightTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#1a1b26")
+	t.Surface = s.Hex("#24283b")
+	t.SurfaceHover = s.Hex("#2f3549")
+	t.SurfacePressed = s.Hex("#3b4261")
+	t.Border = s.Hex("#3b4261")
+	t.BorderStrong = s.Hex("#565f89")
+	t.Text = s.Hex("#c0caf5")
+	t.TextMuted = s.Hex("#9aa5ce")
+	t.Accent = s.Hex("#7aa2f7")
+	t.AccentHover = s.Hex("#8fb0ff")
+	t.AccentPressed = s.Hex("#6a8de0")
+	t.AccentText = s.Hex("#16161e")
+	t.InactiveAccent = s.Hex("#565f89")
+	t.Danger = s.Hex("#f7768e")
+	t.Warning = s.Hex("#e0af68")
+	t.Success = s.Hex("#9ece6a")
+	t.Selection = s.RGBA(122, 162, 247, 0.34)
+	t.Focus = s.RGBA(122, 162, 247, 0.65)
+	t.Scrollbar = s.RGBA(122, 162, 247, 0.45)
+	t.Inverse = s.Hex("#c0caf5")
+	t.InverseText = s.Hex("#1a1b26")
+	return &t
+}
+
+func catppuccinMochaTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#1e1e2e")
+	t.Surface = s.Hex("#313244")
+	t.SurfaceHover = s.Hex("#45475a")
+	t.SurfacePressed = s.Hex("#585b70")
+	t.Border = s.Hex("#45475a")
+	t.BorderStrong = s.Hex("#6c7086")
+	t.Text = s.Hex("#cdd6f4")
+	t.TextMuted = s.Hex("#a6adc8")
+	t.Accent = s.Hex("#89b4fa")
+	t.AccentHover = s.Hex("#a4c4ff")
+	t.AccentPressed = s.Hex("#749ee8")
+	t.AccentText = s.Hex("#1e1e2e")
+	t.InactiveAccent = s.Hex("#6c7086")
+	t.Danger = s.Hex("#f38ba8")
+	t.Warning = s.Hex("#fab387")
+	t.Success = s.Hex("#a6e3a1")
+	t.Selection = s.RGBA(137, 180, 250, 0.34)
+	t.Focus = s.RGBA(137, 180, 250, 0.65)
+	t.Scrollbar = s.RGBA(137, 180, 250, 0.45)
+	t.Inverse = s.Hex("#cdd6f4")
+	t.InverseText = s.Hex("#1e1e2e")
+	return &t
+}
+
+func catppuccinLatteTheme() *ui.Theme {
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#eff1f5")
+	t.Surface = s.Hex("#e6e9ef")
+	t.SurfaceHover = s.Hex("#dce0e8")
+	t.SurfacePressed = s.Hex("#ccd0da")
+	t.Border = s.Hex("#ccd0da")
+	t.BorderStrong = s.Hex("#acb0be")
+	t.Text = s.Hex("#4c4f69")
+	t.TextMuted = s.Hex("#5c5f77")
+	t.Accent = s.Hex("#1d5bd6")
+	t.AccentHover = s.Hex("#174fc0")
+	t.AccentPressed = s.Hex("#143f9e")
+	t.AccentText = s.Hex("#ffffff")
+	t.InactiveAccent = s.Hex("#8c8fa1")
+	t.Danger = s.Hex("#d20f39")
+	t.Warning = s.Hex("#9a6400")
+	t.Success = s.Hex("#2e7d32")
+	t.Selection = s.RGBA(29, 91, 214, 0.22)
+	t.Focus = s.RGBA(29, 91, 214, 0.55)
+	t.Scrollbar = s.RGBA(108, 111, 133, 0.45)
+	t.Inverse = s.Hex("#4c4f69")
+	t.InverseText = s.Hex("#eff1f5")
+	return &t
+}
+
+func solarizedLightTheme() *ui.Theme {
+	t := *ui.LightTheme()
+	t.Background = s.Hex("#fdf6e3")
+	t.Surface = s.Hex("#eee8d5")
+	t.SurfaceHover = s.Hex("#e6dfc9")
+	t.SurfacePressed = s.Hex("#d9d2be")
+	t.Border = s.Hex("#d9d2be")
+	t.BorderStrong = s.Hex("#b8b09a")
+	t.Text = s.Hex("#4f646b")
+	t.TextMuted = s.Hex("#4b5f66")
+	t.Accent = s.Hex("#1c6fb0")
+	t.AccentHover = s.Hex("#165d96")
+	t.AccentPressed = s.Hex("#124b7a")
+	t.AccentText = s.Hex("#ffffff")
+	t.InactiveAccent = s.Hex("#93a1a1")
+	t.Danger = s.Hex("#c92a2a")
+	t.Warning = s.Hex("#8a6500")
+	t.Success = s.Hex("#5f7a00")
+	t.Selection = s.RGBA(28, 111, 176, 0.22)
+	t.Focus = s.RGBA(28, 111, 176, 0.55)
+	t.Scrollbar = s.RGBA(88, 110, 117, 0.45)
+	t.Inverse = s.Hex("#586e75")
+	t.InverseText = s.Hex("#fdf6e3")
+	return &t
+}
+
+func gruvboxDarkTheme() *ui.Theme {
+	t := *ui.DarkTheme()
+	t.Background = s.Hex("#282828")
+	t.Surface = s.Hex("#3c3836")
+	t.SurfaceHover = s.Hex("#504945")
+	t.SurfacePressed = s.Hex("#665c54")
+	t.Border = s.Hex("#504945")
+	t.BorderStrong = s.Hex("#7c6f64")
+	t.Text = s.Hex("#ebdbb2")
+	t.TextMuted = s.Hex("#bdae93")
+	t.Accent = s.Hex("#fabd2f")
+	t.AccentHover = s.Hex("#ffca4a")
+	t.AccentPressed = s.Hex("#d99e1f")
+	t.AccentText = s.Hex("#282828")
+	t.InactiveAccent = s.Hex("#928374")
+	t.Danger = s.Hex("#fb4934")
+	t.Warning = s.Hex("#fe8019")
+	t.Success = s.Hex("#b8bb26")
+	t.Selection = s.RGBA(250, 189, 47, 0.32)
+	t.Focus = s.RGBA(250, 189, 47, 0.65)
+	t.Scrollbar = s.RGBA(189, 174, 147, 0.5)
+	t.Inverse = s.Hex("#ebdbb2")
+	t.InverseText = s.Hex("#282828")
 	return &t
 }

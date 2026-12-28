@@ -87,3 +87,22 @@ func TestPreferencesEffectiveDisplayOptions(t *testing.T) {
 		t.Errorf("clamped opacity = %v, want %v", got, MinWindowOpacity)
 	}
 }
+
+func TestPreferencesEffectiveLogRetention(t *testing.T) {
+	var p Preferences
+	if got := p.EffectiveLogRetentionDays(); got != DefaultLogRetentionDays {
+		t.Errorf("default log retention = %d, want %d", got, DefaultLogRetentionDays)
+	}
+	p.LogRetentionDays = 30
+	if got := p.EffectiveLogRetentionDays(); got != 30 {
+		t.Errorf("explicit log retention = %d, want 30", got)
+	}
+	p.LogRetentionDays = -1
+	if got := p.EffectiveLogRetentionDays(); got != DefaultLogRetentionDays {
+		t.Errorf("invalid log retention = %d, want %d", got, DefaultLogRetentionDays)
+	}
+	p.LogRetentionDays = 999
+	if got := p.EffectiveLogRetentionDays(); got != MaxLogRetentionDays {
+		t.Errorf("clamped log retention = %d, want %d", got, MaxLogRetentionDays)
+	}
+}

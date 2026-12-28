@@ -109,11 +109,11 @@ func TestSettingsDisplayAndSidebarPositionPersist(t *testing.T) {
 	}
 
 	// 字体大小 120%
-	chooseSettingSelect(t, tt, "字体大小", "120%")
+	setSettingText(t, tt, "字体大小", "120")
 	// 界面缩放 125%
-	chooseSettingSelect(t, tt, "界面缩放", "125%")
+	setSettingText(t, tt, "界面缩放", "125")
 	// 窗口透明度 90%
-	chooseSettingSelect(t, tt, "窗口透明度", "90%")
+	setSettingText(t, tt, "窗口透明度", "90")
 	// 侧边栏位置 右侧
 	chooseSettingSelect(t, tt, "侧边栏位置", "右侧")
 
@@ -192,4 +192,17 @@ func TestSidebarFooterMovedIntoSettings(t *testing.T) {
 		}
 	}
 	checkClean(t, tt)
+}
+
+// setSettingText focuses a settings text input by its label, replaces its
+// content and types value.
+func setSettingText(t *testing.T, tt *ui.Tester, label, value string) {
+	t.Helper()
+	scrollSettingsTo(t, tt, label)
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("focus setting %q: %v (texts=%q)", label, err, tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type(value)
+	tt.Frame()
 }

@@ -486,6 +486,9 @@ func New(store *storage.Store) *AppState {
 	// so the sidebar tree stays bounded.
 	prefs.ConnectionFolders = SanitizeFolderSet(prefs.ConnectionFolders)
 	st.Prefs.Set(prefs)
+	if st.Debug != nil {
+		st.Debug.SetRetentionDays(prefs.EffectiveLogRetentionDays())
+	}
 	st.UpdateToken.Set(data.UpdateToken)
 	st.BackupKey.Set(data.BackupKey)
 	st.AppLockSet.Set(data.AppLockSalt != "" && data.AppLockHash != "")

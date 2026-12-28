@@ -293,11 +293,11 @@
 <figure class="doc-figure"><a href="/assets/img/screenshots/zh-CN/05-settings.png" target="_blank" rel="noopener noreferrer"><img src="/assets/img/screenshots/zh-CN/05-settings.png" alt="设置中心" width="1440" height="900" loading="lazy"></a><figcaption>设置中心</figcaption></figure>
 <p>点击状态栏最右侧的齿轮锚点打开设置。设置是工作区内的独立页面（不是模态弹窗）：点击空白处或侧边栏都不会关闭设置，左侧仍可正常浏览和切换连接，未保存的修改保持不动；页面左侧为分类导航（通用 / 消息浏览 / 消费者与 Topics / 可视化 / 日志 / 关于）与搜索框（输入关键词自动跳到匹配分类），右侧内容区按卡片分组纵向排列并可滚动到底部：</p>
 <ul>
-<li><strong>通用</strong>：外观（主题与界面语言、内置或自定义应用图标）、显示与布局（字体与字体大小、界面缩放、窗口透明度、侧边栏位置左侧 / 右侧）、侧边栏（隐藏内部 Topic、排序方式）、标签页（每个连接最多 Topic 标签数 1–10，默认 5）、启动行为（启动时自动连接上次活跃连接）、配置目录、导出与导入设置（仅偏好设置，不包含密码、应用锁哈希与备份密钥）、备份与恢复、应用锁。默认主题为 <strong>GitHub Light Flat</strong>；主题分组按浅色 / 深色展示，可选跟随系统（预览卡片为黑白各半的迷你窗口）以及 One Dark Pro Flat、One Dark Pro Night Flat、One Light Flat、GitHub Light、GitHub Light Flat。切换后标题栏与原生窗口外观同步明暗，选择结果持久化到 <code>preferences.json</code>；切换语言后整个界面同步切换并持久化。</li>
+<li><strong>通用</strong>：外观（主题与界面语言、内置或自定义应用图标、自定义背景图）、显示与布局（字体、字体大小 80–140%、界面缩放 70–160%、窗口透明度 50–100%、侧边栏位置左侧 / 右侧；三个百分比项均为带范围校验与单位提示的文本输入框，每项可单独重置为 100%，底部「恢复默认」可重置全部设置）、侧边栏（隐藏内部 Topic、排序方式）、标签页（每个连接最多 Topic 标签数 1–10，默认 5）、启动行为（启动时自动连接上次活跃连接）、配置目录、导出与导入设置（仅偏好设置，不包含密码、应用锁哈希与备份密钥）、备份与恢复、应用锁。默认主题为 <strong>GitHub Light Flat</strong>；主题分组按浅色 / 深色展示，可选跟随系统（预览卡片为黑白各半的迷你窗口），浅色主题含 One Light Flat、GitHub Light、GitHub Light Flat、Catppuccin Latte、Solarized Light，深色主题含 One Dark Pro Flat、One Dark Pro Night Flat、Nord、Dracula、Tokyo Night、Catppuccin Mocha、Gruvbox Dark。切换后标题栏与原生窗口外观同步明暗，选择结果持久化到 <code>preferences.json</code>；切换语言后整个界面同步切换并持久化。背景图支持本地 PNG / JPEG（最大 32 MiB、8192×8192），保存在配置目录 <code>background_image</code>（<code>0600</code> 权限），启用后面板与边框以半透明主题显示，可在设置中预览、清除，并在保存或应用后生效。</li>
 <li><strong>消息浏览</strong>：默认拉取条数、默认起始位置、默认过滤模式、默认解码方式（<code>Text / JSON / Hex / Base64 / XML / Auto（智能识别）</code>）、消息时间显示（本地时间 / UTC / 原始毫秒时间戳）、时区（跟随系统 / UTC 及 30 余个国家与地区时区）、拉取消息后默认显示详情面板；仅影响之后新打开的 Topic 标签页。</li>
 <li><strong>消费者与 Topics</strong>：消费组 Lag 高亮阈值、详情页积压监控阈值、Lag 心跳窗口（最近 5 / 10 / 30 分钟）、Lag 快照保留份数（默认 5，最大 50）；创建 Topic 的默认分区数、副本因子、保存周期（<code>retention.ms</code>，默认 168 小时）、压缩方式、清理策略与 <code>min.insync.replicas</code>（留空跟随集群默认）。</li>
 <li><strong>可视化</strong>：监控指标源 URL（可选），支持 <code>{host}</code> / <code>{broker}</code> 占位符按 Broker 抓取，例如 <code>http://{host}:7071/metrics</code> 或 <code>http://127.0.0.1:9100/metrics</code>。</li>
-<li><strong>日志</strong>：调试模式开关、反馈问题（把日志与系统信息打包为 zip 并打开发布页预填 Issue）、日志文件路径与预览、复制日志、导出日志…、清空日志、打开日志目录；调试模式开启时还会显示 CPU 采样、导出内存剖析与导出 Goroutine 剖析按钮（见第 11 节）。</li>
+<li><strong>日志</strong>：调试模式开关、日志保留周期（1–90 天，默认 7 天）、立即压缩并清理、反馈问题（把日志与系统信息打包为 zip 并打开发布页预填 Issue）、日志文件路径、压缩归档统计与预览、复制日志、导出日志…、清空日志、打开日志目录；调试模式开启时还会显示 CPU 采样、导出内存剖析与导出 Goroutine 剖析按钮（见第 11 节）。</li>
 <li><strong>关于</strong>：当前版本、配置目录、打开配置目录、应用内更新日志与开源许可，以及在线更新（更新通道「稳定版 / 预发布版」、自定义更新源、访问 Token、下载镜像、自动检查更新与检查更新；发现新版本后可在客户端内直接下载并覆盖安装；安装包按官方 SHA-256 校验值验证，仅支持 <code>https://</code> 镜像；更新包写入私有临时目录，解压拒绝符号链接与路径穿越；访问 Token 仅发送到 HTTPS 更新源并禁止重定向降级）。</li>
 </ul>
 <p>应用锁位于「通用」分类：可设置 / 修改 / 清除应用锁密码（至少 4 个字符，仅保存加盐哈希到 <code>credentials.json</code>），选择无操作自动锁定时间（1 / 5 / 15 / 30 / 60 分钟或关闭，默认关闭，需先设置密码），或点击「立即锁定」。底部状态栏最右侧带锁图标的锁定按钮可随时手动锁定；锁定后立即关闭设置与治理页、断开全部连接、清空标签页 / 运行时数据 / 消费组 Lag 快照，只显示锁屏界面，输入正确密码或按 Enter（支持的设备可使用 Touch ID / Windows Hello）解锁。</p>
@@ -310,7 +310,7 @@
 <li><strong>凭据隔离</strong>：SASL 密码、<code>sasl.jaas.config</code>、ksqlDB 密码、更新 Token、备份密钥与应用锁密码哈希只写入 <code>credentials.json</code>（Unix 为 <code>0600</code> 权限，Windows 使用 DPAPI 加密）；<code>connections.json</code>、导出、连接模板与默认备份均不包含明文密码。</li>
 </ul>
 <h2 id="chapter-12">11. 调试与故障排查</h2>
-<p>在设置 → 日志中开启「调试模式」后，KafkaDuo 会采集连接、刷新、拉取、实时消费、发送、Topic 配置、消费组、Offset 修改、连通性测试与错误日志（不包含密码与 Token），追加写入 <code>debug.log</code> 并保留最近 1000 行内存缓冲。协议层调试埋点还会记录：</p>
+<p>在设置 → 日志中开启「调试模式」后，KafkaDuo 会采集连接、刷新、拉取、实时消费、发送、Topic 配置、消费组、Offset 修改、连通性测试与错误日志（不包含密码与 Token），追加写入 <code>debug.log</code> 并保留最近 1000 行内存缓冲。<code>debug.log</code> 超过 4 MiB 或跨天时自动压缩为 <code>debug-&lt;时间&gt;.log.gz</code>（<code>0600</code> 权限）并清空当前日志；超过保留周期的压缩归档以及超出数量 / 总大小上限（200 个 / 64 MiB）的旧归档会自动删除，也可在设置中「立即压缩并清理」。协议层调试埋点还会记录：</p>
 <ul>
 <li><code>bootstrap.servers</code> 解析与最终种子列表；</li>
 <li>ZooKeeper 开关、chroot、节点注册与解析地址；</li>

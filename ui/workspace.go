@@ -32,6 +32,7 @@ func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences, dirs ...string)
 		mygo.Theme.SetSource(ThemeSourceFor(prefs.Theme))
 	}
 	applyWindowTheme(c, prefs.Theme, prefs.EffectiveFontFamily())
+	applyBackgroundBackdropTheme(c, prefs, dirs...)
 	applyAppIcon(prefs.EffectiveAppIcon(), dirs...)
 }
 
@@ -182,7 +183,7 @@ func Root(st *state.AppState) {
 		// pick up the new text scale.
 		ui.DynamicOn(func() string {
 			p := st.Prefs.Get()
-			return p.EffectiveLanguage() + "|" + p.EffectiveSidebarPosition() + "|" + strconv.FormatFloat(p.EffectiveFontScale(), 'f', 2, 64)
+			return p.EffectiveLanguage() + "|" + p.EffectiveSidebarPosition() + "|" + strconv.FormatFloat(p.EffectiveFontScale(), 'f', 2, 64) + "|" + strconv.FormatBool(p.BackgroundImage)
 		}, func(string) {
 			p := st.Prefs.Peek()
 			i18n.Set(p.EffectiveLanguage())
@@ -194,47 +195,69 @@ func Root(st *state.AppState) {
 				shell.paletteIndex.Set(0)
 				shell.paletteOpen.Set(true)
 			})
-			ui.Column().Style(fillCol, ui.Animate(lockScreenMotion), s.Enter(s.Opacity(0))).
-				OnPointerMove(func(float32, float32) { touchActivity() }).
-				OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
-				// Merged chrome row at the very top of the window: window
-				// controls + sidebar actions + workspace tab strip share one
-				// row. The environment guard line lives at the top of the
-				// right-hand workspace (see Workspace) so it never clashes
-				// with the window-control colors.
-				topChromeRow(st, sidebarCollapsed)
-				ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
-					ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
-						ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
+			buildShell := func() {
+				ui.Column().Style(fillCol, ui.Animate(lockScreenMotion), s.Enter(s.Opacity(0))).
+					OnPointerMove(func(float32, float32) { touchActivity() }).
+					OnKey(func(ui.KeyEvent) bool { touchActivity(); return false }).Children(func() {
+					// Merged chrome row at the very top of the window: window
+					// controls + sidebar actions + workspace tab strip share one
+					// row. The environment guard line lives at the top of the
+					// right-hand workspace (see Workspace) so it never clashes
+					// with the window-control colors.
+					topChromeRow(st, sidebarCollapsed)
+					ui.Show(func() bool { return st.LoadErr.Get() != "" }, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Padding(space2, space4), s.Background(s.Palette.Danger.Alpha(0.12))).Children(func() {
+							ui.Text(func() string { return tr("读取本地配置失败：") + st.LoadErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger))
+						})
 					})
+					ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+						sidebarPane := func() { Sidebar(st) }
+						workspacePane := func() { Workspace(st, showBackup, showRestore) }
+						if sidebarOnRight {
+							ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(312).
+								Second().
+								Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
+								Collapsed(sidebarCollapsed).
+								Style(s.Width(s.Fill), s.Height(s.Fill))
+						} else {
+							ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(312).
+								Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
+								Collapsed(sidebarCollapsed).
+								Style(s.Width(s.Fill), s.Height(s.Fill))
+						}
+					})
+					// Fixed bottom status bar: spans the whole window (sidebar
+					// included) and stays put across every page and tab.
+					statusBarRow(st)
+					// Settings is rendered inside the workspace pane as its own
+					// page (see Workspace), so the sidebar stays interactive.
+					backupDialog(st, showBackup)
+					restoreDialog(st, showRestore)
+					allTabsOverlay(st, sidebarCollapsed)
+					notificationCenterOverlay(st)
+					commandPaletteOverlay(st, sidebarCollapsed)
 				})
-				ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-					sidebarPane := func() { Sidebar(st) }
-					workspacePane := func() { Workspace(st, showBackup, showRestore) }
-					if sidebarOnRight {
-						ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(312).
-							Second().
-							Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
-							Collapsed(sidebarCollapsed).
-							Style(s.Width(s.Fill), s.Height(s.Fill))
-					} else {
-						ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(312).
-							Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
-							Collapsed(sidebarCollapsed).
-							Style(s.Width(s.Fill), s.Height(s.Fill))
-					}
-				})
-				// Fixed bottom status bar: spans the whole window (sidebar
-				// included) and stays put across every page and tab.
-				statusBarRow(st)
-				// Settings is rendered inside the workspace pane as its own
-				// page (see Workspace), so the sidebar stays interactive.
-				backupDialog(st, showBackup)
-				restoreDialog(st, showRestore)
-				allTabsOverlay(st, sidebarCollapsed)
-				notificationCenterOverlay(st)
-				commandPaletteOverlay(st, sidebarCollapsed)
-			})
+			}
+			configDir := ""
+			if st.Store != nil {
+				configDir = st.Store.Dir
+			}
+			if p.BackgroundImage && hasBackgroundImage(configDir) {
+				if bmp := backgroundImageBitmap(configDir); bmp != nil {
+					ui.ZStack().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.Image(bmp).Fit(ui.Cover).Style(
+							s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+						)
+						ui.Box().Style(
+							s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+							s.Background(s.RGBA(0, 0, 0, 0.16)),
+						)
+						buildShell()
+					})
+					return
+				}
+			}
+			buildShell()
 		})
 	})
 }
