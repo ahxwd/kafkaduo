@@ -103,11 +103,7 @@ func lockScreen(st *state.AppState) {
 		ui.Row().DragWindow().Style(
 			s.Width(s.Fill), s.Height(windowTitleBarHeight), s.NoShrink(true),
 			s.Align(s.Center), s.Padding(0, 0, 0, space2),
-		).Children(func() {
-			if runtime.GOOS == "darwin" {
-				macWindowControls()
-			}
-		})
+		)
 		ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(space4)).Children(func() {
 			ui.Column().Style(
 				s.Width(480), s.MaxWidth(560), s.Gap(space5), s.Padding(40, 36),

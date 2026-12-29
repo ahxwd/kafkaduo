@@ -312,21 +312,32 @@ func TestCreateTopicDialogUsesDefaultRetention(t *testing.T) {
 	checkClean(t, tt)
 }
 
-// TestWindowOptionsAdaptsToOS checks the platform-specific title bar options:
-// macOS hides the native buttons because the app draws the traffic lights,
-// while Windows / Linux keep the native caption buttons.
+// TestWindowOptionsAdaptsToOS checks that macOS uses the native traffic
+// lights instead of app-drawn window buttons, while the view still leaves the
+// reserved top-left slot clear for them.
 func TestWindowOptionsAdaptsToOS(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS window style assertions")
 	}
+	st := newTestState(t, sampleProfile())
+	st.ActiveProfileID.Set("conn-test")
+	markConnected(st, "conn-test")
 	tt := ui.NewTester(func() {
-		Root(newTestState(t))
+		Root(st)
 	}, 1280, 820)
 	t.Cleanup(tt.Close)
+	tt.Frame()
 	for _, label := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-		if _, ok := tt.Find(label); !ok {
-			t.Errorf("macOS window button %q missing; texts=%q", label, tt.Texts())
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("macOS should use native traffic lights, found custom window button %q", label)
 		}
+	}
+	toggle, ok := tt.Find("收起侧边栏")
+	if !ok {
+		t.Fatalf("sidebar toggle missing; texts=%q", tt.Texts())
+	}
+	if toggle.X < 64 {
+		t.Errorf("macOS sidebar actions should clear the native traffic-light reserve: %+v", toggle)
 	}
 }
 

@@ -194,18 +194,8 @@ func TestMergedChromeRowMacLayout(t *testing.T) {
 		t.Errorf("new connection and collapse icons are not aligned: action=%+v toggle=%+v", action, toggle)
 	}
 	for _, label := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("macOS control %q missing; texts=%q", label, tt.Texts())
-		}
-		if r.Y < rowTop-0.5 || r.Y+r.H > rowTop+slots.Height+1 {
-			t.Errorf("macOS control %q outside merged row: %+v", label, r)
-		}
-		if r.X+r.W > action.X {
-			t.Errorf("macOS control %q overlaps sidebar actions: %+v action=%+v", label, r, action)
-		}
-		if math.Abs(float64(r.Center().Y-action.Center().Y)) > 0.75 {
-			t.Errorf("macOS control %q not vertically aligned with top-row icon buttons: control=%+v action=%+v", label, r, action)
+		if r, ok := tt.Find(label); ok {
+			t.Errorf("macOS controls are native; unexpected app-drawn %q at %+v", label, r)
 		}
 	}
 	// No search icon button duplicates the sidebar search field.

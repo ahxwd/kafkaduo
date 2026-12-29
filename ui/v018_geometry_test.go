@@ -138,9 +138,6 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 					"标签 集群概览", "标签 订单主题", "关闭 集群概览", "关闭 订单主题",
 					"全部标签", "通知中心", "打开设置", "一键释放内存", "status:resource",
 				}
-				if platform.name == "darwin" {
-					labels = append(labels, "关闭窗口", "最小化窗口", "最大化窗口")
-				}
 				rects := map[string]ui.Rect{}
 				for _, l := range labels {
 					r := geomMustRect(t, tt, l)
@@ -197,24 +194,16 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 					}
 				}
 				if platform.name == "darwin" {
-					// Traffic lights sit inside the left safe slot and left of
-					// the sidebar actions / tabs, aligned vertically.
+					// Native traffic lights are system-drawn and not part of
+					// the app view tree; the reserved left safe slot must stay
+					// empty and sidebar actions start to its right.
 					for _, l := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-						r := rects[l]
-						if r.X < 0 || r.X+r.W > slot.X+slot.W+0.5 {
-							t.Errorf("macOS control %q escapes the left safe slot %+v: %+v", l, slot, r)
-						}
-						for _, other := range []string{"标签 集群概览", "标签 订单主题", "新建连接", "收起侧边栏"} {
-							if geomRectsOverlap(r, rects[other]) {
-								t.Errorf("macOS control %q overlaps %q: %+v vs %+v", l, other, r, rects[other])
-							}
-						}
-						if math.Abs(float64(r.Center().Y-rects["新建连接"].Center().Y)) > 0.75 {
-							t.Errorf("macOS control %q is not vertically aligned with top-row icons: control=%+v action=%+v", l, r, rects["新建连接"])
+						if r, ok := tt.Find(l); ok {
+							t.Errorf("macOS should use native traffic lights, found app-drawn %q at %+v", l, r)
 						}
 					}
-					if rects["新建连接"].X < 64 || rects["新建连接"].X > 90 {
-						t.Errorf("macOS sidebar actions should respect the 64-72px traffic-light reserve: %+v", rects["新建连接"])
+					if rects["新建连接"].X < slots.Leading {
+						t.Errorf("macOS sidebar actions should respect the %.0fpx traffic-light reserve: %+v", slots.Leading, rects["新建连接"])
 					}
 				} else {
 					// Windows/Linux: native caption buttons are system-drawn;
@@ -232,9 +221,6 @@ func TestGeometryWindowControlsAndTabsMergedRow(t *testing.T) {
 				assertNoPairOverlap(t, "tabs", rects, []string{"标签 集群概览", "标签 订单主题"})
 				assertNoPairOverlap(t, "tab close buttons", rects, []string{"关闭 集群概览", "关闭 订单主题"})
 				assertNoPairOverlap(t, "sidebar actions", rects, []string{"新建连接", "收起侧边栏"})
-				if platform.name == "darwin" {
-					assertNoPairOverlap(t, "macOS controls", rects, []string{"关闭窗口", "最小化窗口", "最大化窗口"})
-				}
 				// Status resource area, release button and anchors: zero overlap
 				// and ordered from left to right.
 				if geomRectsOverlap(rects["status:resource"], rects["一键释放内存"]) {

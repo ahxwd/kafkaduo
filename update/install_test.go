@@ -70,8 +70,8 @@ func TestAssetDownloadURLs(t *testing.T) {
 func TestReleasePrefersBrowserDownloadURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[{"tag_name":"v0.2.0","assets":[
-			{"name":"kafkaduo-0.2.0-arm64.dmg","url":"https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576513","browser_download_url":"https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-arm64.dmg","size":10},
-			{"name":"kafkaduo-0.2.0-arm64-portable.zip","url":"https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576514","browser_download_url":"https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-arm64-portable.zip","size":20}
+			{"name":"kafkaduo-0.2.0-macos-arm64.dmg","url":"https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576513","browser_download_url":"https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-macos-arm64.dmg","size":10},
+			{"name":"kafkaduo-0.2.0-macos-arm64-portable.zip","url":"https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576514","browser_download_url":"https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-macos-arm64-portable.zip","size":20}
 		]}]`))
 	}))
 	defer srv.Close()
@@ -80,15 +80,15 @@ func TestReleasePrefersBrowserDownloadURL(t *testing.T) {
 		t.Fatalf("rel = %+v, err %v", rel, err)
 	}
 	a := rel.Assets[0]
-	if a.URL != "https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-arm64.dmg" {
+	if a.URL != "https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-macos-arm64.dmg" {
 		t.Errorf("asset URL = %q, want browser_download_url", a.URL)
 	}
 	if a.APIURL != "https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576513" {
 		t.Errorf("asset APIURL = %q", a.APIURL)
 	}
 	picked := PickUpdateAsset(rel.Assets, "darwin", "arm64")
-	if picked == nil || picked.Name != "kafkaduo-0.2.0-arm64-portable.zip" {
-		t.Errorf("picked asset = %+v", picked)
+	if picked == nil || picked.Name != "kafkaduo-0.2.0-macos-arm64.dmg" {
+		t.Errorf("picked asset = %+v, want installer dmg", picked)
 	}
 }
 
@@ -103,11 +103,11 @@ func TestPickUpdateAsset(t *testing.T) {
 		{Name: "kafkaduo_0.2.0_amd64.deb", URL: "deb"},
 		{Name: "kafkaduo-0.2.0-linux-amd64.tar.gz", URL: "tar"},
 	}
-	if a := PickUpdateAsset(assets, "darwin", "arm64"); a == nil || a.URL != "arm-zip" {
-		t.Errorf("darwin/arm64 = %+v", a)
+	if a := PickUpdateAsset(assets, "darwin", "arm64"); a == nil || a.URL != "arm-dmg" {
+		t.Errorf("darwin/arm64 = %+v, want installer dmg", a)
 	}
-	if a := PickUpdateAsset(assets, "darwin", "amd64"); a == nil || a.URL != "amd-zip" {
-		t.Errorf("darwin/amd64 = %+v", a)
+	if a := PickUpdateAsset(assets, "darwin", "amd64"); a == nil || a.URL != "amd-dmg" {
+		t.Errorf("darwin/amd64 = %+v, want installer dmg", a)
 	}
 	if a := PickUpdateAsset(assets, "windows", "amd64"); a == nil || a.URL != "win-setup" {
 		t.Errorf("windows = %+v", a)
@@ -115,7 +115,14 @@ func TestPickUpdateAsset(t *testing.T) {
 	if a := PickUpdateAsset(assets, "linux", "amd64"); a == nil || a.URL != "tar" {
 		t.Errorf("linux = %+v", a)
 	}
-	// Without a portable zip the dmg is still usable on macOS.
+	// Without dmg installers the portable zip is still a usable fallback.
+	onlyPortable := []Asset{
+		{Name: "kafkaduo-0.2.0-macos-arm64-portable.zip", URL: "arm-zip"},
+		{Name: "kafkaduo-0.2.0-macos-amd64-portable.zip", URL: "amd-zip"},
+	}
+	if a := PickUpdateAsset(onlyPortable, "darwin", "arm64"); a == nil || a.URL != "arm-zip" {
+		t.Errorf("darwin portable fallback = %+v", a)
+	}
 	onlyDMG := assets[:2]
 	if a := PickUpdateAsset(onlyDMG, "darwin", "arm64"); a == nil || a.URL != "arm-dmg" {
 		t.Errorf("darwin fallback = %+v", a)
@@ -176,8 +183,8 @@ func TestPickPlatformNamedArtifacts(t *testing.T) {
 		goos, goarch            string
 		wantUpdate, wantBrowser string
 	}{
-		{"darwin", "arm64", "macos-arm-zip", "macos-arm-dmg"},
-		{"darwin", "amd64", "macos-amd-zip", "macos-amd-dmg"},
+		{"darwin", "arm64", "macos-arm-dmg", "macos-arm-dmg"},
+		{"darwin", "amd64", "macos-amd-dmg", "macos-amd-dmg"},
 		{"windows", "amd64", "win-setup", "win-setup"},
 		{"linux", "amd64", "tar", "deb"},
 	} {

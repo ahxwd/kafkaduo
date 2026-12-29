@@ -57,11 +57,8 @@ func TestTitleBarIconOnlyButtonsAtFarLeft(t *testing.T) {
 	}
 	if runtime.GOOS == "darwin" {
 		for _, dot := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-			r, ok := tt.Find(dot)
-			if !ok {
-				t.Errorf("macOS %s button missing; texts=%q", dot, tt.Texts())
-			} else if r.X >= toggle.X {
-				t.Errorf("macOS %s button should sit left of the sidebar actions: %+v toggle=%+v", dot, r, toggle)
+			if r, ok := tt.Find(dot); ok {
+				t.Errorf("macOS should use native traffic lights, found custom %s button at %+v", dot, r)
 			}
 		}
 		if toggle.X < 64 {

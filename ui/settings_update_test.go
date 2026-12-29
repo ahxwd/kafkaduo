@@ -24,6 +24,7 @@ func TestUpdateCardOffersInAppInstall(t *testing.T) {
 		Notes:   "test release notes",
 		PageURL: "https://github.com/ahxwd/kafkaduo/releases/tag/v0.9.9",
 		Assets: []update.Asset{
+			{Name: "kafkaduo-0.9.9-macos-arm64.dmg", URL: "https://github.com/ahxwd/kafkaduo/releases/download/v0.9.9/kafkaduo-0.9.9-macos-arm64.dmg", Size: 1024},
 			{Name: "kafkaduo-0.9.9-macos-arm64-portable.zip", URL: "https://github.com/ahxwd/kafkaduo/releases/download/v0.9.9/kafkaduo-0.9.9-macos-arm64-portable.zip", Size: 1024},
 			{Name: "kafkaduo-0.9.9-windows-amd64-setup.exe", URL: "https://github.com/ahxwd/kafkaduo/releases/download/v0.9.9/kafkaduo-0.9.9-windows-amd64-setup.exe", Size: 1024},
 			{Name: "kafkaduo-0.9.9-linux-amd64-portable.tar.gz", URL: "https://github.com/ahxwd/kafkaduo/releases/download/v0.9.9/kafkaduo-0.9.9-linux-amd64-portable.tar.gz", Size: 1024},

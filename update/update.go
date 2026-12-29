@@ -615,10 +615,11 @@ func PickAsset(assets []Asset, goos, goarch string) *Asset {
 }
 
 // PickUpdateAsset selects the artifact that the in-app self-updater should
-// download and install. It prefers packages that can replace the running
-// installation without user interaction: the portable zip on macOS, the
-// setup installer on Windows and the portable tarball on Linux, falling back
-// to standalone single-file binaries when a release publishes only binaries.
+// download and install. Current release artifacts publish an installer
+// package alongside the portable package and standalone binary, so the
+// updater prefers the installer first: the .dmg on macOS, the setup .exe on
+// Windows and the self-installable portable .tar.gz on Linux. Portable zips
+// and standalone binaries remain as fallbacks for older or partial releases.
 func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 	if len(assets) == 0 {
 		return nil
@@ -652,17 +653,46 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 	}
 	switch goos {
 	case "darwin":
+		// Current macOS releases publish kafkaduo-<ver>-macos-<arch>.dmg as
+		// the installer; older releases used kafkaduo-<ver>-<arch>.dmg or a
+		// universal kafkaduo-<ver>.dmg. Prefer the arch-matching installer,
+		// then a universal dmg, before falling back to the portable zip.
+		wantArm := goarch == "arm64"
 		if a := pick(func(_ int, name string) int {
-			if !strings.HasSuffix(name, "-portable.zip") && !strings.HasSuffix(name, ".zip") {
+			if !strings.HasSuffix(name, ".dmg") {
 				return 0
 			}
-			if strings.HasSuffix(name, ".zip") {
-				if s := archMatch(name); s > 0 {
-					return 3 + s
+			hasArm := strings.Contains(name, "arm64")
+			hasIntel := strings.Contains(name, "amd64") || strings.Contains(name, "x64")
+			if wantArm {
+				switch {
+				case hasArm:
+					return 5
+				case !hasIntel:
+					return 3
 				}
-				if !strings.Contains(name, "arm64") && !strings.Contains(name, "amd64") && !strings.Contains(name, "x64") {
-					return 2
-				}
+				return 0
+			}
+			switch {
+			case hasArm:
+				return 0
+			case hasIntel:
+				return 5
+			default:
+				return 3
+			}
+		}); a != nil {
+			return a
+		}
+		if a := pick(func(_ int, name string) int {
+			if !strings.HasSuffix(name, ".zip") {
+				return 0
+			}
+			if s := archMatch(name); s > 0 {
+				return 3 + s
+			}
+			if !strings.Contains(name, "arm64") && !strings.Contains(name, "amd64") && !strings.Contains(name, "x64") {
+				return 2
 			}
 			return 0
 		}); a != nil {
@@ -681,10 +711,19 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 		if a := pick(func(i int, name string) int {
 			switch {
 			case strings.HasSuffix(name, ".exe") && (strings.Contains(name, "setup") || strings.Contains(name, "installer")):
-				return 4
+				if s := archMatch(name); s > 0 {
+					return 10
+				}
+				return 9
 			case strings.HasSuffix(name, "-portable.zip"):
+				if s := archMatch(name); s > 0 {
+					return 6
+				}
 				return 3
 			case strings.HasSuffix(name, ".zip"):
+				if s := archMatch(name); s > 0 {
+					return 5
+				}
 				return 2
 			case isRawBinaryAsset(assets[i].Name, goos, goarch):
 				return 1
@@ -697,14 +736,13 @@ func PickUpdateAsset(assets []Asset, goos, goarch string) *Asset {
 		}
 		return nil
 	case "linux":
+		// Linux packages (.deb/.rpm) need a system package manager, so the
+		// in-app updater uses the portable tarball that can replace the
+		// running installation in place; raw binary is the final fallback.
 		if a := pick(func(i int, name string) int {
 			switch {
 			case strings.HasSuffix(name, ".tar.gz"):
 				return 4
-			case strings.HasSuffix(name, ".deb"):
-				return 3
-			case strings.HasSuffix(name, ".rpm"):
-				return 2
 			case isRawBinaryAsset(assets[i].Name, goos, goarch):
 				return 1
 			}

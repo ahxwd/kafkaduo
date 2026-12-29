@@ -271,45 +271,6 @@ func Root(st *state.AppState) {
 // no custom title-bar metrics (e.g. headless tests or full screen).
 const windowTitleBarHeight float32 = 38
 
-// macWindowControls draws the three macOS traffic-light buttons at the top
-// left of the custom title bar. The native window buttons are hidden on
-// macOS (WindowOptions.HideWindowButtons) so these always show above the
-// app's own title bar and follow the same red / yellow / green layout.
-func macWindowControls() {
-	ui.Row().Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(0, space2, 0, 0),
-	).Children(func() {
-		windowDot(tr("关闭窗口"), "×", s.Hex("#ff5f57"), func(w *mygo.Window) { w.Close() })
-		windowDot(tr("最小化窗口"), "−", s.Hex("#febc2e"), func(w *mygo.Window) { w.Minimize() })
-		windowDot(tr("最大化窗口"), "+", s.Hex("#28c840"), func(w *mygo.Window) { w.ToggleMaximize() })
-	})
-}
-
-// windowDot renders one 12 DIP macOS-style circular window button. Like the
-// system's traffic lights, the glyph appears on hover so the dots read as
-// close / minimize / maximize controls.
-func windowDot(label, glyph string, color s.Color, action func(*mygo.Window)) {
-	hover := ui.NewSignal(false)
-	ui.Button("").Label(label).Tooltip(label).Style(
-		s.Width(12), s.Height(12), s.MinWidth(12), s.MinHeight(12), s.Padding(0),
-		s.Radius(radiusMd), s.BorderWidth(0), s.Background(color), s.NoShrink(true),
-		s.Align(s.Center), s.Justify(s.Center),
-		s.Cursor(s.CursorPointer),
-		s.Hover(s.Shadow(s.BoxShadow{Blur: 6, Spread: 1, Color: color.Alpha(0.55)})),
-	).OnHover(func(in bool) { hover.Set(in) }).OnClick(func() {
-		if w := mygo.CurrentWindow(); w != nil {
-			action(w)
-		}
-	}).Children(func() {
-		ui.Show(hover, func() {
-			ui.Text(glyph).Style(
-				s.FontSize(fs(fontCaption)), s.FontWeight(s.Bold), s.LineHeight(1),
-				s.TextColor(s.RGBA(0, 0, 0, 0.62)),
-			)
-		})
-	})
-}
-
 // openSettingsPage switches the workspace to the settings page, closing the
 // batch governance page if it is currently shown.
 func openSettingsPage(st *state.AppState) {

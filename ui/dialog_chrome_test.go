@@ -13,12 +13,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestMacOSDialogWindowControls verifies that modal dialogs built with
-// appDialog keep the custom macOS traffic-light buttons at the top left,
-// above the dimmed backdrop and clickable without dismissing the dialog.
-func TestMacOSDialogWindowControls(t *testing.T) {
+// TestMacOSDialogNativeWindowControls verifies that modal dialogs built with
+// appDialog rely on the native macOS traffic lights instead of drawing a
+// duplicate set of window buttons over the dimmed backdrop.
+func TestMacOSDialogNativeWindowControls(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		t.Skip("macOS traffic-light buttons")
+		t.Skip("macOS native traffic lights")
 	}
 	st := newTestState(t)
 	st.SettingsOpen.Set(true)
@@ -27,35 +27,23 @@ func TestMacOSDialogWindowControls(t *testing.T) {
 	tt.Frame()
 
 	for _, label := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("settings dialog missing macOS control %q; texts=%q", label, tt.Texts())
-		}
-		if r.X < 6 || r.X > 62 || r.Y < 6 || r.Y > 28 {
-			t.Errorf("macOS control %q mispositioned in dialog: %+v", label, r)
+		if r, ok := tt.Find(label); ok {
+			t.Errorf("settings dialog should use native traffic lights, found app-drawn %q at %+v", label, r)
 		}
 	}
-	// Clicking a control must hit the button rather than fall through to the
-	// backdrop (which would dismiss the settings dialog).
-	if err := tt.Click("关闭窗口"); err != nil {
-		t.Fatalf("click close in settings dialog: %v (texts=%q)", err, tt.Texts())
-	}
-	tt.Frame()
 	if !st.SettingsOpen.Peek() {
-		t.Error("clicking a window control should not dismiss the settings dialog")
-	}
-	if err := tt.Click("最小化窗口"); err != nil {
-		t.Fatalf("click minimize in settings dialog: %v", err)
+		t.Error("settings dialog should stay open")
 	}
 	checkClean(t, tt)
 }
 
-// TestMacOSDialogForWindowControls verifies the DialogFor-style path (used by
-// connection, create-topic and confirmation dialogs) also pins the macOS
-// traffic-light buttons above its overlay and keeps them clickable.
-func TestMacOSDialogForWindowControls(t *testing.T) {
+// TestMacOSDialogForNativeWindowControls verifies the DialogFor-style path
+// (used by connection, create-topic and confirmation dialogs) also leaves the
+// window controls to macOS instead of drawing app-side copies above its
+// overlay.
+func TestMacOSDialogForNativeWindowControls(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		t.Skip("macOS traffic-light buttons")
+		t.Skip("macOS native traffic lights")
 	}
 	st := newTestState(t)
 	item := ui.NewSignal("sample")
@@ -68,20 +56,9 @@ func TestMacOSDialogForWindowControls(t *testing.T) {
 	tt.Frame()
 
 	for _, label := range []string{"关闭窗口", "最小化窗口", "最大化窗口"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("dialog missing macOS control %q; texts=%q", label, tt.Texts())
+		if r, ok := tt.Find(label); ok {
+			t.Errorf("dialog should use native traffic lights, found app-drawn %q at %+v", label, r)
 		}
-		if r.X < 6 || r.X > 62 || r.Y < 6 || r.Y > 28 {
-			t.Errorf("macOS control %q mispositioned in dialog: %+v", label, r)
-		}
-	}
-	if err := tt.Click("关闭窗口"); err != nil {
-		t.Fatalf("click close in dialog: %v", err)
-	}
-	tt.Frame()
-	if item.Peek() != "sample" {
-		t.Error("clicking a window control should not dismiss the dialog")
 	}
 	if !tt.HasText("测试对话框：sample") {
 		t.Errorf("dialog content disappeared; texts=%q", tt.Texts())

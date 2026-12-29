@@ -38,10 +38,10 @@ func TestWindowOptionsAdaptToPlatform(t *testing.T) {
 	if opts.StateKey != "main" || opts.Content == nil {
 		t.Errorf("missing state key or content: %+v", opts)
 	}
-	// macOS draws its own traffic lights in the title bar; the other
-	// systems keep the native caption buttons.
-	if got, want := opts.HideWindowButtons, runtime.GOOS == "darwin"; got != want {
-		t.Errorf("HideWindowButtons = %v, want %v on %s", got, want, runtime.GOOS)
+	// Every platform keeps the system window controls (macOS traffic lights
+	// or the Windows / Linux caption buttons); the app never hides them.
+	if opts.HideWindowButtons {
+		t.Errorf("HideWindowButtons = true, want native window controls on %s", runtime.GOOS)
 	}
 }
 

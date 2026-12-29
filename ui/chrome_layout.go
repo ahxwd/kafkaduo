@@ -126,6 +126,9 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 		}),
 	).Children(func() {
 		if chromeGOOS() == "darwin" {
+			// macOS keeps AppKit's native traffic lights over the hidden title
+			// bar; leave their leading slot empty so sidebar actions and tabs
+			// start to the right of the system controls.
 			ui.Box().Style(
 				s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start),
 				s.Padding(0, 0, 0, space2), s.NoShrink(true),
@@ -133,9 +136,7 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 					slots := chromeLayoutSlotsFor(chromeGOOS(), bar.Get())
 					return s.Of(s.Width(slots.Leading), s.MinWidth(slots.Leading), s.Height(slots.Height))
 				}),
-			).Children(func() {
-				macWindowControls()
-			})
+			)
 		}
 		sidebarChromeActions(st, sidebarCollapsed, shell)
 		ui.Box().Style(
