@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.2.2-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.2.1-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
