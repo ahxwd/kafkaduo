@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="assets/css/home.css?v=0.2.1">
-  <script src="assets/js/theme.js?v=0.2.1"></script>
-  <script src="assets/js/main.js?v=0.2.1" defer></script>
+  <link rel="stylesheet" href="assets/css/home.css?v=0.2.2">
+  <script src="assets/js/theme.js?v=0.2.2"></script>
+  <script src="assets/js/main.js?v=0.2.2" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,9 +49,9 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka desktop client",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.2.1",
-    "datePublished": "2026-12-29",
-    "dateModified": "2026-12-29",
+    "softwareVersion": "0.2.2",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "isAccessibleForFree": true,
     "inLanguage": ["en", "zh-CN"],
@@ -146,9 +146,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.2.1 released</span>
+            <span class="pill-strong">v0.2.2 released</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">Cluster tab groups · Unified menus · Zero idle traffic</span>
+            <span class="pill-extra">Rebalance diagnostics · Topic lifecycle · Audit ledger · UX fixes</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">Download</span>
           <h2>Download KafkaDuo</h2>
-          <p class="download-lead">v0.2.1 groups every open tab of one cluster into a bordered cluster tab group whose tabs and header switch the active cluster, draws all context and overflow menus with the active app theme, centers sidebar letter-anchor jumps, closes idle Kafka session clients after 5 seconds to eliminate background data pulls, outputs raw Value-only message exports, and keeps the sidebar scrollbar draggable. Every platform ships an unambiguous <code>kafkaduo-&lt;version&gt;-&lt;platform&gt;-&lt;arch&gt;</code> installer, portable package and standalone executable with UI assets embedded.</p>
+          <p class="download-lead">v0.2.2 adds consumer-group rebalance diagnostics, read-only Topic lifecycle inspection with XLSX export columns and a local read-only audit ledger, along with eight UX refinements: Broker × Partition legend counts and aligned throughput empty state, a merged message count preset control plus shorter filter placeholder and one-click JSON preview formatting, cleaner group headers with Baseline: none and lagging-topic shortcuts, balanced centered theme cards, pinned Header / JSON message columns, non-truncating Brokers subtitles with anomalous-topic filter jumps, persistent one-line connectivity summaries, and LogDirs directory-row top-topic drill-down. Every platform ships an unambiguous <code>kafkaduo-&lt;version&gt;-&lt;platform&gt;-&lt;arch&gt;</code> installer, portable package and standalone executable with UI assets embedded.</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -551,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>Current version v0.2.1</span>
+            <span>Current version v0.2.2</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -576,16 +576,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.2.1</span>
-            <span class="release-date">2026-12-29</span>
+            <span class="release-ver">v0.2.2</span>
+            <span class="release-date">2026-12-30</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>Cluster tab groups</strong>: the top tab strip places all open tabs of one cluster into a single bordered group identified by its cluster name and environment color; clicking any tab or the group header switches both the active tab and the active cluster.</li>
-            <li><strong>Themed menus and centered jumps</strong>: context and overflow menus are drawn in the window with the active app theme so the sidebar right-click menu and row <code>⋯</code> menu match under every theme; sidebar letter anchors center the first matching row instead of parking it at the bottom edge.</li>
-            <li><strong>Zero idle traffic</strong>: warmed Kafka session clients close 5 seconds after their last operation so franz-go cannot send periodic metadata refreshes while idle; re-selecting a cached profile only reloads data that was actually evicted, and no Kafka or Prometheus refresh runs without an explicit user operation.</li>
-            <li><strong>Interaction and export fixes</strong>: all message exports write raw Values one per line instead of metadata-wrapped JSON/CSV; the sidebar scrollbar can be dragged with the left button while right-click still opens the shortcut menu.</li>
-            <li><strong>Quality and release</strong>: 286 test cases pass including new UI/state coverage for tab groups, drawn menu consistency, centered jumps, idle session closing, raw Value exports and scrollbar dragging; <code>./scripts/qa-gate.sh</code> passes build, vet, MyGo vet, tests, race tests and license checks.</li>
+            <li><strong>Diagnostics and inspection</strong>: consumer-group rebalance / member lag diagnostics; read-only Topic lifecycle inspection (empty, cold, RF drift, policy / retention conflicts, with XLSX export columns); and a local read-only <code>audit.jsonl</code> change audit ledger (0600, no edit, delete or clear actions).</li>
+            <li><strong>Topic and message UX</strong>: Broker × Partition legend shows Leader / ISR / lagging / missing counts; throughput empty state aligns with Partition volume; message count input and presets merge into one editable control; filter placeholder no longer truncates; message detail adds one-click Format JSON / Restore JSON preview without changing raw bytes; pin custom columns from Headers or JSON fields.</li>
+            <li><strong>Groups, health, settings and LogDirs</strong>: no dangling protocol slash on empty groups; <code>Baseline: none</code> and de-emphasized Lag Δ header without a snapshot; one-click lagging-topic shortcuts; balanced centered 4+4 theme cards; non-truncating Brokers subtitles and anomalous-topic chips that apply the topic's primary filter; persistent one-line connectivity summaries; LogDirs directory-row top-topic drill-down.</li>
+            <li><strong>Reliability fixes</strong>: lifecycle diagnostics load automatically after connect, reconnect / disconnect clears loading flags, cold-topic detection compares current log ends with conservative partial-error handling, and successful / failed message sends are audited without payloads.</li>
+            <li><strong>Quality and release</strong>: 308 test cases (P0 100 / P1 179 / P2 29) pass; <code>./scripts/qa-gate.sh</code> passes build, vet, MyGo vet, tests, race tests and license checks; version, docs, website and release assets are synced to v0.2.2.</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -671,7 +671,7 @@
           </a>
           <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
           <div class="footer-badges">
-            <span>v0.2.1</span>
+            <span>v0.2.2</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

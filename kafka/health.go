@@ -33,12 +33,21 @@ type HealthIssue struct {
 	Detail   string `json:"detail"`
 }
 
+// DiskDirTopic is one topic's aggregate log size inside a log directory.
+type DiskDirTopic struct {
+	Topic      string `json:"topic"`
+	Bytes      int64  `json:"bytes"`
+	Partitions int    `json:"partitions,omitempty"`
+}
+
 // DiskDir is one log directory reported by DescribeLogDirs.
 type DiskDir struct {
 	Broker     int32  `json:"broker"`
 	Dir        string `json:"dir"`
 	LogBytes   int64  `json:"log_bytes"`
 	Partitions int    `json:"partitions"`
+	// Topics breaks the directory's log bytes down by topic, largest first.
+	Topics []DiskDirTopic `json:"topics,omitempty"`
 	// Capacity fields are -1 when the broker does not report them (Kafka
 	// below 3.3, remote storage, or old protocol versions).
 	TotalBytes  int64   `json:"total_bytes"`
@@ -288,6 +297,7 @@ func CollectHealthWithClient(ctx context.Context, cl *kgo.Client, p ClusterProfi
 		dd := DiskDir{
 			Broker: d.Broker, Dir: d.Dir,
 			LogBytes: d.Size(), Partitions: countDirPartitions(d.Topics),
+			Topics:     diskDirTopics(d.Topics),
 			TotalBytes: d.TotalBytes, UsableBytes: d.UsableBytes,
 			Usage: -1, IsCordoned: d.IsCordoned,
 		}

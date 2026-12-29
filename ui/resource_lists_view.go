@@ -53,6 +53,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 	selected := rt.SelectedTopics
 	sel := newListSelection(selected)
 	healthFilter := st.TopicHealthFilterFor(profileID)
+	lifecycleFilter := ui.NewSignal("")
 	exporting := ui.NewSignal(false)
 	query := ui.NewSignal("")
 	selectedCount := ui.NewMemoFunc(func() int {
@@ -68,6 +69,16 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 		all := topicsForProfile(st, profileID)
 		if filter := strings.TrimSpace(healthFilter.Get()); filter != "" {
 			all = filteredTopicSummaries(all, healthForProfile(st, profileID), filter)
+		}
+		if filter := strings.TrimSpace(lifecycleFilter.Get()); filter != "" {
+			lifecycles := rt.TopicLifecycle.Get()
+			kept := make([]kafka.TopicSummary, 0, len(all))
+			for _, topic := range all {
+				if diag, ok := lifecycles[topic.Name]; ok && diag.MatchesFilter(filter) {
+					kept = append(kept, topic)
+				}
+			}
+			all = kept
 		}
 		q := strings.ToLower(strings.TrimSpace(query.Get()))
 		if q == "" {
@@ -158,6 +169,59 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 				})
 			})
 		})
+		ui.Row().Style(s.Padding(0, space4, space2, space4), s.Gap(space1), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			ui.Text(tr("生命周期巡检")).Style(tiny, muted, s.NoShrink(true))
+			ui.Dynamic(func() {
+				active := strings.TrimSpace(lifecycleFilter.Get())
+				counts := map[string]int{}
+				for _, diag := range rt.TopicLifecycle.Get() {
+					for _, key := range kafka.TopicLifecycleFilters {
+						if diag.MatchesFilter(key) {
+							counts[key]++
+						}
+					}
+				}
+				labels := map[string]string{
+					kafka.TopicLifecycleEmpty:       tr("空 Topic"),
+					kafka.TopicLifecycleCold:        tr("冷 Topic"),
+					kafka.TopicLifecycleReplication: tr("副本数偏离"),
+					kafka.TopicLifecyclePolicy:      tr("策略/保留异常"),
+				}
+				btnStyle := chipBtn
+				if active == "" {
+					btnStyle = chipBtnActive
+				}
+				ui.Button(fmt.Sprintf(tr("全部 %d"), len(rt.TopicLifecycle.Get()))).Label(tr("显示全部 Topic")).Style(btnStyle).OnClick(func() {
+					lifecycleFilter.Set("")
+				})
+				for _, key := range kafka.TopicLifecycleFilters {
+					k := key
+					count := counts[k]
+					if count == 0 && active != k {
+						continue
+					}
+					label := fmt.Sprintf("%s %d", labels[k], count)
+					style := chipBtn
+					if active == k {
+						style = chipBtnActive
+					}
+					ui.Button(label).Label(tr("按生命周期筛选：") + label).Style(style).Tooltip(tr("点击筛选，再次点击清除")).OnClick(func() {
+						if lifecycleFilter.Peek() == k {
+							lifecycleFilter.Set("")
+						} else {
+							lifecycleFilter.Set(k)
+						}
+					})
+				}
+				ui.Show(rt.TopicLifecycleLoading, func() {
+					ui.Spinner().Style(s.Width(12), s.Height(12))
+				})
+				ui.Show(func() bool { return rt.TopicLifecycleErr.Get() != "" }, func() {
+					msg := rt.TopicLifecycleErr.Peek()
+					ui.Text(tr("冷 Topic 检测不可用：")+msg).Style(tiny, muted, s.SingleLine(true)).Tooltip(msg)
+				})
+			})
+		})
 		ui.Box().Style(s.Padding(0, space4, 0, space4)).Children(func() {
 			errorBanner(func() string { return topicsErrorForProfile(st, profileID) })
 		})
@@ -222,6 +286,24 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 										if topic.Internal {
 											pill(tr("内部"), "")
 										}
+										ui.Dynamic(func() {
+											diag, hasDiag := rt.TopicLifecycle.Get()[name]
+											if !hasDiag {
+												return
+											}
+											if diag.Empty {
+												pill(tr("空"), "")
+											}
+											if diag.Cold {
+												pill(tr("冷"), "warning")
+											}
+											if diag.ReplicationDeviation {
+												pill(tr("副本偏离"), "warning").Tooltip(fmt.Sprintf(tr("副本数 %d，集群默认 %d"), diag.ReplicationFactor, diag.ClusterDefaultRF))
+											}
+											if diag.PolicyIssue != "" {
+												pill(tr("策略异常"), "warning").Tooltip(state.TopicPolicyIssueLabel(diag))
+											}
+										})
 									})
 									ui.Text(fmt.Sprintf(tr("%d 分区"), topic.PartitionCount)).Style(tiny, muted, s.NoWrap(true), s.Width(88), s.Align(s.End))
 									ui.Text(fmt.Sprintf(tr("%s 条消息"), formatCount(topic.MessageCount))).Style(tiny, muted, s.NoWrap(true), s.Width(112), s.Align(s.End))

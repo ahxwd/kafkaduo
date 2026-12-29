@@ -48,10 +48,10 @@ type Preferences struct {
 	WindowOpacity float64 `json:"window_opacity,omitempty"`
 	// BackgroundImage enables the custom window background image saved in
 	// the config directory (background_image).
-	BackgroundImage bool   `json:"background_image,omitempty"`
-	Theme           string `json:"theme,omitempty"` // "system" | "light" | "dark" | curated palette keys
-	LastTopic     map[string]string `json:"last_topic,omitempty"`
-	LastTab       string            `json:"last_tab,omitempty"`
+	BackgroundImage bool              `json:"background_image,omitempty"`
+	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark" | curated palette keys
+	LastTopic       map[string]string `json:"last_topic,omitempty"`
+	LastTab         string            `json:"last_tab,omitempty"`
 
 	// Message browsing defaults applied to newly opened Topic tabs.
 	DefaultFetchLimit   int    `json:"default_fetch_limit,omitempty"`
@@ -74,6 +74,13 @@ type Preferences struct {
 	// ConnectionFolders lists user-created sidebar folders. Connections are
 	// assigned to a folder through ClusterProfile.Folder.
 	ConnectionFolders []string `json:"connection_folders,omitempty"`
+	// PinnedMessageColumns maps "<profileID>|<topic>" to the extra columns
+	// pinned in that Topic's message table (headers or JSON fields).
+	PinnedMessageColumns map[string][]kafka.MessageColumn `json:"pinned_message_columns,omitempty"`
+	// ConnectivityReports caches the last Test connectivity result per
+	// connection profile so its single-line summary survives reopening the
+	// connection dialog and app restarts.
+	ConnectivityReports map[string]kafka.ConnectivityReport `json:"connectivity_reports,omitempty"`
 	// SidebarSort orders folders and connections in the sidebar:
 	// "default" (saved order), "name-asc", "name-desc" or
 	// "connected-first" (online connections listed before offline ones).

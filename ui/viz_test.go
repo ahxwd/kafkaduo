@@ -58,7 +58,7 @@ func TestTopicVizEmptySamplesAndNoOverlap(t *testing.T) {
 	for _, want := range []string{
 		"分区分布可视化", "明显倾斜", "估算总量", "均衡度", "ISR 健康", "水位跨度",
 		"分区 0 消息占比 80.0%，存在明显倾斜",
-		"Broker × Partition 分布", "Leader / ISR 副本 / 落后副本 / 缺失",
+		"Broker × Partition 分布", "Leader 3", "ISR 副本 3", "落后副本 0", "缺失 0",
 		"分区消息量", "吞吐（实时消费）",
 		"采样中：实时消费或刷新后积累 2 个以上采样点自动绘制吞吐曲线",
 	} {

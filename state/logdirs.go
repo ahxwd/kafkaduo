@@ -31,6 +31,9 @@ type LogDirsData struct {
 	// Sort is one of kafka.LogDirSort* and SortDesc toggles the direction.
 	Sort     *ui.Signal[string]
 	SortDesc *ui.Signal[bool]
+	// SelectedDir is the key ("broker|dir") of the directory row chosen for
+	// the top-topics drill-down; empty when no directory is selected.
+	SelectedDir *ui.Signal[string]
 
 	gen int
 }
@@ -45,6 +48,7 @@ func newLogDirsData() *LogDirsData {
 		Query:        ui.NewSignal(""),
 		Sort:         ui.NewSignal(kafka.LogDirSortUsage),
 		SortDesc:     ui.NewSignal(true),
+		SelectedDir:  ui.NewSignal(""),
 	}
 }
 
@@ -61,6 +65,9 @@ func resetLogDirsData(d *LogDirsData) {
 	d.Query.Set("")
 	d.Sort.Set(kafka.LogDirSortUsage)
 	d.SortDesc.Set(true)
+	if d.SelectedDir != nil {
+		d.SelectedDir.Set("")
+	}
 }
 
 // LogDirs returns the LogDirs state of the active profile, falling back to a

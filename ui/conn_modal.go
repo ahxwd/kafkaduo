@@ -176,8 +176,13 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 		testSummary := ui.NewSignal("")
 		testSteps := ui.NewSignalFunc([]kafka.TestStep{}, nil)
 		connTesting := ui.NewSignal(false)
-		connRan := ui.NewSignal(false)
-		connReport := ui.NewSignalFunc(kafka.ConnectivityReport{}, nil)
+		storedReport, hasStoredReport := st.ConnectivityReportFor(orig.ID)
+		connRan := ui.NewSignal(hasStoredReport)
+		connReport := ui.NewSignalFunc(storedReport, nil)
+		// Freshly tested results expand inline; a persisted summary from an
+		// earlier session stays a one-line summary until the user asks for
+		// the detailed address list.
+		connDetailOpen := ui.NewSignal(!hasStoredReport)
 		formErr := ui.NewSignal("")
 
 		// ---- draft builder ------------------------------------------------
@@ -511,11 +516,12 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			}, func(rep kafka.ConnectivityReport, err error) {
 				connTesting.Set(false)
 				connRan.Set(true)
+				connDetailOpen.Set(true)
 				if err != nil {
-					connReport.Set(kafka.ConnectivityReport{Error: err.Error()})
-					return
+					rep = kafka.ConnectivityReport{Error: err.Error()}
 				}
 				connReport.Set(rep)
+				st.SaveConnectivityReport(c, orig.ID, rep)
 			})
 		}
 
@@ -612,6 +618,26 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 								ui.Text(tr("探测中…")).Style(hintStyle)
 							})
 						})
+						ui.Show(connRan, func() {
+							ui.Dynamic(func() {
+								rep := connReport.Get()
+								tone := s.Palette.Success
+								if rep.Error != "" || !rep.OK {
+									tone = s.Palette.Danger
+								}
+								ui.Text(connectivitySummaryText(rep)).Style(
+									s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(tone), s.NoWrap(true),
+								).Tooltip(connectivitySummaryTooltip(rep))
+								ui.Button(func() string {
+									if connDetailOpen.Get() {
+										return tr("收起详情")
+									}
+									return tr("查看详情")
+								}).Style(ghostBtn).Tooltip(tr("展开或收起上次连通性测试的地址明细")).OnClick(func() {
+									connDetailOpen.Set(!connDetailOpen.Peek())
+								})
+							})
+						})
 						ui.Button(tr("测试连通性")).Label(tr("测试连通性")).Tooltip(tr("逐个探测发现地址的 TCP 端口连通性")).Style(secondaryBtn).Disabled(connTesting).OnClick(testConnectivity)
 					})
 					ui.Column().Style(s.Gap(space1)).Children(func() {
@@ -645,7 +671,7 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 							return tr("规范化 chroot：") + c + tr(" → 读取 ") + c + "/brokers/ids/*"
 						}).Style(hintStyle)
 					})
-					ui.Show(connRan, func() {
+					ui.Show(func() bool { return connRan.Get() && connDetailOpen.Get() }, func() {
 						ui.Dynamic(func() {
 							rep := connReport.Get()
 							ui.Column().Style(
@@ -1018,22 +1044,11 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 					}
 					if connRan.Get() {
 						rep := connReport.Get()
-						if rep.Error != "" {
-							ui.Text(tr("连通性测试失败：")+rep.Error).Style(hintStyle, s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(rep.Error)
-							return
-						}
-						ok := 0
-						for _, r := range rep.Results {
-							if r.OK {
-								ok++
-							}
-						}
-						summary := fmt.Sprintf(tr("连通性测试：%d/%d 个地址可达"), ok, len(rep.Results))
 						tone := s.Palette.Success
-						if !rep.OK {
+						if rep.Error != "" || !rep.OK {
 							tone = s.Palette.Danger
 						}
-						ui.Text(summary).Style(hintStyle, s.TextColor(tone), s.SingleLine(true)).Tooltip(tr("仅 TCP 端口连通性测试，不校验 SASL、TLS 或 Kafka 协议握手；密码单独保存到 0600 权限的凭据文件。"))
+						ui.Text(connectivitySummaryText(rep)).Style(hintStyle, s.TextColor(tone), s.SingleLine(true)).Tooltip(connectivitySummaryTooltip(rep))
 						return
 					}
 					ui.Text(tr("保存后配置写入本地；密码单独存入凭据文件")).Style(hintStyle, s.SingleLine(true)).Tooltip(tr("保存后可在左侧双击连接行或通过 ⋯ / 右键菜单连接；密码将单独保存到 0600 权限的凭据文件。"))
@@ -1047,6 +1062,55 @@ func connEditor(st *state.AppState, editing *ui.Signal[*kafka.ClusterProfile], o
 			})
 		})
 	})
+}
+
+// connectivityReachable counts reachable and total probed endpoints.
+func connectivityReachable(rep kafka.ConnectivityReport) (ok, total int) {
+	total = len(rep.Results)
+	for _, r := range rep.Results {
+		if r.OK {
+			ok++
+		}
+	}
+	return ok, total
+}
+
+// connectivitySummaryText renders the compact one-line result shown beside
+// the test button and in the footer, for example "TCP OK · 12ms".
+func connectivitySummaryText(rep kafka.ConnectivityReport) string {
+	if rep.Error != "" {
+		return tr("TCP 失败")
+	}
+	ok, total := connectivityReachable(rep)
+	switch {
+	case rep.OK:
+		return fmt.Sprintf(tr("TCP OK · %dms"), rep.ElapsedMs)
+	case total > 0 && ok > 0:
+		return fmt.Sprintf(tr("TCP %d/%d · %dms"), ok, total, rep.ElapsedMs)
+	case total > 0:
+		return fmt.Sprintf(tr("TCP FAIL · %dms"), rep.ElapsedMs)
+	default:
+		return tr("TCP 失败")
+	}
+}
+
+// connectivitySummaryTooltip explains a persisted connectivity summary and
+// lists each probed address's outcome.
+func connectivitySummaryTooltip(rep kafka.ConnectivityReport) string {
+	if rep.Error != "" {
+		return tr("连通性测试失败：") + rep.Error
+	}
+	ok, total := connectivityReachable(rep)
+	lines := []string{fmt.Sprintf(tr("TCP 端口探测：%d/%d 个地址可达，耗时 %d ms"), ok, total, rep.ElapsedMs)}
+	for _, r := range rep.Results {
+		if r.OK {
+			lines = append(lines, fmt.Sprintf("✓ %s · %d ms", r.Address, r.LatencyMs))
+		} else {
+			lines = append(lines, fmt.Sprintf("✗ %s · %s", r.Address, r.Error))
+		}
+	}
+	lines = append(lines, tr("仅 TCP 端口连通性测试，不校验 SASL、TLS 或 Kafka 协议握手；密码单独保存到 0600 权限的凭据文件。"))
+	return strings.Join(lines, "\n")
 }
 
 func sourceTone(src kafka.EffectiveSource) string {

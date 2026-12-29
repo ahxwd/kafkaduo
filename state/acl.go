@@ -9,6 +9,7 @@ package state
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -173,15 +174,19 @@ func (s *AppState) CreateACLsFor(c *ui.Context, profileID string, req kafka.ACLR
 		return kafka.CreateACLs(ctx, p, req)
 	}, func(n int, err error) {
 		acl.Submitting.Set(false)
+		resource := strings.TrimSpace(req.ResourceType + ":" + req.ResourceName)
+		detail := fmt.Sprintf("principal=%s host=%s pattern=%s operations=%s", req.Principal, req.Host, req.Pattern, strings.Join(req.Operations, ","))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			acl.Err.Set(msg)
+			s.auditWrite(p, "create_acl", strings.ToLower(req.ResourceType), resource, AuditResultFailed, detail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("添加 ACL 失败"), Description: msg, Type: "error"})
 			}
 			s.Debugf("acl", tr("添加 ACL 失败：%s"), msg)
 			return
 		}
+		s.auditWrite(p, "create_acl", strings.ToLower(req.ResourceType), resource, AuditResultOK, fmt.Sprintf("%s rules=%d", detail, n), nil)
 		notice := fmt.Sprintf(tr("已添加 %d 条 ACL 规则"), n)
 		acl.Notice.Set(notice)
 		if c != nil {
@@ -223,15 +228,19 @@ func (s *AppState) DeleteACLsFor(c *ui.Context, profileID string, req kafka.ACLR
 		return kafka.DeleteACLs(ctx, p, req)
 	}, func(n int, err error) {
 		acl.Submitting.Set(false)
+		resource := strings.TrimSpace(req.ResourceType + ":" + req.ResourceName)
+		detail := fmt.Sprintf("principal=%s host=%s pattern=%s operations=%s", req.Principal, req.Host, req.Pattern, strings.Join(req.Operations, ","))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			acl.Err.Set(msg)
+			s.auditWrite(p, "delete_acl", strings.ToLower(req.ResourceType), resource, AuditResultFailed, detail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("撤销 ACL 失败"), Description: msg, Type: "error"})
 			}
 			s.Debugf("acl", tr("撤销 ACL 失败：%s"), msg)
 			return
 		}
+		s.auditWrite(p, "delete_acl", strings.ToLower(req.ResourceType), resource, AuditResultOK, fmt.Sprintf("%s rules=%d", detail, n), nil)
 		notice := fmt.Sprintf(tr("已撤销 %d 条 ACL 规则"), n)
 		acl.Notice.Set(notice)
 		if c != nil {

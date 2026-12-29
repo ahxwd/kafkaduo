@@ -1,8 +1,8 @@
-# KafkaDuo v0.2.1 QA 测试方案与执行清单
+# KafkaDuo v0.2.2 QA 测试方案与执行清单
 
 > 红线：所有自动化测试只使用 `kfake`、`127.0.0.1` 临时端口或 mock transport，严禁连接或写入任何真实 / 生产 Kafka 集群；测试不读取真实凭据文件。任何需要真实集群的用例一律不进入门禁。
 
-> 测试用例生成与执行规则见 [测试用例生成与发布前测试规则](qa-test-case-rules.md)：**每次发布/更新前必须按规则生成或更新 `docs/test-cases-vX.Y.Z.md` 并完成确认范围内的测试与报告**；用户也可随时触发用例生成/执行。当前版本用例文档见 [v0.2.1 测试用例](test-cases-v0.2.1.md) 与 [v0.2.1 测试报告](test-report-v0.2.1.md)。
+> 测试用例生成与执行规则见 [测试用例生成与发布前测试规则](qa-test-case-rules.md)：**每次发布/更新前必须按规则生成或更新 `docs/test-cases-vX.Y.Z.md` 并完成确认范围内的测试与报告**；用户也可随时触发用例生成/执行。当前版本用例文档见 [v0.2.2 测试用例](test-cases-v0.2.2.md) 与 [v0.2.2 测试报告](test-report-v0.2.2.md)。
 
 ## 1. 测试矩阵
 
@@ -37,6 +37,8 @@
 | 健康跳转、命令面板与设计系统（v0.2.0） | UI 黑盒 + state + 更新器 + 截图回归 | 临时 store / kfake / headless 截图 | 健康指标跳转与筛选 fail-closed；侧栏 LogDirs 入口与可见快捷菜单；Cmd/Ctrl+K 命令面板；表格列宽与主题对比度；平台命名产物与更新器兼容；CJK 字体与 20 张中英文截图 | 跳转与筛选显式绑定连接；快照缺失/淘汰清空筛选；命令面板可键盘执行；对比度达标；产物含平台/架构且兼容旧命名；中文截图无缺字 | `ui/health_actions_test.go`、`state/health_logdirs_isolation_test.go`、`ui/command_palette_test.go`、`ui/contrast_test.go`、`ui/format_text_test.go`、`ui/shortcuts_test.go`、`update/install_test.go`、`ui/screenshots_test.go` | P0 |
 | v0.1.7 修复回归 | 自动化 + UI | 临时 store / 模拟 host | 缺失英文 key；I18n 覆盖率；Windows 更新脚本环境变量与 `/D` 参数；侧栏锚点注册表；消息详情另存为；令牌与折叠高度；1040/1440 布局 | 全部回归通过（`ui/v017_qa_regression_test.go`、`i18n/catalog_coverage_test.go`、`update/install_test.go`、`ui/sidebar_anchor_test.go`、`ui/design_tokens_test.go`） | P0 |
 | 标签组、统一菜单、居中跳转与空闲零流量（v0.2.1） | UI 黑盒 + state + 会话池 | 临时 store / kfake / 双连接交错标签 | 顶部标签按集群分组、点击标签/组头切换集群；侧边栏右键与 `⋯` 菜单统一主题自绘；字母锚点跳转目标居中；侧边栏滚动条左键拖拽；消息导出仅输出原始 Value；空闲会话客户端 5 秒关闭且活跃借用不被误关 | 同集群标签同组且点击切换；两入口均为应用内 RoleMenu 无系统菜单；跳转目标位于视口中央；无操作时无后台 Kafka/Prometheus 拉取；Value 导出逐行一致；2/20/200 隔离矩阵保持通过（`ui/chrome_tabs_test.go`、`ui/menu_consistency_test.go`、`ui/sidebar_anchor_test.go`、`ui/sidebar_scroll_test.go`、`ui/message_export_test.go`、`state/session_client_test.go`） | P0 |
+
+| 诊断、生命周期、审计与体验修复（v0.2.2） | 白盒（kafka/state）+ UI 黑盒 + 导出 | 临时 store / kfake / 静态快照 | 消费组重平衡诊断与成员 Lag；Topic 生命周期空/冷/RF 偏离/策略冲突与连接后自动加载；只读审计账本 `audit.jsonl` 0600 与发送审计；8 项 UX 修复（矩阵图例计数与吞吐对齐、条数合并控件/占位符/JSON 预览格式化、消费组头/基线提示/滞后 Topic 捷径、主题网格居中、消息 Headers/JSON 固定列、健康卡换行与异常 Topic 跳转、连通性摘要持久化、LogDirs 目录 Topic 下钻）；冷 Topic 当前末端与部分错误保守判定 | 诊断值/筛选/导出列正确；审计只追加 0600 且无可编辑入口、不含载荷；图例计数与矩阵一致；固定列提取准确且原始字节不变；摘要跨重开保留且明细折叠；目录 Topic 按大小降序；连接后生命周期自动加载、重连标志复位；全部 308 条用例通过（`kafka/group_diagnostics_test.go`、`kafka/topic_lifecycle_test.go`、`state/audit_ledger_test.go`、`state/lifecycle_audit_integration_test.go`、`state/message_columns_connectivity_test.go`、`kafka/message_columns_test.go`、`ui/ux_fixes_test.go`、`ui/feature_diag_test.go`、`docs/test-cases-v0.2.2.md`） | P0 |
 
 ## 2. 护栏防绕过矩阵
 

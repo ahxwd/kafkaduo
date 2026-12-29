@@ -464,10 +464,63 @@ func groupDetailPaneFor(st *state.AppState, profileID string, gd *state.GroupsDa
 				})
 				groupVizCard(st, gd, detail, vizOpen, vizExpand)
 				detailMembers(detail, membersOpen)
-				detailLagTable(st, gd, detail)
+				detailLagTable(st, profileID, gd, detail)
 			})
 		})
 	})
+}
+
+// groupProtocolLabel joins the protocol type and protocol name without
+// leaving a dangling " / " when a group (for example an empty one) reports no
+// protocol name.
+func groupProtocolLabel(protocolType, protocol string) string {
+	pt := strings.TrimSpace(protocolType)
+	p := strings.TrimSpace(protocol)
+	switch {
+	case pt == "":
+		return p
+	case p == "":
+		return pt
+	default:
+		return pt + " / " + p
+	}
+}
+
+// laggingTopic summarizes one topic's nonzero lag inside a consumer group.
+type laggingTopic struct {
+	Topic string
+	Lag   int64
+}
+
+// laggingTopics returns the distinct topics carrying nonzero lag, largest
+// lag first (ties by topic name).
+func laggingTopics(d *kafka.GroupDetail) []laggingTopic {
+	if d == nil {
+		return nil
+	}
+	byTopic := map[string]int64{}
+	for _, pl := range d.Partitions {
+		if pl.Lag > 0 {
+			byTopic[pl.Topic] += pl.Lag
+		}
+	}
+	if len(byTopic) == 0 {
+		return nil
+	}
+	out := make([]laggingTopic, 0, len(byTopic))
+	for topic, lag := range byTopic {
+		out = append(out, laggingTopic{Topic: topic, Lag: lag})
+	}
+	slices.SortFunc(out, func(a, b laggingTopic) int {
+		if a.Lag != b.Lag {
+			if a.Lag > b.Lag {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Topic, b.Topic)
+	})
+	return out
 }
 
 func detailHeader(st *state.AppState, profileID string, gd *state.GroupsData, d *kafka.GroupDetail, showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
@@ -498,9 +551,13 @@ func detailHeader(st *state.AppState, profileID string, gd *state.GroupsData, d 
 			ui.Button("🗑").Label(tr("删除消费组")).Tooltip(deleteTip).Style(sidebarIconBtn).Disabled(readOnly || !deletable).OnClick(func() {
 				confirmDelete.Set(d.Group)
 			})
-			pill("State: "+d.State, stateTone(d.State))
-			if d.ProtocolType != "" {
-				pill(d.ProtocolType+" / "+d.Protocol, "")
+			stateLabel := strings.TrimSpace(d.State)
+			if stateLabel == "" {
+				stateLabel = "-"
+			}
+			pill("State: "+stateLabel, stateTone(d.State))
+			if protocolLabel := groupProtocolLabel(d.ProtocolType, d.Protocol); protocolLabel != "" {
+				pill(protocolLabel, "")
 			}
 			ui.Spacer()
 			ui.Text(fmt.Sprintf("Coordinator: #%d %s", d.CoordinatorID, d.CoordinatorHost)).Style(hintStyle, s.NoWrap(true))
@@ -558,6 +615,24 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 		})
 		return
 	}
+	diag := kafka.BuildGroupDiagnostics(d)
+	diagFor := func(m kafka.GroupMember) kafka.GroupMemberDiagnostic {
+		for _, md := range diag.MemberDiagnostics {
+			if md.MemberID != "" && md.MemberID == m.MemberID {
+				return md
+			}
+		}
+		for _, md := range diag.MemberDiagnostics {
+			if md.ClientID == m.ClientID && md.ClientHost == m.ClientHost {
+				return md
+			}
+		}
+		return kafka.GroupMemberDiagnostic{
+			MemberID: m.MemberID, GroupInstanceID: m.GroupInstanceID,
+			ClientID: m.ClientID, ClientHost: m.ClientHost,
+			Static: strings.TrimSpace(m.GroupInstanceID) != "",
+		}
+	}
 	// Collapsing keeps the header row only and trims the card padding so the
 	// folded section stays a slim line instead of a tall empty card.
 	ui.Column().Style(cardCol, s.Gap(space2),
@@ -567,6 +642,36 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 			collapseToggle(open, tr("展开或收起成员"), tr("展开或收起成员"))
 		})
 		ui.Show(open, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+				gen := "-"
+				if diag.GenerationID > 0 {
+					gen = strconv.Itoa(int(diag.GenerationID))
+				}
+				assignor := strings.TrimSpace(diag.Assignor)
+				if assignor == "" {
+					assignor = "-"
+				}
+				pill(fmt.Sprintf(tr("Generation ID：%s"), gen), "")
+				pill(fmt.Sprintf(tr("分配策略：%s"), assignor), "")
+				pill(fmt.Sprintf(tr("静态 %d · 动态 %d"), diag.StaticMembers, diag.DynamicMembers), "")
+				if diag.Cooperative {
+					pill(tr("协作式重平衡"), "accent")
+				} else if diag.Assignor != "" {
+					pill(tr("主动式重平衡"), "")
+				}
+				if diag.MixedMembership {
+					pill(tr("混合静态/动态成员"), "warning").Tooltip(tr("同一消费组同时存在静态成员（group.instance.id）与动态成员，重启或重平衡时容易发生成员抖动"))
+				}
+				if diag.IdleMembers > 0 {
+					pill(fmt.Sprintf(tr("空闲成员 %d"), diag.IdleMembers), "warning")
+				}
+				if diag.AssignmentSkew > 1 {
+					pill(fmt.Sprintf(tr("分区分配差 %d"), diag.AssignmentSkew), "warning").Tooltip(tr("成员已分配分区数的最大值与最小值之差；差值过大可能出现消费热点"))
+				}
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+				ui.Text(fmt.Sprintf(tr("分区分配：最少 %d · 最多 %d · 合计 %d"), diag.MinAssigned, diag.MaxAssigned, diag.TotalPartitions)).Style(hintStyle)
+			})
 			ui.Dynamic(func() {
 				rows := len(d.Members)
 				// Height follows the member count and caps at the detail row cap so
@@ -574,18 +679,46 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 				height := fitTableHeight(rows, 30, 1, fitCap(detailTableMaxRows, detailTableMaxRowsNarrow))
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
 					cols := []ui.TableColumn{
-						{Title: "Client ID", Width: 190},
-						{Title: "Host", Width: 150},
+						{Title: "Client ID", Width: 130},
+						{Title: "group.instance.id", Width: 140},
+						{Title: tr("Host"), Width: 106},
 						{Title: tr("分配分区"), Width: 0},
+						{Title: tr("分区"), Width: 48, Align: s.End},
+						{Title: tr("成员 Lag"), Width: 78, Align: s.End},
+						{Title: tr("最大分区 Lag"), Width: 96, Align: s.End},
+						{Title: tr("类型"), Width: 54},
 					}
 					tbl := ui.Table(d.Members, func(m kafka.GroupMember) string { return m.MemberID }, cols, func(m kafka.GroupMember, col int) {
+						md := diagFor(m)
 						switch col {
 						case 0:
-							ui.Text(m.ClientID).Style(small, s.SingleLine(true))
+							ui.Text(m.ClientID).Style(small, s.SingleLine(true)).Tooltip("Member ID: " + m.MemberID)
 						case 1:
-							ui.Text(m.ClientHost).Style(small, muted, s.NoWrap(true))
+							instance := md.GroupInstanceID
+							if instance == "" {
+								instance = "-"
+							}
+							ui.Text(instance).Style(small, muted, s.SingleLine(true))
 						case 2:
+							ui.Text(m.ClientHost).Style(small, muted, s.NoWrap(true))
+						case 3:
 							ui.Text(assignmentsText(m)).Style(small, s.SingleLine(true))
+						case 4:
+							ui.Text(strconv.Itoa(md.AssignedPartitions)).Style(monoStyle, s.NoWrap(true))
+						case 5:
+							ui.Text(formatCount(md.TotalLag)).Style(monoStyle, s.NoWrap(true))
+						case 6:
+							tip := "-"
+							if md.MaxLagTopic != "" {
+								tip = fmt.Sprintf("%s-%d", md.MaxLagTopic, md.MaxLagPartition)
+							}
+							ui.Text(formatCount(md.MaxPartitionLag)).Style(monoStyle, s.NoWrap(true)).Tooltip(tip)
+						case 7:
+							if md.Static {
+								ui.Text(tr("静态")).Style(tiny, muted, s.NoWrap(true))
+							} else {
+								ui.Text(tr("动态")).Style(tiny, muted, s.NoWrap(true))
+							}
 						}
 					}).RowHeight(30).Label(tr("消费组成员")).Style(s.Grow(1), s.MinHeight(0))
 					tbl.Rows.Selectable()
@@ -595,7 +728,7 @@ func detailMembers(d *kafka.GroupDetail, open *ui.Signal[bool]) {
 	})
 }
 
-func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDetail) {
+func detailLagTable(st *state.AppState, profileID string, gd *state.GroupsData, d *kafka.GroupDetail) {
 	cardStyle := cardCol
 	filtered := ui.NewMemoFunc(func() []kafka.GroupPartitionLag {
 		all := d.Partitions
@@ -647,9 +780,38 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 				})
 			})
 		})
+		if topics := laggingTopics(d); len(topics) > 0 {
+			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+				ui.Text(tr("滞后 Topic")).Style(tiny, muted, s.NoShrink(true))
+				for _, item := range topics {
+					it := item
+					ui.Button(fmt.Sprintf("%s · %d", it.Topic, it.Lag)).
+						Label(tr("查看滞后 Topic ") + it.Topic).
+						Tooltip(fmt.Sprintf(tr("打开 Topic %s 的消息浏览（该消费组在此 Topic 积压 %d）"), it.Topic, it.Lag)).
+						Style(chipBtn).OnClick(func() {
+						pid := profileID
+						if pid == "" {
+							pid = st.ActiveProfileID.Peek()
+						}
+						c := ui.Current()
+						st.OpenTopicTabFor(c, pid, it.Topic)
+						if tab, ok := st.TabByID(st.ActiveTabID.Peek()); ok && tab.Kind == state.TabTopic && tab.Topic == it.Topic {
+							if td := st.TopicDataFor(tab.ID, tab.Topic); td != nil && td.SubTab != nil {
+								td.SubTab.Set(state.SubTabMessages)
+							}
+							requestSidebarLocate(st, pid, state.TabTopic, it.Topic)
+						}
+					})
+				}
+			})
+		}
 		ui.Dynamic(func() {
 			snap := gd.LagSnapshots.Get()[d.Group]
 			if snap == nil {
+				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+					pill(tr("基线：未设置"), "")
+					ui.Text(tr("保存 Lag 快照后可对比 Lag Δ")).Style(hintStyle)
+				})
 				return
 			}
 			delta := snap.TotalDelta(d.TotalLag)
@@ -743,6 +905,13 @@ func detailLagTable(st *state.AppState, gd *state.GroupsData, d *kafka.GroupDeta
 							}
 						}
 					}).RowHeight(30).Label(tr("分区积压")).Style(s.Grow(1), s.MinHeight(0))
+					if snap == nil {
+						tbl.HeaderCell(func(cell ui.Element, col int) {
+							if col == 5 {
+								cell.Style(s.TextColor(s.Palette.TextMuted), s.Opacity(0.55))
+							}
+						})
+					}
 					tbl.Rows.Selectable()
 					if gd.LagSelected != nil {
 						table := tbl

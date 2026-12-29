@@ -567,7 +567,7 @@ func statusDot(status func() string, envHex string) {
 }
 
 // pill renders a small rounded tag.
-func pill(text string, tone string) {
+func pill(text string, tone string) ui.Element {
 	base := s.Of(s.Padding(space0, space2), s.Radius(radiusSm), s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.NoWrap(true),
 		s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
 	switch tone {
@@ -580,7 +580,7 @@ func pill(text string, tone string) {
 	case "warning":
 		base = s.Of(base, s.Background(s.Palette.Warning.Alpha(0.16)), s.TextColor(s.Palette.Warning))
 	}
-	ui.Text(text).Style(base)
+	return ui.Text(text).Style(base)
 }
 
 // envLabel returns the short display label of a connection environment.

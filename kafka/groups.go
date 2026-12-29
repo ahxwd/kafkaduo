@@ -36,10 +36,13 @@ type GroupSummary struct {
 
 // GroupMember is one member of a consumer group with its assignment.
 type GroupMember struct {
-	MemberID    string             `json:"member_id"`
-	ClientID    string             `json:"client_id"`
-	ClientHost  string             `json:"client_host"`
-	Assignments []MemberAssignment `json:"assignments,omitempty"`
+	MemberID        string `json:"member_id"`
+	GroupInstanceID string `json:"group_instance_id,omitempty"`
+	ClientID        string `json:"client_id"`
+	ClientHost      string `json:"client_host"`
+	// SubscribedTopics is what the member sent in its join-group metadata.
+	SubscribedTopics []string           `json:"subscribed_topics,omitempty"`
+	Assignments      []MemberAssignment `json:"assignments,omitempty"`
 }
 
 // MemberAssignment lists the partitions of one topic assigned to a member.
@@ -64,10 +67,13 @@ type GroupPartitionLag struct {
 
 // GroupDetail is the full detail view of a consumer group.
 type GroupDetail struct {
-	Group           string              `json:"group"`
-	State           string              `json:"state"`
-	ProtocolType    string              `json:"protocol_type"`
-	Protocol        string              `json:"protocol"`
+	Group        string `json:"group"`
+	State        string `json:"state"`
+	ProtocolType string `json:"protocol_type"`
+	Protocol     string `json:"protocol"`
+	// GenerationID is the group generation reported in classic consumer
+	// member metadata; 0 when unavailable (for example empty or KIP-848 groups).
+	GenerationID    int32               `json:"generation_id,omitempty"`
 	CoordinatorID   int32               `json:"coordinator_id"`
 	CoordinatorHost string              `json:"coordinator_host"`
 	Members         []GroupMember       `json:"members"`
@@ -227,6 +233,16 @@ func detailFromLag(l kadm.DescribedGroupLag) *GroupDetail {
 			MemberID:   m.MemberID,
 			ClientID:   m.ClientID,
 			ClientHost: m.ClientHost,
+		}
+		if m.InstanceID != nil {
+			gm.GroupInstanceID = strings.TrimSpace(*m.InstanceID)
+		}
+		if jm, ok := m.Join.AsConsumer(); ok && jm != nil {
+			if jm.Generation > d.GenerationID {
+				d.GenerationID = jm.Generation
+			}
+			gm.SubscribedTopics = append([]string(nil), jm.Topics...)
+			sort.Strings(gm.SubscribedTopics)
 		}
 		if ca, ok := m.Assigned.AsConsumer(); ok {
 			for _, t := range ca.Topics {

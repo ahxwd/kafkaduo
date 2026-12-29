@@ -89,6 +89,22 @@ func (t TopicHealth) AnomalyCount() int {
 	return n
 }
 
+// PrimaryAnomalyFilter returns the most severe anomaly filter value carried
+// by the topic (offline > under-replicated > leader skew), or "" when the
+// topic has no anomaly.
+func (t TopicHealth) PrimaryAnomalyFilter() string {
+	switch {
+	case t.Offline > 0:
+		return TopicAnomalyOffline
+	case t.UnderReplicated > 0:
+		return TopicAnomalyUnderReplicated
+	case t.LeaderSkew > 0:
+		return TopicAnomalyLeaderSkew
+	default:
+		return ""
+	}
+}
+
 // MatchesFilter reports whether the topic should be shown under one health
 // filter value ("" matches every topic).
 func (t TopicHealth) MatchesFilter(filter string) bool {

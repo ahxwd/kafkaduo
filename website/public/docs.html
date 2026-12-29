@@ -23,9 +23,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="assets/css/style.css?v=0.2.1">
-  <script src="assets/js/theme.js?v=0.2.1"></script>
-  <script src="assets/js/main.js?v=0.2.1" defer></script>
+  <link rel="stylesheet" href="assets/css/style.css?v=0.2.2">
+  <script src="assets/js/theme.js?v=0.2.2"></script>
+  <script src="assets/js/main.js?v=0.2.2" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -35,8 +35,8 @@
   "inLanguage": "en",
   "url": "https://kafkaduo.pages.dev/docs",
   "mainEntityOfPage": "https://kafkaduo.pages.dev/docs",
-  "datePublished": "2026-12-29",
-  "dateModified": "2026-12-29",
+  "datePublished": "2026-12-30",
+  "dateModified": "2026-12-30",
   "image": "https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png",
   "author": {
     "@type": "Organization",
@@ -92,11 +92,11 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container">
-        <span class="eyebrow">Documentation · v0.2.1</span>
+        <span class="eyebrow">Documentation · v0.2.2</span>
         <h1>KafkaDuo User Guide</h1>
         <div class="doc-hero-lead"><p>This guide walks through KafkaDuo in everyday order: from creating your first connection to checking cluster health, browsing and sending messages, managing consumer lag, batch connection governance, ksqlDB, ACLs, settings and backup/restore. For the full feature list and implementation details see the <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md">README</a> and <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
 <blockquote class="doc-callout">
-<p>Screenshots were captured from v0.2.1 (2026-12-29) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
+<p>Screenshots were captured from v0.2.2 (2026-12-30) against sample data from a local Kafka cluster (macOS light theme, 1440x900). Ten screenshots are available in English and Chinese. This guide is also published online at <a href="https://kafkaduo.pages.dev/docs">kafkaduo.pages.dev/docs</a> (Chinese: <a href="https://kafkaduo.pages.dev/zh/docs">kafkaduo.pages.dev/zh/docs</a>).</p>
 </blockquote></div>
         <div class="doc-hero-actions">
           <a class="btn btn-primary" href="https://github.com/ahxwd/kafkaduo/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -117,7 +117,7 @@
           <a href="zh/docs.html">中文文档</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">Markdown source</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.1.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.2.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </aside>
       <article class="doc-content">
@@ -168,7 +168,7 @@
 <p>JAAS accepts pasted or imported <code>jaas.conf</code> / <code>sasl.jaas.config</code>, recognizing <code>PlainLoginModule</code> / <code>ScramLoginModule</code> and <code>username</code> / <code>password</code> (including <code>user_&lt;name&gt;=&quot;&lt;pass&gt;&quot;</code>). OAuthBearer and Kerberos (GSSAPI) show a clear unsupported notice. SASL passwords and <code>sasl.jaas.config</code> are isolated in <code>credentials.json</code> (<code>0600</code> on Unix, DPAPI-encrypted on Windows) and never written to <code>connections.json</code>.</p>
 <h3>Test and save</h3>
 <ul>
-<li><strong>Test connectivity</strong> probes the TCP port of every address concurrently for the current discovery mode and shows per-address results, latency and a reachable summary. It checks TCP reachability only and does not validate SASL, TLS or the Kafka handshake.</li>
+<li><strong>Test connectivity</strong> probes the TCP port of every address concurrently for the current discovery mode and shows per-address results, latency and a reachable summary. It checks TCP reachability only and does not validate SASL, TLS or the Kafka handshake. Results are persisted per connection as a one-line summary such as <code>TCP OK · 12ms</code>; reopening the editor keeps the summary with address details collapsed until Show details is clicked.</li>
 <li><strong>Test connection</strong> steps through config validation, address resolution / ZooKeeper connectivity and broker discovery, then Kafka handshake and metadata, with durations and friendly errors (timeout, refused, DNS, TLS, SASL, permission).</li>
 <li><strong>Save</strong> adds the connection to the sidebar; double-click the row or use the <code>...</code> / right-click menu to connect. Save and reconnect saves edits and reconnects immediately. Validation failures and online-connection conflicts appear next to the buttons and as a toast.</li>
 <li><strong>ZooKeeper chroot</strong> defaults to <code>/</code>, is normalized on save and always presented as <code>/</code>; custom paths such as <code>/kafka</code> preview normalization live.</li>
@@ -180,9 +180,12 @@
 <p>After connecting, KafkaDuo loads brokers, Topics and consumer groups and opens the cluster overview tab. From top to bottom:</p>
 <ul>
 <li><strong>Cluster health</strong>: the status badge combines state and a 0-100 score, followed by brokers online / expected, Topic count, partitions and leaders, under-replicated partitions (ISR below replicas), offline partitions, offline replicas, disk usage and issues sorted by severity. A clean cluster shows a single &quot;No issues&quot; line.</li>
-<li><strong>Topic / partition health checks (read-only)</strong>: health snapshots classify each partition as Offline, Under-replicated or Leader-skewed using a bounded skew heuristic (ideal leaders per broker plus half again, minimum +1). When anomalies exist, the health card shows a &quot;Topic health&quot; strip with three clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds an anomaly badge, per-topic badges and a clear-filter action. Healthy clusters and sparse data hide these rows and keep cards compact. Entries open the reassignment workspace with the topic context.</li>
+<li><strong>Topic / partition health checks (read-only)</strong>: health snapshots classify each partition as Offline, Under-replicated or Leader-skewed using a bounded skew heuristic (ideal leaders per broker plus half again, minimum +1). When anomalies exist, the health card shows a &quot;Topic health&quot; strip with three clickable anomaly counters and anomalous-topic shortcuts; the Topics card adds shared anomaly filter chips, filtered dynamic height and inline anomaly expansion; the sidebar Topics group adds an anomaly badge, per-topic badges and a clear-filter action. Healthy clusters and sparse data hide these rows and keep cards compact. Anomaly counters filter the shared Topics filter; clicking an anomalous-topic chip opens the all-Topics list with that topic&#x27;s primary anomaly filter applied (offline &gt; under-replicated &gt; leader skew).</li>
 <li><strong>Broker Controller marker</strong>: the Brokers table marks the current Controller with a compact pill. Baselines are tracked per connection; a Controller change observed during refresh or reconnect posts one short notification-center entry (first observation only seeds the baseline).</li>
-<li><strong>Disk and log directories</strong>: <code>DescribeLogDirs</code> shows each broker&#x27;s log directories, log size, partitions, volume capacity, usable space and usage, plus cordoned markers (Kafka 3.3+ returns capacity). The card keeps a dynamic-height summary capped at 8 rows, offers &quot;View all directories&quot; to drill into the standalone LogDirs tab, and lists failed brokers with a warning banner when some <code>DescribeLogDirs</code> shards fail while keeping the remaining directories.</li>
+<li><strong>Lifecycle and audit</strong>: the all-Topics list adds a read-only Lifecycle inspection strip and badges for empty topics, topics with no writes for 7 days, replication-factor drift from the cluster default and cleanup-policy / retention conflicts; XLSX export adds cleanup policy and lifecycle summary columns. Settings → Logs opens the local read-only change audit ledger; write operations append to <code>audit.jsonl</code> (0600) and can be read by time, connection, environment, operation, resource and result with no edit, delete or clear action.</li>
+</ul>
+<p><strong>Disk and log directories</strong>: <code>DescribeLogDirs</code> shows each broker&#x27;s log directories, log size, partitions, volume capacity, usable space and usage, plus cordoned markers (Kafka 3.3+ returns capacity). The card keeps a dynamic-height summary capped at 8 rows, offers &quot;View all directories&quot; to drill into the standalone LogDirs tab, and lists failed brokers with a warning banner when some <code>DescribeLogDirs</code> shards fail while keeping the remaining directories.</p>
+<ul>
 <li><strong>Brokers</strong>: Node ID, Host, Port, Rack, Controller, source (Bootstrap / ZooKeeper), chroot / listener and effective config preview.</li>
 <li><strong>Clickable cluster health tiles</strong>: Brokers scrolls to the Brokers table; Topics and Partitions open the all-Topics list; Under-replicated and Offline partitions open it with the corresponding health filter and a clearable filter chip; Disk usage opens Log Directory Analysis.</li>
 <li><strong>Topics</strong>: Topic list with partition and message counts plus &quot;Refresh Topics&quot; and &quot;New Topic&quot;. Clicking the sidebar Topics header opens the full Topics list for that connection: check Topics to export, see the selected count and use the Export menu to choose &quot;Export selected data to XLSX&quot; or &quot;Export all data to XLSX&quot;. The workbook contains Topic name, partitions, replicas, retention, sync replication or sync flush, message timestamp type, max message batch bytes and description (ksqlDB topic description when configured).</li>
@@ -291,7 +294,7 @@
 <figure class="doc-figure"><a href="assets/img/screenshots/en/05-settings.png" target="_blank" rel="noopener noreferrer"><img src="assets/img/screenshots/en/05-settings.png" alt="Settings center" width="1440" height="900" loading="lazy"></a><figcaption>Settings center</figcaption></figure>
 <p>Click the gear anchor at the far right of the status bar to open settings. Settings is a workspace page, not a modal dialog: clicking empty space or the sidebar does not close it, connections remain browsable, and unsaved edits stay intact. The left side lists categories (General, Browsing, Consumers and Topics, Visualization, Logs, About) and a search box that jumps to matching categories; the right side stacks cards vertically and scrolls.</p>
 <ul>
-<li><strong>General</strong>: appearance (theme and language, built-in or custom app icon, custom background image), display and layout (font, font size 80–140%, UI zoom 70–160%, window opacity 50–100%, sidebar position left / right; the three percentage fields are validated text inputs with unit hints and an individual reset to 100%, plus Reset defaults at the bottom for every setting), sidebar (hide internal Topics, sort order), tabs (max Topic tabs per connection 1–10, default 5), startup (auto-connect the last active connection), config directory, export / import preferences (preferences only, never passwords, app-lock hash or backup key), backup and restore, app lock. Default theme is GitHub Light Flat; themes are grouped as light and dark with follow-system (a half light / half dark mini window preview); light palettes include One Light Flat, GitHub Light, GitHub Light Flat, Catppuccin Latte and Solarized Light, while dark palettes include One Dark Pro Flat, One Dark Pro Night Flat, Nord, Dracula, Tokyo Night, Catppuccin Mocha and Gruvbox Dark. Changing theme updates chrome and native window appearance and persists to <code>preferences.json</code>; changing language switches the whole UI live and persists. Background images support local PNG / JPEG files (max 32 MiB, 8192×8192), are stored as <code>background_image</code> (<code>0600</code>) in the config directory, render panels and borders with translucent theme surfaces, and can be previewed or cleared in settings before applying or saving.</li>
+<li><strong>General</strong>: appearance (theme and language, built-in or custom app icon, custom background image), display and layout (font, font size 80–140%, UI zoom 70–160%, window opacity 50–100%, sidebar position left / right; the three percentage fields are validated text inputs with unit hints and an individual reset to 100%, plus Reset defaults at the bottom for every setting), sidebar (hide internal Topics, sort order), tabs (max Topic tabs per connection 1–10, default 5), startup (auto-connect the last active connection), config directory, export / import preferences (preferences only, never passwords, app-lock hash or backup key), backup and restore, app lock. Default theme is GitHub Light Flat; themes are grouped as light and dark with follow-system (a half light / half dark mini window preview); light palettes include One Light Flat, GitHub Light, GitHub Light Flat, Catppuccin Latte and Solarized Light, while dark palettes include One Dark Pro Flat, One Dark Pro Night Flat, Nord, Dracula, Tokyo Night, Catppuccin Mocha and Gruvbox Dark; preview cards balance and center their rows for the available width (8 dark themes render as 4+4). Changing theme updates chrome and native window appearance and persists to <code>preferences.json</code>; changing language switches the whole UI live and persists. Background images support local PNG / JPEG files (max 32 MiB, 8192×8192), are stored as <code>background_image</code> (<code>0600</code>) in the config directory, render panels and borders with translucent theme surfaces, and can be previewed or cleared in settings before applying or saving.</li>
 <li><strong>Browsing</strong>: default fetch count, default start position, default filter mode, default decoding (<code>Text / JSON / Hex / Base64 / XML / Auto</code>), timestamp display (local / UTC / raw milliseconds), timezone (system / UTC / 30+ regions), and show detail by default after fetching. Applies to newly opened Topic tabs.</li>
 <li><strong>Consumers and Topics</strong>: consumer lag highlight threshold, detail lag monitor threshold, Lag heartbeat window (last 5 / 10 / 30 minutes), Lag snapshot retention (default 5, max 50); new Topic defaults for partitions, replication factor, retention (<code>retention.ms</code>, default 168 hours), compression, cleanup policy and <code>min.insync.replicas</code> (blank follows cluster default).</li>
 <li><strong>Visualization</strong>: optional monitoring metrics source URL supporting <code>{host}</code> / <code>{broker}</code> placeholders, for example <code>http://{host}:7071/metrics</code> or <code>http://127.0.0.1:9100/metrics</code>.</li>
@@ -343,7 +346,7 @@
 </ul>
 <h3>LogDirs analysis page</h3>
 <figure class="doc-figure"><a href="assets/img/screenshots/en/08-logdirs.png" target="_blank" rel="noopener noreferrer"><img src="assets/img/screenshots/en/08-logdirs.png" alt="LogDirs disk directory analysis with broker filter, path search, sorting and usage tiles" width="1440" height="900" loading="lazy"></a><figcaption>LogDirs disk directory analysis with broker filter, path search, sorting and usage tiles</figcaption></figure>
-<p>Click View all directories on the overview disk card to open the standalone LogDirs tab (isolated per connection). The top offers a Broker filter, a case-insensitive directory path search, a sort field (Usage / Log size / Partitions / Broker) and an ascending / descending toggle. Columns show Broker, directory, log size, volume capacity, usable space, usage, partitions and state (Normal / Cordoned / Error).</p>
+<p>Click View all directories on the overview disk card to open the standalone LogDirs tab (isolated per connection). The top offers a Broker filter, a case-insensitive directory path search, a sort field (Usage / Log size / Partitions / Broker) and an ascending / descending toggle. Columns show Broker, directory, log size, volume capacity, usable space, usage, partitions and state (Normal / Cordoned / Error). Clicking a directory row lists the largest topics occupying it (size, directory share and partitions, with a rest-summary past eight topics).</p>
 <ul>
 <li><strong>Partial-failure tolerance</strong>: when <code>DescribeLogDirs</code> fails on some brokers, a warning banner lists the failed nodes and the remaining directories can still be filtered, searched and sorted. Old clusters that do not support the API show an explicit notice instead of an empty table.</li>
 <li><strong>Unknown capacity</strong>: Kafka versions below 3.3 or remote storage do not report volume capacity; usage and usable space show <code>-</code> with &quot;Capacity unknown (Kafka &lt; 3.3 or remote storage)&quot;.</li>
@@ -353,7 +356,7 @@
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/guide.en.md" target="_blank" rel="noopener noreferrer">User guide Markdown</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.1.md" target="_blank" rel="noopener noreferrer">QA test report</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/ahxwd/kafkaduo/blob/main/docs/test-report-v0.2.2.md" target="_blank" rel="noopener noreferrer">QA test report</a>
         </div>
       </article>
     </div>
@@ -369,7 +372,7 @@
           </a>
           <p>A cross-platform Kafka desktop client built with Go and MyGo Native UI. Native GPU rendering, zero WebView and pure Go without cgo.</p>
           <div class="footer-badges">
-            <span>v0.2.1</span>
+            <span>v0.2.2</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

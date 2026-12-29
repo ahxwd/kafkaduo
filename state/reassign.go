@@ -456,9 +456,11 @@ func (s *AppState) ExecuteReassign(c *ui.Context, profileID, typed string) {
 			return
 		}
 		rd.Executing.Set(false)
+		reassignDetail := fmt.Sprintf("partitions=%d", len(changes))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			rd.Err.Set(msg)
+			s.auditWrite(p, string(kafka.WriteReassignPartitions), "topic", topic, AuditResultFailed, reassignDetail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("副本重分配失败"), Description: msg, Type: "error"})
 			}
@@ -469,6 +471,7 @@ func (s *AppState) ExecuteReassign(c *ui.Context, profileID, typed string) {
 		if len(failures) > 0 {
 			msg := fmt.Sprintf(tr("重分配未完全成功：%d 个成功，%d 个失败：%s"), okCount, len(failures), strings.Join(failures, "；"))
 			rd.Err.Set(msg)
+			s.auditWrite(p, string(kafka.WriteReassignPartitions), "topic", topic, AuditResultFailed, reassignDetail, fmt.Errorf("%s", strings.Join(failures, "; ")))
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("重分配部分失败"), Description: strings.Join(failures, "；"), Type: "error"})
 			}
@@ -476,6 +479,7 @@ func (s *AppState) ExecuteReassign(c *ui.Context, profileID, typed string) {
 		} else {
 			msg := fmt.Sprintf(tr("已完成 %d 个分区的副本重分配"), okCount)
 			rd.Result.Set(msg)
+			s.auditWrite(p, string(kafka.WriteReassignPartitions), "topic", topic, AuditResultOK, reassignDetail, nil)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("副本重分配已提交"), Description: msg})
 			}
@@ -532,9 +536,11 @@ func (s *AppState) CancelReassign(c *ui.Context, profileID string, partitions []
 			return
 		}
 		rd.Canceling.Set(false)
+		cancelDetail := fmt.Sprintf("partitions=%d", len(parts))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			rd.Err.Set(msg)
+			s.auditWrite(p, "cancel_reassign", "topic", topic, AuditResultFailed, cancelDetail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("取消重分配失败"), Description: msg, Type: "error"})
 			}
@@ -545,6 +551,7 @@ func (s *AppState) CancelReassign(c *ui.Context, profileID string, partitions []
 		if len(failures) > 0 {
 			msg := fmt.Sprintf(tr("取消未完全成功：%d 个成功，%d 个失败：%s"), okCount, len(failures), strings.Join(failures, "；"))
 			rd.Err.Set(msg)
+			s.auditWrite(p, "cancel_reassign", "topic", topic, AuditResultFailed, cancelDetail, fmt.Errorf("%s", strings.Join(failures, "; ")))
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("取消重分配部分失败"), Description: strings.Join(failures, "；"), Type: "error"})
 			}
@@ -552,6 +559,7 @@ func (s *AppState) CancelReassign(c *ui.Context, profileID string, partitions []
 		} else {
 			msg := fmt.Sprintf(tr("已取消 %d 个分区的重分配"), okCount)
 			rd.Result.Set(msg)
+			s.auditWrite(p, "cancel_reassign", "topic", topic, AuditResultOK, cancelDetail, nil)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("已取消重分配"), Description: msg})
 			}

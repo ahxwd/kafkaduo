@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.2.1-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.2.2-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -96,7 +96,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明（官网独立文档页：[kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs)；English: [docs/guide.en.md](docs/guide.en.md) / [/docs](https://kafkaduo.pages.dev/docs)）。
 - [架构说明](ARCHITECTURE.md) — 项目分层、按连接会话与内存隔离、安全护栏与发布流程。
 - [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、2/20/200 集群隔离矩阵、护栏防绕过门禁与发布阻断红线。
-- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.2.1 测试用例](docs/test-cases-v0.2.1.md) 与 [v0.2.1 测试报告](docs/test-report-v0.2.1.md)。
+- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.2.2 测试用例](docs/test-cases-v0.2.2.md) 与 [v0.2.2 测试报告](docs/test-report-v0.2.2.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
 

@@ -159,13 +159,26 @@ func TestOverviewHealthStripFiltersTopicsExpandsAndOpensReassign(t *testing.T) {
 		t.Fatal("reassignment tab was not added to the workspace")
 	}
 
-	// The health strip's topic shortcut also carries its own topic context.
-	if err := tt.Click("打开该 Topic 的副本重分配：payments"); err != nil {
+	// The health strip's topic shortcut jumps to the Topics list with that
+	// topic's primary anomaly filter applied (payments -> under-replicated).
+	if err := tt.Click("按该 Topic 的异常筛选查看：payments"); err != nil {
 		t.Fatalf("click health strip topic shortcut: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if rd.Topic.Peek() != "payments" {
-		t.Fatalf("reassign topic context from health strip = %q, want payments", rd.Topic.Peek())
+	if got := st.ActiveTabID.Peek(); got != "topics-list:"+tab.ProfileID {
+		t.Fatalf("active tab after topic shortcut = %q, want topics list", got)
+	}
+	if got := filter.Peek(); got != kafka.TopicAnomalyUnderReplicated {
+		t.Fatalf("health filter after payments chip = %q, want under_replicated", got)
+	}
+	if !tt.HasText("已按 副本不足 过滤") || tt.HasText("已按 离线 过滤") {
+		t.Fatalf("topic shortcut filter result wrong; texts=%q", tt.Texts())
+	}
+	if tbl, ok := tt.Find("Topic 列表"); ok {
+		want := fitTableHeight(2, 30, 1, overviewCardMaxRows)
+		if math.Abs(float64(tbl.H-want)) > 4 {
+			t.Errorf("chip-filtered Topics table height = %.1f, want ~%.1f", tbl.H, want)
+		}
 	}
 
 	// Clear the filter from the Topics card: all topics return.

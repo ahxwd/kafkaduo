@@ -132,6 +132,26 @@ func TestCollectLogDirsHealthyKfake(t *testing.T) {
 	if len(snap.Dirs) == 0 || snap.Disk.Dirs != len(snap.Dirs) {
 		t.Errorf("healthy snapshot dirs = %d summary=%+v", len(snap.Dirs), snap.Disk)
 	}
+	foundTopics := false
+	for _, d := range snap.Dirs {
+		if len(d.Topics) == 0 {
+			continue
+		}
+		foundTopics = true
+		var sum int64
+		for _, dt := range d.Topics {
+			sum += dt.Bytes
+			if dt.Topic == "" || dt.Partitions <= 0 {
+				t.Errorf("topic breakdown entry invalid: %+v", dt)
+			}
+		}
+		if sum != d.LogBytes {
+			t.Errorf("dir %s topic breakdown sum=%d logBytes=%d", d.Dir, sum, d.LogBytes)
+		}
+	}
+	if !foundTopics {
+		t.Errorf("healthy snapshot did not include per-topic directory breakdown: %+v", snap.Dirs)
+	}
 }
 
 func TestFilterAndSortLogDirs(t *testing.T) {

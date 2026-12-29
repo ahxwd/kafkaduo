@@ -218,11 +218,11 @@ func topicVizCard(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData
 // the partition's message preview.
 func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
 	ui.Column().Style(vizPanel).Label(tr("Broker 矩阵面板")).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
-			ui.Text(tr("Broker × Partition 分布")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
-			ui.Text(tr("Leader / ISR 副本 / 落后副本 / 缺失")).Style(hintStyle)
-		})
 		if len(snap.BrokerIDs) == 0 || len(snap.PartitionBars) == 0 {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Baseline), s.Gap(space2), s.Wrap(true)).Children(func() {
+				ui.Text(tr("Broker × Partition 分布")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
+				ui.Text(tr("Leader / ISR 副本 / 落后副本 / 缺失")).Style(hintStyle)
+			})
 			ui.Text(tr("暂无 Broker 副本信息")).Style(hintStyle)
 			return
 		}
@@ -236,6 +236,38 @@ func topicBrokerMatrix(snap kafka.TopicVizSnapshot, jump func(int32)) {
 			truncated = len(cols) - vizMatrixMaxPartitions
 			cols = cols[:vizMatrixMaxPartitions]
 		}
+		// Count the roles of every rendered cell for the legend so the
+		// matrix explains its sizes at a glance instead of only naming the
+		// four colors.
+		roleCounts := map[string]int{}
+		for _, broker := range snap.BrokerIDs {
+			for _, bar := range cols {
+				role := roles[[2]int32{broker, bar.PartitionID}]
+				if role == "" {
+					role = kafka.VizRoleMissing
+				}
+				roleCounts[role]++
+			}
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Baseline), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Text(tr("Broker × Partition 分布")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			for _, item := range []struct {
+				role, label string
+			}{
+				{kafka.VizRoleLeader, "Leader"},
+				{kafka.VizRoleISR, tr("ISR 副本")},
+				{kafka.VizRoleFollower, tr("落后副本")},
+				{kafka.VizRoleMissing, tr("缺失")},
+			} {
+				legendLabel := fmt.Sprintf("%s %d", item.label, roleCounts[item.role])
+				ui.Row().Style(s.Align(s.Center), s.Gap(space0), s.NoShrink(true)).Tooltip(fmt.Sprintf(tr("%s：%d 个单元格"), item.label, roleCounts[item.role])).Children(func() {
+					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(2), s.NoShrink(true), s.Background(vizRoleColor(item.role)))
+					ui.Text(legendLabel).Style(tiny, muted, s.NoWrap(true))
+				})
+			}
+		})
 		for _, broker := range snap.BrokerIDs {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space0)).Children(func() {
 				ui.Text(fmt.Sprintf("B%d", broker)).Style(tiny, muted, s.Width(30), s.NoShrink(true), s.NoWrap(true))
@@ -340,9 +372,9 @@ func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 		avgPct = 100.0 / float64(snap.PartitionCount)
 	}
 	ui.Column().Style(vizPanelFull).Label(tr("分区消息量面板")).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Baseline), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("分区消息量")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
-			ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 平均占比 %.1f%% · 显著高于平均线的分区会高亮"), snap.PartitionCount, avgPct)).Style(hintStyle)
+			ui.Text(fmt.Sprintf(tr("共 %d 个分区 · 平均占比 %.1f%% · 显著高于平均线的分区会高亮"), snap.PartitionCount, avgPct)).Style(hintStyle, s.Grow(1), s.MinWidth(120), s.LineHeight(1.4))
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Gap(space0)).Children(func() {
 			for _, bar := range snap.PartitionBars {
@@ -396,9 +428,9 @@ func topicPartitionBars(snap kafka.TopicVizSnapshot, jump func(int32)) {
 func topicThroughputCurve(samples []kafka.SamplePoint) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
 		if len(samples) < 2 {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Baseline), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("吞吐（实时消费）")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
-				ui.Text(tr("采样中：实时消费或刷新后积累 2 个以上采样点自动绘制吞吐曲线")).Style(hintStyle, s.Grow(1), s.MinWidth(160), s.LineHeight(1.4))
+				ui.Text(tr("采样中：实时消费或刷新后积累 2 个以上采样点自动绘制吞吐曲线")).Style(hintStyle, s.Grow(1), s.MinWidth(120), s.LineHeight(1.4))
 			})
 			return
 		}

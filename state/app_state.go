@@ -114,6 +114,9 @@ type TopicData struct {
 	SelectedKey      *ui.Signal[string]
 	SelectedMessages *ui.Set[string]
 	MessageFilter    *ui.Signal[string]
+	// PinnedColumns holds extra table columns extracted from message headers
+	// or top-level JSON fields, configured per Topic tab.
+	PinnedColumns *ui.Signal[[]kafka.MessageColumn]
 	// FilterMode is FilterKeyword or FilterRegex. FilterErr holds the last
 	// regex compile error so the UI can explain why the filter is inactive.
 	FilterMode *ui.Signal[string]
@@ -394,6 +397,8 @@ type AppState struct {
 
 	// Debug collects runtime diagnostics when debug mode is enabled.
 	Debug *DebugLog
+	// Audit is the append-only local ledger of cluster write operations.
+	Audit *AuditLedger
 
 	// LoadErr reports a fatal problem loading the config files.
 	LoadErr *ui.Signal[string]
@@ -456,6 +461,7 @@ func New(store *storage.Store) *AppState {
 		debugDir = store.Dir
 	}
 	st.Debug = newDebugLog(debugDir)
+	st.Audit = newAuditLedger(debugDir)
 	kafka.SetDebugLogger(func(category, format string, args ...any) {
 		if st.Debug != nil {
 			st.Debug.LogfQuiet("kafka/"+category, format, args...)
@@ -578,6 +584,12 @@ type ProfileRuntime struct {
 	// SelectedGroups holds the checked consumer-group IDs in the all-groups
 	// list for bulk XLSX export, isolated per profile runtime.
 	SelectedGroups *ui.Set[string]
+	// TopicLifecycle holds the latest read-only lifecycle diagnostics
+	// (empty / cold / replication deviation / cleanup policy issues) of this
+	// profile's user topics.
+	TopicLifecycle        *ui.Signal[map[string]kafka.TopicLifecycle]
+	TopicLifecycleLoading *ui.Signal[bool]
+	TopicLifecycleErr     *ui.Signal[string]
 
 	// lastController / hasController track the last observed controller
 	// broker of this connection for change detection. The first observation
@@ -606,25 +618,28 @@ type ProfileRuntime struct {
 func newProfileRuntime() *ProfileRuntime {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &ProfileRuntime{
-		Brokers:           ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
-		BrokersError:      ui.NewSignal(""),
-		Topics:            ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
-		TopicsLoading:     ui.NewSignal(false),
-		TopicsError:       ui.NewSignal(""),
-		TopicsLoaded:      ui.NewSignal(false),
-		Health:            ui.NewSignal[*kafka.ClusterHealth](nil),
-		HealthLoading:     ui.NewSignal(false),
-		HealthError:       ui.NewSignal(""),
-		Groups:            newGroupsData(),
-		KSQL:              newKSQLDBRuntime(),
-		ACL:               newACLData(),
-		LogDirs:           newLogDirsData(),
-		Reassign:          newReassignData(),
-		TopicHealthFilter: ui.NewSignal(""),
-		SelectedTopics:    ui.NewSet[string](),
-		SelectedGroups:    ui.NewSet[string](),
-		ctx:               ctx,
-		cancel:            cancel,
+		Brokers:               ui.NewSignalFunc([]kafka.BrokerInfo{}, nil),
+		BrokersError:          ui.NewSignal(""),
+		Topics:                ui.NewSignalFunc([]kafka.TopicSummary{}, nil),
+		TopicsLoading:         ui.NewSignal(false),
+		TopicsError:           ui.NewSignal(""),
+		TopicsLoaded:          ui.NewSignal(false),
+		Health:                ui.NewSignal[*kafka.ClusterHealth](nil),
+		HealthLoading:         ui.NewSignal(false),
+		HealthError:           ui.NewSignal(""),
+		Groups:                newGroupsData(),
+		KSQL:                  newKSQLDBRuntime(),
+		ACL:                   newACLData(),
+		LogDirs:               newLogDirsData(),
+		Reassign:              newReassignData(),
+		TopicHealthFilter:     ui.NewSignal(""),
+		SelectedTopics:        ui.NewSet[string](),
+		SelectedGroups:        ui.NewSet[string](),
+		TopicLifecycle:        ui.NewSignalFunc(map[string]kafka.TopicLifecycle{}, maps.Equal),
+		TopicLifecycleLoading: ui.NewSignal(false),
+		TopicLifecycleErr:     ui.NewSignal(""),
+		ctx:                   ctx,
+		cancel:                cancel,
 	}
 }
 
@@ -740,6 +755,15 @@ func (s *AppState) resetRuntime(id string) {
 	if rt.SelectedGroups != nil {
 		rt.SelectedGroups.Clear()
 	}
+	if rt.TopicLifecycle != nil {
+		rt.TopicLifecycle.Set(map[string]kafka.TopicLifecycle{})
+	}
+	if rt.TopicLifecycleLoading != nil {
+		rt.TopicLifecycleLoading.Set(false)
+	}
+	if rt.TopicLifecycleErr != nil {
+		rt.TopicLifecycleErr.Set("")
+	}
 	rt.lastController = 0
 	rt.hasController = false
 }
@@ -850,6 +874,7 @@ func (s *AppState) ActiveProfileSnapshot() (kafka.ClusterProfile, bool) {
 // true so the caller can stop before touching the cluster.
 func (s *AppState) writeBlocked(c *ui.Context, p kafka.ClusterProfile, op kafka.WriteOp) bool {
 	if err := p.GuardWrite(op); err != nil {
+		s.auditWrite(p, string(op), "operation", kafka.WriteOpLabel(op), AuditResultDenied, "read-only guard", err)
 		s.Debugf("guard", tr("只读模式阻止写操作：连接=%s 操作=%s"), p.Name, kafka.WriteOpLabel(op))
 		if c != nil {
 			c.AddToast(ui.Toast{
@@ -885,59 +910,65 @@ func (s *AppState) TopicDataFor(tabID, topic string) *TopicData {
 		return d
 	}
 	prefs := s.Prefs.Peek()
+	pinnedKey := ""
+	if tab, ok := s.TabByID(tabID); ok {
+		pinnedKey = PinnedColumnsPreferenceKey(tab.ProfileID, topic)
+	}
+	pinned := append([]kafka.MessageColumn(nil), prefs.PinnedMessageColumns[pinnedKey]...)
 	d := &TopicData{
-		Topic:           topic,
-		Partitions:      ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
-		Messages:        ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
-		Loading:         ui.NewSignal(false),
-		Err:             ui.NewSignal(""),
-		Fetched:         ui.NewSignal(false),
+		Topic:            topic,
+		Partitions:       ui.NewSignalFunc([]kafka.PartitionWatermark{}, nil),
+		Messages:         ui.NewSignalFunc([]kafka.MessageRecord{}, nil),
+		Loading:          ui.NewSignal(false),
+		Err:              ui.NewSignal(""),
+		Fetched:          ui.NewSignal(false),
 		SelectedKey:      ui.NewSignal(""),
 		SelectedMessages: ui.NewSet[string](),
 		MessageFilter:    ui.NewSignal(""),
-		FilterMode:      ui.NewSignal(prefs.EffectiveFilterMode()),
-		FilterErr:       ui.NewSignal(""),
-		DecodeMode:      ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
-		DetailVisible:   ui.NewSignal(!prefs.HideDetailByDefault),
-		DetailTab:       ui.NewSignal(DetailTabMessage),
-		DetailFindQuery: ui.NewSignal(""),
-		DetailFindIndex: ui.NewSignal(0),
-		TailRunning:     ui.NewSignal(false),
-		TailErr:         ui.NewSignal(""),
-		TailReceived:    ui.NewSignal(0),
-		SubTab:          ui.NewSignal(0),
-		Configs:         ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
-		ConfigFilter:    ui.NewSignal(""),
-		ConfigInputs:    map[string]*ui.Signal[string]{},
-		ConfigRemoved:   ui.NewSignalFunc(map[string]bool{}, maps.Equal),
-		ConfigEdit:      ui.NewSignal(""),
-		ConfigLoading:   ui.NewSignal(false),
-		ConfigLoaded:    ui.NewSignal(false),
-		ConfigErr:       ui.NewSignal(""),
-		ConfigSaving:    ui.NewSignal(false),
-		ConfigResult:    ui.NewSignal(""),
-		FetchPartition:  ui.NewSignal(""),
-		FetchStart:      ui.NewSignal(prefs.EffectiveFetchStart()),
-		FetchOffset:     ui.NewSignal(""),
-		FetchTimestamp:  ui.NewSignal(""),
-		FetchLimit:      ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit())),
-		SendPartition:   ui.NewSignal(""),
-		SendKey:         ui.NewSignal(""),
-		SendKeyEnc:      ui.NewSignal(string(kafka.EncodingText)),
-		SendValue:       ui.NewSignal(""),
-		SendValueEnc:    ui.NewSignal(string(kafka.EncodingText)),
-		SendCount:       ui.NewSignal("1"),
-		SendHeaders:     ui.NewSignalFunc([]HeaderRow{}, nil),
-		SendResult:      ui.NewSignal(""),
-		Sending:         ui.NewSignal(false),
-		ScanRunning:     ui.NewSignal(false),
-		ScanSummary:     ui.NewSignal[*kafka.ScanSummary](nil),
-		ScanProgress:    ui.NewSignal(kafka.ScanProgress{}),
-		SkewLoading:     ui.NewSignal(false),
-		SkewReport:      ui.NewSignal[*kafka.PartitionSkewReport](nil),
-		SkewErr:         ui.NewSignal(""),
-		VizPrevTotal:    ui.NewSignal(int64(-1)),
-		VizSamples:      ui.NewSignalFunc([]kafka.SamplePoint{}, nil),
+		PinnedColumns:    ui.NewSignalFunc(pinned, nil),
+		FilterMode:       ui.NewSignal(prefs.EffectiveFilterMode()),
+		FilterErr:        ui.NewSignal(""),
+		DecodeMode:       ui.NewSignal(DecodeModeIndex(prefs.EffectiveDecodeMode())),
+		DetailVisible:    ui.NewSignal(!prefs.HideDetailByDefault),
+		DetailTab:        ui.NewSignal(DetailTabMessage),
+		DetailFindQuery:  ui.NewSignal(""),
+		DetailFindIndex:  ui.NewSignal(0),
+		TailRunning:      ui.NewSignal(false),
+		TailErr:          ui.NewSignal(""),
+		TailReceived:     ui.NewSignal(0),
+		SubTab:           ui.NewSignal(0),
+		Configs:          ui.NewSignalFunc([]kafka.TopicConfig{}, nil),
+		ConfigFilter:     ui.NewSignal(""),
+		ConfigInputs:     map[string]*ui.Signal[string]{},
+		ConfigRemoved:    ui.NewSignalFunc(map[string]bool{}, maps.Equal),
+		ConfigEdit:       ui.NewSignal(""),
+		ConfigLoading:    ui.NewSignal(false),
+		ConfigLoaded:     ui.NewSignal(false),
+		ConfigErr:        ui.NewSignal(""),
+		ConfigSaving:     ui.NewSignal(false),
+		ConfigResult:     ui.NewSignal(""),
+		FetchPartition:   ui.NewSignal(""),
+		FetchStart:       ui.NewSignal(prefs.EffectiveFetchStart()),
+		FetchOffset:      ui.NewSignal(""),
+		FetchTimestamp:   ui.NewSignal(""),
+		FetchLimit:       ui.NewSignal(strconv.Itoa(prefs.EffectiveFetchLimit())),
+		SendPartition:    ui.NewSignal(""),
+		SendKey:          ui.NewSignal(""),
+		SendKeyEnc:       ui.NewSignal(string(kafka.EncodingText)),
+		SendValue:        ui.NewSignal(""),
+		SendValueEnc:     ui.NewSignal(string(kafka.EncodingText)),
+		SendCount:        ui.NewSignal("1"),
+		SendHeaders:      ui.NewSignalFunc([]HeaderRow{}, nil),
+		SendResult:       ui.NewSignal(""),
+		Sending:          ui.NewSignal(false),
+		ScanRunning:      ui.NewSignal(false),
+		ScanSummary:      ui.NewSignal[*kafka.ScanSummary](nil),
+		ScanProgress:     ui.NewSignal(kafka.ScanProgress{}),
+		SkewLoading:      ui.NewSignal(false),
+		SkewReport:       ui.NewSignal[*kafka.PartitionSkewReport](nil),
+		SkewErr:          ui.NewSignal(""),
+		VizPrevTotal:     ui.NewSignal(int64(-1)),
+		VizSamples:       ui.NewSignalFunc([]kafka.SamplePoint{}, nil),
 	}
 	s.topicData[tabID] = d
 	return d
@@ -1362,6 +1393,8 @@ func (s *AppState) DeleteProfile(c *ui.Context, id string) {
 	s.dropRuntime(id)
 	s.MemoryScheduler().Remove(id)
 	s.removeProfileSnapshots(c, id)
+	s.ForgetConnectivityReport(c, id)
+	s.forgetPinnedColumnsForProfile(c, id)
 
 	if wasActive {
 		s.clearActiveView()
@@ -1440,6 +1473,15 @@ func (s *AppState) resetInFlightFor(id string) {
 		if rt.LogDirs != nil {
 			rt.LogDirs.gen++
 			rt.LogDirs.Loading.Set(false)
+		}
+		if rt.TopicLifecycleLoading != nil {
+			rt.TopicLifecycleLoading.Set(false)
+		}
+		if rt.TopicLifecycle != nil {
+			rt.TopicLifecycle.Set(map[string]kafka.TopicLifecycle{})
+		}
+		if rt.TopicLifecycleErr != nil {
+			rt.TopicLifecycleErr.Set("")
 		}
 		if rt.Reassign != nil {
 			rt.Reassign.gen++
@@ -1693,6 +1735,10 @@ func (s *AppState) connectProfileWithDone(c *ui.Context, id string, p kafka.Clus
 		// Kick off health / disk / metrics collection for the new session.
 		s.resetHealthFor(id)
 		s.refreshHealthFor(c, id)
+		// Topic lifecycle diagnostics are read-only and derived from the
+		// freshly loaded topic list; load them without waiting for a manual
+		// Topics refresh.
+		s.RefreshTopicLifecycleFor(c, id)
 		summary := fmt.Sprintf(tr("%d 个 Broker，%d 个 Topic"), res.test.Brokers, res.test.Topics)
 		if preserveTabs {
 			// Reconnect of the active profile: keep open tabs, refresh their
@@ -1789,6 +1835,7 @@ func (s *AppState) RefreshTopicsFor(c *ui.Context, id string) {
 		}
 		s.Debugf("topics", tr("刷新 Topic 成功：%d 个 Topic"), len(topics))
 		s.refreshHealthFor(c, id)
+		s.RefreshTopicLifecycleFor(c, id)
 		// Update partition watermarks of open topic tabs.
 		for _, t := range s.Tabs.Peek() {
 			if t.Kind != TabTopic || t.ProfileID != id {
@@ -2122,10 +2169,14 @@ func (s *AppState) SaveTopicConfigs(c *ui.Context, tabID string, changes []kafka
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("config", tr("保存 Topic 配置失败 %s：%s"), tab.Topic, msg)
+			s.auditWrite(p, string(kafka.WriteAlterTopicConfig), "topic", tab.Topic, AuditResultFailed,
+				fmt.Sprintf("changes=%d", len(changes)), err)
 			d.ConfigResult.Set(tr("保存失败：") + msg)
 			c.AddToast(ui.Toast{Title: tr("保存 Topic 配置失败"), Description: msg, Type: "error"})
 			return
 		}
+		s.auditWrite(p, string(kafka.WriteAlterTopicConfig), "topic", tab.Topic, AuditResultOK,
+			fmt.Sprintf("changes=%d", len(changes)), nil)
 		s.Debugf("config", tr("保存 Topic 配置成功 %s：%d 项变更"), tab.Topic, len(changes))
 		d.ConfigResult.Set(fmt.Sprintf(tr("已保存 %d 项配置变更"), len(changes)))
 		c.AddToast(ui.Toast{Title: tr("Topic 配置已更新"), Description: fmt.Sprintf(tr("%s：%d 项变更"), tab.Topic, len(changes))})
@@ -3439,13 +3490,16 @@ func (s *AppState) SendMessage(c *ui.Context, tabID string) {
 	}, func(results []kafka.ProduceResult, err error) {
 		endWork()
 		d.Sending.Set(false)
+		auditDetail := fmt.Sprintf("partition=%d count=%d", req.Partition, req.Count)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("send", tr("发送消息失败 %s：%s"), tab.Topic, msg)
+			s.auditWrite(p, string(kafka.WriteSendMessage), "topic", tab.Topic, AuditResultFailed, auditDetail, err)
 			d.SendResult.Set(tr("发送失败：") + msg)
 			c.AddToast(ui.Toast{Title: tr("发送失败"), Description: msg, Type: "error"})
 			return
 		}
+		s.auditWrite(p, string(kafka.WriteSendMessage), "topic", tab.Topic, AuditResultOK, auditDetail, nil)
 		s.Debugf("send", tr("发送消息成功 %s：%d 条"), tab.Topic, len(results))
 		if len(results) == 1 {
 			r := results[0]
@@ -3542,15 +3596,18 @@ func (s *AppState) CreateTopicFor(c *ui.Context, profileID, name string, partiti
 		err := kafka.CreateTopic(ctx, p, name, int32(partitions), int16(replication))
 		return name, err
 	}, func(name string, err error) {
+		detail := fmt.Sprintf("partitions=%d replication=%d", partitions, replication)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("创建 Topic 失败 %s：%s"), name, msg)
+			s.auditWrite(p, string(kafka.WriteCreateTopic), "topic", name, AuditResultFailed, detail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("创建 Topic 失败"), Description: msg, Type: "error"})
 			}
 			return
 		}
 		s.Debugf("topic", tr("创建 Topic 成功 %s"), name)
+		s.auditWrite(p, string(kafka.WriteCreateTopic), "topic", name, AuditResultOK, detail, nil)
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("已创建 Topic ") + name})
 		}
@@ -3625,15 +3682,18 @@ func (s *AppState) CreateTopicWithConfigFor(c *ui.Context, profileID, name strin
 		return name, err
 	}, func(name string, err error) {
 		endWork()
+		detail := fmt.Sprintf("partitions=%d replication=%d configs=%d", partitions, replication, len(cfg))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("创建 Topic 失败 %s：%s"), name, msg)
+			s.auditWrite(p, string(kafka.WriteCreateTopic), "topic", name, AuditResultFailed, detail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("创建 Topic 失败"), Description: msg, Type: "error"})
 			}
 			return
 		}
 		s.Debugf("topic", tr("创建 Topic 成功 %s"), name)
+		s.auditWrite(p, string(kafka.WriteCreateTopic), "topic", name, AuditResultOK, detail, nil)
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("已创建 Topic ") + name})
 			s.RefreshTopicsFor(c, p.ID)
@@ -3718,12 +3778,14 @@ func (s *AppState) DeleteTopicFor(c *ui.Context, profileID, topic string) {
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("删除 Topic 失败 %s：%s"), topic, msg)
+			s.auditWrite(p, string(kafka.WriteDeleteTopic), "topic", topic, AuditResultFailed, "", err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("删除 Topic 失败"), Description: msg, Type: "error"})
 			}
 			return
 		}
 		s.Debugf("topic", tr("删除 Topic 成功 %s"), topic)
+		s.auditWrite(p, string(kafka.WriteDeleteTopic), "topic", topic, AuditResultOK, "", nil)
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("已删除 Topic ") + topic})
 		}
@@ -3761,13 +3823,16 @@ func (s *AppState) AddPartitions(c *ui.Context, tabID string, total int) {
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) (int, error) {
 		return total, kafka.AddPartitions(ctx, p, tab.Topic, int32(total))
 	}, func(total int, err error) {
+		detail := fmt.Sprintf("partitions=%d", total)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("增加分区失败 %s：%s"), tab.Topic, msg)
+			s.auditWrite(p, string(kafka.WriteAddPartitions), "topic", tab.Topic, AuditResultFailed, detail, err)
 			c.AddToast(ui.Toast{Title: tr("增加分区失败"), Description: msg, Type: "error"})
 			return
 		}
 		s.Debugf("topic", tr("增加分区成功 %s：共 %d 个分区"), tab.Topic, total)
+		s.auditWrite(p, string(kafka.WriteAddPartitions), "topic", tab.Topic, AuditResultOK, detail, nil)
 		c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("已增加分区：%s 现有 %d 个分区"), tab.Topic, total)})
 		s.RefreshTopicsFor(c, p.ID)
 	})
@@ -3800,9 +3865,11 @@ func (s *AppState) DeleteRecords(c *ui.Context, tabID string, partition int32, b
 	s.RunProfileAsync(c, p.ID, 35*time.Second, func(ctx context.Context) ([]kafka.DeleteRecordsResult, error) {
 		return kafka.DeleteRecords(ctx, p, kafka.DeleteRecordsRequest{Topic: tab.Topic, Partition: partition, Before: before})
 	}, func(results []kafka.DeleteRecordsResult, err error) {
+		detail := fmt.Sprintf("partition=%d before=%d", partition, before)
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("topic", tr("删除记录失败 %s：%s"), tab.Topic, msg)
+			s.auditWrite(p, string(kafka.WriteDeleteRecords), "topic", tab.Topic, AuditResultFailed, detail, err)
 			c.AddToast(ui.Toast{Title: tr("删除记录失败"), Description: msg, Type: "error"})
 			return
 		}
@@ -3812,6 +3879,13 @@ func (s *AppState) DeleteRecords(c *ui.Context, tabID string, partition int32, b
 				failed++
 			}
 		}
+		auditResult := AuditResultOK
+		var auditErr error
+		if failed > 0 {
+			auditResult = AuditResultFailed
+			auditErr = fmt.Errorf("%d/%d partitions failed", failed, len(results))
+		}
+		s.auditWrite(p, string(kafka.WriteDeleteRecords), "topic", tab.Topic, auditResult, detail, auditErr)
 		s.Debugf("topic", tr("删除记录完成 %s：%d 个分区，失败 %d"), tab.Topic, len(results), failed)
 		if failed > 0 {
 			c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("删除记录部分失败（%d/%d）"), failed, len(results)), Type: "error"})
@@ -4030,9 +4104,11 @@ func (s *AppState) ResetGroupOffsetsFor(c *ui.Context, profileID string, req kaf
 	}, func(results []kafka.ResetPartitionResult, err error) {
 		endWork()
 		gd.Resetting.Set(false)
+		detail := fmt.Sprintf("topic=%s mode=%s partitions=%d targets=%d", req.Topic, req.Mode, len(req.Partitions), len(req.Targets))
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("groups", tr("修改消费组 Offset 失败：%s"), msg)
+			s.auditWrite(p, string(kafka.WriteResetGroupOffsets), "consumer_group", req.Group, AuditResultFailed, detail, err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("修改 Offset 失败"), Description: msg, Type: "error"})
 			}
@@ -4046,6 +4122,13 @@ func (s *AppState) ResetGroupOffsetsFor(c *ui.Context, profileID string, req kaf
 				failed++
 			}
 		}
+		auditResult := AuditResultOK
+		var auditErr error
+		if failed > 0 {
+			auditResult = AuditResultFailed
+			auditErr = fmt.Errorf("%d/%d partitions failed", failed, len(results))
+		}
+		s.auditWrite(p, string(kafka.WriteResetGroupOffsets), "consumer_group", req.Group, auditResult, detail, auditErr)
 		if c != nil {
 			if failed > 0 {
 				c.AddToast(ui.Toast{Title: fmt.Sprintf(tr("Offset 修改部分失败（%d/%d）"), failed, len(results)), Type: "error"})
@@ -4085,12 +4168,14 @@ func (s *AppState) DeleteGroupFor(c *ui.Context, profileID, group string) {
 		if err != nil {
 			msg := kafka.FriendlyError(err)
 			s.Debugf("groups", tr("删除消费组失败 %s：%s"), group, msg)
+			s.auditWrite(p, string(kafka.WriteDeleteGroup), "consumer_group", group, AuditResultFailed, "", err)
 			if c != nil {
 				c.AddToast(ui.Toast{Title: tr("删除消费组失败"), Description: msg, Type: "error"})
 			}
 			return
 		}
 		s.Debugf("groups", tr("删除消费组成功 %s"), group)
+		s.auditWrite(p, string(kafka.WriteDeleteGroup), "consumer_group", group, AuditResultOK, "", nil)
 		if c != nil {
 			c.AddToast(ui.Toast{Title: tr("已删除消费组 ") + group})
 		}

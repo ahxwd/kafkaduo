@@ -245,6 +245,48 @@ func themePreviewTheme(key string, systemDark bool) *ui.Theme {
 	}
 }
 
+// themeGridMaxColumns estimates how many 146 DIP preview cards fit in the
+// settings content pane for the current window width. The sidebar (~300),
+// category navigation (196) and page paddings leave roughly 520 DIPs of
+// chrome around the grid.
+func themeGridMaxColumns(width float32) int {
+	if width <= 0 {
+		width = 1440
+	}
+	available := width - 520
+	if available < 146 {
+		return 1
+	}
+	cols := int((available + space3) / (146 + space3))
+	if cols < 1 {
+		return 1
+	}
+	if cols > 5 {
+		return 5
+	}
+	return cols
+}
+
+// themeGridColumns balances a theme group into equal-length rows so a group
+// of 8 cards becomes 4+4 instead of 5+3 (and 6 becomes 3+3 instead of 5+1).
+func themeGridColumns(n, maxCols int) int {
+	if n <= 0 || maxCols <= 0 {
+		return 1
+	}
+	if maxCols > n {
+		maxCols = n
+	}
+	rows := (n + maxCols - 1) / maxCols
+	cols := (n + rows - 1) / rows
+	if cols > maxCols {
+		cols = maxCols
+	}
+	if cols < 1 {
+		cols = 1
+	}
+	return cols
+}
+
 // themePreviewGrid renders one selectable miniature window per theme so the
 // palette can be compared before it is applied.
 func themePreviewGrid(selected *ui.Signal[string]) {
@@ -368,15 +410,25 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 				)
 			})
 		}
-		// themeGroup renders a titled section with one row of preview cards.
+		// themeGroup renders a titled section with balanced, centered rows of
+		// preview cards so the last row never leaves a large asymmetric gap.
+		maxCols := themeGridMaxColumns(windowWidth())
 		themeGroup := func(title string, modes []string) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
 				ui.Text(title).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
-				ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true)).Children(func() {
-					for _, mode := range modes {
-						themeCard(mode)
+				cols := themeGridColumns(len(modes), maxCols)
+				for start := 0; start < len(modes); start += cols {
+					end := start + cols
+					if end > len(modes) {
+						end = len(modes)
 					}
-				})
+					rowModes := modes[start:end]
+					ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true), s.Justify(s.Center)).Children(func() {
+						for _, mode := range rowModes {
+							themeCard(mode)
+						}
+					})
+				}
 			})
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(space4)).Children(func() {
@@ -456,6 +508,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 	// nested dialog can trigger them.
 	clearLockOpen := ui.NewSignal(false)
 	changelogOpen := ui.NewSignal(false)
+	auditOpen := ui.NewSignal(false)
 	var afterClearLock func()
 	ui.Show(open, func() {
 		c := ui.Current()
@@ -988,7 +1041,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			newSettingsCategory("visualization", tr("可视化"),
 				"可视化", "监控", "指标", "监控指标源", "Prometheus", "metrics", "visualization", "monitor"),
 			newSettingsCategory("logs", tr("日志"),
-				"日志", "调试", "调试模式", "反馈", "反馈问题", "压缩", "Issue", "log", "debug", "feedback", "issue", "zip"),
+				"日志", "调试", "调试模式", "反馈", "反馈问题", "压缩", "Issue", "审计", "审计账本", "变更记录", "log", "debug", "feedback", "issue", "zip", "audit", "ledger"),
 			newSettingsCategory("about", tr("关于"),
 				"关于", "更新", "升级", "版本", "软件更新", "检查更新", "自动检查更新", "更新通道",
 				"更新日志", "官网", "GitHub", "赞助", "许可", "开源", "开源许可", "AGPL", "AGPL-3.0", "第三方", "协议",
@@ -1555,6 +1608,28 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 									})
 								})
 							})
+							// Read-only local audit ledger of cluster write operations.
+							settingsCard(tr("变更审计账本"), tr("对修改 Topic 配置、创建/删除 Topic、增加分区、删除记录、修改消费组 Offset、删除消费组、编辑 ACL 与副本重分配等写操作追加结构化本地记录（时间、连接、环境、操作类型、目标资源、结果与错误摘要）。账本保存在配置目录的 audit.jsonl（0600），界面仅支持只读查看，不提供编辑、删除或清空入口。"), func() {
+								if st.Audit != nil {
+									kvRow(tr("账本文件"), st.Audit.Path())
+								}
+								ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+									ui.Dynamic(func() {
+										ui.Text(auditSummary(st)).Style(hintStyle)
+									})
+									ui.Button(tr("查看审计记录")).Style(secondaryBtn).Tooltip(tr("只读查看本地变更审计账本")).OnClick(func() {
+										auditOpen.Set(true)
+									})
+									ui.Button(tr("打开账本目录")).Style(secondaryBtn).OnClick(func() {
+										if st.Store == nil {
+											return
+										}
+										if err := mygo.Shell.OpenPath(st.Store.Dir); err != nil {
+											c.AddToast(ui.Toast{Title: tr("无法打开配置目录"), Description: err.Error(), Type: "error"})
+										}
+									})
+								})
+							})
 
 						case "about":
 							// About: version, project links and online updates.
@@ -1755,6 +1830,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 	// Local changelog viewer, opened from the About page instead of sending
 	// the user to GitHub.
 	changelogDialog(st, changelogOpen)
+	auditDialog(st, auditOpen)
 }
 
 // clearAppLockDialog asks for the current app lock password before clearing

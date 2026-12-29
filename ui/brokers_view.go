@@ -366,7 +366,8 @@ func filteredTopicSummaries(all []kafka.TopicSummary, h *kafka.ClusterHealth, fi
 
 // topicHealthStrip renders the diagnostic strip inside the health card:
 // clickable anomaly counters that drive the shared Topics filter plus the
-// anomalous topic shortcuts that open the reassignment workspace with context.
+// anomalous topic shortcuts that open the Topics list with that topic's
+// primary anomaly filter applied.
 func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHealth) {
 	filter := st.TopicHealthFilterFor(profileID)
 	cur := filter.Get()
@@ -405,9 +406,12 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 				ui.Text(tr("异常 Topic")).Style(tiny, muted, s.NoShrink(true))
 				for _, th := range shown {
 					th := th
-					ui.Button(th.Topic).Label(tr("打开该 Topic 的副本重分配：") + th.Topic).Style(chipBtn).
-						Tooltip(topicHealthTooltip(th) + " · " + tr("点击打开副本重分配")).OnClick(func() {
-						st.OpenReassignTabFor(ui.Current(), profileID, th.Topic)
+					ui.Button(th.Topic).Label(tr("按该 Topic 的异常筛选查看：") + th.Topic).Style(chipBtn).
+						Tooltip(topicHealthTooltip(th) + " · " + tr("点击在 Topics 列表按该 Topic 的主要异常筛选")).OnClick(func() {
+						if kind := th.PrimaryAnomalyFilter(); kind != "" && filter != nil {
+							filter.Set(kind)
+						}
+						st.OpenTopicsListFor(ui.Current(), profileID)
 					})
 				}
 				if rest := len(topics) - len(shown); rest > 0 {
@@ -1086,7 +1090,7 @@ func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 		}
 		ui.Text(value).Style(pageTitle, s.TextColor(valueColor), s.NoWrap(true))
 		if sub != "" {
-			ui.Text(sub).Style(tiny, muted, s.NoWrap(true))
+			ui.Text(sub).Style(tiny, muted, s.LineHeight(1.35)).Tooltip(sub)
 		}
 	})
 }

@@ -3,48 +3,50 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
-## v0.2.1 (2026-12-29)
+## v0.2.2 (2026-12-30)
 
 ### English
 
-#### Cluster tab groups
-- **Top tab groups by cluster**: the top tab strip places every open tab of one cluster into one bordered group identified by its cluster name and environment color, keeping first-open group order. Clicking any tab or the group header switches both the active tab and the active cluster to that group's cluster.
+#### Diagnostics, lifecycle and audit ledger
+- **Consumer-group rebalance diagnostics**: the member section now surfaces generation ID, assignor / reassign protocol style (cooperative vs eager), static / dynamic membership mix, idle members, assignment gap, per-member lag and max partition lag with tooltips, and per-member diagnostic columns derived from the existing group detail without extra broker requests.
+- **Topic lifecycle inspection**: the all-Topics list and its XLSX export gain a read-only lifecycle section that flags empty topics, topics with no writes for 7 days, replication-factor deviation from the cluster's user-topic default, and cleanup-policy / retention conflicts (`compact` with finite retention, `delete` with `-1`). Lifecycle diagnostics load automatically on connect and after Topic refreshes, and the XLSX export adds cleanup policy and lifecycle summary columns.
+- **Local read-only audit ledger**: write operations append structured records (time, connection, environment, operation, target resource, result and error summary) to `audit.jsonl` (`0600`); the settings Logs page opens a read-only viewer with no edit, delete or clear action. Read-only guard denials and send-message outcomes are audited, and records never include message payloads, passwords or tokens.
 
-#### Themed menus, centered jumps and zero idle traffic
-- **Unified drawn menus**: the window now draws every context menu and overflow menu with the active app theme, so the sidebar right-click menu and the row `⋯` menu share one style across all themes instead of mixing system and in-app popovers.
-- **Centered sidebar letter jumps**: clicking a `Jump to X` letter anchor centers the first matching row in the sidebar viewport rather than parking it at the bottom edge.
-- **No idle background data pulls**: warmed Kafka session clients now close 5 seconds after their last borrower finishes, preventing franz-go's periodic metadata refresh from sending unsolicited traffic while the app is idle; re-selecting a cached profile only reloads data that was actually evicted, and no Kafka or Prometheus refresh runs without an explicit user-triggered operation.
+#### Topic, message and group UX refinements
+- **Topic visualization clarity**: the Broker × Partition legend now shows live counts for Leader / ISR / lagging / missing roles with per-role tooltips, and the throughput empty state shares the Partition volume title / hint baseline and hierarchy.
+- **Message toolbar and JSON preview**: the duplicate count input and preset dropdown are merged into one editable preset combobox; the filter placeholder is shortened so it no longer truncates; JSON details gain a one-click Format JSON preview toggle that never changes the raw message bytes.
+- **Pinned message columns**: messages can pin extra table columns extracted from Headers or top-level JSON fields (for example `trace-id` or `eventType`) from a checked menu; choices persist per connection and topic and can be cleared in one click.
+- **Consumer-group polish**: the header joins State and protocol tags cleanly without a dangling ` / `; when no lag snapshot exists the Lag Δ table shows `Baseline: none`, explains how to create one and de-emphasizes the column; lagging topics get one-click chips that open that Topic's message browser and locate it in the sidebar.
 
-#### Interaction fixes and message export
-- **Sidebar scrollbar dragging**: the transparent shortcut strip above the sidebar tree no longer intercepts left-button presses (and the tree's hit test now claims only its scrollbar track), so the wide sidebar scrollbar can be grabbed and dragged with the left mouse button while right-click still opens the sidebar shortcut menu.
-- **Value-only message exports**: all message exports in Topic message browsing (toolbar JSON / CSV buttons, filtered exports and right-click Save selected messages) now write only each record's raw Value, one value per line, matching command-line redirection output. The previous app-constructed JSON report with metadata and Base64 fields and the multi-column CSV layout are gone.
+#### Health, settings, connection precheck and LogDirs
+- **Health card readability and navigation**: Brokers tile subtitles wrap instead of clipping (for example `Expected 2 · Controller Online`), and anomalous-topic chips jump directly to the all-Topics list with that topic's primary anomaly filter applied (offline > under-replicated > leader skew).
+- **Theme picker layout**: theme preview cards use a balanced, centered adaptive grid (8 dark themes become 4+4 instead of 5+3), and the Catppuccin Latte spelling is verified by tests.
+- **Persistent connectivity summary**: `Test connectivity` results are persisted per connection and shown as a one-line summary such as `TCP OK · 12ms`; reopening the editor keeps the summary with address details collapsed until View details is clicked.
+- **LogDirs topic drill-down**: clicking a log directory row lists the largest topics occupying that directory with log size, directory share, partition count and a rest-summary for dirs with more than eight topics.
 
-#### Installer-first updates and native macOS window controls
-- **Correct update package selection**: About → Update now now chooses the installer package matching the current release artifacts instead of the portable package. On macOS it prefers the architecture-matched `kafkaduo-<version>-macos-<arch>.dmg`, falling back to the portable zip or standalone binary only when no dmg is published. Windows keeps selecting `kafkaduo-<version>-windows-<arch>-setup.exe`, and Linux keeps selecting the self-installable `kafkaduo-<version>-linux-<arch>-portable.tar.gz` because `.deb` / `.rpm` packages require a system package manager. Legacy and partial release asset names remain supported as fallbacks.
-- **Native macOS traffic lights**: macOS now keeps AppKit's native close, minimize and zoom buttons over the hidden title bar instead of drawing custom red / yellow / green dots. This removes the click ghosting artifact and keeps native hover, press, full-screen and modal behavior consistent in the main window, lock screen and dialogs.
-
-#### Quality and release
-- **Automated coverage**: 286 test cases (P0 99 / P1 160 / P2 27) pass, including new state/UI tests for cluster tab groups, unified drawn context menus, centered sidebar letter jumps, idle Kafka session clients closing without background traffic, raw Value-only message exports and left-button sidebar scrollbar dragging. `./scripts/qa-gate.sh` passes (build, vet, mygo vet, tests, race tests, licenses).
-- **Release assets and site**: `mygo.json` and runtime fallback version updated to 0.2.1; README badges, bilingual guides, v0.2.1 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages refreshed for v0.2.1, with refreshed platform-named installers, portable packages and standalone binaries for macOS, Windows and Linux.
+#### Review fixes and quality
+- **Lifecycle and audit reliability**: lifecycle diagnostics now load immediately after connecting, reset in-flight state on reconnect/disconnect, compare cold-topic cutoffs against current log ends with conservative handling of partial ListOffsets errors, and successful/failed message sends are audited without payloads.
+- **Tests and release**: 308 test cases (P0 100 / P1 179 / P2 29) pass, including new unit, state integration and headless UI coverage for group diagnostics, lifecycle rules and cold detection, audit permissions/viewer, all eight UX fixes and review regressions; `./scripts/qa-gate.sh` passes build, vet, MyGo vet, tests, race tests and license checks. `mygo.json`, runtime fallback version, README badges, bilingual guides, v0.2.2 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages are synced to v0.2.2.
 
 ### 中文
 
-#### 集群标签组
-- **顶部标签按集群分组**：顶部标签栏将同一集群的所有已打开标签放入同一个带边框的标签组，组头显示集群名称与环境色，按首次打开顺序排列；点击任意标签或组头都会同时切换活动标签并激活对应集群。
+#### 诊断、生命周期与审计账本
+- **消费组重平衡诊断**：成员区新增 Generation ID、分配策略 / 重平衡方式（协作式 / 主动式）、静态 / 动态成员构成、空闲成员、分区分配差、每成员 Lag 与最大分区 Lag（含 Tooltip），以及基于已加载消费组详情计算的逐成员诊断列，不额外发起 Broker 请求。
+- **Topic 生命周期巡检**：全部 Topics 列表与 XLSX 导出新增只读巡检：标记空 Topic、7 天无写入的冷 Topic、副本数偏离集群用户 Topic 默认值，以及清理策略 / 保留冲突（`compact` 配合有限保留、`delete` 配合 `-1`）。连接成功后与刷新 Topic 后自动加载诊断，XLSX 导出新增清理策略与生命周期诊断列。
+- **本地只读审计账本**：写操作以结构化记录（时间、连接、环境、操作类型、目标资源、结果与错误摘要）追加到 `audit.jsonl`（`0600`）；设置 → 日志可打开只读查看器，不提供编辑、删除或清空入口。只读护栏拦截与发送消息结果也会入账，记录不含消息正文、密码或 Token。
 
-#### 统一菜单、居中跳转与空闲零流量
-- **统一主题绘制菜单**：窗口内所有右键菜单与更多菜单统一使用当前应用主题自绘，侧边栏右键菜单与连接行 `⋯` 菜单在不同主题下风格一致，不再混用系统菜单与应用浮层。
-- **侧边栏字母跳转居中**：点击 `跳转到 X` 字母锚点后将首个匹配行居中显示在侧边栏视口，不再停在最底部边缘。
-- **空闲不后台拉取数据**：预热 Kafka 会话客户端在最后一个操作结束后 5 秒自动关闭，杜绝 franz-go 周期性元数据刷新在无操作时产生偷跑流量；切回已缓存连接只补载真正被淘汰的数据，没有用户触发的操作就不会发起 Kafka 或 Prometheus 刷新请求。
+#### Topic、消息与消费组体验修复
+- **Topic 可视化更清晰**：Broker × Partition 图例显示 Leader / ISR / 落后副本 / 缺失的实时单元格计数与 Tooltip；吞吐空态与「分区消息量」标题 / 说明共用 Baseline 对齐与层级。
+- **消息工具栏与 JSON 预览**：重复的条数输入与预设下拉合并为一个可编辑预设组合控件；过滤占位符缩短后不再截断；消息详情新增一键「格式化 JSON」预览与「还原 JSON」，仅改变预览、不改原始消息字节。
+- **消息固定列**：可从勾选菜单固定由 Headers 或顶层 JSON 字段（如 `trace-id`、`eventType`）提取的自定义表格列；按连接与 Topic 持久化并可一键清除。
+- **消费组细节打磨**：顶部 State 与协议标签洁净拼接，不再出现悬空 ` / `；无 Lag 基线时 Lag Δ 表显示 `基线：未设置`、提示保存快照并弱化表头；滞后 Topic 提供一键快捷入口，点击打开该 Topic 的消息浏览并在侧栏定位。
 
-#### 交互修复与消息导出
-- **侧边栏滚动条拖拽**：侧边栏连接树上方透明的快捷菜单条不再拦截左键按下（连接树仅在滚动条轨道区域接管指针），因此可以按住左键拖动加宽的侧边栏滚动条，同时右键仍可打开侧边栏快捷菜单。
-- **消息导出仅输出 Value**：Topics 浏览消息中的所有导出（工具栏 JSON / CSV 按钮、过滤态导出及右键「保存选中消息」）现在只按行输出每条消息的原始 Value，与命令行重定向结果一致；不再生成应用自行构造的元数据 / Base64 JSON 报文或多列 CSV。
+#### 健康卡、设置、连接预检与 LogDirs
+- **健康卡可读性与跳转**：Brokers 指标块副文本自动换行不再截断（如 `期望 2 · Controller 在线`）；点击异常 Topic 芯片直接跳转全部 Topics 列表并应用该 Topic 的主要异常筛选（离线 > 副本不足 > Leader 倾斜）。
+- **主题选择器布局**：主题预览卡片使用均衡、居中的自适应网格（深色 8 张变为 4+4，不再 5+3），并通过测试确认 Catppuccin Latte 名称拼写正确。
+- **连通性预检摘要持久化**：`测试连通性` 结果按连接持久化并显示为单行摘要（如 `TCP OK · 12ms`）；重新打开连接编辑时保留摘要，地址明细默认折叠，点击「查看详情」再展开。
+- **LogDirs 目录 Topic 下钻**：点击日志目录行后列出占用该目录最大的 Topic、日志大小、目录占比、分区数；超过 8 个 Topic 时给出其余数量与合计。
 
-#### 安装版更新与 macOS 原生窗口按钮
-- **正确的更新包选择**：「关于 → 立即更新」现在按当前发布产物优先选择安装版，而不是便携版。macOS 优先选择与当前架构匹配的 `kafkaduo-<version>-macos-<arch>.dmg`，仅在缺少 dmg 时回退到便携 zip 或单文件二进制；Windows 继续优先选择 `kafkaduo-<version>-windows-<arch>-setup.exe`；Linux 继续选择可应用内自动覆盖的 `kafkaduo-<version>-linux-<arch>-portable.tar.gz`（`.deb` / `.rpm` 需由系统包管理器安装）。同时兼容旧版与不完整发布资产命名作为回退。
-- **macOS 原生窗口控制按钮**：macOS 在隐藏标题栏上保留系统原生的关闭、最小化与缩放按钮，不再自绘红 / 黄 / 绿圆点。修复点击虚影问题，并让主窗口、锁屏与弹窗中的原生悬停、按压、全屏与模态行为保持一致。
-
-#### 质量与发布
-- **自动化验证**：286 条测试用例（P0 99 / P1 160 / P2 27）全部通过，新增集群标签组、统一主题自绘菜单、侧边栏字母跳转居中、空闲 Kafka 会话客户端关闭且无后台流量、仅输出原始 Value 的消息导出，以及侧边栏滚动条左键拖拽等状态层与 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / race / licenses）全绿。
-- **发布产物与官网**：`mygo.json` 与运行时默认版本更新为 0.2.1；README 徽章、双语使用指南、v0.2.1 测试用例与测试报告、官网版本/JSON-LD、CSP 哈希、sitemap 与独立文档页同步至 v0.2.1，并重新产出带平台命名的 macOS / Windows / Linux 安装包、便携包与单文件产物。
+#### 审查修复与质量
+- **生命周期与审计可靠性**：连接成功后立即加载生命周期诊断；重连 / 断开清除加载标志与旧结果；冷 Topic 判断使用当前日志末端并对 ListOffsets 部分错误保守处理；发送消息成功 / 失败均写入审计且不含正文。
+- **测试与发布**：308 条测试用例（P0 100 / P1 179 / P2 29）全部通过，新增消费组诊断、生命周期规则与冷 Topic 检测、审计权限 / 查看器、8 项体验修复及审查回归的单元、状态集成与无窗口 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）全绿。`mygo.json`、运行时默认版本、README 徽章、双语使用指南、v0.2.2 测试用例 / 报告、官网版本 / JSON-LD、CSP 哈希、sitemap 与文档页同步至 v0.2.2。

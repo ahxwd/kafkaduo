@@ -27,6 +27,8 @@ type TopicExportRow struct {
 	PartitionCount    int
 	ReplicationFactor int
 	Retention         string
+	CleanupPolicy     string
+	Lifecycle         string
 	SyncMode          string
 	TimestampType     string
 	MaxMessageBytes   string
@@ -43,6 +45,8 @@ func topicExportHeaders() []string {
 		tr("消息时间戳类型"),
 		tr("批处理消息最大值"),
 		tr("描述信息"),
+		tr("清理策略"),
+		tr("生命周期诊断"),
 	}
 }
 
@@ -116,6 +120,7 @@ func BuildTopicExportRows(topics []kafka.TopicSummary, configs map[string][]kafk
 	for _, topic := range topics {
 		cfgs := configs[topic.Name]
 		retention, haveRetention := topicExportConfig(cfgs, "retention.ms")
+		cleanupPolicy, haveCleanup := topicExportConfig(cfgs, "cleanup.policy")
 		timestampType, haveTimestamp := topicExportConfig(cfgs, "message.timestamp.type")
 		maxBytes, haveMaxBytes := topicExportConfig(cfgs, "max.message.bytes")
 		description := strings.TrimSpace(descriptions[topic.Name])
@@ -128,6 +133,8 @@ func BuildTopicExportRows(topics []kafka.TopicSummary, configs map[string][]kafk
 			PartitionCount:    topic.PartitionCount,
 			ReplicationFactor: topic.ReplicationFactor,
 			Retention:         formatTopicRetention(retention, haveRetention),
+			CleanupPolicy:     "-",
+			Lifecycle:         "-",
 			SyncMode:          formatTopicSyncMode(cfgs),
 			TimestampType:     "-",
 			MaxMessageBytes:   "-",
@@ -138,6 +145,9 @@ func BuildTopicExportRows(topics []kafka.TopicSummary, configs map[string][]kafk
 		}
 		if haveMaxBytes && strings.TrimSpace(maxBytes) != "" {
 			row.MaxMessageBytes = strings.TrimSpace(maxBytes)
+		}
+		if haveCleanup && strings.TrimSpace(cleanupPolicy) != "" {
+			row.CleanupPolicy = strings.TrimSpace(cleanupPolicy)
 		}
 		rows = append(rows, row)
 	}
@@ -198,7 +208,50 @@ func (s *AppState) BuildTopicExportRows(ctx context.Context, profileID string, t
 			}
 		}
 	}
-	return BuildTopicExportRows(topics, configs, descriptions), nil
+	rows := BuildTopicExportRows(topics, configs, descriptions)
+	if rt := s.Runtime(profileID); rt != nil && rt.TopicLifecycle != nil {
+		lifecycles := rt.TopicLifecycle.Peek()
+		for i := range rows {
+			if lc, ok := lifecycles[rows[i].Name]; ok {
+				rows[i].Lifecycle = TopicLifecycleSummary(lc)
+			}
+		}
+	}
+	return rows, nil
+}
+
+// TopicLifecycleSummary renders one topic's lifecycle diagnostics for the
+// XLSX export and UI tooltips.
+func TopicLifecycleSummary(lc kafka.TopicLifecycle) string {
+	parts := make([]string, 0, 4)
+	if lc.Empty {
+		parts = append(parts, tr("空 Topic（0 条消息）"))
+	}
+	if lc.Cold {
+		parts = append(parts, fmt.Sprintf(tr("冷 Topic（%d 天无写入）"), kafka.DefaultColdTopicDays))
+	}
+	if lc.ReplicationDeviation {
+		parts = append(parts, fmt.Sprintf(tr("副本数偏离（%d，集群默认 %d）"), lc.ReplicationFactor, lc.ClusterDefaultRF))
+	}
+	if lc.PolicyIssue != "" {
+		parts = append(parts, TopicPolicyIssueLabel(lc))
+	}
+	if len(parts) == 0 {
+		return tr("正常")
+	}
+	return strings.Join(parts, "；")
+}
+
+// TopicPolicyIssueLabel describes the cleanup-policy / retention conflict.
+func TopicPolicyIssueLabel(lc kafka.TopicLifecycle) string {
+	switch lc.PolicyIssue {
+	case kafka.TopicPolicyCompactedFiniteRetention:
+		return fmt.Sprintf(tr("清理策略 compact 但 retention.ms=%s 有限，压缩数据会被过期清理"), lc.RetentionMs)
+	case kafka.TopicPolicyDeleteInfiniteRetention:
+		return tr("清理策略 delete 且 retention.ms=-1，消息永久保留")
+	default:
+		return ""
+	}
 }
 
 // WriteTopicListXLSX writes one worksheet with the standard Topic list

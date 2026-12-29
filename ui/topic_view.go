@@ -36,8 +36,6 @@ var (
 	fetchLimitPresets = []string{"100", "500", "1000", "5000", "20000", "100000"}
 )
 
-func fetchLimitPresetLabel(v string) string { return v }
-
 func startModeLabel(v string) string {
 	switch kafka.StartMode(v) {
 	case kafka.StartEarliest:
@@ -904,8 +902,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					ui.TextInput(d.FetchTimestamp).Placeholder(tr("毫秒时间戳 或 2026-01-02 15:04:05")).Label(tr("指定 Timestamp")).Style(s.Width(250))
 				})
 				ui.Text(tr("条数")).Style(fieldLabelStyle)
-				ui.TextInput(d.FetchLimit).Placeholder("1–100000").Label(tr("拉取条数")).Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).Style(s.Width(96))
-				ui.SelectNamed(d.FetchLimit, fetchLimitPresets, fetchLimitPresetLabel).Label(tr("条数预设")).Style(s.Width(104))
+				fetchLimitCombo(d)
 				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
@@ -965,12 +962,45 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 			})
 			hDivider()
 			// Group 2: filter, match count and export / detail actions.
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Wrap(true), s.MinHeight(30)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Wrap(true), s.MinHeight(30)).Children(func() {
 				ui.Text(tr("过滤与导出")).Style(toolbarGroupLabel)
 				vDivider()
 				ui.Text(tr("过滤")).Style(fieldLabelStyle)
 				ui.SelectNamed(d.FilterMode, filterModes, filterModeLabel).Label(tr("过滤模式")).Style(s.Width(92))
-				ui.TextInput(d.MessageFilter).Placeholder(tr("按 Key / Value / Headers 过滤；正则如 orderId.*1")).Label(tr("消息关键字过滤")).Style(s.Width(300))
+				ui.TextInput(d.MessageFilter).Placeholder(tr("过滤 key、value、headers、正则…")).Label(tr("消息关键字过滤")).Style(s.Width(260))
+				ui.Button(func() string {
+					if n := len(d.PinnedColumns.Get()); n > 0 {
+						return fmt.Sprintf(tr("固定列 %d"), n)
+					}
+					return tr("固定列")
+				}).Label(tr("固定列")).Tooltip(tr("从消息 Headers 或 JSON 字段中固定自定义列，仅影响列表预览")).Style(ghostBtn).
+					PopoverMenuButton(func(m *ui.Menu) {
+						available := kafka.DiscoverMessageColumns(d.Messages.Peek(), 200)
+						pinned := d.PinnedColumns.Peek()
+						pinnedSet := map[string]bool{}
+						for _, col := range pinned {
+							pinnedSet[col.ID()] = true
+						}
+						if len(available) == 0 {
+							m.Item(tr("暂无可固定字段（需 Headers 或 JSON 消息）")).Disabled(true)
+						}
+						for _, col := range available {
+							c := col
+							label := "JSON · " + c.Key
+							if c.Source == kafka.MessageColumnHeader {
+								label = "Headers · " + c.Key
+							}
+							m.Item(label).Checked(pinnedSet[c.ID()]).OnClick(func() {
+								togglePinnedColumn(st, ui.Current(), tab, d, c)
+							})
+						}
+						if len(pinned) > 0 {
+							m.Separator()
+							m.Item(tr("清除固定列")).OnClick(func() {
+								st.SetTopicPinnedColumns(ui.Current(), tab.ID, nil)
+							})
+						}
+					})
 				ui.Text(func() string {
 					if e := filterErr.Get(); e != "" {
 						return e
@@ -998,7 +1028,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						return tr("没有可显示的消息：该范围可能已到最新位点，或分区为空。")
 					}
 					return fmt.Sprintf(tr("已拉取 %d 条消息（只读预览，不提交 Offset）"), total)
-				}).Style(hintStyle, s.Grow(1), s.MinWidth(140))
+				}).Style(hintStyle, s.Grow(1), s.MinWidth(100))
 				ui.Button(func() string {
 					if d.DetailVisible.Get() {
 						return tr("隐藏详情")
@@ -1055,59 +1085,130 @@ func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) 
 			})
 		})
 		ui.Show(func() bool { return len(filtered.Get()) > 0 }, func() {
-			cols := []ui.TableColumn{
-				{Title: "Partition", Width: 78, Align: s.End},
-				{Title: "Offset", Width: 92, Align: s.End},
-				{Title: "Timestamp", Width: 176},
-				{Title: "Key", Width: 150},
-				{Title: "Value", Width: 0},
-				{Title: tr("大小"), Width: 84, Align: s.End},
-			}
-			tbl := ui.Table(filtered, state.MessageKey, cols, func(m kafka.MessageRecord, col int) {
-				switch col {
-				case 0:
-					ui.Textf("%d", m.Partition).Style(small, s.NoWrap(true))
-				case 1:
-					ui.Textf("%d", m.Offset).Style(small, s.NoWrap(true))
-				case 2:
-					ui.Text(formatTime(m.Timestamp)).Style(small, s.NoWrap(true))
-				case 3:
-					ui.Text(m.KeyPreview).Style(small, s.NoWrap(true))
-				case 4:
-					ui.Text(m.ValPreview).Style(small, s.SingleLine(true))
-				case 5:
-					ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, s.NoWrap(true))
+			ui.Dynamic(func() {
+				pinned := d.PinnedColumns.Get()
+				cols := make([]ui.TableColumn, 0, 6+len(pinned))
+				cols = append(cols,
+					ui.TableColumn{Title: "Partition", Width: 78, Align: s.End},
+					ui.TableColumn{Title: "Offset", Width: 92, Align: s.End},
+					ui.TableColumn{Title: "Timestamp", Width: 176},
+					ui.TableColumn{Title: "Key", Width: 150},
+				)
+				for _, col := range pinned {
+					cols = append(cols, ui.TableColumn{Title: col.Title(), ID: "pin:" + col.ID(), Width: 140, MinWidth: 90})
 				}
-			}).Select(d.SelectedKey).SelectMany(d.SelectedMessages).MenuKeepsSelection().
-				CellMenu(func(m *ui.Menu, item kafka.MessageRecord, col int) {
-					selected := selectedMessageRecords(filtered.Peek(), d.SelectedMessages)
-					c := ui.Current()
-					m.Submenu(tr("保存选中消息"), func(sm *ui.Menu) {
-						sm.Item(tr("导出为文本…")).Disabled(len(selected) == 0).OnClick(func() {
-							saveSelectedMessages(c, d.Topic, d, selected, "txt")
+				valueCol := 4 + len(pinned)
+				sizeCol := valueCol + 1
+				cols = append(cols,
+					ui.TableColumn{Title: "Value", Width: 0},
+					ui.TableColumn{Title: tr("大小"), Width: 84, Align: s.End},
+				)
+				tbl := ui.Table(filtered, state.MessageKey, cols, func(m kafka.MessageRecord, col int) {
+					switch {
+					case col == 0:
+						ui.Textf("%d", m.Partition).Style(small, s.NoWrap(true))
+					case col == 1:
+						ui.Textf("%d", m.Offset).Style(small, s.NoWrap(true))
+					case col == 2:
+						ui.Text(formatTime(m.Timestamp)).Style(small, s.NoWrap(true))
+					case col == 3:
+						ui.Text(m.KeyPreview).Style(small, s.NoWrap(true))
+					case col >= 4 && col < valueCol:
+						pc := pinned[col-4]
+						val := kafka.ExtractMessageColumn(m, pc)
+						if val == "" {
+							ui.Text("-").Style(small, muted, s.NoWrap(true))
+						} else {
+							ui.Text(val).Style(small, s.SingleLine(true)).Tooltip(val)
+						}
+					case col == valueCol:
+						ui.Text(m.ValPreview).Style(small, s.SingleLine(true))
+					case col == sizeCol:
+						ui.Text(fmt.Sprintf("%d B", m.ValueSize)).Style(small, s.NoWrap(true))
+					}
+				}).Select(d.SelectedKey).SelectMany(d.SelectedMessages).MenuKeepsSelection().
+					CellMenu(func(m *ui.Menu, item kafka.MessageRecord, col int) {
+						selected := selectedMessageRecords(filtered.Peek(), d.SelectedMessages)
+						c := ui.Current()
+						m.Submenu(tr("保存选中消息"), func(sm *ui.Menu) {
+							sm.Item(tr("导出为文本…")).Disabled(len(selected) == 0).OnClick(func() {
+								saveSelectedMessages(c, d.Topic, d, selected, "txt")
+							})
+							sm.Item(tr("导出为 JSON…")).Disabled(len(selected) == 0).OnClick(func() {
+								saveSelectedMessages(c, d.Topic, d, selected, "json")
+							})
 						})
-						sm.Item(tr("导出为 JSON…")).Disabled(len(selected) == 0).OnClick(func() {
-							saveSelectedMessages(c, d.Topic, d, selected, "json")
+						m.Submenu(tr("保存单条消息"), func(sm *ui.Menu) {
+							sm.Item("Key").OnClick(func() {
+								saveSingleMessageField(c, d.Topic, d, item, "key")
+							})
+							sm.Item("Value").OnClick(func() {
+								saveSingleMessageField(c, d.Topic, d, item, "value")
+							})
 						})
-					})
-					m.Submenu(tr("保存单条消息"), func(sm *ui.Menu) {
-						sm.Item("Key").OnClick(func() {
-							saveSingleMessageField(c, d.Topic, d, item, "key")
-						})
-						sm.Item("Value").OnClick(func() {
-							saveSingleMessageField(c, d.Topic, d, item, "value")
-						})
-					})
-				}).RowHeight(32).Label(tr("消息列表")).Style(s.Grow(1), s.MinHeight(0))
-			tbl.Rows.Selectable()
-			// A live tail follows the end so newly flushed records stay in
-			// view; scrolling up pauses following until the user returns to
-			// the end.
-			if d.TailRunning.Peek() {
-				tbl.Rows.FollowEnd()
-			}
+					}).RowHeight(32).Label(tr("消息列表")).Style(s.Grow(1), s.MinHeight(0))
+				tbl.Rows.Selectable()
+				// A live tail follows the end so newly flushed records stay in
+				// view; scrolling up pauses following until the user returns to
+				// the end.
+				if d.TailRunning.Peek() {
+					tbl.Rows.FollowEnd()
+				}
+			})
 		})
 	})
+}
+
+// fetchLimitCombo merges the numeric fetch limit input and its preset list
+// into one editable combobox: typing keeps any custom value, while opening or
+// focusing the field offers the troubleshooting presets.
+func fetchLimitCombo(d *state.TopicData) ui.Element {
+	cb := ui.ComboboxBase(d.FetchLimit)
+	cb.Input.Placeholder("1–100000").Label(tr("拉取条数")).
+		Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).
+		Style(s.Width(140))
+	cb.Popup(func(panel ui.Element) {
+		ui.For(func() []string {
+			q := strings.TrimSpace(cb.Filter())
+			if q == "" {
+				return fetchLimitPresets
+			}
+			out := make([]string, 0, len(fetchLimitPresets))
+			for _, preset := range fetchLimitPresets {
+				if strings.HasPrefix(preset, q) {
+					out = append(out, preset)
+				}
+			}
+			return out
+		}, func(v string) string { return v }, func(v string) {
+			cb.Item(v).Label(v).Style(
+				s.Padding(space1, space2), s.Radius(radiusSm), s.Width(s.Fill),
+				s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
+			).Children(func() {
+				ui.Text(v).Style(small, s.NoWrap(true))
+			})
+		})
+	})
+	return cb.Input.Element
+}
+
+// togglePinnedColumn adds or removes one message table column and persists
+// the resulting column list.
+func togglePinnedColumn(st *state.AppState, c *ui.Context, tab state.WorkspaceTab, d *state.TopicData, col kafka.MessageColumn) {
+	cur := d.PinnedColumns.Peek()
+	out := make([]kafka.MessageColumn, 0, len(cur)+1)
+	found := false
+	for _, existing := range cur {
+		if existing.ID() == col.ID() {
+			found = true
+			continue
+		}
+		out = append(out, existing)
+	}
+	if !found {
+		out = append(out, col)
+	}
+	st.SetTopicPinnedColumns(c, tab.ID, out)
 }
 
 // detailArea renders the selected message as a Key / Headers / Message tab
@@ -1151,6 +1252,25 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		}
 		return kafka.DecodeBytes(m.Value, msgMode.Get())
 	}, nil)
+	// Preview-only JSON formatting: the original message bytes and the
+	// decoded raw text stay untouched; only the displayed text changes.
+	type prettyJSONText struct {
+		text string
+		ok   bool
+	}
+	jsonFormat := ui.NewSignal(false)
+	prettyJSON := ui.NewMemoFunc(func() prettyJSONText {
+		out, err := kafka.FormatJSONInput(msgText.Get())
+		return prettyJSONText{text: out, ok: err == nil}
+	}, nil)
+	displayMsgText := ui.NewMemoFunc(func() string {
+		if jsonFormat.Get() {
+			if pretty := prettyJSON.Get(); pretty.ok {
+				return pretty.text
+			}
+		}
+		return msgText.Get()
+	}, nil)
 	// detailContent returns the filename and text of the currently viewed
 	// detail tab, shared by the copy and save-as actions.
 	detailContent := func() (string, string) {
@@ -1169,7 +1289,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 			}
 			return base + "-headers.txt", b.String()
 		default:
-			return base + "-value" + detailSaveExt(msgMode.Peek()), msgText.Peek()
+			return base + "-value" + detailSaveExt(msgMode.Peek()), displayMsgText.Peek()
 		}
 	}
 
@@ -1184,6 +1304,12 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 	ui.Watch(d.SelectedKey.Get, func(key, prev string) {
 		if key != prev {
 			expanded.Set(false)
+			jsonFormat.Set(false)
+		}
+	})
+	ui.Watch(d.DecodeMode.Get, func(mode, prev int) {
+		if mode != prev {
+			jsonFormat.Set(false)
 		}
 	})
 	highlight := &ui.TextHighlight{
@@ -1233,6 +1359,21 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 			// The format selector is only meaningful for the message body.
 			ui.Show(func() bool { return d.DetailTab.Get() == state.DetailTabMessage }, func() {
 				segmented(d.DecodeMode, "Text", "JSON", "Hex", "Base64", "XML", "Auto").Label(tr("解码方式"))
+				ui.Show(func() bool { return msgMode.Get() == kafka.DecodeText }, func() {
+					ui.Dynamic(func() {
+						if !prettyJSON.Get().ok {
+							return
+						}
+						label := tr("格式化 JSON")
+						if jsonFormat.Get() {
+							label = tr("还原 JSON")
+						}
+						ui.Button(label).Style(ghostBtn).
+							Tooltip(tr("仅格式化预览，不修改消息原始字节")).OnClick(func() {
+							jsonFormat.Set(!jsonFormat.Peek())
+						})
+					})
+				})
 			})
 			ui.Button(tr("克隆到发送区")).Style(ghostBtn).Tooltip(tr("把 Key / Headers / Value 与编码带入发送区，目标分区自动")).Disabled(func() bool { return selMsg.Get() == nil }).OnClick(func() {
 				m := selMsg.Peek()
@@ -1324,7 +1465,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 						detailText("Message", "success", func() string {
 							return fmt.Sprintf("%d B · %s", m.ValueSize, decodeModeLabel(msgMode.Get()))
 						}, func() string {
-							return msgText.Get()
+							return displayMsgText.Get()
 						}, tr("（空 / tombstone）"), expanded)
 					})
 				})

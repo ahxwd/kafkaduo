@@ -8,6 +8,7 @@ package uiapp
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -38,6 +39,90 @@ func logDirBrokerName(v string) string {
 		return tr("全部 Broker")
 	}
 	return "Broker " + v
+}
+
+// logDirRowKey identifies one directory row across snapshot refreshes.
+func logDirRowKey(d kafka.DiskDir) string {
+	return fmt.Sprintf("%d|%s", d.Broker, d.Dir)
+}
+
+// logDirSortedTopics returns a copy of the directory's topic breakdown sorted
+// by descending size (ties by topic name).
+func logDirSortedTopics(topics []kafka.DiskDirTopic) []kafka.DiskDirTopic {
+	out := append([]kafka.DiskDirTopic(nil), topics...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Bytes != out[j].Bytes {
+			return out[i].Bytes > out[j].Bytes
+		}
+		return out[i].Topic < out[j].Topic
+	})
+	return out
+}
+
+// logDirTopicsPanel renders the drill-down for one selected log directory:
+// the top topics by bytes occupying it and their share of the directory.
+func logDirTopicsPanel(ld *state.LogDirsData, dir kafka.DiskDir) {
+	topics := logDirSortedTopics(dir.Topics)
+	const maxRows = 8
+	shown := topics
+	if len(shown) > maxRows {
+		shown = shown[:maxRows]
+	}
+	totalBytes := dir.LogBytes
+	if totalBytes <= 0 {
+		for _, t := range topics {
+			totalBytes += t.Bytes
+		}
+	}
+	ui.Column().Style(cardCol, s.Gap(space2)).Label(tr("目录 Topic 占用面板")).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Text(tr("目录 Topic 占用")).Style(cardTitle, s.NoWrap(true))
+			pill(fmt.Sprintf("Broker %d", dir.Broker), "accent")
+			ui.Text(dir.Dir).Style(small, muted, s.SingleLine(true)).Tooltip(dir.Dir)
+			ui.Spacer()
+			ui.Text(fmt.Sprintf(tr("%d 个 Topic · %s"), len(topics), formatBytes(totalBytes))).Style(hintStyle)
+			ui.Button(tr("收起")).Style(ghostBtn).OnClick(func() { ld.SelectedDir.Set("") })
+		})
+		if len(topics) == 0 {
+			ui.Text(tr("该目录未返回 Topic 明细（旧版本 Broker 仅提供目录汇总）")).Style(hintStyle)
+			return
+		}
+		height := fitTableHeight(len(shown), 30, 1, maxRows)
+		ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(height)).Children(func() {
+			cols := []ui.TableColumn{
+				{Title: "Topic", Width: 0, MinWidth: 140},
+				{Title: tr("日志大小"), Width: 120, MinWidth: 100, Align: s.End},
+				{Title: tr("目录占比"), Width: 90, MinWidth: 80, Align: s.End},
+				{Title: tr("分区"), Width: 84, MinWidth: 72, Align: s.End},
+			}
+			tbl := ui.Table(func() []kafka.DiskDirTopic { return shown }, func(t kafka.DiskDirTopic) string {
+				return t.Topic
+			}, cols, func(dt kafka.DiskDirTopic, col int) {
+				switch col {
+				case 0:
+					ui.Text(dt.Topic).Style(small, s.SingleLine(true)).Tooltip(dt.Topic)
+				case 1:
+					ui.Text(formatBytes(dt.Bytes)).Style(small, s.NoWrap(true))
+				case 2:
+					share := 0.0
+					if totalBytes > 0 {
+						share = float64(dt.Bytes) / float64(totalBytes) * 100
+					}
+					ui.Text(fmt.Sprintf("%.1f%%", share)).Style(small, s.NoWrap(true))
+				case 3:
+					ui.Textf("%d", dt.Partitions).Style(small, s.NoWrap(true))
+				}
+			}).RowHeight(30).Label(tr("目录 Topic 占用列表")).Style(s.Grow(1), s.MinHeight(0))
+			tbl.Rows.Selectable()
+		})
+		if rest := len(topics) - len(shown); rest > 0 {
+			var restBytes int64
+			for _, dt := range topics[len(shown):] {
+				restBytes += dt.Bytes
+			}
+			ui.Text(fmt.Sprintf(tr("仅显示占用最大的 %d 个 Topic（其余 %d 个合计 %s）"), len(shown), rest, formatBytes(restBytes))).Style(hintStyle)
+		}
+	})
 }
 
 // LogDirsView renders the standalone LogDirs drill-down tab: summary tiles,
@@ -171,6 +256,7 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Text(tr("日志目录")).Style(cardTitle)
 					ui.Text(fmt.Sprintf(tr("显示 %d / %d 个目录"), len(rows), len(snap.Dirs))).Style(hintStyle)
+					ui.Text(tr("点击目录行查看占用最大的 Topic")).Style(hintStyle).Tooltip(tr("目录行可选中，下方列出该目录中按日志大小排序的 Topic"))
 				})
 				if len(rows) == 0 {
 					ui.Text(tr("没有匹配的日志目录")).Style(hintStyle)
@@ -222,8 +308,21 @@ func LogDirsView(st *state.AppState, tab state.WorkspaceTab) {
 								ui.Text(tr("正常")).Style(tiny, s.TextColor(s.Palette.Success), s.NoWrap(true))
 							}
 						}
-					}).RowHeight(30).Label(tr("日志目录列表")).Style(s.Grow(1), s.MinHeight(0))
+					}).Select(ld.SelectedDir).RowHeight(30).Label(tr("日志目录列表")).Style(s.Grow(1), s.MinHeight(0))
 					tbl.Rows.Selectable()
+				})
+				ui.Dynamic(func() {
+					key := ld.SelectedDir.Get()
+					if key == "" {
+						return
+					}
+					for _, d := range rows {
+						if logDirRowKey(d) == key {
+							selected := d
+							logDirTopicsPanel(ld, selected)
+							return
+						}
+					}
 				})
 			})
 		})

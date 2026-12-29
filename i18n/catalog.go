@@ -93,7 +93,7 @@ var Catalog = map[string]string{
 	"ZooKeeper 超时":                 "ZooKeeper timeout",
 	"bootstrap.servers（Broker 直连）": "bootstrap.servers (Broker direct)",
 	"chroot 路径":                    "chroot path",
-	"client.id 当前由扩展属性覆盖（":         "client.id is currently overridden by an extra property (",
+	"client.id 当前由扩展属性覆盖（": "client.id is currently overridden by an extra property (",
 	"connections.json 不保存密码与 JAAS 配置；credentials.json（0600）保存 SASL 密码、sasl.jaas.config 与更新访问 Token。": "connections.json does not store passwords or JAAS configs; credentials.json (0600) stores SASL passwords, sasl.jaas.config and the update access token.",
 	"ksqlDB 使用独立 REST 端点（默认端口 8088）。留空 URL 可关闭该连接的 ksqlDB 集成。":                                       "ksqlDB uses a separate REST endpoint (default port 8088). Leave the URL empty to disable ksqlDB integration for this connection.",
 	"ksqlDB 密码": "ksqlDB password",
@@ -453,10 +453,10 @@ var Catalog = map[string]string{
 	"显示详情": "Show detail",
 	"暂无 Broker 信息，点击右上角“刷新 Brokers”或“重新连接”。": "No Broker info. Click “Refresh Brokers” at the top right or reconnect.",
 	"暂无 Header": "No headers",
-	"暂无健康数据，点击“刷新健康”采集。":                  "No health data. Click “Refresh health” to collect.",
-	"暂无分区信息，点击右上角“刷新水位”重新加载":              "No partitions. Click Refresh watermarks to reload.",
-	"暂无日志。运行查询后这里会显示流式开始 / 结束、行数统计与错误信息。": "No logs yet. Streaming start/end, row counts and errors appear here after running queries.",
-	"暂无日志目录信息。": "No log directory info.",
+	"暂无健康数据，点击“刷新健康”采集。":                           "No health data. Click “Refresh health” to collect.",
+	"暂无分区信息，点击右上角“刷新水位”重新加载":                       "No partitions. Click Refresh watermarks to reload.",
+	"暂无日志。运行查询后这里会显示流式开始 / 结束、行数统计与错误信息。":          "No logs yet. Streaming start/end, row counts and errors appear here after running queries.",
+	"暂无日志目录信息。":                                    "No log directory info.",
 	"暂无查询历史。在“SQL 控制台”运行语句后会自动记录 SQL、耗时、状态、行数与日志。": "No query history. Running statements in the SQL console records SQL, elapsed time, status, rows and logs.",
 	"暂无调试日志": "No debug log",
 	"更多操作 ":  "More actions ",
@@ -1158,9 +1158,9 @@ var Catalog = map[string]string{
 	"打开确认对话框，输入当前密码后清除应用锁密码并关闭自动锁定":                   "Open a confirmation dialog, enter the current password to clear the app lock password and turn off auto-lock",
 	"修改应用锁密码时需要填写当前密码；清除密码请在清除对话框中输入。":                "Required when changing the app lock password; to clear the password, enter it in the clear dialog.",
 	"清除后将关闭应用锁与无操作自动锁定，下次打开应用无需输入密码。请输入当前应用锁密码以确认清除。": "Clearing turns off the app lock and idle auto-lock, so the app opens without a password next time. Enter the current app lock password to confirm.",
-	"请输入当前应用锁密码": "Enter the current app lock password",
-	"确认清除":       "Clear",
-	"清除失败：":      "Clear failed: ",
+	"请输入当前应用锁密码":       "Enter the current app lock password",
+	"确认清除":             "Clear",
+	"清除失败：":            "Clear failed: ",
 	"已清除应用锁密码，自动锁定已关闭": "App lock password cleared and auto-lock turned off",
 	"锁定后会立即断开所有连接并清空工作区标签，只显示锁屏界面；解锁需要输入应用锁密码。应用锁密码仅保存加盐哈希（credentials.json，0600）。": "Locking disconnects every connection and clears workspace tabs, leaving only the lock screen; unlocking requires the app lock password. Only a salted hash is stored in credentials.json (0600).",
 	"在设置 → 集群监控中填写 Prometheus 指标源以启用资源监控":                                           "Configure a Prometheus metrics source in Settings → Cluster monitoring to enable resource monitoring",
@@ -1503,8 +1503,8 @@ var Catalog = map[string]string{
 	"单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数": "Max 100000 records (48 MiB payload); filters match while scanning; live tail keeps the latest N records",
 	"提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。":          "Tip: narrow with Offset / Timestamp; max 100000 records, 48 MiB payload.",
 	"单次拉取上限 100000 条；预设 100 / 500 / 1000 / 5000 / 20000 / 100000。":          "At most 100000 records per run; presets 100 / 500 / 1000 / 5000 / 20000 / 100000.",
-	"%.1f 条/秒":       "%.1f msg/s",
-	"展开或收起成员":        "Toggle members",
+	"%.1f 条/秒": "%.1f msg/s",
+	"展开或收起成员":  "Toggle members",
 	"已收起，点击箭头展开成员列表": "Collapsed; click ▸ to expand",
 	"%d / %d 分区已覆盖":  "%d / %d covered",
 	"健康":             "Healthy",
@@ -1619,12 +1619,12 @@ var Catalog = map[string]string{
 	"浅色主题":   "Light themes",
 	"深色主题":   "Dark themes",
 	"选择默认、深色、浅色、单色图标，或选择本地图片作为自定义图标。": "Choose default, dark, light or mono, or pick a local image as a custom icon.",
-	"选择自定义图标…":    "Choose custom icon…",
-	"选择自定义图标":     "Choose custom icon",
-	"选择自定义图标图片":   "Select a custom icon image",
-	"图片文件":        "Image files",
-	"已加载自定义图标":    "Custom icon loaded",
-	"尚未选择自定义图标图片": "No custom icon image selected",
+	"选择自定义图标…":             "Choose custom icon…",
+	"选择自定义图标":              "Choose custom icon",
+	"选择自定义图标图片":            "Select a custom icon image",
+	"图片文件":                 "Image files",
+	"已加载自定义图标":             "Custom icon loaded",
+	"尚未选择自定义图标图片":          "No custom icon image selected",
 	"已选择自定义图标，点击应用或保存设置生效": "Custom icon selected; click Apply or Save settings to use it",
 	"已选择自定义图标":             "Custom icon selected",
 	"设置自定义图标失败":            "Failed to set custom icon",
@@ -1964,11 +1964,11 @@ var Catalog = map[string]string{
 	"批量修改属性、重命名、清理无效连接、检测连通性、对比 Topic 与导入导出模板": "Bulk edit properties, rename, clean invalid connections, check connectivity, compare topics and import/export templates",
 	"已重命名 %d 个连接":                              "Renamed %d connections",
 	"名称":                                       "Name",
-	"在左侧勾选连接后，这里会列出其当前环境、只读状态与 ZooKeeper 超时。": "Select connections on the left to see their environment, read-only flag and ZooKeeper timeout here.",
-	"尚未选择待导入模板": "No template selected for import",
-	"尚未选择连接":    "No connections selected",
-	"已选连接概览":    "Selected connections overview",
-	"所有选中连接均已完成元数据握手，无需处理。": "All selected connections completed the metadata handshake; nothing to fix.",
+	"在左侧勾选连接后，这里会列出其当前环境、只读状态与 ZooKeeper 超时。":  "Select connections on the left to see their environment, read-only flag and ZooKeeper timeout here.",
+	"尚未选择待导入模板":                                "No template selected for import",
+	"尚未选择连接":                                   "No connections selected",
+	"已选连接概览":                                   "Selected connections overview",
+	"所有选中连接均已完成元数据握手，无需处理。":                    "All selected connections completed the metadata handshake; nothing to fix.",
 	"扫描配置校验失败、文件夹路径非法或同文件夹重名的连接；清理会一并删除其隔离凭据、快照与标签页，在线连接需先断开。": "Scans connections with failed validation, illegal folder paths or duplicate names in the same folder; cleanup also removes their isolated credentials, snapshots and tabs. Online connections must be disconnected first.",
 	"检测结果将显示在这里": "Check results will appear here",
 	"模板不包含密码、Token 与认证头；导入时仍会再次剔除任何凭据字段并校验 3 层文件夹深度、2000 连接/200 文件夹上限与循环引用。": "Templates never contain passwords, tokens or auth headers; imports strip any credential fields again and validate the 3-level folder depth, 2000-connection/200-folder limits and cycles.",
@@ -2146,10 +2146,10 @@ var Catalog = map[string]string{
 	"连接数已达上限 %d 个，请先清理不需要的连接":                    "Connection limit %d reached; remove unused connections first",
 	"连接数已达上限，无法再添加连接":                            "Connection limit reached; cannot add more",
 	"选择基准与目标连接后开始对比":                             "Choose baseline and target, then compare",
-	"选择左侧对象":                                     "Select an object on the left",
-	"选择左侧连接":                                     "Select connections on the left",
-	"选择消费组":                                      "Select a consumer group",
-	"选择连接并点击“开始检测”后，这里会显示结果与失败明细。":               "Select connections and click “Start check” to see results and failures here.",
+	"选择左侧对象": "Select an object on the left",
+	"选择左侧连接": "Select connections on the left",
+	"选择消费组":  "Select a consumer group",
+	"选择连接并点击“开始检测”后，这里会显示结果与失败明细。": "Select connections and click “Start check” to see results and failures here.",
 	"通知中心":          "Notifications",
 	"通知中心（未读通知聚合）":  "Notification center (unread aggregated)",
 	"配置 REST 端点后使用": "Configure the REST endpoint to use",
@@ -2165,9 +2165,9 @@ var Catalog = map[string]string{
 	"默认清理策略":                                       "Default cleanup policy",
 	"REST 端点 · 默认端口 8088 · 留空关闭":                   "REST endpoint · default port 8088 · blank disables",
 	"凭据单独保存":                                       "Credentials stored separately",
-	"删除 Offset 小于指定位点的记录，删除后的消息无法再被消费。":            "Deletes records before the given offset; deleted messages can no longer be consumed.",
-	"删除文件夹 “%s”？":                                  "Delete folder “%s”?",
-	"推进 Log Start Offset · 不可恢复":                   "Advances Log Start Offset · irreversible",
+	"删除 Offset 小于指定位点的记录，删除后的消息无法再被消费。": "Deletes records before the given offset; deleted messages can no longer be consumed.",
+	"删除文件夹 “%s”？":                "Delete folder “%s”?",
+	"推进 Log Start Offset · 不可恢复": "Advances Log Start Offset · irreversible",
 	"文件夹内的连接不会被删除，子文件夹和连接会上移一级；若它是顶层文件夹，则其中的项移到顶层列表。": "Connections inside are kept; subfolders and connections move up one level (or to the top level).",
 	"最多支持 3 层嵌套，用 / 分隔；右键文件夹可新建子文件夹、连接或删除。":           "Up to 3 levels, separated by /; right-click a folder to add a subfolder, connect or delete.",
 	"确定要删除 Topic “%s” 吗？":             "Delete topic “%s”?",
@@ -2228,27 +2228,27 @@ var Catalog = map[string]string{
 	"取消未完全成功：%d 个成功，%d 个失败：%s": "Cancel partially failed: %d succeeded, %d failed: %s",
 	"取消进行中的副本重分配":              "Cancel in-progress replica reassignment",
 	"取消进行中的重分配，相关分区将停止副本迁移":    "Cancels the in-progress reassignment; affected partitions stop migrating replicas",
-	"取消重分配":          "Cancel reassignment",
-	"取消重分配 %s：分区 %v": "Cancel reassignment %s: partitions %v",
-	"取消重分配…":         "Cancel reassignment…",
-	"取消重分配失败":        "Cancel reassignment failed",
-	"取消重分配失败：%s":     "Cancel reassignment failed: %s",
-	"取消重分配部分失败":      "Cancel reassignment partially failed",
-	"变更分区":           "Changed partitions",
-	"变更预览":           "Change preview",
-	"只显示该异常的 Topic（再次点击清除）": "Show only topics with this anomaly (click again to clear)",
-	"只读模式已开启，禁止取消副本重分配":     "Read-only mode is on; cancelling reassignment is disabled",
-	"只读模式已开启，禁止执行副本重分配":     "Read-only mode is on; partition reassignment is disabled",
-	"只读模式已开启，禁止重分配副本":       "Read-only mode is on; replica reassignment is disabled",
-	"只读模式阻止取消重分配：连接=%s":     "Read-only blocked cancel reassignment: connection=%s",
-	"只读模式阻止重分配：连接=%s":       "Read-only blocked reassignment: connection=%s",
-	"可用容量": "Usable capacity",
-	"容量未知（Kafka < 3.3 或远程存储）":       "Capacity unknown (Kafka < 3.3 or remote storage)",
+	"取消重分配":                   "Cancel reassignment",
+	"取消重分配 %s：分区 %v":          "Cancel reassignment %s: partitions %v",
+	"取消重分配…":                  "Cancel reassignment…",
+	"取消重分配失败":                 "Cancel reassignment failed",
+	"取消重分配失败：%s":              "Cancel reassignment failed: %s",
+	"取消重分配部分失败":               "Cancel reassignment partially failed",
+	"变更分区":                    "Changed partitions",
+	"变更预览":                    "Change preview",
+	"只显示该异常的 Topic（再次点击清除）":   "Show only topics with this anomaly (click again to clear)",
+	"只读模式已开启，禁止取消副本重分配":       "Read-only mode is on; cancelling reassignment is disabled",
+	"只读模式已开启，禁止执行副本重分配":       "Read-only mode is on; partition reassignment is disabled",
+	"只读模式已开启，禁止重分配副本":         "Read-only mode is on; replica reassignment is disabled",
+	"只读模式阻止取消重分配：连接=%s":       "Read-only blocked cancel reassignment: connection=%s",
+	"只读模式阻止重分配：连接=%s":         "Read-only blocked reassignment: connection=%s",
+	"可用容量":                    "Usable capacity",
+	"容量未知（Kafka < 3.3 或远程存储）": "Capacity unknown (Kafka < 3.3 or remote storage)",
 	"尚未修改任何分区副本；点击矩阵单元格调整目标副本后在此预览": "No partition replicas changed yet; click matrix cells to adjust target replicas and preview them here",
-	"展开或收起异常分区 ":                    "Expand or collapse anomalous partitions ",
-	"已取消 %d 个分区的重分配":                "Cancelled reassignment for %d partitions",
-	"已取消重分配":                        "Reassignment cancelled",
-	"已完成 %d 个分区的副本重分配":              "Reassigned replicas for %d partitions",
+	"展开或收起异常分区 ":       "Expand or collapse anomalous partitions ",
+	"已取消 %d 个分区的重分配":   "Cancelled reassignment for %d partitions",
+	"已取消重分配":           "Reassignment cancelled",
+	"已完成 %d 个分区的副本重分配": "Reassigned replicas for %d partitions",
 	"已按 ":      "Filtered by ",
 	"异常 Topic": "Anomalous topics",
 	"异常 Topic %d 个 · Offline %d · 副本不足 %d · Leader 倾斜 %d": "%d anomalous topics · Offline %d · Under-replicated %d · Leader skew %d",
@@ -2511,4 +2511,94 @@ func init() {
 	Catalog["日志压缩归档 %d 个，清理过期归档 %d 个"] = "Archived %d logs, removed %d expired archives"
 	Catalog["压缩归档：%d 个，共 %s"] = "Compressed archives: %d (%s)"
 
+	Catalog["%d 条审计记录"] = "%d audit records"
+	Catalog["Generation ID：%s"] = "Generation ID: %s"
+	Catalog["主动式重平衡"] = "Eager rebalance"
+	Catalog["关闭审计账本"] = "Close audit ledger"
+	Catalog["冷"] = "Cold"
+	Catalog["冷 Topic"] = "Cold topics"
+	Catalog["冷 Topic 检测不可用："] = "Cold topic detection unavailable: "
+	Catalog["冷 Topic（%d 天无写入）"] = "Cold topic (no writes for %d days)"
+	Catalog["分区分配差 %d"] = "Assignment gap %d"
+	Catalog["分区分配：最少 %d · 最多 %d · 合计 %d"] = "Partition assignment: min %d · max %d · total %d"
+	Catalog["分配策略：%s"] = "Assignor: %s"
+	Catalog["删除消息记录"] = "Delete records"
+	Catalog["副本偏离"] = "RF drift"
+	Catalog["副本数 %d，集群默认 %d"] = "Replication factor %d, cluster default %d"
+	Catalog["副本数偏离"] = "RF drift"
+	Catalog["副本数偏离（%d，集群默认 %d）"] = "Replication factor drift (%d, cluster default %d)"
+	Catalog["加载 Topic 生命周期诊断失败：%s"] = "Failed to load topic lifecycle diagnostics: %s"
+	Catalog["动态"] = "Dynamic"
+	Catalog["协作式重平衡"] = "Cooperative rebalance"
+	Catalog["变更审计账本"] = "Change audit ledger"
+	Catalog["只读 · 仅记录写操作"] = "Read-only · write operations only"
+	Catalog["只读查看本地变更审计账本"] = "View the local change audit ledger read-only"
+	Catalog["同一消费组同时存在静态成员（group.instance.id）与动态成员，重启或重平衡时容易发生成员抖动"] = "The group mixes static members (group.instance.id) with dynamic members, which can cause membership churn during restarts or rebalances"
+	Catalog["对修改 Topic 配置、创建/删除 Topic、增加分区、删除记录、修改消费组 Offset、删除消费组、编辑 ACL 与副本重分配等写操作追加结构化本地记录（时间、连接、环境、操作类型、目标资源、结果与错误摘要）。账本保存在配置目录的 audit.jsonl（0600），界面仅支持只读查看，不提供编辑、删除或清空入口。"] = "Appends structured local records (time, connection, environment, operation, target resource, result and error summary) for write operations such as altering topic configs, creating/deleting topics, adding partitions, deleting records, resetting consumer-group offsets, deleting groups, editing ACLs and reassigning partitions. The ledger is stored in audit.jsonl (0600) in the config directory; the UI can only view it read-only with no edit, delete or clear actions."
+	Catalog["成员 Lag"] = "Member lag"
+	Catalog["成员已分配分区数的最大值与最小值之差；差值过大可能出现消费热点"] = "Difference between the most and fewest partitions assigned to members; a large gap can cause consumption hotspots"
+	Catalog["打开账本目录"] = "Open ledger directory"
+	Catalog["按生命周期筛选："] = "Filter by topic lifecycle: "
+	Catalog["暂无审计记录。执行修改配置、删除 Topic、修改 Offset、编辑 ACL 或副本重分配后会记录在这里。"] = "No audit records yet. Config changes, topic deletions, offset edits, ACL edits and reassignments are recorded here."
+	Catalog["最大分区 Lag"] = "Max partition lag"
+	Catalog["本地只读 JSONL 账本"] = "Local read-only JSONL ledger"
+	Catalog["查看审计记录"] = "View audit records"
+	Catalog["检测冷 Topic 失败：%s"] = "Failed to detect cold topics: %s"
+	Catalog["混合静态/动态成员"] = "Mixed static/dynamic members"
+	Catalog["清理策略 compact 但 retention.ms=%s 有限，压缩数据会被过期清理"] = "cleanup.policy=compact with finite retention.ms=%s; compacted data can expire"
+	Catalog["清理策略 delete 且 retention.ms=-1，消息永久保留"] = "cleanup.policy=delete with retention.ms=-1; messages are retained forever"
+	Catalog["点击筛选，再次点击清除"] = "Click to filter; click again to clear"
+	Catalog["生命周期巡检"] = "Lifecycle inspection"
+	Catalog["生命周期诊断"] = "Lifecycle diagnostics"
+	Catalog["空 Topic"] = "Empty topics"
+	Catalog["空 Topic（0 条消息）"] = "Empty topic (0 messages)"
+	Catalog["空闲成员 %d"] = "Idle members %d"
+	Catalog["策略/保留异常"] = "Policy/retention issues"
+	Catalog["策略异常"] = "Policy issue"
+	Catalog["账本文件"] = "Ledger file"
+	Catalog["静态"] = "Static"
+	Catalog["静态 %d · 动态 %d"] = "Static %d · Dynamic %d"
+	Catalog["全部 %d"] = "All %d"
+	Catalog["显示全部 Topic"] = "Show all topics"
+	Catalog["空"] = "Empty"
+	Catalog["添加 ACL"] = "Grant ACL"
+	Catalog["撤销 ACL"] = "Revoke ACL"
+	Catalog["取消副本重分配"] = "Cancel reassignment"
+	Catalog["已阻止"] = "Blocked"
+	Catalog["Host"] = "Host"
+
+	Catalog["从消息 Headers 或 JSON 字段中固定自定义列，仅影响列表预览"] = "Pin custom columns extracted from message Headers or JSON fields; affects table preview only"
+	Catalog["点击在 Topics 列表按该 Topic 的主要异常筛选"] = "Click to open the Topics list filtered by this topic's primary anomaly"
+	Catalog["基线：未设置"] = "Baseline: none"
+	Catalog["保存 Lag 快照后可对比 Lag Δ"] = "Save a lag snapshot to compare Lag Δ"
+	Catalog["暂无可固定字段（需 Headers 或 JSON 消息）"] = "No fields to pin (messages need Headers or a JSON object value)"
+	Catalog["查看详情"] = "View details"
+	Catalog["收起详情"] = "Hide details"
+	Catalog["展开或收起上次连通性测试的地址明细"] = "Expand or collapse the address details of the last connectivity test"
+	Catalog["TCP OK · %dms"] = "TCP OK · %dms"
+	Catalog["TCP FAIL · %dms"] = "TCP FAIL · %dms"
+	Catalog["TCP %d/%d · %dms"] = "TCP %d/%d · %dms"
+	Catalog["TCP 失败"] = "TCP failed"
+	Catalog["TCP 端口探测：%d/%d 个地址可达，耗时 %d ms"] = "TCP port probe: %d/%d addresses reachable, %d ms elapsed"
+	Catalog["固定列 %d"] = "Columns %d"
+	Catalog["固定列"] = "Columns"
+	Catalog["清除固定列"] = "Clear pinned columns"
+	Catalog["仅格式化预览，不修改消息原始字节"] = "Preview formatting only; original message bytes stay unchanged"
+	Catalog["还原 JSON"] = "Restore JSON"
+	Catalog["%s：%d 个单元格"] = "%s: %d cells"
+	Catalog["点击目录行查看占用最大的 Topic"] = "Click a directory row to see its largest topics"
+	Catalog["目录行可选中，下方列出该目录中按日志大小排序的 Topic"] = "Directory rows are selectable; the largest topics in the selected directory are listed below"
+	Catalog["按该 Topic 的异常筛选查看："] = "View with this topic's anomaly filter: "
+	Catalog["滞后 Topic"] = "Lagging topics"
+	Catalog["打开 Topic %s 的消息浏览（该消费组在此 Topic 积压 %d）"] = "Open message browsing for topic %s (this group has lag %d on it)"
+	Catalog["查看滞后 Topic "] = "View lagging topic "
+	Catalog["过滤 key、value、headers、正则…"] = "Filter key, value, headers, regex..."
+	Catalog["目录 Topic 占用列表"] = "Directory topic usage list"
+	Catalog["目录 Topic 占用面板"] = "Directory topic usage panel"
+	Catalog["%d 个 Topic · %s"] = "%d topics · %s"
+	Catalog["该目录未返回 Topic 明细（旧版本 Broker 仅提供目录汇总）"] = "No per-topic breakdown returned for this directory (older brokers provide directory totals only)"
+	Catalog["目录占比"] = "Directory share"
+	Catalog["仅显示占用最大的 %d 个 Topic（其余 %d 个合计 %s）"] = "Showing the top %d topics by size (%d more total %s)"
+	Catalog["目录 Topic 占用"] = "Directory topic usage"
+	Catalog["修改 ACL 权限"] = "Modify ACL permissions"
 }

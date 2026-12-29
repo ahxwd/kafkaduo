@@ -64,6 +64,7 @@ func newDiskDir(d kadm.DescribedLogDir) DiskDir {
 	dd := DiskDir{
 		Broker: d.Broker, Dir: d.Dir,
 		LogBytes: d.Size(), Partitions: countDirPartitions(d.Topics),
+		Topics:     diskDirTopics(d.Topics),
 		TotalBytes: d.TotalBytes, UsableBytes: d.UsableBytes,
 		Usage: -1, IsCordoned: d.IsCordoned,
 	}
@@ -152,6 +153,32 @@ func CollectLogDirsWithClient(ctx context.Context, cl *kgo.Client) (*LogDirSnaps
 		}
 	}
 	return snap, nil
+}
+
+// diskDirTopics aggregates one directory's partitions by topic and returns
+// them sorted by size descending (ties by topic name).
+func diskDirTopics(topics kadm.DescribedLogDirTopics) []DiskDirTopic {
+	if len(topics) == 0 {
+		return nil
+	}
+	out := make([]DiskDirTopic, 0, len(topics))
+	for topic, parts := range topics {
+		if strings.TrimSpace(topic) == "" {
+			continue
+		}
+		dt := DiskDirTopic{Topic: topic, Partitions: len(parts)}
+		for _, p := range parts {
+			dt.Bytes += p.Size
+		}
+		out = append(out, dt)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Bytes != out[j].Bytes {
+			return out[i].Bytes > out[j].Bytes
+		}
+		return out[i].Topic < out[j].Topic
+	})
+	return out
 }
 
 // LogDir sort keys used by the LogDirs drill-down tab.
