@@ -9,7 +9,6 @@ package kafka
 import (
 	"bufio"
 	"bytes"
-	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -19,32 +18,11 @@ import (
 	"time"
 )
 
-// ExportedMessage is the JSON shape of one exported record.
-type ExportedMessage struct {
-	Topic       string           `json:"topic"`
-	Partition   int32            `json:"partition"`
-	Offset      int64            `json:"offset"`
-	Timestamp   int64            `json:"timestamp_ms"`
-	Time        string           `json:"time"`
-	Key         string           `json:"key"`
-	Value       string           `json:"value"`
-	KeyBase64   string           `json:"key_base64,omitempty"`
-	ValueBase64 string           `json:"value_base64,omitempty"`
-	KeySize     int              `json:"key_size"`
-	ValueSize   int              `json:"value_size"`
-	Headers     []ExportedHeader `json:"headers,omitempty"`
-}
-
-// ExportedHeader is one header in an export.
-type ExportedHeader struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-// ExportMessages renders fetched records as JSON, CSV or readable text into
-// memory. Values are decoded with the given mode; JSON and CSV exports always
-// include the raw Base64 so binary payloads survive a round trip. For large
-// exports prefer ExportMessagesTo, which streams chunks straight to a writer.
+// ExportMessages renders fetched records as their message values into
+// memory, one per line, just like redirecting kafka-console-consumer output to
+// a file. Formats are accepted for replay compatibility and all produce the
+// same value-only text. Large exports should use ExportMessagesTo, which
+// streams straight to a writer.
 func ExportMessages(records []MessageRecord, format string, mode DecodeMode) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := ExportMessagesTo(&buf, records, format, mode); err != nil {
@@ -53,176 +31,30 @@ func ExportMessages(records []MessageRecord, format string, mode DecodeMode) ([]
 	return buf.Bytes(), nil
 }
 
-// ExportMessagesTo streams fetched records as JSON or CSV to w without
-// building the whole document in memory. Each record is decoded and encoded
-// one at a time, so peak memory stays bounded by the largest single record
-// instead of the full export size. The output is equivalent to
-// ExportMessages.
-func ExportMessagesTo(w io.Writer, records []MessageRecord, format string, mode DecodeMode) error {
-	if mode == "" {
-		mode = DecodeText
-	}
+// ExportMessagesTo streams the raw value of every fetched record to w, one
+// value per line, exactly like redirecting kafka-console-consumer output to a
+// file. No topic / offset / key / header / Base64 envelope is added and no
+// app-constructed JSON report is created. Each record is written on its own,
+// so peak memory stays bounded by the largest single record instead of the
+// full export size. format and mode are accepted for compatibility; all
+// supported formats produce the same value-only output.
+func ExportMessagesTo(w io.Writer, records []MessageRecord, format string, _ DecodeMode) error {
 	switch format {
-	case "", "json":
-		return exportMessagesJSON(w, records, mode)
-	case "csv":
-		return exportMessagesCSV(w, records, mode)
-	case "text", "txt":
-		return exportMessagesText(w, records, mode)
+	case "", "json", "csv", "text", "txt":
 	default:
 		return fmt.Errorf("不支持的导出格式 %q（可选 json / csv / txt）", format)
 	}
-}
-
-func exportedMessage(r MessageRecord, mode DecodeMode) ExportedMessage {
-	em := ExportedMessage{
-		Topic:       r.Topic,
-		Partition:   r.Partition,
-		Offset:      r.Offset,
-		Timestamp:   r.Timestamp,
-		Time:        time.UnixMilli(r.Timestamp).Format(time.RFC3339Nano),
-		Key:         DecodeBytes(r.Key, mode),
-		Value:       DecodeBytes(r.Value, mode),
-		KeyBase64:   base64.StdEncoding.EncodeToString(r.Key),
-		ValueBase64: base64.StdEncoding.EncodeToString(r.Value),
-		KeySize:     r.KeySize,
-		ValueSize:   r.ValueSize,
-	}
-	if len(r.Key) == 0 {
-		em.KeyBase64 = ""
-	}
-	if len(r.Value) == 0 {
-		em.ValueBase64 = ""
-	}
-	for _, h := range r.Headers {
-		em.Headers = append(em.Headers, ExportedHeader{Key: h.Key, Value: DecodeBytes(h.Value, mode)})
-	}
-	return em
-}
-
-func exportMessagesJSON(w io.Writer, records []MessageRecord, mode DecodeMode) error {
 	bw, ok := w.(*bufio.Writer)
 	if !ok {
 		bw = bufio.NewWriterSize(w, 64*1024)
-	}
-	at, err := json.Marshal(time.Now().Format(time.RFC3339))
-	if err != nil {
-		return err
-	}
-	dm, err := json.Marshal(string(mode))
-	if err != nil {
-		return err
-	}
-	if _, err := bw.WriteString("{\n  \"exported_at\": "); err != nil {
-		return err
-	}
-	if _, err := bw.Write(at); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(bw, ",\n  \"count\": %d,\n  \"decode_mode\": ", len(records)); err != nil {
-		return err
-	}
-	if _, err := bw.Write(dm); err != nil {
-		return err
-	}
-	if _, err := bw.WriteString(",\n  \"messages\": ["); err != nil {
-		return err
 	}
 	for i := range records {
-		raw, err := json.MarshalIndent(exportedMessage(records[i], mode), "    ", "  ")
-		if err != nil {
+		if _, err := bw.Write(records[i].Value); err != nil {
 			return err
 		}
-		if i == 0 {
-			if _, err := bw.WriteString("\n"); err != nil {
-				return err
-			}
-		} else if _, err := bw.WriteString(",\n"); err != nil {
+		if err := bw.WriteByte('\n'); err != nil {
 			return err
 		}
-		if _, err := bw.Write(raw); err != nil {
-			return err
-		}
-	}
-	if len(records) > 0 {
-		if _, err := bw.WriteString("\n  "); err != nil {
-			return err
-		}
-	}
-	if _, err := bw.WriteString("]\n}\n"); err != nil {
-		return err
-	}
-	return bw.Flush()
-}
-
-// exportMessagesText writes a human-readable block per record. JSON remains
-// the lossless export; text is intended for quick inspection or sharing.
-func exportMessagesText(w io.Writer, records []MessageRecord, mode DecodeMode) error {
-	bw, ok := w.(*bufio.Writer)
-	if !ok {
-		bw = bufio.NewWriterSize(w, 64*1024)
-	}
-	for i, r := range records {
-		if i > 0 {
-			if _, err := bw.WriteString("\n"); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintf(bw, "Topic: %s\nPartition: %d\nOffset: %d\nTimestamp: %s (%d)\nKey:\n%s\n",
-			r.Topic, r.Partition, r.Offset, time.UnixMilli(r.Timestamp).Format(time.RFC3339Nano), r.Timestamp,
-			DecodeBytes(r.Key, mode)); err != nil {
-			return err
-		}
-		if len(r.Headers) > 0 {
-			if _, err := bw.WriteString("Headers:\n"); err != nil {
-				return err
-			}
-			for _, h := range r.Headers {
-				if _, err := fmt.Fprintf(bw, "  %s: %s\n", h.Key, DecodeBytes(h.Value, mode)); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := fmt.Fprintf(bw, "Value:\n%s\n", DecodeBytes(r.Value, mode)); err != nil {
-			return err
-		}
-	}
-	return bw.Flush()
-}
-
-func exportMessagesCSV(w io.Writer, records []MessageRecord, mode DecodeMode) error {
-	bw, ok := w.(*bufio.Writer)
-	if !ok {
-		bw = bufio.NewWriterSize(w, 64*1024)
-	}
-	cw := csv.NewWriter(bw)
-	if err := cw.Write([]string{"topic", "partition", "offset", "timestamp_ms", "time", "key", "value", "key_base64", "value_base64", "headers"}); err != nil {
-		return err
-	}
-	for _, r := range records {
-		hs := make([]ExportedHeader, 0, len(r.Headers))
-		for _, h := range r.Headers {
-			hs = append(hs, ExportedHeader{Key: h.Key, Value: DecodeBytes(h.Value, mode)})
-		}
-		hj, _ := json.Marshal(hs)
-		if err := cw.Write([]string{
-			r.Topic,
-			strconv.Itoa(int(r.Partition)),
-			strconv.FormatInt(r.Offset, 10),
-			strconv.FormatInt(r.Timestamp, 10),
-			time.UnixMilli(r.Timestamp).Format(time.RFC3339Nano),
-			DecodeBytes(r.Key, mode),
-			DecodeBytes(r.Value, mode),
-			base64.StdEncoding.EncodeToString(r.Key),
-			base64.StdEncoding.EncodeToString(r.Value),
-			string(hj),
-		}); err != nil {
-			return err
-		}
-	}
-	cw.Flush()
-	if err := cw.Error(); err != nil {
-		return err
 	}
 	return bw.Flush()
 }

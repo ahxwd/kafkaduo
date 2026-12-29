@@ -319,7 +319,7 @@ var Catalog = map[string]string{
 	"导出分区积压":  "Export partition lag",
 	"导出包含各分区 Current / Log End / Lag 与导出时间，可用于估算消费完成时间": "Export per-partition lag",
 	"导出失败": "Export failed",
-	"导出当前过滤后的消息；未设置过滤时导出全部已拉取消息": "Export filtered messages (all fetched if no filter)",
+	"仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息": "Export each message's Value only, one per line; all fetched messages when no filter is set",
 	"导出日志…":     "Export log…",
 	"导出消息":      "Export messages",
 	"导出调试日志":    "Export debug log",

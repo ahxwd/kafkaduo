@@ -1010,7 +1010,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						return tr("导出过滤 JSON")
 					}
 					return tr("导出 JSON")
-				}).Style(ghostBtn).Tooltip(tr("导出当前过滤后的消息；未设置过滤时导出全部已拉取消息")).
+				}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
 					Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
 					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "json") })
 				ui.Button(func() string {
@@ -1018,7 +1018,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						return tr("导出过滤 CSV")
 					}
 					return tr("导出 CSV")
-				}).Style(ghostBtn).Tooltip(tr("导出当前过滤后的消息；未设置过滤时导出全部已拉取消息")).
+				}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
 					Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
 					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "csv") })
 			})

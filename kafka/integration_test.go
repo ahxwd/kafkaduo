@@ -260,22 +260,25 @@ func TestIntegrationPlaintextFlow(t *testing.T) {
 		t.Error("expected error for missing partition")
 	}
 
-	// --- Export JSON / CSV ---
+	// --- Export JSON / CSV (value-only, one line per message) ---
 	msgs, _ = FetchMessages(ctx, p, FetchRequest{Topic: "events", Partition: 1, Start: StartEarliest, Limit: 10})
-	js, err := ExportMessages(msgs, "json", DecodeJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		Count    int               `json:"count"`
-		Messages []ExportedMessage `json:"messages"`
-	}
-	if err := json.Unmarshal(js, &decoded); err != nil || decoded.Count != 3 || decoded.Messages[0].Key != "batch-1" {
-		t.Errorf("json export = %s err=%v", js, err)
-	}
-	csvOut, err := ExportMessages(msgs, "csv", DecodeText)
-	if err != nil || !strings.Contains(string(csvOut), "events,1,0") {
-		t.Errorf("csv export = %s err=%v", csvOut, err)
+	for _, format := range []string{"json", "csv", "txt"} {
+		out, err := ExportMessages(msgs, format, DecodeText)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+		if len(lines) != len(msgs) {
+			t.Errorf("%s export lines = %d, want %d (%q)", format, len(lines), len(msgs), out)
+		}
+		for i, m := range msgs {
+			if i < len(lines) && lines[i] != string(m.Value) {
+				t.Errorf("%s export line %d = %q, want %q", format, i, lines[i], string(m.Value))
+			}
+		}
+		if strings.Contains(string(out), "events") || strings.Contains(string(out), `"count"`) {
+			t.Errorf("%s export should contain values only: %s", format, out)
+		}
 	}
 
 	// --- Delete topic ---

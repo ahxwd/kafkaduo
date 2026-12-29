@@ -7,7 +7,6 @@
 package uiapp
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,8 +164,11 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	txt := waitExportFile(t, tt, txtPath, func(s string) bool {
 		return strings.Contains(s, "first-msg") && strings.Contains(s, `{"n":2}`) && !strings.Contains(s, "third-msg")
 	})
-	if strings.Count(txt, "Topic: orders") != 2 {
-		t.Errorf("selected text export count = %d, want 2\n%s", strings.Count(txt, "Topic: orders"), txt)
+	if txt != "first-msg\n{\"n\":2}\n" {
+		t.Errorf("selected text export = %q, want value-only lines", txt)
+	}
+	if strings.Contains(txt, "Topic:") || strings.Contains(txt, "key-a") {
+		t.Errorf("selected text export should omit metadata/key: %q", txt)
 	}
 
 	if err := tt.RightClick("key-b"); err != nil {
@@ -175,16 +177,12 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	if err := tt.ChooseMenuItem("保存选中消息", "导出为 JSON…"); err != nil {
 		t.Fatalf("choose selected JSON export: %v", err)
 	}
-	raw := waitExportFile(t, tt, jsonPath, func(s string) bool { return strings.Contains(s, `"count": 2`) })
-	var doc struct {
-		Count    int                     `json:"count"`
-		Messages []kafka.ExportedMessage `json:"messages"`
+	raw := waitExportFile(t, tt, jsonPath, func(s string) bool { return strings.Contains(s, "first-msg") })
+	if raw != "first-msg\n{\"n\":2}\n" {
+		t.Errorf("selected JSON export = %q, want value-only lines", raw)
 	}
-	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-		t.Fatalf("selected JSON invalid: %v\n%s", err, raw)
-	}
-	if doc.Count != 2 || len(doc.Messages) != 2 || doc.Messages[0].Offset != 0 || doc.Messages[1].Offset != 1 {
-		t.Errorf("selected JSON messages = %+v", doc)
+	if strings.Contains(raw, `"count"`) || strings.Contains(raw, `"messages"`) || strings.Contains(raw, `"offset"`) {
+		t.Errorf("selected JSON export should not wrap records in an app JSON report: %s", raw)
 	}
 
 	// Right-clicking an unselected row keeps the existing selection but Save
@@ -209,6 +207,37 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	}
 	if got := waitExportFile(t, tt, keyPath, func(s string) bool { return s == "key-c" }); got != "key-c" {
 		t.Errorf("single key export = %q, want key-c", got)
+	}
+	checkClean(t, tt)
+}
+
+func TestTopicMessageToolbarExportsValuesOnly(t *testing.T) {
+	st, _, _ := messageExportTestState(t)
+	dir := t.TempDir()
+	jsonPath := filepath.Join(dir, "topic.json")
+	csvPath := filepath.Join(dir, "topic.csv")
+	setTestSaveDialog(t, jsonPath, csvPath)
+
+	tt := ui.NewTester(func() { Root(st) }, 1380, 880)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("浏览消息"); err != nil {
+		t.Fatalf("open browse messages: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("导出 JSON"); err != nil {
+		t.Fatalf("click export JSON: %v (texts=%q)", err, tt.Texts())
+	}
+	rawJSON := waitExportFile(t, tt, jsonPath, func(s string) bool { return strings.Contains(s, "third-msg") })
+	want := "first-msg\n{\"n\":2}\nthird-msg\n"
+	if rawJSON != want {
+		t.Errorf("toolbar JSON export = %q, want %q", rawJSON, want)
+	}
+	if err := tt.Click("导出 CSV"); err != nil {
+		t.Fatalf("click export CSV: %v (texts=%q)", err, tt.Texts())
+	}
+	rawCSV := waitExportFile(t, tt, csvPath, func(s string) bool { return strings.Contains(s, "third-msg") })
+	if rawCSV != want {
+		t.Errorf("toolbar CSV export = %q, want %q", rawCSV, want)
 	}
 	checkClean(t, tt)
 }

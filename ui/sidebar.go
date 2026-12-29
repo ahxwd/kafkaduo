@@ -57,7 +57,6 @@ func Sidebar(st *state.AppState) {
 	sel := newSidebarSelection()
 	blankMenu := ui.NewSignal(false)
 	blankMenuPos := ui.NewSignal(ui.Point{})
-	scrollbarHover := ui.NewSignal(false)
 	var treeScrollEl ui.Element
 	initialExpanded := map[string]bool{}
 	// Intentional one-time snapshot: later changes are handled by the Watch below.
@@ -419,7 +418,15 @@ func Sidebar(st *state.AppState) {
 				st.MoveFolder(ui.Current(), string(id), "")
 			})
 			treeScrollEl = treeScroll
-			treeScroll.ScrollbarStyle(sidebarScrollbarStyle()).KeepScrollbars(true)
+			treeScroll.ScrollbarStyle(sidebarScrollbarStyle()).KeepScrollbars(true).
+				// Take pointer presses only over the scrollbar track so the
+				// engine's bar hit testing starts at this scroll container:
+				// the transparent context-menu strip above is deep-hit for
+				// right clicks but must not swallow left-button drags, and
+				// blank areas keep reaching the backdrop below.
+				HitTest(func(x, y float32, r ui.Rect) bool {
+					return x >= r.W-sidebarScrollbarTrackWidth
+				}).OnHover(func(bool) {})
 			treeScroll.Children(func() {
 				// The entries column takes the pointer over its own rows so
 				// clicks on non-interactive labels do not fall through to the
@@ -474,21 +481,16 @@ func Sidebar(st *state.AppState) {
 				})
 			})
 
-			// The scrollbar shortcut hit strip sits above the tree and opens a
-			// native context menu. It has no click/focus flags of its own, so
-			// left-button dragging the scrollbar and row clicks still reach
-			// the tree underneath; right-click deep-hit opens this menu.
+			// The scrollbar shortcut strip sits above the tree and opens a
+			// native context menu on right-click. It deliberately registers
+			// no hover/click/focus flags: left-button presses and drags must
+			// reach the tree's scrollbar underneath, while deep-hit still
+			// finds this strip for the context menu. (Adding OnHover here would
+			// make the strip a pointer target and block thumb dragging.)
 			ui.Box().Style(
 				s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0),
-				s.Width(sidebarScrollbarTrackWidth), s.Cursor(s.CursorPointer),
-				s.Dynamic(func() s.Attr {
-					if scrollbarHover.Get() {
-						return s.Background(s.Palette.Scrollbar.Alpha(0.10))
-					}
-					return s.Background(s.Transparent)
-				}),
-			).Label(tr("侧边栏快捷菜单")).Tooltip(tr("右键打开侧边栏快捷菜单")).
-				OnHover(func(in bool) { scrollbarHover.Set(in) }).
+				s.Width(sidebarScrollbarTrackWidth), s.Background(s.Transparent),
+			).Label(tr("侧边栏快捷菜单")).
 				ContextMenu(sidebarShortcutMenu)
 		})
 

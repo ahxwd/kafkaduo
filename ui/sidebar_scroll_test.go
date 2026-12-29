@@ -200,3 +200,47 @@ func TestSidebarScrollbarStyle(t *testing.T) {
 	tt.Frame()
 	checkClean(t, tt)
 }
+
+// TestSidebarScrollbarLeftDrag verifies the wide sidebar scrollbar can be
+// grabbed and dragged with the left mouse button: the context-menu strip
+// above the tree must not swallow pointer presses meant for the scrollbar.
+func TestSidebarScrollbarLeftDrag(t *testing.T) {
+	p := sampleProfile()
+	st := newTestState(t, p)
+	st.ActiveProfileID.Set(p.ID)
+	markConnected(st, p.ID)
+	seedSidebarTopicsAndGroups(t, st, p)
+
+	const winH float32 = 760
+	tt := ui.NewTester(func() { Root(st) }, 1380, winH)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if err := tt.Click("展开或收起 " + p.Name); err != nil {
+		t.Fatalf("toggle tree: %v (texts=%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("topic-01") {
+		// If the tree toggled closed, open it again.
+		if err := tt.Click("展开或收起 " + p.Name); err != nil {
+			t.Fatalf("expand tree: %v (texts=%q)", err, tt.Texts())
+		}
+		tt.Frame()
+	}
+	first, ok := tt.Find("topic-01")
+	if !ok {
+		t.Fatalf("topic-01 missing at scroll top; texts=%q", tt.Texts())
+	}
+	// The thumb starts at the top of the track with the minimum length of
+	// 40 DIPs; pressing near the first row's y is inside the thumb.
+	head, ok := tt.Find("展开或收起 " + p.Name)
+	if !ok {
+		t.Fatalf("connection header missing; texts=%q", tt.Texts())
+	}
+	from := sidebarScrollbarPoint(tt, head.Center().Y)
+	tt.Drag(from, ui.Point{X: from.X, Y: from.Y + 260})
+	tt.Frame()
+	if r, ok := tt.Find("topic-01"); ok && r.Y >= first.Y-1 {
+		t.Fatalf("sidebar did not scroll after dragging thumb: topic-01 moved %v -> %v", first.Y, r.Y)
+	}
+	checkClean(t, tt)
+}

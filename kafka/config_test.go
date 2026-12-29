@@ -7,7 +7,6 @@
 package kafka
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -470,30 +469,24 @@ func TestExportMessages(t *testing.T) {
 		Key: []byte("k1"), Value: []byte(`{"id":1}`),
 		Headers: []MessageHeader{{Key: "trace", Value: []byte("abc")}},
 		KeySize: 2, ValueSize: 8,
+	}, {
+		Topic: "orders", Partition: 1, Offset: 43, Timestamp: 1700000001000,
+		Key: []byte("k2"), Value: []byte("plain-value"),
+		KeySize: 2, ValueSize: 11,
 	}}
-	js, err := ExportMessages(recs, "json", DecodeJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		Count    int               `json:"count"`
-		Messages []ExportedMessage `json:"messages"`
-	}
-	if err := json.Unmarshal(js, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if decoded.Count != 1 || decoded.Messages[0].Offset != 42 || !strings.Contains(decoded.Messages[0].Value, "\n") {
-		t.Errorf("json export = %s", js)
-	}
-	if decoded.Messages[0].Headers[0].Key != "trace" {
-		t.Errorf("headers = %+v", decoded.Messages[0].Headers)
-	}
-	csvOut, err := ExportMessages(recs, "csv", DecodeText)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(csvOut), "orders,1,42,1700000000000") {
-		t.Errorf("csv export = %s", csvOut)
+	for _, format := range []string{"json", "csv", "txt"} {
+		out, err := ExportMessages(recs, format, DecodeText)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "{\"id\":1}\nplain-value\n"
+		if string(out) != want {
+			t.Errorf("%s export = %q, want %q", format, out, want)
+		}
+		if strings.Contains(string(out), "orders") || strings.Contains(string(out), "k1") ||
+			strings.Contains(string(out), "trace") || strings.Contains(string(out), `"offset"`) {
+			t.Errorf("%s export should contain values only: %s", format, out)
+		}
 	}
 	if _, err := ExportMessages(recs, "xml", DecodeText); err == nil {
 		t.Error("expected error for unknown format")

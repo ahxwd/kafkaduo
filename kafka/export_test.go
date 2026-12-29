@@ -8,7 +8,6 @@ package kafka
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -45,7 +44,7 @@ func exportSampleRecords(n int, valueBytes int) []MessageRecord {
 
 func TestExportMessagesToMatchesWrapper(t *testing.T) {
 	recs := exportSampleRecords(5, 32)
-	for _, format := range []string{"json", "csv"} {
+	for _, format := range []string{"json", "csv", "txt"} {
 		var streamed bytes.Buffer
 		if err := ExportMessagesTo(&streamed, recs, format, DecodeJSON); err != nil {
 			t.Fatalf("%s stream: %v", format, err)
@@ -57,38 +56,44 @@ func TestExportMessagesToMatchesWrapper(t *testing.T) {
 		if streamed.String() != string(wrapped) {
 			t.Errorf("%s streamed output differs from wrapper\nstreamed=%s\nwrapped=%s", format, streamed.String(), wrapped)
 		}
+		// Every export format is value-only: no topic/offset/key/header
+		// envelope and no app-constructed JSON report.
+		txt := streamed.String()
+		if strings.Contains(txt, `"messages"`) || strings.Contains(txt, `"topic"`) ||
+			strings.Contains(txt, "topic,partition,offset") || strings.Contains(txt, "Topic: ") {
+			t.Errorf("%s export should only contain values, got:\n%s", format, txt)
+		}
+		lines := strings.Split(strings.TrimSuffix(txt, "\n"), "\n")
+		if len(lines) != len(recs) {
+			t.Fatalf("%s export lines = %d, want %d", format, len(lines), len(recs))
+		}
+		for i, r := range recs {
+			if lines[i] != string(r.Value) {
+				t.Errorf("%s export line %d = %q, want raw value %q", format, i, lines[i], string(r.Value))
+			}
+		}
 	}
-	// Empty record sets still produce valid documents.
-	var js bytes.Buffer
-	if err := ExportMessagesTo(&js, nil, "json", DecodeText); err != nil {
-		t.Fatal(err)
+	// Empty record sets export nothing.
+	for _, format := range []string{"json", "csv", "txt"} {
+		var buf bytes.Buffer
+		if err := ExportMessagesTo(&buf, nil, format, DecodeText); err != nil {
+			t.Fatal(err)
+		}
+		if buf.Len() != 0 {
+			t.Errorf("empty %s export = %q, want empty", format, buf.String())
+		}
 	}
-	var decoded struct {
-		Count    int               `json:"count"`
-		Messages []ExportedMessage `json:"messages"`
-	}
-	if err := json.Unmarshal(js.Bytes(), &decoded); err != nil || decoded.Count != 0 || len(decoded.Messages) != 0 {
-		t.Errorf("empty json export = %s err=%v", js.String(), err)
-	}
-	var csvBuf bytes.Buffer
-	if err := ExportMessagesTo(&csvBuf, nil, "csv", DecodeText); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(csvBuf.String(), "topic,partition,offset") {
-		t.Errorf("empty csv export = %q", csvBuf.String())
-	}
+	// Values decode according to the selected mode, still one value per line.
 	var txtBuf bytes.Buffer
-	if err := ExportMessagesTo(&txtBuf, recs[:2], "txt", DecodeJSON); err != nil {
+	if err := ExportMessagesTo(&txtBuf, recs[:2], "txt", DecodeText); err != nil {
 		t.Fatal(err)
 	}
 	txt := txtBuf.String()
-	for _, want := range []string{"Topic: orders", "Partition: 0", "Offset: 0", "Key:", "Value:", "trace: t-1"} {
-		if !strings.Contains(txt, want) {
-			t.Errorf("text export missing %q: %s", want, txt)
-		}
+	if strings.Count(txt, "\n") != 2 {
+		t.Errorf("text export should have one line per selected record: %q", txt)
 	}
-	if strings.Count(txt, "Topic: orders") != 2 {
-		t.Errorf("text export should contain one block per selected record: %s", txt)
+	if strings.Contains(txt, "trace") || strings.Contains(txt, "k-0") {
+		t.Errorf("text export should not include key/header metadata: %q", txt)
 	}
 	if err := ExportMessagesTo(&bytes.Buffer{}, recs, "xml", DecodeText); err == nil {
 		t.Error("expected error for unknown format")

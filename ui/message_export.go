@@ -51,9 +51,9 @@ func selectedMessageRecords(visible []kafka.MessageRecord, selected *ui.Set[stri
 	return out
 }
 
-// saveSelectedMessages exports the selected records as TXT or JSON after the
-// user chooses a destination. A private copy keeps a running live-tail buffer
-// from mutating while the save dialog is open.
+// saveSelectedMessages exports the selected records' values (one per line, no
+// metadata envelope) after the user chooses a destination. A private copy
+// keeps a running live-tail buffer from mutating while the save dialog is open.
 func saveSelectedMessages(c *ui.Context, topic string, d *state.TopicData, msgs []kafka.MessageRecord, format string) {
 	if len(msgs) == 0 {
 		c.Toast(tr("请先选择要导出的消息"))

@@ -3,6 +3,20 @@
 English release notes come first, followed by the Chinese version. This file only contains the current release; older release notes live on previous GitHub Releases: https://github.com/ahxwd/kafkaduo/releases
 本文件仅保留本次发布的更新日志，英文在前、中文在后；历史版本说明请查看之前的 GitHub Releases：https://github.com/ahxwd/kafkaduo/releases
 
+## Unreleased
+
+### English
+
+#### Interaction fixes and message export
+- **Sidebar scrollbar dragging**: the transparent shortcut strip above the sidebar tree no longer intercepts left-button presses (and the tree's hit test now claims only its scrollbar track), so the wide sidebar scrollbar can be grabbed and dragged with the left mouse button while right-click still opens the sidebar shortcut menu.
+- **Value-only message exports**: all message exports in Topic message browsing (toolbar JSON / CSV buttons, filtered exports and right-click Save selected messages) now write only each record's raw Value, one value per line, matching command-line redirection output. The previous app-constructed JSON report with metadata and Base64 fields and the multi-column CSV layout are gone.
+
+### 中文
+
+#### 交互修复与消息导出
+- **侧边栏滚动条拖拽**：侧边栏连接树上方透明的快捷菜单条不再拦截左键按下（连接树仅在滚动条轨道区域接管指针），因此可以按住左键拖动加宽的侧边栏滚动条，同时右键仍可打开侧边栏快捷菜单。
+- **消息导出仅输出 Value**：Topics 浏览消息中的所有导出（工具栏 JSON / CSV 按钮、过滤态导出及右键「保存选中消息」）现在只按行输出每条消息的原始 Value，与命令行重定向结果一致；不再生成应用自行构造的元数据 / Base64 JSON 报文或多列 CSV。
+
 ## v0.2.0 (2026-12-29)
 
 ### English
