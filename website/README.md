@@ -18,7 +18,8 @@ website/
 │   ├── sitemap.xml          # 中英文页面及 hreflang 对照
 │   ├── site.webmanifest     # Web App Manifest（英文）
 │   └── assets/
-│       ├── css/style.css    # 设计令牌、浅色 / 深色主题与响应式样式
+│       ├── css/home.css     # 首页简洁视觉样式（白底细边框、浅 / 深主题）
+│       ├── css/style.css    # 文档页与 404 样式、设计令牌与响应式
 │       ├── js/theme.js      # 首屏前应用已保存的主题，避免闪烁
 │       ├── js/main.js       # 导航、主题切换、截图灯箱与中英文文案
 │       └── img/             # 图标、品牌标记与 screenshots/{en,zh-CN} 界面截图
@@ -36,7 +37,7 @@ python3 -m http.server 8788 --directory public
 # 打开 http://localhost:8788
 ```
 
-> `_headers`、`_redirects` 只在 Cloudflare Pages 上生效，本地预览时访问 `/download` 等短链会得到 404，属正常现象。
+> `_headers`、`_redirects` 只在 Cloudflare Pages 上生效，本地预览时访问 `/download` 等短链会得到 404，属正常现象。页面内资源与站内链接均使用相对路径，直接双击 `public/index.html`（中文为 `public/zh/index.html`）也可以离线打开浏览。
 
 ## 部署到 Cloudflare Pages
 
@@ -89,7 +90,7 @@ npx wrangler pages deploy public --project-name kafkaduo
 
 - **内容来源**：功能描述、版本号与更新日志整理自仓库的 `README.md`、`README.zh-CN.md`、`docs/guide.md`、`docs/guide.en.md` 与 `CHANGELOG.md`。
 - **双语**：英文为默认语言，右上角（移动端同样可见）提供「中文 / EN」切换；`/cn` 短链重定向到 `/zh/`。
-- **设计**：简洁的单栏与卡片布局，充足留白，克制的蓝 / 青色强调；浅色 / 深色双主题默认跟随系统，右上角可手动切换并记忆到 `localStorage`。
+- **设计**：首页采用简洁现代风格——纯白背景、细灰边框、克制蓝色强调、扁平卡片与清晰的信息层级；浅色 / 深色双主题默认跟随系统，右上角可手动切换并记忆到 `localStorage`。
 - **响应式**：桌面、平板与移动端布局；移动端提供折叠导航。
 - **可访问性**：语义化地标、跳转链接、键盘可操作的灯箱（`Esc` 关闭、`←/→` 切换、焦点循环）与 `prefers-reduced-motion` 支持。
 - **安全头**：`_headers` 内置 CSP（脚本仅允许同源与 JSON-LD 哈希）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 等；页面本身不发起任何第三方请求。

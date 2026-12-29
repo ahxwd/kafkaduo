@@ -463,6 +463,30 @@ def render_page(cfg, heading, hero, toc, body):
     page = PAGE
     for key, value in repl.items():
         page = page.replace(key, value)
+    page = relativize(page, cfg["lang"].startswith("zh"))
+    return page
+
+
+def relativize(page, zh):
+    """Rewrite root-relative links to relative paths so the static pages also
+    open correctly from file:// while keeping the same URLs when served."""
+    prefix = "../" if zh else ""
+    page = page.replace('href="/assets/', 'href="%sassets/' % prefix)
+    page = page.replace('src="/assets/', 'src="%sassets/' % prefix)
+    page = page.replace('data-shot="/assets/', 'data-shot="%sassets/' % prefix)
+    page = page.replace('href="/site.webmanifest"', 'href="%ssite.webmanifest"' % prefix)
+    if zh:
+        page = page.replace('href="/zh/#', 'href="../index.html#')
+        page = page.replace('href="/zh/docs"', 'href="docs.html"')
+        page = page.replace('href="/zh/"', 'href="../index.html"')
+        page = page.replace('href="/docs"', 'href="../docs.html"')
+        page = page.replace('href="/"', 'href="../index.html"')
+    else:
+        page = page.replace('href="/#', 'href="index.html#')
+        page = page.replace('href="/docs"', 'href="docs.html"')
+        page = page.replace('href="/zh/docs"', 'href="zh/docs.html"')
+        page = page.replace('href="/zh/"', 'href="zh/index.html"')
+        page = page.replace('href="/"', 'href="index.html"')
     return page
 
 

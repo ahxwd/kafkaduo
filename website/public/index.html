@@ -31,13 +31,13 @@
   <meta name="twitter:description" content="Native GPU rendering, zero WebView, low memory, pure Go without cgo. A complete cross-platform Kafka desktop tool for macOS, Windows and Linux.">
   <meta name="twitter:image" content="https://kafkaduo.pages.dev/assets/img/screenshots/en/01-overview.png">
 
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
-  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-  <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.2.1">
-  <script src="/assets/js/theme.js?v=0.2.1"></script>
-  <script src="/assets/js/main.js?v=0.2.1" defer></script>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/img/icon-64.png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="stylesheet" href="assets/css/home.css?v=0.2.1">
+  <script src="assets/js/theme.js?v=0.2.1"></script>
+  <script src="assets/js/main.js?v=0.2.1" defer></script>
 
   <script type="application/ld+json">
   {
@@ -106,8 +106,8 @@
   <!-- ============ Header ============ -->
   <header class="site-header" id="top">
     <div class="container header-inner">
-      <a class="brand" href="/" aria-label="KafkaDuo home">
-        <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
+      <a class="brand" href="index.html" aria-label="KafkaDuo home">
+        <img class="brand-mark" src="assets/img/mark-64.png" width="28" height="28" alt="">
         <span class="brand-name">Kafka<span>Duo</span></span>
       </a>
 
@@ -117,12 +117,12 @@
         <a href="#security">Security</a>
         <a href="#download">Download</a>
         <a href="#changelog">Changelog</a>
-        <a href="/docs">Docs</a>
+        <a href="docs.html">Docs</a>
         <a href="#faq">FAQ</a>
       </nav>
 
       <div class="header-actions">
-        <a class="lang-switch" href="/zh/" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <a class="lang-switch" href="zh/index.html" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
         <button class="icon-btn theme-toggle" id="theme-toggle" type="button" aria-label="Switch between light and dark theme" title="Switch between light and dark theme">
           <svg class="icon icon-sun" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sun"/></svg>
           <svg class="icon icon-moon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -177,7 +177,7 @@
         </div>
 
         <figure class="preview">
-          <img src="/assets/img/screenshots/en/01-overview.png" width="1440" height="900" alt="KafkaDuo cluster overview: sidebar connection tree, cluster health, disk capacity and broker details" fetchpriority="high" decoding="async">
+          <img src="assets/img/screenshots/en/01-overview.png" width="1440" height="900" alt="KafkaDuo cluster overview: sidebar connection tree, cluster health, disk capacity and broker details" fetchpriority="high" decoding="async">
         </figure>
 
         <ul class="stats" aria-label="Key facts">
@@ -294,9 +294,9 @@
         </div>
 
         <div class="gallery">
-          <button class="shot shot-wide" type="button" data-shot="/assets/img/screenshots/en/01-overview.png" data-title="Cluster overview and health monitoring" data-desc="Health score, disk and log directories, broker list and effective config in one view.">
+          <button class="shot shot-wide" type="button" data-shot="assets/img/screenshots/en/01-overview.png" data-title="Cluster overview and health monitoring" data-desc="Health score, disk and log directories, broker list and effective config in one view.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/01-overview.png" width="1440" height="900" loading="lazy" decoding="async" alt="Cluster overview and health monitoring in KafkaDuo">
+              <img src="assets/img/screenshots/en/01-overview.png" width="1440" height="900" loading="lazy" decoding="async" alt="Cluster overview and health monitoring in KafkaDuo">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -308,9 +308,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/02-topic.png" data-title="Topic partitions and distribution insights" data-desc="Partition watermarks, Broker × Partition distribution, skew diagnostics and per-partition message volume.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/02-topic.png" data-title="Topic partitions and distribution insights" data-desc="Partition watermarks, Broker × Partition distribution, skew diagnostics and per-partition message volume.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/02-topic.png" width="1440" height="900" loading="lazy" decoding="async" alt="Topic partition watermarks and distribution insights">
+              <img src="assets/img/screenshots/en/02-topic.png" width="1440" height="900" loading="lazy" decoding="async" alt="Topic partition watermarks and distribution insights">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -322,9 +322,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/03-messages.png" data-title="Message browser and smart decoding" data-desc="Read-only preview and live consumption, Auto decoding, in-detail search and clone-and-republish.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/03-messages.png" data-title="Message browser and smart decoding" data-desc="Read-only preview and live consumption, Auto decoding, in-detail search and clone-and-republish.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/03-messages.png" width="1440" height="900" loading="lazy" decoding="async" alt="Message browser with decoded JSON detail">
+              <img src="assets/img/screenshots/en/03-messages.png" width="1440" height="900" loading="lazy" decoding="async" alt="Message browser with decoded JSON detail">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -336,9 +336,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/04-group.png" data-title="Consumer group lag and trends" data-desc="Lag / TPS trends, per-partition backlog ranking, lag snapshots and offset adjustments.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/04-group.png" data-title="Consumer group lag and trends" data-desc="Lag / TPS trends, per-partition backlog ranking, lag snapshots and offset adjustments.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/04-group.png" width="1440" height="900" loading="lazy" decoding="async" alt="Consumer group lag, trends and partition table">
+              <img src="assets/img/screenshots/en/04-group.png" width="1440" height="900" loading="lazy" decoding="async" alt="Consumer group lag, trends and partition table">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -350,9 +350,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/05-settings.png" data-title="Settings center" data-desc="Themes grouped by System / Light / Dark, custom app icons, language and display options.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/05-settings.png" data-title="Settings center" data-desc="Themes grouped by System / Light / Dark, custom app icons, language and display options.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/05-settings.png" width="1440" height="900" loading="lazy" decoding="async" alt="Settings center: themes, app icon, language and display options">
+              <img src="assets/img/screenshots/en/05-settings.png" width="1440" height="900" loading="lazy" decoding="async" alt="Settings center: themes, app icon, language and display options">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -364,9 +364,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/06-governance.png" data-title="Batch connection governance" data-desc="Bulk attribute edits, renaming, connectivity checks, Topic comparison, invalid cleanup and credential-free templates.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/06-governance.png" data-title="Batch connection governance" data-desc="Bulk attribute edits, renaming, connectivity checks, Topic comparison, invalid cleanup and credential-free templates.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/06-governance.png" width="1440" height="900" loading="lazy" decoding="async" alt="Batch connection governance page in KafkaDuo">
+              <img src="assets/img/screenshots/en/06-governance.png" width="1440" height="900" loading="lazy" decoding="async" alt="Batch connection governance page in KafkaDuo">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -378,9 +378,9 @@
             </span>
           </button>
 
-          <button class="shot" type="button" data-shot="/assets/img/screenshots/en/07-connection.png" data-title="New connection dialog" data-desc="Broker or ZooKeeper discovery, SASL / TLS authentication, ksqlDB and extra properties with live effective preview.">
+          <button class="shot" type="button" data-shot="assets/img/screenshots/en/07-connection.png" data-title="New connection dialog" data-desc="Broker or ZooKeeper discovery, SASL / TLS authentication, ksqlDB and extra properties with live effective preview.">
             <span class="shot-img">
-              <img src="/assets/img/screenshots/en/07-connection.png" width="1440" height="900" loading="lazy" decoding="async" alt="New connection dialog with discovery, security and extra properties">
+              <img src="assets/img/screenshots/en/07-connection.png" width="1440" height="900" loading="lazy" decoding="async" alt="New connection dialog with discovery, security and extra properties">
               <span class="shot-zoom" aria-hidden="true">
                 <svg class="icon" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg>
                 Click to enlarge
@@ -555,9 +555,9 @@
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">All releases &amp; assets</a>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="/docs">User guide</a>
+            <a href="docs.html">User guide</a>
             <span class="sep" aria-hidden="true">·</span>
-            <a href="/zh/docs" hreflang="zh-CN" lang="zh-CN">中文文档</a>
+            <a href="zh/docs.html" hreflang="zh-CN" lang="zh-CN">中文文档</a>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Current release notes</a>
           </div>
@@ -666,7 +666,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="brand" href="#top" aria-label="KafkaDuo home">
-            <img class="brand-mark" src="/assets/img/mark-64.png" width="28" height="28" alt="">
+            <img class="brand-mark" src="assets/img/mark-64.png" width="28" height="28" alt="">
             <span class="brand-name">Kafka<span>Duo</span></span>
           </a>
           <p>A GPU-native Apache Kafka desktop client built with Go and MyGo Native UI. No Electron, no WebView, low memory — a complete Kafka toolkit in one fast executable.</p>
@@ -699,7 +699,7 @@
           <a href="https://github.com/ahxwd/kafkaduo" target="_blank" rel="noopener noreferrer">Source repository</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
           <a href="https://github.com/ahxwd/kafkaduo/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 license</a>
-          <a href="/zh/" hreflang="zh-CN" lang="zh-CN">中文官网</a>
+          <a href="zh/index.html" hreflang="zh-CN" lang="zh-CN">中文官网</a>
         </div>
       </div>
 
