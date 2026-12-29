@@ -56,6 +56,7 @@
 - 文件夹右上角计数在 UI 侧响应式读取 `Profiles`，统计文件夹及所有嵌套子文件夹连接。
 - 点击侧栏 Topics / 消费组标题打开按连接单例的 `TabTopicsList` / `TabGroupsList` 标签；视图只读对应 `ProfileRuntime`，列表行通过 `OpenTopicTabFor` / `OpenGroupsTabFor` 显式绑定来源 ProfileID。
 - 顶部标签 Tooltip 由 `workspaceTabTooltip` 根据标签 `ProfileID` 解析连接/环境/地址/状态/连接 ID。
+- 顶部标签栏按 `ProfileID` 将同一集群的标签聚合为一个组（组头显示集群名称与环境色）；点击任意标签或组头会调用 `SelectTab` 切换活动标签并激活对应集群。
 - 展开分组子项在 `sectionBody` 中额外左缩进并叠加文件夹深度缩进。
 
 ## 3. 内存与性能

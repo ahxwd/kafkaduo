@@ -347,7 +347,7 @@ var Catalog = map[string]string{
 	"已复制当前内容":                            "Copied current content",
 	"已复制生效配置 JSON":                       "Copied effective config JSON",
 	"已复制生效配置 JSON（密码已脱敏）":                "Copied effective config JSON (passwords masked)",
-	"已复制到剪贴板，可在下方粘贴（%s）":             "Copied to clipboard — paste it below (%s)",
+	"已复制到剪贴板，可在下方粘贴（%s）":                 "Copied to clipboard — paste it below (%s)",
 	"复制资源名":                              "Copy resource name",
 	"已导出 %d 条分区积压到 %s":                   "Exported %d lag rows to %s",
 	"已导出 %d 条消息到 %s":                     "Exported %d messages to %s",
@@ -2101,6 +2101,7 @@ var Catalog = map[string]string{
 	"暂无通知":                 "No notifications",
 	"最近 %d 分钟 · 样本 %d 个":   "Last %d min · %d samples",
 	"未命名连接":                "Unnamed connection",
+	"未知连接":                 "Unknown connection",
 	"未映射：":                 "Unmapped: ",
 	"未连接 · 双击连接行":          "Disconnected · double-click to connect",
 	"未选择模板文件":              "No template file selected",
@@ -2108,6 +2109,9 @@ var Catalog = map[string]string{
 	"本地内存缓存，无需 Prometheus": "In-memory cache, no Prometheus needed",
 	"查询记录":                 "Query history",
 	"标签 ":                  "Tab ",
+	"标签组 ":                 "Tab group ",
+	"标签组：":                 "Tab group: ",
+	"切换到集群 ":               "Switch to cluster ",
 	"检测中…":                 "Checking…",
 	"模板不含密码 / Token / 认证头": "No passwords / tokens / auth headers",
 	"正在释放内存…":              "Releasing memory…",
@@ -2116,7 +2120,8 @@ var Catalog = map[string]string{
 	"没有匹配的标签":                                "No matching tabs",
 	"清理会同步移除标签页、快照与隔离凭据":                     "Cleanup also removes tabs, snapshots and isolated credentials",
 	"清理非活跃连接缓存并调用 debug.FreeOSMemory 归还空闲内存": "Clear inactive connection caches and call debug.FreeOSMemory",
-	"清空通知": "Clear notifications",
+	"清空通知":            "Clear notifications",
+	"点击切换到该集群":        "Click to switch to this cluster",
 	"点击色块或条形查看分区消息":   "Click a block or bar to view partition messages",
 	"点击行可打开 Topic 详情": "Click a row to open topic details",
 	"父文件夹不存在":         "Parent folder does not exist",
@@ -2196,7 +2201,7 @@ var Catalog = map[string]string{
 	"仅显示前 %d 个目录，共 %d 个 · 点击“查看全部目录”下钻":  "Showing first %d of %d directories · click “View all directories” to drill down",
 	"健康筛选":           "Health filter",
 	"全部 Broker":      "All brokers",
-	"共 1 个异常 Topic": "1 anomalous topic",
+	"共 1 个异常 Topic":  "1 anomalous topic",
 	"共 %d 个异常 Topic": "%d anomalous topics",
 	"写入 Broker · 将立即提交副本重分配":     "Writes to broker · submits replica reassignment immediately",
 	"分区 %d · Broker %d":          "Partition %d · Broker %d",
@@ -2469,7 +2474,6 @@ func init() {
 
 	Catalog["1 个目录"] = "1 dir"
 	Catalog["%d 个目录"] = "%d dirs"
-
 
 	Catalog["80–140，默认 100"] = "80–140, default 100"
 	Catalog["70–160，默认 100"] = "70–160, default 100"

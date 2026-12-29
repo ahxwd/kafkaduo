@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-kafkatool/kafka"
 	"mygo-kafkatool/state"
 )
 
@@ -114,6 +115,96 @@ func TestChromeTabStripShrinksWithoutScroll(t *testing.T) {
 	if r.W <= shrunk[len(shrunk)-1].W+0.5 {
 		t.Errorf("remaining tabs should grow after closing one: before=%.1f after=%.1f", shrunk[len(shrunk)-1].W, r.W)
 	}
+	checkClean(t, tt)
+}
+
+// TestTabStripGroupsByClusterAndSwitchesCluster verifies the top tab strip
+// places every open tab of one cluster in a single visual group, keeps groups
+// in first-open order, and switches the active cluster when any tab of another
+// group (or the group header) is clicked.
+func TestTabStripGroupsByClusterAndSwitchesCluster(t *testing.T) {
+	a := sampleProfile()
+	a.ID = "cluster-a"
+	a.Name = "Alpha 集群"
+	a.Env = kafka.EnvProd
+	b := sampleProfile()
+	b.ID = "cluster-b"
+	b.Name = "Beta 集群"
+	b.Env = kafka.EnvStaging
+	st := newTestState(t, a, b)
+	st.ConnStates.Set(map[string]state.ConnState{
+		a.ID: {Status: state.StatusConnected, Message: "已连接"},
+		b.ID: {Status: state.StatusConnected, Message: "已连接"},
+	})
+	st.ActiveProfileID.Set(a.ID)
+
+	tabA1 := state.WorkspaceTab{ID: "topic:" + a.ID + ":a1", Kind: state.TabTopic, Title: "A1", Topic: "a1", ProfileID: a.ID}
+	tabB1 := state.WorkspaceTab{ID: "topic:" + b.ID + ":b1", Kind: state.TabTopic, Title: "B1", Topic: "b1", ProfileID: b.ID}
+	tabA2 := state.WorkspaceTab{ID: "topic:" + a.ID + ":a2", Kind: state.TabTopic, Title: "A2", Topic: "a2", ProfileID: a.ID}
+	tabB2 := state.WorkspaceTab{ID: "topic:" + b.ID + ":b2", Kind: state.TabTopic, Title: "B2", Topic: "b2", ProfileID: b.ID}
+	st.Tabs.Set([]state.WorkspaceTab{tabA1, tabB1, tabA2, tabB2})
+	st.ActiveTabID.Set(tabA1.ID)
+
+	tt := ui.NewTester(func() { Root(st) }, 1280, 760)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	groupA, ok := tt.Find("标签组 " + a.Name)
+	if !ok {
+		t.Fatalf("cluster A group missing; texts=%q", tt.Texts())
+	}
+	groupB, ok := tt.Find("标签组 " + b.Name)
+	if !ok {
+		t.Fatalf("cluster B group missing; texts=%q", tt.Texts())
+	}
+	if groupA.X+groupA.W > groupB.X+0.5 {
+		t.Errorf("groups out of first-open order: A=%+v B=%+v", groupA, groupB)
+	}
+
+	inside := func(tabLabel string, group ui.Rect) {
+		t.Helper()
+		r, ok := tt.Find(tabLabel)
+		if !ok {
+			t.Fatalf("%s missing; texts=%q", tabLabel, tt.Texts())
+		}
+		if r.X < group.X-0.5 || r.X+r.W > group.X+group.W+0.5 {
+			t.Errorf("%s outside its group: tab=%+v group=%+v", tabLabel, r, group)
+		}
+	}
+	inside("标签 A1", groupA)
+	inside("标签 A2", groupA)
+	inside("标签 B1", groupB)
+	inside("标签 B2", groupB)
+	rA1, _ := tt.Find("标签 A1")
+	rA2, _ := tt.Find("标签 A2")
+	rB1, _ := tt.Find("标签 B1")
+	if rA1.X >= rA2.X || rA2.X >= rB1.X {
+		t.Errorf("tabs of one cluster are not kept together: A1=%+v A2=%+v B1=%+v", rA1, rA2, rB1)
+	}
+
+	// Clicking a tab of another cluster switches both the active tab and the
+	// active cluster.
+	if err := tt.Click("标签 B2"); err != nil {
+		t.Fatalf("click B2 tab: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "switch to cluster B via tab", func() bool {
+		return st.ActiveProfileID.Peek() == b.ID && st.ActiveTabID.Peek() == tabB2.ID
+	})
+	if err := tt.Click("标签 A2"); err != nil {
+		t.Fatalf("click A2 tab: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "switch back to cluster A via tab", func() bool {
+		return st.ActiveProfileID.Peek() == a.ID && st.ActiveTabID.Peek() == tabA2.ID
+	})
+
+	// Clicking the group header focuses the newest tab of that cluster and
+	// activates its cluster as well.
+	if err := tt.Click("切换到集群 " + b.Name); err != nil {
+		t.Fatalf("click B group header: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "switch to cluster B via group header", func() bool {
+		return st.ActiveProfileID.Peek() == b.ID && st.ActiveTabID.Peek() == tabB2.ID
+	})
 	checkClean(t, tt)
 }
 

@@ -236,43 +236,137 @@ func selectWorkspaceTab(st *state.AppState, sidebarCollapsed *ui.Signal[bool], t
 	locateSidebarForTab(st, tab)
 }
 
+// tabGroup is one cluster group in the top tab strip. All tabs with the same
+// ProfileID belong to the same group; groups keep the order in which their
+// first tab was opened.
+type tabGroup struct {
+	ProfileID string
+}
+
+func groupWorkspaceTabs(tabs []state.WorkspaceTab) []tabGroup {
+	seen := make(map[string]bool)
+	groups := make([]tabGroup, 0)
+	for _, t := range tabs {
+		if seen[t.ProfileID] {
+			continue
+		}
+		seen[t.ProfileID] = true
+		groups = append(groups, tabGroup{ProfileID: t.ProfileID})
+	}
+	return groups
+}
+
+// workspaceTabGroupTitle resolves the visible cluster name of a tab group.
+func workspaceTabGroupTitle(st *state.AppState, profileID string) string {
+	if p, ok := st.Profile(profileID); ok {
+		return profileTopTitle(st, p)
+	}
+	return tr("未知连接")
+}
+
+// selectWorkspaceTabGroup switches to a cluster group by focusing its newest
+// tab, which also activates the group's cluster.
+func selectWorkspaceTabGroup(st *state.AppState, sidebarCollapsed *ui.Signal[bool], profileID string) {
+	target := ""
+	for _, t := range st.Tabs.Peek() {
+		if t.ProfileID == profileID {
+			target = t.ID
+		}
+	}
+	if target == "" {
+		return
+	}
+	if st.ActiveProfileID.Peek() == profileID && st.ActiveTabID.Peek() == target {
+		return
+	}
+	selectWorkspaceTab(st, sidebarCollapsed, target)
+}
+
 // chromeTabStrip renders the open workspace tabs inside the merged top row.
+// Tabs are grouped by their cluster (ProfileID) so every open tab of one
+// cluster sits in one bordered group; clicking any tab activates its cluster.
 // The strip fills the available width with no horizontal scrollbar: tabs cap
 // at 220 DIP, shrink down to a readable minimum when more tabs are opened, and
 // are closed explicitly by the user to make room.
 func chromeTabStrip(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
+	groups := ui.NewMemoFunc(func() []tabGroup {
+		return groupWorkspaceTabs(st.Tabs.Get())
+	}, nil)
 	ui.Row().Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
 		s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0),
 		s.Padding(0, space1, 0, space1), s.Overflow(s.Clip),
 	).Children(func() {
-		ui.For(st.Tabs, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
-			tab := t
-			ui.Row().Style(
-				tabChip,
-				s.MaxWidth(220), s.MinWidth(56), s.NoShrink(false), s.Shrink(1),
-				s.When(func() bool { return st.ActiveTabID.Get() == tab.ID }, tabChipActive),
-			).Label(tr("标签 ") + tab.Title).Tooltip(func() string {
-				return workspaceTabTooltip(st, tab)
-			}).ContextMenu(func(m *ui.Menu) {
-				tabs := st.Tabs.Peek()
-				idx := -1
-				for i, it := range tabs {
-					if it.ID == tab.ID {
-						idx = i
-						break
-					}
+		ui.For(groups, func(g tabGroup) string { return "tabgroup:" + g.ProfileID }, func(g tabGroup) {
+			profileID := g.ProfileID
+			title := workspaceTabGroupTitle(st, profileID)
+			groupTooltip := func() string {
+				lines := []string{tr("标签组：") + workspaceTabGroupTitle(st, profileID)}
+				if p, ok := st.Profile(profileID); ok {
+					lines = append(lines, profileTooltipText(p))
 				}
-				m.Item(tr("关闭当前")).OnClick(func() { st.CloseTab(tab.ID) })
-				m.Item(tr("关闭左侧全部")).Disabled(idx <= 0).OnClick(func() { st.CloseTabsToLeft(tab.ID) })
-				m.Item(tr("关闭右侧全部")).Disabled(idx < 0 || idx >= len(tabs)-1).OnClick(func() { st.CloseTabsToRight(tab.ID) })
-			}).OnClick(func() { selectWorkspaceTab(st, sidebarCollapsed, tab.ID) }).Children(func() {
-				ui.Text(tab.Title).Style(s.FontSize(fs(fontBody)), s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.MaxWidth(180))
-				ui.Button("×").Label(tr("关闭 ")+tab.Title).Tooltip(tr("关闭标签")).Style(
-					s.Padding(0, space1), s.FontSize(fs(fontBody)), s.MinWidth(0), s.Radius(radiusSm),
-					s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
-					s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
-				).OnClick(func() { st.CloseTab(tab.ID) })
+				lines = append(lines, tr("点击切换到该集群"))
+				return strings.Join(lines, "\n")
+			}
+			dotStyle := s.Of(
+				s.Width(6), s.Height(6), s.NoShrink(true), s.Radius(3),
+				s.Background(s.Palette.BorderStrong),
+			)
+			if p, ok := st.Profile(profileID); ok {
+				if hex := p.EffectiveEnvColorHex(); hex != "" {
+					dotStyle = s.Of(dotStyle, s.Background(s.Hex(hex)))
+				}
+			}
+			ui.Row().Style(
+				tabGroupBox,
+				s.When(func() bool { return st.ActiveProfileID.Get() == profileID }, tabGroupBoxActive),
+			).Label(tr("标签组 ") + title).Tooltip(groupTooltip).Children(func() {
+				ui.Row().Style(tabGroupHeaderBtn).Label(tr("切换到集群 ") + title).Tooltip(groupTooltip).
+					OnClick(func() { selectWorkspaceTabGroup(st, sidebarCollapsed, profileID) }).Children(func() {
+					ui.Box().Style(dotStyle)
+					ui.Text(title).Style(
+						s.FontSize(fs(fontCaption)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted),
+						s.SingleLine(true), s.MaxWidth(96),
+					)
+				})
+				ui.For(func() []state.WorkspaceTab {
+					tabs := st.Tabs.Get()
+					out := make([]state.WorkspaceTab, 0, len(tabs))
+					for _, t := range tabs {
+						if t.ProfileID == profileID {
+							out = append(out, t)
+						}
+					}
+					return out
+				}, func(t state.WorkspaceTab) string { return t.ID }, func(t state.WorkspaceTab) {
+					tab := t
+					ui.Row().Style(
+						tabChip,
+						s.MaxWidth(220), s.MinWidth(56), s.NoShrink(false), s.Shrink(1),
+						s.When(func() bool { return st.ActiveTabID.Get() == tab.ID }, tabChipActive),
+					).Label(tr("标签 ") + tab.Title).Tooltip(func() string {
+						return workspaceTabTooltip(st, tab)
+					}).ContextMenu(func(m *ui.Menu) {
+						tabs := st.Tabs.Peek()
+						idx := -1
+						for i, it := range tabs {
+							if it.ID == tab.ID {
+								idx = i
+								break
+							}
+						}
+						m.Item(tr("关闭当前")).OnClick(func() { st.CloseTab(tab.ID) })
+						m.Item(tr("关闭左侧全部")).Disabled(idx <= 0).OnClick(func() { st.CloseTabsToLeft(tab.ID) })
+						m.Item(tr("关闭右侧全部")).Disabled(idx < 0 || idx >= len(tabs)-1).OnClick(func() { st.CloseTabsToRight(tab.ID) })
+					}).OnClick(func() { selectWorkspaceTab(st, sidebarCollapsed, tab.ID) }).Children(func() {
+						ui.Text(tab.Title).Style(s.FontSize(fs(fontBody)), s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.MaxWidth(180))
+						ui.Button("×").Label(tr("关闭 ")+tab.Title).Tooltip(tr("关闭标签")).Style(
+							s.Padding(0, space1), s.FontSize(fs(fontBody)), s.MinWidth(0), s.Radius(radiusSm),
+							s.Background(s.Transparent), s.BorderWidth(0), s.TextColor(s.Palette.TextMuted),
+							s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)),
+						).OnClick(func() { st.CloseTab(tab.ID) })
+					})
+				})
 			})
 		})
 		// Remaining blank segment of the tab strip: stays a window drag region.

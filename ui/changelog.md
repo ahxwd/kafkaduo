@@ -7,11 +7,17 @@ English release notes come first, followed by the Chinese version. This file onl
 
 ### English
 
+#### Cluster tab groups
+- **Top tab groups by cluster**: the top tab strip places every open tab of one cluster into one bordered group identified by its cluster name and environment color, keeping first-open group order. Clicking any tab or the group header switches both the active tab and the active cluster to that group's cluster.
+
 #### Interaction fixes and message export
 - **Sidebar scrollbar dragging**: the transparent shortcut strip above the sidebar tree no longer intercepts left-button presses (and the tree's hit test now claims only its scrollbar track), so the wide sidebar scrollbar can be grabbed and dragged with the left mouse button while right-click still opens the sidebar shortcut menu.
 - **Value-only message exports**: all message exports in Topic message browsing (toolbar JSON / CSV buttons, filtered exports and right-click Save selected messages) now write only each record's raw Value, one value per line, matching command-line redirection output. The previous app-constructed JSON report with metadata and Base64 fields and the multi-column CSV layout are gone.
 
 ### 中文
+
+#### 集群标签组
+- **顶部标签按集群分组**：顶部标签栏将同一集群的所有已打开标签放入同一个带边框的标签组，组头显示集群名称与环境色，按首次打开顺序排列；点击任意标签或组头都会同时切换活动标签并激活对应集群。
 
 #### 交互修复与消息导出
 - **侧边栏滚动条拖拽**：侧边栏连接树上方透明的快捷菜单条不再拦截左键按下（连接树仅在滚动条轨道区域接管指针），因此可以按住左键拖动加宽的侧边栏滚动条，同时右键仍可打开侧边栏快捷菜单。

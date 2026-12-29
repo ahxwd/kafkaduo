@@ -109,6 +109,9 @@ var (
 	monoStyle          s.Attr
 	tabChip            s.Attr
 	tabChipActive      s.Attr
+	tabGroupBox        s.Attr
+	tabGroupBoxActive  s.Attr
+	tabGroupHeaderBtn  s.Attr
 	statusAnchorBtn    s.Attr
 )
 
@@ -363,6 +366,22 @@ func rebuildStyles() {
 		s.Background(s.Palette.Accent.Alpha(0.16)),
 		s.BorderColor(s.Palette.Accent),
 		s.TextColor(s.Palette.Accent),
+	)
+	tabGroupBox = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(space0, space1), s.Height(32), s.MinHeight(32), s.MinWidth(0),
+		s.Radius(radiusMd), s.Background(s.Palette.SurfaceHover.Alpha(0.45)),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65)),
+		s.Shrink(1),
+	)
+	tabGroupBoxActive = s.Of(
+		s.BorderColor(s.Palette.Accent.Alpha(0.75)),
+	)
+	tabGroupHeaderBtn = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
+		s.Padding(0, space1), s.Height(s.Fill), s.MinWidth(0), s.Shrink(1),
+		s.Radius(radiusSm), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(s.Palette.Accent.Alpha(0.10))),
 	)
 }
 
