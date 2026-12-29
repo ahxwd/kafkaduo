@@ -882,6 +882,41 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 		}
 		return out
 	}, nil)
+	statusText := ui.NewMemoFunc(func() string {
+		if e := filterErr.Get(); e != "" {
+			return e
+		}
+		if !d.Fetched.Get() {
+			return tr("尚未拉取。Latest 显示最新 N 条消息。")
+		}
+		total := len(d.Messages.Get())
+		shown := len(filteredMessages.Get())
+		filtered := strings.TrimSpace(d.MessageFilter.Get()) != ""
+		if d.TailRunning.Get() {
+			received := d.TailReceived.Get()
+			if filtered {
+				return fmt.Sprintf(tr("实时消费中，匹配 %d / %d 条 · 已接收 %d 条（不提交 Offset）"), shown, total, received)
+			}
+			return fmt.Sprintf(tr("实时消费中，已接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
+		}
+		if filtered {
+			return fmt.Sprintf(tr("匹配 %d / %d 条（导出仅包含匹配结果，不提交 Offset）"), shown, total)
+		}
+		if received := d.TailReceived.Get(); received > 0 {
+			return fmt.Sprintf(tr("实时消费已停止，共接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
+		}
+		if total == 0 {
+			return tr("没有可显示的消息：该范围可能已到最新位点，或分区为空。")
+		}
+		return fmt.Sprintf(tr("已拉取 %d 条消息（只读预览，不提交 Offset）"), total)
+	}, nil)
+	progressText := ui.NewMemoFunc(func() string {
+		pr := d.ScanProgress.Get()
+		if pr.Scanned == 0 && !pr.Done && pr.ElapsedMs >= 3000 {
+			return fmt.Sprintf(tr("仍在等待 Broker 响应…（已等待 %d 秒）"), pr.ElapsedMs/1000)
+		}
+		return fmt.Sprintf(tr("扫描中：已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条 · 读取 %s"), pr.Scanned, pr.Matched, pr.Kept, formatBytes(pr.ScannedBytes))
+	}, nil)
 
 	// ---- Toolbar: fetch controls and filter/export actions, two aligned groups ----
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, space4, space2, space4)).Children(func() {
@@ -906,19 +941,6 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
-				ui.Show(d.ScanRunning, func() {
-					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
-						ui.Spinner().Style(s.Width(14), s.Height(14))
-						ui.Text(func() string {
-							pr := d.ScanProgress.Get()
-							if pr.Scanned == 0 && !pr.Done && pr.ElapsedMs >= 3000 {
-								return fmt.Sprintf(tr("仍在等待 Broker 响应…（已等待 %d 秒）"), pr.ElapsedMs/1000)
-							}
-							return fmt.Sprintf(tr("扫描中：已扫描 %d 条 · 匹配 %d 条 · 保留 %d 条 · 读取 %s"), pr.Scanned, pr.Matched, pr.Kept, formatBytes(pr.ScannedBytes))
-						}).Style(hintStyle)
-						ui.Button(tr("停止扫描")).Style(dangerBtn).OnClick(func() { st.StopScan(tab.ID) })
-					})
-				})
 				// Live tail follows new records from the current end offset.
 				ui.Show(func() bool { return !d.TailRunning.Get() }, func() {
 					ui.Button(tr("实时消费")).Style(secondaryBtn).Disabled(d.Loading).Tooltip(tr("从当前位点开始持续消费新消息，仅保留最近“条数”条，不提交 Offset")).OnClick(func() {
@@ -935,6 +957,23 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 			})
 			errorBanner(func() string { return d.Err.Get() })
 			errorBanner(func() string { return d.TailErr.Get() })
+			// Dedicated single-line status strip: the fetch/match count and the
+			// scan progress share one fixed-height row with an ellipsis and a
+			// tooltip, so live progress updates never wrap, stack over the
+			// controls below, or shift the toolbar while a fetch runs.
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.MinHeight(30), s.Width(s.Fill)).Children(func() {
+				ui.Box().Style(s.Width(14), s.Height(14), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Show(d.ScanRunning, func() {
+						ui.Spinner().Style(s.Width(14), s.Height(14))
+					})
+				})
+				ui.Show(d.ScanRunning, func() {
+					ui.Text(progressText).Style(hintStyle, s.Grow(1), s.SingleLine(true)).Tooltip(progressText)
+					ui.Button(tr("停止扫描")).Style(dangerBtn).OnClick(func() { st.StopScan(tab.ID) })
+				}, func() {
+					ui.Text(statusText).Style(hintStyle, s.Grow(1), s.SingleLine(true)).Tooltip(statusText)
+				})
+			})
 			ui.Text(tr("提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。")).Style(hintStyle)
 			ui.Show(func() bool { return d.ScanSummary.Get() != nil }, func() {
 				ui.Dynamic(func() {
@@ -961,7 +1000,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				})
 			})
 			hDivider()
-			// Group 2: filter, match count and export / detail actions.
+			// Group 2: filter controls and export / detail actions. The status
+			// line above carries the match count separately so long counts can
+			// never wrap into or overlap these controls.
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1), s.Wrap(true), s.MinHeight(30)).Children(func() {
 				ui.Text(tr("过滤与导出")).Style(toolbarGroupLabel)
 				vDivider()
@@ -1001,56 +1042,31 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 							})
 						}
 					})
-				ui.Text(func() string {
-					if e := filterErr.Get(); e != "" {
-						return e
-					}
-					if !d.Fetched.Get() {
-						return tr("尚未拉取。Latest 显示最新 N 条消息。")
-					}
-					total := len(d.Messages.Get())
-					shown := len(filteredMessages.Get())
-					filtered := strings.TrimSpace(d.MessageFilter.Get()) != ""
-					if d.TailRunning.Get() {
-						received := d.TailReceived.Get()
-						if filtered {
-							return fmt.Sprintf(tr("实时消费中，匹配 %d / %d 条 · 已接收 %d 条（不提交 Offset）"), shown, total, received)
+				ui.Spacer()
+				ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.NoShrink(true)).Children(func() {
+					ui.Button(func() string {
+						if d.DetailVisible.Get() {
+							return tr("隐藏详情")
 						}
-						return fmt.Sprintf(tr("实时消费中，已接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
-					}
-					if filtered {
-						return fmt.Sprintf(tr("匹配 %d / %d 条（导出仅包含匹配结果，不提交 Offset）"), shown, total)
-					}
-					if received := d.TailReceived.Get(); received > 0 {
-						return fmt.Sprintf(tr("实时消费已停止，共接收 %d 条 · 保留最近 %d 条（不提交 Offset）"), received, total)
-					}
-					if total == 0 {
-						return tr("没有可显示的消息：该范围可能已到最新位点，或分区为空。")
-					}
-					return fmt.Sprintf(tr("已拉取 %d 条消息（只读预览，不提交 Offset）"), total)
-				}).Style(hintStyle, s.Grow(1), s.MinWidth(100))
-				ui.Button(func() string {
-					if d.DetailVisible.Get() {
-						return tr("隐藏详情")
-					}
-					return tr("显示详情")
-				}).Style(ghostBtn).OnClick(func() { d.DetailVisible.Set(!d.DetailVisible.Peek()) })
-				ui.Button(func() string {
-					if strings.TrimSpace(d.MessageFilter.Get()) != "" {
-						return tr("导出过滤 JSON")
-					}
-					return tr("导出 JSON")
-				}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
-					Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
-					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "json") })
-				ui.Button(func() string {
-					if strings.TrimSpace(d.MessageFilter.Get()) != "" {
-						return tr("导出过滤 CSV")
-					}
-					return tr("导出 CSV")
-				}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
-					Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
-					OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "csv") })
+						return tr("显示详情")
+					}).Style(ghostBtn).OnClick(func() { d.DetailVisible.Set(!d.DetailVisible.Peek()) })
+					ui.Button(func() string {
+						if strings.TrimSpace(d.MessageFilter.Get()) != "" {
+							return tr("导出过滤 JSON")
+						}
+						return tr("导出 JSON")
+					}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
+						Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+						OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "json") })
+					ui.Button(func() string {
+						if strings.TrimSpace(d.MessageFilter.Get()) != "" {
+							return tr("导出过滤 CSV")
+						}
+						return tr("导出 CSV")
+					}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
+						Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+						OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "csv") })
+				})
 			})
 		})
 	})

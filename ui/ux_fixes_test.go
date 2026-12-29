@@ -539,3 +539,79 @@ func TestConnectivitySummaryTextFormats(t *testing.T) {
 	// Keep fmt linked for diagnostic messages in this file.
 	_ = fmt.Sprintf
 }
+
+// TestMessageStatusStripSingleLineAndStableDuringScan guards the browse
+// toolbar status line: the fetched/matched count never wraps or stacks into
+// the filter controls below, and live scan progress keeps a single-line
+// fixed-height strip so repeated progress updates do not reflow or shift the
+// toolbar, stop button or message table.
+func TestMessageStatusStripSingleLineAndStableDuringScan(t *testing.T) {
+	st, tab, d := uxMessagesState(t)
+	tt := ui.NewTester(func() { TopicView(st, tab) }, 760, 800)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	statusName := "已拉取 2 条消息（只读预览，不提交 Offset）"
+	statusRect, ok := tt.Find(statusName)
+	if !ok {
+		t.Fatalf("status strip missing; texts=%q", tt.Texts())
+	}
+	if statusRect.H > 22 {
+		t.Errorf("status strip wrapped/stacked: bounds=%+v", statusRect)
+	}
+	tableBefore, ok := tt.Find("消息列表")
+	if !ok {
+		t.Fatalf("message table missing; texts=%q", tt.Texts())
+	}
+	filterRowY := statusRect.Y
+	if b, ok := tt.Find("过滤与导出"); !ok || b.Y <= filterRowY {
+		t.Errorf("filter toolbar should sit below the status strip: status=%+v filter=%+v", statusRect, b)
+	}
+	if geomRectsOverlap(statusRect, tableBefore) {
+		t.Errorf("status strip overlaps message table: status=%+v table=%+v", statusRect, tableBefore)
+	}
+
+	// Scanning swaps the status text for live progress in the same fixed
+	// strip: the table and filter toolbar must not move, and progress digits
+	// changing width must not move the stop button.
+	d.ScanRunning.Set(true)
+	d.Loading.Set(true)
+	d.ScanProgress.Set(kafka.ScanProgress{Scanned: 10, Matched: 5, Kept: 5, ScannedBytes: 1024, ElapsedMs: 100})
+	tt.Frame()
+	tableScan, ok := tt.Find("消息列表")
+	if !ok {
+		t.Fatalf("message table missing while scanning; texts=%q", tt.Texts())
+	}
+	if tableScan.Y != tableBefore.Y {
+		t.Errorf("table shifted while scanning: before=%+v scan=%+v", tableBefore, tableScan)
+	}
+	progressName := "扫描中：已扫描 10 条 · 匹配 5 条 · 保留 5 条 · 读取 1.0 KiB"
+	progressRect, ok := tt.Find(progressName)
+	if !ok {
+		t.Fatalf("scan progress text missing; texts=%q", tt.Texts())
+	}
+	if progressRect.H > 22 {
+		t.Errorf("scan progress wrapped/stacked: bounds=%+v", progressRect)
+	}
+	stopBefore, ok := tt.Find("停止扫描")
+	if !ok {
+		t.Fatalf("stop scan button missing; texts=%q", tt.Texts())
+	}
+	if geomRectsOverlap(progressRect, stopBefore) {
+		t.Errorf("scan progress overlaps stop button: progress=%+v stop=%+v", progressRect, stopBefore)
+	}
+	d.ScanProgress.Set(kafka.ScanProgress{Scanned: 123456, Matched: 99999, Kept: 88888, ScannedBytes: 123 << 20, ElapsedMs: 200})
+	tt.Frame()
+	stopAfter, ok := tt.Find("停止扫描")
+	if !ok {
+		t.Fatalf("stop scan button missing after progress update; texts=%q", tt.Texts())
+	}
+	if stopAfter.X != stopBefore.X || stopAfter.Y != stopBefore.Y {
+		t.Errorf("stop scan button shifted on progress update: before=%+v after=%+v", stopBefore, stopAfter)
+	}
+	tableAfter, _ := tt.Find("消息列表")
+	if tableAfter.Y != tableBefore.Y {
+		t.Errorf("table shifted after progress update: before=%+v after=%+v", tableBefore, tableAfter)
+	}
+	checkClean(t, tt)
+}
