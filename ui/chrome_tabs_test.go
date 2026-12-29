@@ -270,3 +270,110 @@ func TestAllTabsOverlayScrollsWithManyTabs(t *testing.T) {
 	})
 	checkClean(t, tt)
 }
+
+// TestTabGroupsKeep30InterleavedClustersSeparate guards the tab-group model
+// with 30 clusters that all open tabs with identical titles (orders /
+// consumer-group detail): grouping must be keyed by ProfileID only, keep
+// first-open group order, and select each cluster's newest tab without
+// crossing clusters.
+func TestTabGroupsKeep30InterleavedClustersSeparate(t *testing.T) {
+	const n = 30
+	profiles := make([]kafka.ClusterProfile, n)
+	connStates := make(map[string]state.ConnState, n)
+	for i := 0; i < n; i++ {
+		p := sampleProfile()
+		p.ID = fmt.Sprintf("group-%02d", i)
+		p.Name = fmt.Sprintf("集群%02d", i)
+		profiles[i] = p
+		connStates[p.ID] = state.ConnState{Status: state.StatusConnected, Message: "已连接"}
+	}
+	st := newTestState(t, profiles...)
+	st.ConnStates.Set(connStates)
+	st.ActiveProfileID.Set(profiles[0].ID)
+
+	var tabs []state.WorkspaceTab
+	topicTabs := make(map[string]string, n)
+	groupTabs := make(map[string]string, n)
+	for round := 0; round < 2; round++ {
+		for i := 0; i < n; i++ {
+			p := profiles[i]
+			if round == 0 {
+				id := "topic:" + p.ID + ":orders"
+				topicTabs[p.ID] = id
+				tabs = append(tabs, state.WorkspaceTab{
+					ID: id, Kind: state.TabTopic, Title: "Topic · orders",
+					Topic: "orders", ProfileID: p.ID,
+				})
+				continue
+			}
+			id := "groups:" + p.ID
+			groupTabs[p.ID] = id
+			tabs = append(tabs, state.WorkspaceTab{
+				ID: id, Kind: state.TabGroups, Title: "消费组详情", ProfileID: p.ID,
+			})
+		}
+	}
+	st.Tabs.Set(tabs)
+	st.ActiveTabID.Set(tabs[0].ID)
+
+	groups := groupWorkspaceTabs(tabs)
+	if len(groups) != n {
+		t.Fatalf("tab groups = %d, want %d", len(groups), n)
+	}
+	for i, g := range groups {
+		if g.ProfileID != profiles[i].ID {
+			t.Errorf("group %d profile = %q, want %q", i, g.ProfileID, profiles[i].ID)
+		}
+		count := 0
+		for _, tab := range tabs {
+			if tab.ProfileID == g.ProfileID {
+				count++
+				if tab.Title == "Topic · orders" && tab.ID != topicTabs[g.ProfileID] {
+					t.Errorf("group %s mixed foreign topic tab %q", g.ProfileID, tab.ID)
+				}
+				if tab.Title == "消费组详情" && tab.ID != groupTabs[g.ProfileID] {
+					t.Errorf("group %s mixed foreign group tab %q", g.ProfileID, tab.ID)
+				}
+			}
+		}
+		if count != 2 {
+			t.Errorf("group %s has %d tabs, want 2", g.ProfileID, count)
+		}
+	}
+
+	// Selecting each group header focuses the newest tab of that profile and
+	// switches the active cluster; the same-titled tabs of other clusters are
+	// never involved.
+	collapsed := ui.NewSignal(false)
+	targetProfile := ""
+	tt := ui.NewTester(func() {
+		ui.Button("select").OnClick(func() {
+			selectWorkspaceTabGroup(st, collapsed, targetProfile)
+		})
+	}, 200, 80)
+	t.Cleanup(tt.Close)
+	for i := n - 1; i >= 0; i-- {
+		p := profiles[i]
+		targetProfile = p.ID
+		if err := tt.Click("select"); err != nil {
+			t.Fatalf("select group %s: %v", p.ID, err)
+		}
+		if got := st.ActiveProfileID.Peek(); got != p.ID {
+			t.Fatalf("active profile after selecting group %s = %q", p.ID, got)
+		}
+		if got := st.ActiveTabID.Peek(); got != groupTabs[p.ID] {
+			t.Errorf("active tab after selecting group %s = %q, want newest %q", p.ID, got, groupTabs[p.ID])
+		}
+		for j := 0; j < n; j++ {
+			if profiles[j].ID == p.ID {
+				continue
+			}
+			if _, ok := st.TabByID(topicTabs[profiles[j].ID]); !ok {
+				t.Errorf("selecting group %s removed cluster %d's topic tab", p.ID, j)
+			}
+			if _, ok := st.TabByID(groupTabs[profiles[j].ID]); !ok {
+				t.Errorf("selecting group %s removed cluster %d's group tab", p.ID, j)
+			}
+		}
+	}
+}

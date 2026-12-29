@@ -9,7 +9,7 @@
 | --- | --- |
 | 测试版本 | v0.2.2（基线 v0.2.1 + 消费组重平衡诊断 + Topic 生命周期巡检与导出 + 本地只读审计账本 + 8 项 Topic/消息/消费组/设置/健康/连接/LogDirs 体验修复 + 代码审查修复） |
 | 测试环境 | macOS 15.3 arm64 · Go 1.27.3 · MyGo v1.0.0-beta.14 |
-| 测试范围 | 全量 308 条用例（P0 100 / P1 179 / P2 29）：保留 v0.2.1 全部 286 条用例并新增 GRP-17–GRP-19、TOP-16–TOP-17、SYS-19–SYS-20、UX-01–UX-13、REG-28–REG-29，覆盖新功能、边界值、异常、安全红线、i18n、导出、黑盒 UI 交互与代码审查回归 |
+| 测试范围 | 全量 309 条用例（P0 101 / P1 179 / P2 29）：保留 v0.2.1 全部 286 条用例并新增 GRP-17–GRP-19、TOP-16–TOP-17、SYS-19–SYS-20、UX-01–UX-13、REG-28–REG-29，覆盖新功能、边界值、异常、安全红线、i18n、导出、黑盒 UI 交互与代码审查回归 |
 | 数据与隔离 | 自动化测试使用 `t.TempDir` / 独立 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
 | 平台验证 | 本机 macOS arm64 运行全量 Go 测试、vet、MyGo vet、race、许可证检查、CJK 截图生成与对比度审计；三端安装包与便携包由 GitHub Actions `v0.2.2` tag 工作流构建 |
 | 执行方式 | Go 单元/集成测试、`ui.NewTester` 无窗口黑盒 UI 交互测试、截图回归与 `./scripts/qa-gate.sh` 一键门禁；按既有决策 Q3 不做本地产物人工冒烟 |
@@ -18,12 +18,12 @@
 
 | 指标 | 数量 |
 | --- | --- |
-| 用例总数 | 308 |
-| 已执行 | 308（100%，自动化与回归映射） |
-| 通过 | 308 |
+| 用例总数 | 309 |
+| 已执行 | 309（100%，自动化与回归映射） |
+| 通过 | 309 |
 | 失败 | 0 |
 | 阻塞 / 未执行 | 0 / 0 |
-| P0 | 100 条，全部通过 |
+| P0 | 101 条，全部通过 |
 | P1 | 179 条，全部通过 |
 | P2 | 29 条，全部通过 |
 
@@ -51,9 +51,9 @@
 | CTRL Controller | 4 | 2 | 全部通过 |
 | LOGD LogDirs | 8 | 2 | 全部通过 |
 | REAS 副本重分配 | 10 | 5 | 全部通过 |
-| REG 修复回归 | 29 | 8 | 全部通过 |
+| REG 修复回归 | 30 | 9 | 全部通过 |
 | UX 体验修复 | 13 | 0 | 全部通过 |
-| **合计** | **308** | **100** | **全部通过** |
+| **合计** | **309** | **101** | **全部通过** |
 
 ## 3. 代码审查与缺陷清单
 
@@ -74,6 +74,7 @@
 | R-0.2.2-11 | 连通性测试结果关闭弹窗后丢失，重开需重新测试或展开详情 | 按连接持久化单行摘要（如 `TCP OK · 12ms`），重开默认折叠地址明细，可一键展开 | `state/connectivity.go`、`storage/store.go`、`ui/conn_modal.go`；`TestConnectivitySummaryPersistsAcrossReopenWithoutDetail`、`TestConnectivitySummaryTextFormats`（UX-12） |
 | R-0.2.2-12 | LogDirs 目录行无法查看占用该目录的 Topic 明细 | 点击目录行列出按大小排序的 Top Topic、占比与分区数；切换目录更新且不串旧数据 | `kafka/logdirs.go`、`kafka/health.go`、`ui/logdirs_view.go`、`state/logdirs.go`；`TestCollectLogDirsHealthyKfake`、`TestLogDirsRowClickListsTopTopicsBySize`（UX-13） |
 | R-0.2.2-13 | 新增组诊断/生命周期/固定列/连接摘要文案缺少英文翻译或格式动词不一致 | i18n 扫描全部通过且中英文动词一致 | `i18n/catalog.go`；`go test ./i18n` |
+| R-0.2.2-14 | 3/30 集群在 Tab 组场景下的同名 Topic / 消费组操作隔离缺少专项回归 | 3/30 集群跨 Tab 切换后显式/ Tab 绑定操作只影响目标集群，其他集群同名数据与 Tab 不变 | `state/multi_cluster_tabbar_isolation_test.go`（3/30 集群真实预热会话 + 交错 Tab + DeleteRecords/ResetOffsets/DeleteGroup/DeleteTopic）、`ui/blackbox_tabgroup_isolation_test.go`（3 集群标签组 UI 黑盒）、`ui/chrome_tabs_test.go: TestTabGroupsKeep30InterleavedClustersSeparate`；`REG-30` |
 
 无未关闭的 P0/P1 缺陷或阻塞项。
 
@@ -90,6 +91,7 @@
 | 设计令牌 | `ui/design_tokens_test.go`（无裸字号/裸正间距） | 通过 |
 | 截图与官网 | `KAFKADUO_SCREENSHOTS=1 go test ./ui -run 'TestGenerateScreenshots|TestScreenshotFontRendersCJK' -count=1` 生成中英文 20 张 1440×900 PNG；`python3 scripts/build-site-docs.py` 重建 `/docs` 与 `/zh/docs`；`_headers` JSON-LD CSP sha256 与首页版本/更新日志同步 v0.2.2 | 通过 |
 | 多集群隔离回归 | `state/multi_cluster_scale_test.go`（2/20/200 kfake 同时在线）、`state/mutation_isolation_test.go`、`ui/blackbox_*isolation_test.go` | 通过 |
+| 3/30 集群 Tab 组操作隔离 | `state/multi_cluster_tabbar_isolation_test.go: TestMultiClusterTabBarOperationIsolation3And30`（3/30 集群唯一 Offset/消息/唯一 Topic 校验全量 Broker 状态，Tab 交错并从另一集群 Tab 激活时执行删除记录/重置组/删组/删 Topic）、`ui/blackbox_tabgroup_isolation_test.go: TestBlackboxTabGroupsKeep3ClusterMutationsIsolated`（3 集群标签组头切换 + 删除甲 Topic + 重置乙 Group，核对丙与甲数据）、`ui/chrome_tabs_test.go: TestTabGroupsKeep30InterleavedClustersSeparate`（30 集群同名 Tab 分组与组头选择） | 通过 |
 | 安全护栏回归 | `state/guard`/`v018_qa_test.go`、`kafka/acl_test.go`、`ui/delete_confirm_test.go`、`ui/blackbox_safety_test.go` | 通过 |
 
 ## 5. 遗留问题、风险与放行结论
@@ -101,14 +103,14 @@
 | 固定列字段发现 | 仅扫描当前已拉取消息前 200 条中的 Headers 与顶层 JSON 字段；深层嵌套字段不单独发现，超长值预览截断到 512 字符 | 如后续需要嵌套路径可扩展字段选择器 |
 | 真实 Kafka / ksqlDB 容器 | 沿用 kfake 内存集群与 mock，无远端/真实凭据 | 后续按需用 `127.0.0.1` 临时容器抽查 |
 
-**放行结论：可上线。** 全量 308 条用例自动化映射通过，P0 100 条无阻塞；用户要求的 8 项体验修复、上一轮诊断/生命周期/审计功能与代码审查发现的 4 类可靠性问题均已修复并有回归测试；`./scripts/qa-gate.sh` 全绿。
+**放行结论：可上线。** 全量 309 条用例自动化映射通过，P0 101 条无阻塞；用户要求的 8 项体验修复、上一轮诊断/生命周期/审计功能与代码审查发现的 4 类可靠性问题均已修复并有回归测试；`./scripts/qa-gate.sh` 全绿。
 
 ## 6. 发布前检查清单
 
 - [x] 已生成/更新 `docs/test-cases-v0.2.2.md`，保留 v0.2.1 全部 286 条用例并新增 22 条覆盖本版全部新增/变更功能
 - [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例
 - [x] 多集群独立性约束保持覆盖：2/20/200 集群同名 Topic/消费组隔离、旧弹窗切换激活连接、只读目标 + 可写激活连接、prod 资源名确认、对话框资源名复制
-- [x] 用例统计与实际行数一致（308 条，P0 100 / P1 179 / P2 29）
+- [x] 用例统计与实际行数一致（309 条，P0 101 / P1 179 / P2 29）
 - [x] 已执行全量自动化测试、vet、MyGo vet、race、许可证门禁与截图回归并产出本测试报告
 - [x] 官网版本、JSON-LD、CSP 哈希、sitemap 与双语文档页同步 v0.2.2
 - [x] 已完成代码审查并修复缺陷（R-0.2.2-1 至 R-0.2.2-13）

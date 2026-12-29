@@ -26,7 +26,7 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### Review fixes and quality
 - **Lifecycle and audit reliability**: lifecycle diagnostics now load immediately after connecting, reset in-flight state on reconnect/disconnect, compare cold-topic cutoffs against current log ends with conservative handling of partial ListOffsets errors, and successful/failed message sends are audited without payloads.
-- **Tests and release**: 308 test cases (P0 100 / P1 179 / P2 29) pass, including new unit, state integration and headless UI coverage for group diagnostics, lifecycle rules and cold detection, audit permissions/viewer, all eight UX fixes and review regressions; `./scripts/qa-gate.sh` passes build, vet, MyGo vet, tests, race tests and license checks. `mygo.json`, runtime fallback version, README badges, bilingual guides, v0.2.2 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages are synced to v0.2.2.
+- **Tests and release**: 309 test cases (P0 101 / P1 179 / P2 29) pass, including 3/30-cluster tab-group operation isolation plus new unit, state integration and headless UI coverage for group diagnostics, lifecycle rules and cold detection, audit permissions/viewer, all eight UX fixes and review regressions; `./scripts/qa-gate.sh` passes build, vet, MyGo vet, tests, race tests and license checks. `mygo.json`, runtime fallback version, README badges, bilingual guides, v0.2.2 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages are synced to v0.2.2.
 
 ### 中文
 
@@ -49,4 +49,4 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### 审查修复与质量
 - **生命周期与审计可靠性**：连接成功后立即加载生命周期诊断；重连 / 断开清除加载标志与旧结果；冷 Topic 判断使用当前日志末端并对 ListOffsets 部分错误保守处理；发送消息成功 / 失败均写入审计且不含正文。
-- **测试与发布**：308 条测试用例（P0 100 / P1 179 / P2 29）全部通过，新增消费组诊断、生命周期规则与冷 Topic 检测、审计权限 / 查看器、8 项体验修复及审查回归的单元、状态集成与无窗口 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）全绿。`mygo.json`、运行时默认版本、README 徽章、双语使用指南、v0.2.2 测试用例 / 报告、官网版本 / JSON-LD、CSP 哈希、sitemap 与文档页同步至 v0.2.2。
+- **测试与发布**：309 条测试用例（P0 101 / P1 179 / P2 29）全部通过，新增 3/30 集群标签组操作隔离、消费组诊断、生命周期规则与冷 Topic 检测、审计权限 / 查看器、8 项体验修复及审查回归的单元、状态集成与无窗口 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）全绿。`mygo.json`、运行时默认版本、README 徽章、双语使用指南、v0.2.2 测试用例 / 报告、官网版本 / JSON-LD、CSP 哈希、sitemap 与文档页同步至 v0.2.2。
