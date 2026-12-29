@@ -51,8 +51,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 		t.Helper()
 		tt.RightClickAt(sidebarScrollbarPoint(tt, 300))
 		tt.Frame()
-		if !hasMenuItem(tt.Menu(), "回到顶部") {
-			t.Fatalf("scrollbar menu did not open; menu=%q", tt.Menu())
+		if !hasMenuItem(testMenu(tt), "回到顶部") {
+			t.Fatalf("scrollbar menu did not open; menu=%q", testMenu(tt))
 		}
 	}
 
@@ -65,23 +65,23 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 	tt.RightClickAt(sidebarScrollbarPoint(tt, row.Center().Y))
 	tt.Frame()
 	for _, want := range []string{"回到顶部", "回到底部", "定位当前标签", "当前连接", "全部展开", "全部收起"} {
-		if !hasMenuItem(tt.Menu(), want) {
-			t.Errorf("scrollbar menu missing %q; menu=%q", want, tt.Menu())
+		if !hasMenuItem(testMenu(tt), want) {
+			t.Errorf("scrollbar menu missing %q; menu=%q", want, testMenu(tt))
 		}
 	}
-	tt.CloseMenu()
+	closeTestMenu(tt)
 
 	// Bottom then top.
 	openMenu()
-	if err := tt.ChooseMenuItem("回到底部"); err != nil {
-		t.Fatalf("choose scroll to bottom: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "回到底部"); err != nil {
+		t.Fatalf("choose scroll to bottom: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "sidebar scrolled to bottom", func() bool {
 		return visibleInSidebar(tt, "group-30", winH)
 	})
 	openMenu()
-	if err := tt.ChooseMenuItem("回到顶部"); err != nil {
-		t.Fatalf("choose scroll to top: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "回到顶部"); err != nil {
+		t.Fatalf("choose scroll to top: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "sidebar scrolled to top", func() bool {
 		return visibleInSidebar(tt, "topic-01", winH)
@@ -96,8 +96,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 		t.Fatalf("topic-30 should be hidden from the sidebar while Topics is collapsed: %+v", r)
 	}
 	openMenu()
-	if err := tt.ChooseMenuItem("定位当前标签"); err != nil {
-		t.Fatalf("choose reveal active tab: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "定位当前标签"); err != nil {
+		t.Fatalf("choose reveal active tab: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "active Topic revealed in sidebar", func() bool {
 		return visibleInSidebar(tt, "topic-30", winH)
@@ -106,8 +106,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 	// Collapse the cluster section, then use the menu to open and focus the
 	// cluster overview tab while revealing its sidebar row.
 	openMenu()
-	if err := tt.ChooseMenuItem("回到顶部"); err != nil {
-		t.Fatalf("scroll to top before cluster test: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "回到顶部"); err != nil {
+		t.Fatalf("scroll to top before cluster test: %v (menu=%q)", err, testMenu(tt))
 	}
 	tt.Frame()
 	if err := tt.Click("收起或展开集群"); err != nil {
@@ -115,8 +115,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 	}
 	tt.Frame()
 	openMenu()
-	if err := tt.ChooseMenuItem("当前连接", "集群概览"); err != nil {
-		t.Fatalf("choose cluster overview: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "当前连接", "集群概览"); err != nil {
+		t.Fatalf("choose cluster overview: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "cluster overview opened and located", func() bool {
 		req := shellFor(st).locate.Peek()
@@ -130,8 +130,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 	}
 	tt.Frame()
 	openMenu()
-	if err := tt.ChooseMenuItem("当前连接", "Topics"); err != nil {
-		t.Fatalf("choose Topics shortcut: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "当前连接", "Topics"); err != nil {
+		t.Fatalf("choose Topics shortcut: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "Topics section revealed", func() bool {
 		return visibleInSidebar(tt, "topic-01", winH)
@@ -139,15 +139,15 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 
 	// Collapse all / expand all.
 	openMenu()
-	if err := tt.ChooseMenuItem("全部收起"); err != nil {
-		t.Fatalf("choose collapse all: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "全部收起"); err != nil {
+		t.Fatalf("choose collapse all: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "all connections collapsed", func() bool {
 		return !tt.HasText("刷新 Topic 列表")
 	})
 	openMenu()
-	if err := tt.ChooseMenuItem("全部展开"); err != nil {
-		t.Fatalf("choose expand all: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "全部展开"); err != nil {
+		t.Fatalf("choose expand all: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "all connections expanded", func() bool {
 		return tt.HasText("刷新 Topic 列表")
@@ -156,8 +156,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 	// Consumer groups quick jump expands/scrolls to the section, and a normal
 	// row right-click still opens the row's own context menu.
 	openMenu()
-	if err := tt.ChooseMenuItem("当前连接", "消费组"); err != nil {
-		t.Fatalf("choose consumer groups shortcut: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "当前连接", "消费组"); err != nil {
+		t.Fatalf("choose consumer groups shortcut: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "consumer groups section revealed", func() bool {
 		return visibleInSidebar(tt, "group-01", winH)
@@ -166,8 +166,8 @@ func TestSidebarScrollbarContextMenu(t *testing.T) {
 		t.Fatalf("right-click consumer group row: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "复制消费组 ID") {
-		t.Errorf("row context menu missing after scrollbar menu; menu=%q", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "复制消费组 ID") {
+		t.Errorf("row context menu missing after scrollbar menu; menu=%q", testMenu(tt))
 	}
 	checkClean(t, tt)
 }
@@ -181,13 +181,13 @@ func TestSidebarScrollbarMenuDisabledCurrentConnection(t *testing.T) {
 	tt.Frame()
 	tt.RightClickAt(sidebarScrollbarPoint(tt, 300))
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "回到顶部") {
-		t.Fatalf("scrollbar menu did not open; menu=%q", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "回到顶部") {
+		t.Fatalf("scrollbar menu did not open; menu=%q", testMenu(tt))
 	}
-	if err := tt.ChooseMenuItem("当前连接", "集群概览"); err == nil {
+	if err := chooseTestMenu(t, tt, "当前连接", "集群概览"); err == nil {
 		t.Errorf("disabled current connection submenu should not be usable")
 	}
-	tt.CloseMenu()
+	closeTestMenu(tt)
 	tt.Frame()
 	if len(st.Tabs.Peek()) != 0 {
 		t.Errorf("tabs opened from disabled cluster overview: %+v", st.Tabs.Peek())

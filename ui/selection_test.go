@@ -144,10 +144,10 @@ func TestSidebarContextMenuCopiesTopicAndGroupNames(t *testing.T) {
 		t.Fatalf("right-click topic row: %v", err)
 	}
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "复制 Topic 名称") {
-		t.Fatalf("topic context menu = %q, want 复制 Topic 名称", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "复制 Topic 名称") {
+		t.Fatalf("topic context menu = %q, want 复制 Topic 名称", testMenu(tt))
 	}
-	if err := tt.ChooseMenuItem("复制 Topic 名称"); err != nil {
+	if err := chooseTestMenu(t, tt, "复制 Topic 名称"); err != nil {
 		t.Fatalf("choose copy topic: %v", err)
 	}
 	if got := tt.Clipboard(); got != "orders" {
@@ -158,10 +158,10 @@ func TestSidebarContextMenuCopiesTopicAndGroupNames(t *testing.T) {
 		t.Fatalf("right-click group row: %v", err)
 	}
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "复制消费组 ID") {
-		t.Fatalf("group context menu = %q, want 复制消费组 ID", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "复制消费组 ID") {
+		t.Fatalf("group context menu = %q, want 复制消费组 ID", testMenu(tt))
 	}
-	if err := tt.ChooseMenuItem("复制消费组 ID"); err != nil {
+	if err := chooseTestMenu(t, tt, "复制消费组 ID"); err != nil {
 		t.Fatalf("choose copy group: %v", err)
 	}
 	if got := tt.Clipboard(); got != "order-consumers" {

@@ -155,10 +155,10 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	if err := tt.RightClick("key-b"); err != nil {
 		t.Fatalf("right-click selected row: %v (texts=%q)", err, tt.Texts())
 	}
-	if menu := tt.Menu(); !hasMenuItem(menu, "保存选中消息") || !hasMenuItem(menu, "保存单条消息") {
+	if menu := testMenu(tt); !hasMenuItem(menu, "保存选中消息") || !hasMenuItem(menu, "保存单条消息") {
 		t.Fatalf("message context menu = %q, want save selected and single items", menu)
 	}
-	if err := tt.ChooseMenuItem("保存选中消息", "导出为文本…"); err != nil {
+	if err := chooseTestMenu(t, tt, "保存选中消息", "导出为文本…"); err != nil {
 		t.Fatalf("choose selected text export: %v", err)
 	}
 	txt := waitExportFile(t, tt, txtPath, func(s string) bool {
@@ -174,7 +174,7 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	if err := tt.RightClick("key-b"); err != nil {
 		t.Fatalf("right-click for JSON: %v", err)
 	}
-	if err := tt.ChooseMenuItem("保存选中消息", "导出为 JSON…"); err != nil {
+	if err := chooseTestMenu(t, tt, "保存选中消息", "导出为 JSON…"); err != nil {
 		t.Fatalf("choose selected JSON export: %v", err)
 	}
 	raw := waitExportFile(t, tt, jsonPath, func(s string) bool { return strings.Contains(s, "first-msg") })
@@ -193,7 +193,7 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	if d.SelectedMessages.PeekLen() != 2 {
 		t.Fatalf("right-click changed selection to %v", d.SelectedMessages.PeekKeys())
 	}
-	if err := tt.ChooseMenuItem("保存单条消息", "Value"); err != nil {
+	if err := chooseTestMenu(t, tt, "保存单条消息", "Value"); err != nil {
 		t.Fatalf("choose single value: %v", err)
 	}
 	if got := waitExportFile(t, tt, valuePath, func(s string) bool { return strings.Contains(s, "third-msg") }); got != "third-msg" {
@@ -202,7 +202,7 @@ func TestMessageMultiSelectAndContextExport(t *testing.T) {
 	if err := tt.RightClick("key-c"); err != nil {
 		t.Fatalf("right-click for key: %v", err)
 	}
-	if err := tt.ChooseMenuItem("保存单条消息", "Key"); err != nil {
+	if err := chooseTestMenu(t, tt, "保存单条消息", "Key"); err != nil {
 		t.Fatalf("choose single key: %v", err)
 	}
 	if got := waitExportFile(t, tt, keyPath, func(s string) bool { return s == "key-c" }); got != "key-c" {

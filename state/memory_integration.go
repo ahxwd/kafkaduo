@@ -155,8 +155,15 @@ func (s *AppState) rehydrateProfileMemory(c *ui.Context, id string) {
 	if !rt.TopicsLoaded.Peek() || len(rt.Topics.Peek()) == 0 {
 		s.RefreshTopicsFor(c, id)
 	}
-	s.LoadGroupsFor(c, id)
-	s.refreshHealthFor(c, id)
+	// Only reload data that was actually released while the connection was
+	// idle; a tier change alone is not an operation request and must never
+	// produce unsolicited Kafka traffic when the user just switches back.
+	if rt.Groups != nil && (!rt.Groups.Loaded.Peek() || rt.Groups.GroupsProfile.Peek() != id) {
+		s.LoadGroupsFor(c, id)
+	}
+	if rt.Health.Peek() == nil && !rt.HealthLoading.Peek() {
+		s.refreshHealthFor(c, id)
+	}
 	for _, t := range s.Tabs.Peek() {
 		if t.ProfileID != id {
 			continue

@@ -10,6 +10,11 @@ English release notes come first, followed by the Chinese version. This file onl
 #### Cluster tab groups
 - **Top tab groups by cluster**: the top tab strip places every open tab of one cluster into one bordered group identified by its cluster name and environment color, keeping first-open group order. Clicking any tab or the group header switches both the active tab and the active cluster to that group's cluster.
 
+#### Themed menus, centered jumps and zero idle traffic
+- **Unified drawn menus**: the window now draws every context menu and overflow menu with the active app theme, so the sidebar right-click menu and the row `⋯` menu share one style across all themes instead of mixing system and in-app popovers.
+- **Centered sidebar letter jumps**: clicking a `Jump to X` letter anchor centers the first matching row in the sidebar viewport rather than parking it at the bottom edge.
+- **No idle background data pulls**: warmed Kafka session clients now close 5 seconds after their last borrower finishes, preventing franz-go's periodic metadata refresh from sending unsolicited traffic while the app is idle; re-selecting a cached profile only reloads data that was actually evicted, and no Kafka or Prometheus refresh runs without an explicit user-triggered operation.
+
 #### Interaction fixes and message export
 - **Sidebar scrollbar dragging**: the transparent shortcut strip above the sidebar tree no longer intercepts left-button presses (and the tree's hit test now claims only its scrollbar track), so the wide sidebar scrollbar can be grabbed and dragged with the left mouse button while right-click still opens the sidebar shortcut menu.
 - **Value-only message exports**: all message exports in Topic message browsing (toolbar JSON / CSV buttons, filtered exports and right-click Save selected messages) now write only each record's raw Value, one value per line, matching command-line redirection output. The previous app-constructed JSON report with metadata and Base64 fields and the multi-column CSV layout are gone.
@@ -18,6 +23,11 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### 集群标签组
 - **顶部标签按集群分组**：顶部标签栏将同一集群的所有已打开标签放入同一个带边框的标签组，组头显示集群名称与环境色，按首次打开顺序排列；点击任意标签或组头都会同时切换活动标签并激活对应集群。
+
+#### 统一菜单、居中跳转与空闲零流量
+- **统一主题绘制菜单**：窗口内所有右键菜单与更多菜单统一使用当前应用主题自绘，侧边栏右键菜单与连接行 `⋯` 菜单在不同主题下风格一致，不再混用系统菜单与应用浮层。
+- **侧边栏字母跳转居中**：点击 `跳转到 X` 字母锚点后将首个匹配行居中显示在侧边栏视口，不再停在最底部边缘。
+- **空闲不后台拉取数据**：预热 Kafka 会话客户端在最后一个操作结束后 5 秒自动关闭，杜绝 franz-go 周期性元数据刷新在无操作时产生偷跑流量；切回已缓存连接只补载真正被淘汰的数据，没有用户触发的操作就不会发起 Kafka 或 Prometheus 刷新请求。
 
 #### 交互修复与消息导出
 - **侧边栏滚动条拖拽**：侧边栏连接树上方透明的快捷菜单条不再拦截左键按下（连接树仅在滚动条轨道区域接管指针），因此可以按住左键拖动加宽的侧边栏滚动条，同时右键仍可打开侧边栏快捷菜单。

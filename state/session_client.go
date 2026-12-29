@@ -8,9 +8,18 @@ package state
 
 import (
 	"sync"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 )
+
+// sessionClientIdleTimeout closes a warmed franz-go client shortly after its
+// last borrower finishes. franz-go refreshes cached metadata on its own timer
+// (every MetadataMaxAge, 5 minutes by default), so keeping a connected client
+// around while the user is idle would produce unsolicited Kafka traffic. Every
+// operation lazily falls back to a short-lived client when no warmed client is
+// available, so closing the idle client never breaks the logical connection.
+const sessionClientIdleTimeout = 5 * time.Second
 
 // sessionClientLease is one generation of a profile's warmed franz-go client.
 // refs counts active borrowers (exclusive fetch scans and shared metadata /
@@ -37,16 +46,58 @@ type sessionClientLease struct {
 // a closed or replaced session is closed on release instead of leaking into
 // the next session.
 type sessionClientPool struct {
-	mu      sync.Mutex
-	leases  map[uint64]*sessionClientLease
-	current *sessionClientLease
-	gen     uint64
-	closed  bool
+	mu          sync.Mutex
+	leases      map[uint64]*sessionClientLease
+	current     *sessionClientLease
+	gen         uint64
+	closed      bool
+	idleTimer   *time.Timer
+	idleTimeout time.Duration
 }
 
 func (p *sessionClientPool) ensureLocked() {
 	if p.leases == nil {
 		p.leases = map[uint64]*sessionClientLease{}
+	}
+}
+
+func (p *sessionClientPool) stopIdleCloseLocked() {
+	if p.idleTimer != nil {
+		p.idleTimer.Stop()
+		p.idleTimer = nil
+	}
+}
+
+// armIdleCloseLocked starts the idle-close timer once the current lease has
+// no active borrowers. The callback re-checks state under the mutex so a
+// borrow racing with the timer is never closed underneath its operation.
+func (p *sessionClientPool) armIdleCloseLocked() {
+	p.stopIdleCloseLocked()
+	if p.closed || p.current == nil || p.current.retired {
+		return
+	}
+	if p.current.refs > 0 || p.current.fetchHeld {
+		return
+	}
+	timeout := p.idleTimeout
+	if timeout <= 0 {
+		timeout = sessionClientIdleTimeout
+	}
+	p.idleTimer = time.AfterFunc(timeout, p.closeIdleClient)
+}
+
+func (p *sessionClientPool) closeIdleClient() {
+	p.mu.Lock()
+	p.idleTimer = nil
+	if p.closed || p.current == nil || p.current.retired || p.current.refs > 0 || p.current.fetchHeld {
+		p.mu.Unlock()
+		return
+	}
+	old := p.retireLocked(p.current)
+	p.current = nil
+	p.mu.Unlock()
+	if old != nil {
+		old.Close()
 	}
 }
 
@@ -69,6 +120,7 @@ func (p *sessionClientPool) retireLocked(lease *sessionClientLease) *kgo.Client 
 func (p *sessionClientPool) seedSession(cl *kgo.Client) {
 	p.mu.Lock()
 	p.ensureLocked()
+	p.stopIdleCloseLocked()
 	p.gen++
 	p.closed = false
 	old := p.retireLocked(p.current)
@@ -77,6 +129,7 @@ func (p *sessionClientPool) seedSession(cl *kgo.Client) {
 		lease := &sessionClientLease{cl: cl, gen: p.gen}
 		p.leases[p.gen] = lease
 		p.current = lease
+		p.armIdleCloseLocked()
 	}
 	p.mu.Unlock()
 	if old != nil {
@@ -89,6 +142,7 @@ func (p *sessionClientPool) seedSession(cl *kgo.Client) {
 // older generation are closed when released.
 func (p *sessionClientPool) endSession() {
 	p.mu.Lock()
+	p.stopIdleCloseLocked()
 	p.gen++
 	p.closed = true
 	old := p.retireLocked(p.current)
@@ -108,6 +162,7 @@ func (p *sessionClientPool) take() (*kgo.Client, uint64) {
 	if p.closed || p.current == nil || p.current.retired || p.current.fetchHeld {
 		return nil, p.gen
 	}
+	p.stopIdleCloseLocked()
 	lease := p.current
 	lease.fetchHeld = true
 	lease.refs++
@@ -136,6 +191,9 @@ func (p *sessionClientPool) put(cl *kgo.Client, gen uint64) {
 	}
 	lease.fetchHeld = false
 	toClose := p.releaseLocked(lease)
+	if toClose == nil && p.current == lease && !lease.retired {
+		p.armIdleCloseLocked()
+	}
 	p.mu.Unlock()
 	if toClose != nil {
 		toClose.Close()
@@ -164,6 +222,7 @@ func (p *sessionClientPool) borrowShared() (cl *kgo.Client, release func(), ok b
 		p.mu.Unlock()
 		return nil, nil, false
 	}
+	p.stopIdleCloseLocked()
 	lease := p.current
 	lease.refs++
 	cl = lease.cl
@@ -173,6 +232,9 @@ func (p *sessionClientPool) borrowShared() (cl *kgo.Client, release func(), ok b
 		once.Do(func() {
 			p.mu.Lock()
 			toClose := p.releaseLocked(lease)
+			if toClose == nil && p.current == lease && !lease.retired {
+				p.armIdleCloseLocked()
+			}
 			p.mu.Unlock()
 			if toClose != nil {
 				toClose.Close()

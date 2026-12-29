@@ -272,10 +272,10 @@ func TestSidebarTopicsAnomalyBadgeFilterAndContextMenu(t *testing.T) {
 		t.Fatalf("right-click topic: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if menu := tt.Menu(); !strings.Contains(strings.Join(menu, "|"), "重分配副本…") {
+	if menu := testMenu(tt); !strings.Contains(strings.Join(menu, "|"), "重分配副本…") {
 		t.Fatalf("topic context menu = %q, want 重分配副本…", menu)
 	}
-	if err := tt.ChooseMenuItem("重分配副本…"); err != nil {
+	if err := chooseTestMenu(t, tt, "重分配副本…"); err != nil {
 		t.Fatalf("choose reassign from topic menu: %v", err)
 	}
 	tt.Frame()

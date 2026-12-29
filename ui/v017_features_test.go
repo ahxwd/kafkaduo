@@ -72,13 +72,13 @@ func TestNestedFolderTreeAndSubfolderMenu(t *testing.T) {
 		t.Fatalf("right-click folder: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	menu := tt.Menu()
+	menu := testMenu(tt)
 	for _, want := range []string{"新建子文件夹", "一键连接当前文件夹下所有连接", "一键断开当前文件夹下所有连接", "重命名文件夹", "删除文件夹"} {
 		if !hasMenuItem(menu, want) {
 			t.Fatalf("folder context menu = %q, missing %q", menu, want)
 		}
 	}
-	if err := tt.ChooseMenuItem("新建子文件夹"); err != nil {
+	if err := chooseTestMenu(t, tt, "新建子文件夹"); err != nil {
 		t.Fatalf("choose 新建子文件夹: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
@@ -106,10 +106,10 @@ func TestNestedFolderTreeAndSubfolderMenu(t *testing.T) {
 		t.Fatalf("right-click depth-3 folder: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if hasMenuItem(tt.Menu(), "新建子文件夹") {
-		t.Errorf("depth-3 folder menu should not offer 新建子文件夹: %q", tt.Menu())
+	if hasMenuItem(testMenu(tt), "新建子文件夹") {
+		t.Errorf("depth-3 folder menu should not offer 新建子文件夹: %q", testMenu(tt))
 	}
-	tt.CloseMenu()
+	closeTestMenu(tt)
 	tt.Frame()
 	checkClean(t, tt)
 }
@@ -302,13 +302,13 @@ func TestTabContextMenuAndAllTabsSwitcher(t *testing.T) {
 		t.Fatalf("right-click tab: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	menu := tt.Menu()
+	menu := testMenu(tt)
 	for _, want := range []string{"关闭当前", "关闭左侧全部", "关闭右侧全部"} {
 		if !hasMenuItem(menu, want) {
 			t.Fatalf("tab context menu = %q, missing %q", menu, want)
 		}
 	}
-	if err := tt.ChooseMenuItem("关闭左侧全部"); err != nil {
+	if err := chooseTestMenu(t, tt, "关闭左侧全部"); err != nil {
 		t.Fatalf("choose 关闭左侧全部: %v", err)
 	}
 	tt.Frame()
@@ -321,7 +321,7 @@ func TestTabContextMenuAndAllTabsSwitcher(t *testing.T) {
 		t.Fatalf("right-click tab 生产订单: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("关闭右侧全部"); err != nil {
+	if err := chooseTestMenu(t, tt, "关闭右侧全部"); err != nil {
 		t.Fatalf("choose 关闭右侧全部: %v", err)
 	}
 	tt.Frame()
@@ -334,7 +334,7 @@ func TestTabContextMenuAndAllTabsSwitcher(t *testing.T) {
 		t.Fatalf("right-click active tab: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("关闭当前"); err != nil {
+	if err := chooseTestMenu(t, tt, "关闭当前"); err != nil {
 		t.Fatalf("choose 关闭当前: %v", err)
 	}
 	tt.Frame()
@@ -460,7 +460,7 @@ func TestFolderMenuOneClickDisconnect(t *testing.T) {
 		t.Fatalf("right-click folder: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if err := tt.ChooseMenuItem("一键断开当前文件夹下所有连接"); err != nil {
+	if err := chooseTestMenu(t, tt, "一键断开当前文件夹下所有连接"); err != nil {
 		t.Fatalf("choose one-click disconnect: %v", err)
 	}
 	tt.Frame()

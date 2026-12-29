@@ -27,7 +27,7 @@
 
 ### 2.2 会话客户端池（sessionClientPool）
 
-- 每个已连接 profile 复用一个预热的 `kgo.Client`，避免 metadata / health / group / topic 刷新反复握手。
+- 每个已连接 profile 复用一个预热的 `kgo.Client`，避免 metadata / health / group / topic 刷新反复握手；客户端在最后一个借用操作结束后 5 秒空闲自动关闭（`sessionClientPool` 定时器），防止 franz-go 周期性元数据刷新在无操作时产生后台流量，后续操作按需回退为临时客户端。
 - **排除式预览/扫描**：直接分区消费是 client-global 操作，`take()/put()` 保证同一时刻只有一个 fetch 扫描持有客户端。
 - **共享管理请求**：metadata / admin 读取可并发借用同一客户端，引用计数保证释放安全。
 - **代际管理**：`seedSession` / `endSession` 递增 generation；旧代际客户端在最后一个借用者释放后关闭，不泄漏 socket / goroutine，也不跨集群复用。
@@ -57,6 +57,7 @@
 - 点击侧栏 Topics / 消费组标题打开按连接单例的 `TabTopicsList` / `TabGroupsList` 标签；视图只读对应 `ProfileRuntime`，列表行通过 `OpenTopicTabFor` / `OpenGroupsTabFor` 显式绑定来源 ProfileID。
 - 顶部标签 Tooltip 由 `workspaceTabTooltip` 根据标签 `ProfileID` 解析连接/环境/地址/状态/连接 ID。
 - 顶部标签栏按 `ProfileID` 将同一集群的标签聚合为一个组（组头显示集群名称与环境色）；点击任意标签或组头会调用 `SelectTab` 切换活动标签并激活对应集群。
+- 窗口统一使用 `SetMenuPresentation(ui.PopoverMenus)` 在应用内绘制右键/更多菜单以跟随主题；侧栏字母跳转使用居中滚动（`ScrollIntoView{Align: Center}`）；空闲会话客户端关闭后不在无操作时发起后台 Kafka / Prometheus 请求。
 - 展开分组子项在 `sectionBody` 中额外左缩进并叠加文件夹深度缩进。
 
 ## 3. 内存与性能

@@ -234,11 +234,11 @@ func TestSidebarLogDirsEntryLocateAndClusterTools(t *testing.T) {
 		t.Fatalf("right-click connection: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "集群工具") {
-		t.Fatalf("connection menu missing 集群工具: %q", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "集群工具") {
+		t.Fatalf("connection menu missing 集群工具: %q", testMenu(tt))
 	}
-	if err := tt.ChooseMenuItem("集群工具", "日志目录分析"); err != nil {
-		t.Fatalf("choose LogDirs from cluster tools: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "集群工具", "日志目录分析"); err != nil {
+		t.Fatalf("choose LogDirs from cluster tools: %v (menu=%q)", err, testMenu(tt))
 	}
 	tt.Frame()
 	if got, ok := st.TabByID(st.ActiveTabID.Peek()); !ok || got.Kind != state.TabLogDirs {
@@ -250,8 +250,8 @@ func TestSidebarLogDirsEntryLocateAndClusterTools(t *testing.T) {
 	prevLocateSeq := shellFor(st).locate.Peek().Seq
 	tt.RightClickAt(sidebarScrollbarPoint(tt, 260))
 	tt.Frame()
-	if err := tt.ChooseMenuItem("当前连接", "日志目录分析"); err != nil {
-		t.Fatalf("choose LogDirs from scrollbar current-connection menu: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "当前连接", "日志目录分析"); err != nil {
+		t.Fatalf("choose LogDirs from scrollbar current-connection menu: %v (menu=%q)", err, testMenu(tt))
 	}
 	tt.Frame()
 	if got, ok := st.TabByID(st.ActiveTabID.Peek()); !ok || got.Kind != state.TabLogDirs || got.ProfileID != p.ID {

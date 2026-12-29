@@ -9,6 +9,7 @@ package state
 import (
 	"io"
 	"testing"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 )
@@ -63,6 +64,48 @@ func TestSessionClientPoolReuseAndGeneration(t *testing.T) {
 		t.Fatalf("new session take = %p, want %p", cl, second)
 	}
 	pool.put(cl, gen)
+	pool.endSession()
+}
+
+func TestSessionClientPoolClosesIdleClientWithoutBackgroundTraffic(t *testing.T) {
+	var pool sessionClientPool
+	pool.idleTimeout = 40 * time.Millisecond
+	first := newIdleTestClient(t)
+	pool.seedSession(first)
+
+	// A live borrower keeps the warmed client open past the idle timeout.
+	fetchCl, fetchGen := pool.take()
+	if fetchCl != first {
+		t.Fatalf("take = %p, want %p", fetchCl, first)
+	}
+	time.Sleep(90 * time.Millisecond)
+	if sharedCl, release, ok := pool.borrowShared(); !ok || sharedCl != first {
+		t.Fatalf("active borrower lost its client to idle close: cl=%p ok=%v", sharedCl, ok)
+	} else {
+		release()
+	}
+
+	// Once every operation has finished, the idle timer retires and closes the
+	// client so franz-go cannot issue unsolicited background requests.
+	pool.put(fetchCl, fetchGen)
+	time.Sleep(150 * time.Millisecond)
+	if cl, release, ok := pool.borrowShared(); ok {
+		release()
+		t.Fatalf("idle session client was not closed: still handing out %p", cl)
+	}
+	if cl, gen := pool.take(); cl != nil {
+		pool.put(cl, gen)
+		t.Fatalf("closed idle pool still handed out %p", cl)
+	}
+
+	// A subsequent connect can seed a fresh generation on the same pool.
+	second := newIdleTestClient(t)
+	pool.seedSession(second)
+	got, gen := pool.take()
+	if got != second {
+		t.Fatalf("reseeded take = %p, want %p", got, second)
+	}
+	pool.put(got, gen)
 	pool.endSession()
 }
 

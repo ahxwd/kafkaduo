@@ -41,6 +41,11 @@ func applyDisplayPrefs(c *ui.Context, prefs storage.Preferences, dirs ...string)
 // auto-connect and auto-backup schedulers.
 func Root(st *state.AppState) {
 	c := ui.Current()
+	// Draw every context and overflow menu in the window with the active
+	// theme. System menus do not follow the app's theme, so the sidebar
+	// right-click menu and the row ⋯ menu looked different under several
+	// palettes; one drawn presentation keeps both identical.
+	c.SetMenuPresentation(ui.PopoverMenus)
 	shell := shellFor(st)
 	shell.init(st)
 

@@ -35,7 +35,7 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 	t.Cleanup(tt.Close)
 
 	hasMenu := func(want string) bool {
-		for _, label := range tt.Menu() {
+		for _, label := range testMenu(tt) {
 			if label == want {
 				return true
 			}
@@ -44,7 +44,7 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 	}
 	requireMenu := func(step string, wants ...string) {
 		t.Helper()
-		menu := tt.Menu()
+		menu := testMenu(tt)
 		for _, want := range wants {
 			if !hasMenu(want) {
 				t.Fatalf("%s: context menu missing %q; menu=%q", step, want, menu)
@@ -58,8 +58,8 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 		t.Fatalf("right-click idle row: %v (texts=%q)", err, tt.Texts())
 	}
 	requireMenu("idle", "连接", "展开", "编辑连接", "复制连接", "删除连接")
-	if err := tt.ChooseMenuItem("连接"); err != nil {
-		t.Fatalf("connect from context menu: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "连接"); err != nil {
+		t.Fatalf("connect from context menu: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "connected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusConnected && len(st.Runtime(p.ID).Topics.Peek()) == 1
@@ -70,8 +70,8 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 		t.Fatalf("right-click connected row: %v (texts=%q)", err, tt.Texts())
 	}
 	requireMenu("connected", "收起", "重新连接", "断开连接")
-	if err := tt.ChooseMenuItem("收起"); err != nil {
-		t.Fatalf("collapse from context menu: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "收起"); err != nil {
+		t.Fatalf("collapse from context menu: %v (menu=%q)", err, testMenu(tt))
 	}
 	tt.Frame()
 	if tt.HasText("刷新 Topic 列表") {
@@ -83,8 +83,8 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 		t.Fatalf("right-click collapsed row: %v (texts=%q)", err, tt.Texts())
 	}
 	requireMenu("collapsed", "展开")
-	if err := tt.ChooseMenuItem("展开"); err != nil {
-		t.Fatalf("expand from context menu: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "展开"); err != nil {
+		t.Fatalf("expand from context menu: %v (menu=%q)", err, testMenu(tt))
 	}
 	tt.Frame()
 	if !tt.HasText("刷新 Topic 列表") || !tt.HasText("orders") {
@@ -96,8 +96,8 @@ func TestBlackBoxRightClickConnectionMenu(t *testing.T) {
 		t.Fatalf("right-click for disconnect: %v (texts=%q)", err, tt.Texts())
 	}
 	requireMenu("disconnect", "断开连接")
-	if err := tt.ChooseMenuItem("断开连接"); err != nil {
-		t.Fatalf("disconnect from context menu: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "断开连接"); err != nil {
+		t.Fatalf("disconnect from context menu: %v (menu=%q)", err, testMenu(tt))
 	}
 	waitFor(t, tt, "disconnected", func() bool {
 		return st.ConnStateOf(p.ID).Status == state.StatusIdle

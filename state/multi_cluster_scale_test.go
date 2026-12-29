@@ -96,6 +96,10 @@ func connectScaleClusters(t *testing.T, st *AppState, profiles []kafka.ClusterPr
 
 		rt := st.Runtime(p.ID)
 		rt.sessionTarget = setup.Target
+		// Keep all 200 warmed sessions alive for the whole isolation matrix;
+		// production pools close idle clients after a few seconds to avoid
+		// background metadata traffic.
+		rt.clientPool.idleTimeout = time.Hour
 		rt.clientPool.seedSession(setup.Client)
 		rt.Brokers.Set(setup.Brokers)
 		rt.Topics.Set(setup.Topics)

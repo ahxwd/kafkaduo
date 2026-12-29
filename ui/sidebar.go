@@ -1634,10 +1634,9 @@ func letterStrip(letters *ui.Memo[[]string], target func(string) (ui.Element, bo
 			letter := l
 			ui.Button(letter).Tooltip(tr("跳转到 ") + letter).Style(letterStripBtn).OnClick(func() {
 				if el, ok := target(letter); ok {
-					// Scroll minimally so the first matching row enters the
-					// viewport while the letter strip itself stays reachable
-					// for the next jump.
-					el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					// Center the first matching row in the sidebar viewport so
+					// a jump never parks the target at the very bottom edge.
+					el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 				}
 			})
 		})

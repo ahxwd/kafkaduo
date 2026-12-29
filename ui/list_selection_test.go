@@ -86,11 +86,11 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	}
 	tt.Frame()
 	for _, want := range []string{"打开 Topic 详情", "复制 Topic 名称", "全选", "清空选择", "导出已选中数据到XLSX", "导出全部数据到XLSX"} {
-		if !hasMenuItem(tt.Menu(), want) {
-			t.Errorf("Topic row context menu missing %q; menu=%q", want, tt.Menu())
+		if !hasMenuItem(testMenu(tt), want) {
+			t.Errorf("Topic row context menu missing %q; menu=%q", want, testMenu(tt))
 		}
 	}
-	if err := tt.ChooseMenuItem("复制 Topic 名称"); err != nil {
+	if err := chooseTestMenu(t, tt, "复制 Topic 名称"); err != nil {
 		t.Fatalf("choose copy Topic name: %v", err)
 	}
 	if got := tt.Clipboard(); got != "orders" {
@@ -99,7 +99,7 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	if err := tt.RightClick("打开 Topic orders"); err != nil {
 		t.Fatalf("reopen Topic row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("清空选择"); err != nil {
+	if err := chooseTestMenu(t, tt, "清空选择"); err != nil {
 		t.Fatalf("choose clear selection: %v", err)
 	}
 	if sel.PeekLen() != 0 {
@@ -140,7 +140,7 @@ func TestTopicsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	if err := tt.RightClick("打开 Topic orders"); err != nil {
 		t.Fatalf("menu for clear: %v", err)
 	}
-	if err := tt.ChooseMenuItem("清空选择"); err != nil {
+	if err := chooseTestMenu(t, tt, "清空选择"); err != nil {
 		t.Fatalf("clear before row selection: %v", err)
 	}
 	tt.HoldModifiers(ui.Cmd)
@@ -202,11 +202,11 @@ func TestGroupsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	}
 	tt.Frame()
 	for _, want := range []string{"打开消费组详情", "复制消费组 ID", "全选", "清空选择", "导出已选中数据到XLSX", "导出全部数据到XLSX"} {
-		if !hasMenuItem(tt.Menu(), want) {
-			t.Errorf("group row context menu missing %q; menu=%q", want, tt.Menu())
+		if !hasMenuItem(testMenu(tt), want) {
+			t.Errorf("group row context menu missing %q; menu=%q", want, testMenu(tt))
 		}
 	}
-	if err := tt.ChooseMenuItem("复制消费组 ID"); err != nil {
+	if err := chooseTestMenu(t, tt, "复制消费组 ID"); err != nil {
 		t.Fatalf("choose copy group ID: %v", err)
 	}
 	if got := tt.Clipboard(); got != "orders-group" {
@@ -215,7 +215,7 @@ func TestGroupsListSelectAllShiftCtrlAndContextMenu(t *testing.T) {
 	if err := tt.RightClick("打开消费组 orders-group"); err != nil {
 		t.Fatalf("reopen group row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("清空选择"); err != nil {
+	if err := chooseTestMenu(t, tt, "清空选择"); err != nil {
 		t.Fatalf("clear group selection: %v", err)
 	}
 	if sel.PeekLen() != 0 {
@@ -271,7 +271,7 @@ func TestSidebarFolderMoveContextMenuIsSingleSubmenu(t *testing.T) {
 		t.Fatalf("right-click connection: %v (texts=%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	menu := tt.Menu()
+	menu := testMenu(tt)
 	if !hasMenuItem(menu, "移动到文件夹") {
 		t.Fatalf("connection menu missing 移动到文件夹 submenu: %q", menu)
 	}
@@ -283,8 +283,8 @@ func TestSidebarFolderMoveContextMenuIsSingleSubmenu(t *testing.T) {
 			t.Fatalf("flat folder entry %q remained in menu: %q", m, menu)
 		}
 	}
-	if err := tt.ChooseMenuItem("移动到文件夹", "生产"); err != nil {
-		t.Fatalf("choose folder submenu item: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "移动到文件夹", "生产"); err != nil {
+		t.Fatalf("choose folder submenu item: %v (menu=%q)", err, testMenu(tt))
 	}
 	if got := profileFolder(st, p1.ID); got != "生产" {
 		t.Fatalf("profile folder = %q, want 生产", got)
@@ -294,8 +294,8 @@ func TestSidebarFolderMoveContextMenuIsSingleSubmenu(t *testing.T) {
 	if err := tt.RightClick("展开或收起 " + p1.Name); err != nil {
 		t.Fatalf("right-click filed connection: %v", err)
 	}
-	if err := tt.ChooseMenuItem("移动到文件夹", "移出文件夹"); err != nil {
-		t.Fatalf("choose move out of folder: %v (menu=%q)", err, tt.Menu())
+	if err := chooseTestMenu(t, tt, "移动到文件夹", "移出文件夹"); err != nil {
+		t.Fatalf("choose move out of folder: %v (menu=%q)", err, testMenu(tt))
 	}
 	if got := profileFolder(st, p1.ID); got != "" {
 		t.Fatalf("profile folder after move out = %q, want top level", got)
@@ -318,9 +318,9 @@ func TestSidebarShortListScrollbarMenuReachableOnHover(t *testing.T) {
 	tt.Frame()
 	tt.RightClickAt(sidebarScrollbarPoint(tt, 260))
 	tt.Frame()
-	if !hasMenuItem(tt.Menu(), "回到顶部") || !hasMenuItem(tt.Menu(), "回到底部") {
-		t.Fatalf("short-list sidebar scrollbar menu missing: %q", tt.Menu())
+	if !hasMenuItem(testMenu(tt), "回到顶部") || !hasMenuItem(testMenu(tt), "回到底部") {
+		t.Fatalf("short-list sidebar scrollbar menu missing: %q", testMenu(tt))
 	}
-	tt.CloseMenu()
+	closeTestMenu(tt)
 	checkClean(t, tt)
 }

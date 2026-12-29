@@ -128,6 +128,9 @@ func TestSidebarTopicAndGroupLetterJumps(t *testing.T) {
 	if after.Y < 0 || after.Y >= 900 || after.Y == before.Y {
 		t.Fatalf("topic letter jump did not scroll target into view: before=%+v after=%+v", before, after)
 	}
+	if after.Y < 900*0.25 || after.Y > 900*0.75 {
+		t.Errorf("topic letter jump should center target, not place it at an edge: after=%+v", after)
+	}
 
 	// A refreshed topic summary rebuilds the For rows; the jump must still
 	// resolve to the new live row rather than a disposed one.
@@ -175,6 +178,9 @@ func TestSidebarTopicAndGroupLetterJumps(t *testing.T) {
 	}
 	if gAfter.Y < 0 || gAfter.Y >= 900 || gAfter.Y == gBefore.Y {
 		t.Fatalf("group letter jump did not scroll target into view: before=%+v after=%+v", gBefore, gAfter)
+	}
+	if gAfter.Y < 900*0.25 || gAfter.Y > 900*0.75 {
+		t.Errorf("group letter jump should center target, not place it at an edge: after=%+v", gAfter)
 	}
 
 	// Refresh groups (rebuilding rows with new lag numbers) and jump again.
