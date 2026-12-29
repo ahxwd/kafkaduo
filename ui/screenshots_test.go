@@ -39,6 +39,7 @@ func registerScreenshotCJKFont(t *testing.T) bool {
 	}
 	family := cands[0]
 	paths := []string{
+		os.Getenv("KAFKADUO_CJK_FONT"),
 		"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
 		"/Library/Fonts/Arial Unicode.ttf",
 		"/System/Library/Fonts/Hiragino Sans GB.ttc",

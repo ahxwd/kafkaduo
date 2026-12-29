@@ -2,7 +2,7 @@
 
 **基于 Go 与 MyGo Native UI 构建的高性能、原生跨平台 Apache Kafka 桌面客户端。**
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/ahxwd/kafkaduo/releases)
+[![Version](https://img.shields.io/badge/version-0.2.1-blue)](https://github.com/ahxwd/kafkaduo/releases)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](https://go.dev)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#下载)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -17,10 +17,10 @@ KafkaDuo 把日常 Kafka 运维收进一个原生桌面窗口：查看集群、�
 
 - **原生轻量** — Go + [MyGo](https://github.com/egoist/mygo) Native UI，GPU 渲染，纯 Go 无 cgo；合并顶栏、对齐图标动作与工作区顶部环境警戒线、带实时 RSS / CPU 与一键内存释放的紧凑状态栏、可用 Cmd/Ctrl+K 打开并搜索连接 / Topic / 消费组 / 标签 / 操作的命令面板，以及从 1040px 窗口起自适应的两列概览网格。卡片、表格与详情区按内容动态计算高度 —— 空态与单行自动收缩不留大片空白，长列表封顶后在表内滚动，窄窗优先折叠次要行；文案精简为「动作 + 状态 + 数字」，解释说明收进 Tooltip。
 - **多种接入方式** — Broker 直连或 ZooKeeper 发现，支持 `PLAINTEXT` / `SASL_PLAINTEXT` / `SASL_SSL`（`PLAIN`、`SCRAM-SHA-256`、`SCRAM-SHA-512`）、JAAS 导入、TLS 选项与 Kafka `0.10.0`–`3.7`；最多 2000 个连接与 200 个文件夹可放入三层嵌套文件夹，支持带进度与取消的批量连接 / 一键断连（断连即丢弃会话数据、不保存），文件夹可在侧栏底部内联创建。
-- **侧栏高效操作** — Ctrl/Shift 多选连接后可一键批量拖入文件夹，文件夹计数实时包含嵌套连接；点击侧栏 Topics / 消费组在右侧打开该连接的完整可搜索列表并点击跳转，也可勾选 Topics 或消费组后将已选中或全部列表导出为 XLSX；悬停顶部标签即可确认所属集群/连接信息，展开子分组子项清晰缩进。
+- **侧栏高效操作** — Ctrl/Shift 多选连接后可一键批量拖入文件夹，文件夹计数实时包含嵌套连接；点击侧栏 Topics / 消费组在右侧打开该连接的完整可搜索列表并点击跳转，也可勾选 Topics 或消费组后将已选中或全部列表导出为 XLSX；顶部标签按所属集群自动分组（组头显示集群名称与环境色），点击任意标签或组头同时切换活动标签与对应集群；悬停顶部标签即可确认所属集群/连接信息，展开子分组子项清晰缩进。
 - **批量连接治理** — 独立工作区页面集中处理批量连接操作：批量修改环境标签 / 只读开关 / ZooKeeper 超时（带受影响预览与高风险二次确认）、批量重命名（前后缀、序号模板或查找替换，实时提示重名冲突）、受控并发的连通性检测（结果写入通知中心）、两个连接间的只读 Topic 配置对比、无效连接清理，以及不含凭据的 JSON 模板导入导出（跳过 / 重命名 / 合并冲突策略）。
 - **顺手的消息体验** — 只读预览、实时消费、过滤拉取、发送与克隆重发；Ctrl/Shift/Ctrl+A 多选后右键「保存选中消息」或「保存单条消息」导出 Key/Value（所有消息导出仅按行输出原始 Value，与命令行重定向一致）；`Auto` 智能解码支持 JSON、XML、Protobuf、MsgPack、Avro OCF、Base64、Gzip 等；Tab 支持关闭左侧 / 右侧与可过滤的「全部标签」切换器。
-- **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 100,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲；每个已连接 profile 复用独立预热的 Kafka 会话客户端（预览/扫描拉取保持独占），内存占用统计线性化并按连接缓存。
+- **面向海量数据** — 按字节预算拉取，低内存流式扫描最高支持 100,000 条记录，不会把所有消息留在内存中；WSClock 内存调度器按需换出并重水合空闲连接状态，指标历史采用隔离的 90 点环形缓冲；每个已连接 profile 在活跃期间复用独立预热的 Kafka 会话客户端，最后一个操作结束 5 秒后自动关闭以保证空闲时零后台 Kafka 流量（预览/扫描拉取保持独占），内存占用统计线性化并按连接缓存。
 - **一眼看清问题** — 分区水位、Broker × Partition 矩阵、分区倾斜诊断、集群健康、磁盘容量，以及可选的 Prometheus 资源指标。
 - **健康检查、Controller 与 LogDirs 洞察** — 只读的 Topic / 分区健康检查按离线、副本不足与 Leader 倾斜分类，联动概览诊断计数、Topics 筛选、侧栏徽标与行内异常明细；Brokers 表标记当前 Controller 并将变更写入通知中心；概览磁盘卡可下钻到独立 LogDirs 页，支持 Broker 过滤、路径搜索、占用排序与部分失败容错。
 - **分区副本重分配工作区** — 独立的高危写操作 Tab，可从 Topic 分区面板、侧栏右键菜单或健康条打开：通过 Broker × 分区矩阵调整目标副本、实时预览变更、确认执行并轮询进度、确认取消；只读连接在界面、状态层与协议层三重拦截，`prod` 连接要求输入 Topic 名称，执行期间锁定 Topic 上下文，关闭 Tab、重置或 WSClock 驱逐会丢弃迟到回调。
@@ -96,7 +96,7 @@ go test ./...                     # 单元、协议与无窗口 UI 测试
 - [使用指南](docs/guide.md) — 每个界面与操作的详细说明（官网独立文档页：[kafkaduo.pages.dev/zh/docs](https://kafkaduo.pages.dev/zh/docs)；English: [docs/guide.en.md](docs/guide.en.md) / [/docs](https://kafkaduo.pages.dev/docs)）。
 - [架构说明](ARCHITECTURE.md) — 项目分层、按连接会话与内存隔离、安全护栏与发布流程。
 - [QA 测试方案](docs/qa-test-plan.md) — 测试矩阵、2/20/200 集群隔离矩阵、护栏防绕过门禁与发布阻断红线。
-- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.2.0 测试用例](docs/test-cases-v0.2.0.md) 与 [v0.2.0 测试报告](docs/test-report-v0.2.0.md)。
+- [测试用例生成与发布前测试规则](docs/qa-test-case-rules.md) — 每次发布/更新前须按规则生成测试用例，也可随时由用户触发；当前版本用例见 [v0.2.1 测试用例](docs/test-cases-v0.2.1.md) 与 [v0.2.1 测试报告](docs/test-report-v0.2.1.md)。
 - [更新日志](CHANGELOG.md) — 应用内「设置 → 关于 → 更新日志」也可直接查看。
 - [Issues](https://github.com/ahxwd/kafkaduo/issues) — 问题反馈与功能建议。开启调试模式后，「设置 → 日志」可将日志与系统信息打包为 zip 并打开发布页预填 Issue。
 

@@ -35,9 +35,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/img/icon-64.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/css/style.css?v=0.2.0">
-  <script src="/assets/js/theme.js?v=0.2.0"></script>
-  <script src="/assets/js/main.js?v=0.2.0" defer></script>
+  <link rel="stylesheet" href="/assets/css/style.css?v=0.2.1">
+  <script src="/assets/js/theme.js?v=0.2.1"></script>
+  <script src="/assets/js/main.js?v=0.2.1" defer></script>
 
   <script type="application/ld+json">
   {
@@ -49,7 +49,7 @@
     "applicationCategory": "DeveloperApplication",
     "applicationSubCategory": "Apache Kafka 桌面客户端",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.2.0",
+    "softwareVersion": "0.2.1",
     "datePublished": "2026-12-29",
     "dateModified": "2026-12-29",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
@@ -146,9 +146,9 @@
         <div class="hero-copy">
           <a class="pill" href="#changelog">
             <span class="pill-dot" aria-hidden="true"></span>
-            <span class="pill-strong">v0.2.0 已发布</span>
+            <span class="pill-strong">v0.2.1 已发布</span>
             <span class="pill-sep" aria-hidden="true">·</span>
-            <span class="pill-extra">命令面板 · 健康导航 · 平台命名产物</span>
+            <span class="pill-extra">集群标签组 · 统一主题菜单 · 空闲零流量</span>
             <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-right"/></svg>
           </a>
 
@@ -495,7 +495,7 @@
         <div class="download-panel">
           <span class="eyebrow">下载</span>
           <h2>下载 KafkaDuo</h2>
-          <p class="download-lead">v0.2.0 带来可点击的集群健康指标跳转与日志目录分析多入口、Cmd/Ctrl+K 命令面板、消息多选 TXT/JSON/Key-Value 导出、Topic 与消费组列表 XLSX 导出、与 Kafka 协议一致的 INT32 分区解析，以及一轮完整的设计系统打磨：更清晰的表格与徽标、中性「可写」标签、全主题 WCAG 对比度审计、重拍的中文 CJK 截图与平台化快捷键提示。每个平台都提供带平台与架构命名的 <code>kafkaduo-&lt;version&gt;-&lt;platform&gt;-&lt;arch&gt;</code> 安装包、便携包与自包含单文件可执行程序。</p>
+          <p class="download-lead">v0.2.1 将同一集群的所有已打开顶部标签聚合为带集群组头的标签组，点击任意标签或组头即可切换活动集群；所有右键与更多菜单统一使用当前主题自绘，侧边栏字母锚点跳转目标居中显示；空闲 Kafka 会话客户端在最后一个操作结束 5 秒后自动关闭，杜绝后台拉取流量；消息导出仅按行输出原始 Value，侧边栏滚动条支持左键拖拽。每个平台都提供带平台与架构命名的 <code>kafkaduo-&lt;version&gt;-&lt;platform&gt;-&lt;arch&gt;</code> 安装包、便携包与自包含单文件可执行程序。</p>
 
           <div class="platform-grid">
             <article class="platform">
@@ -551,7 +551,7 @@
           </div>
 
           <div class="download-foot">
-            <span>当前版本 v0.2.0</span>
+            <span>当前版本 v0.2.1</span>
             <span class="sep" aria-hidden="true">·</span>
             <a href="https://github.com/ahxwd/kafkaduo/releases" target="_blank" rel="noopener noreferrer">全部版本与产物</a>
             <span class="sep" aria-hidden="true">·</span>
@@ -576,16 +576,16 @@
 
         <article class="release">
           <div class="release-head">
-            <span class="release-ver">v0.2.0</span>
+            <span class="release-ver">v0.2.1</span>
             <span class="release-date">2026-12-29</span>
             <span class="release-tag">Latest</span>
           </div>
           <ul>
-            <li><strong>可点击健康导航与日志目录入口</strong>：Brokers / Topics / 分区 / 副本不足 / 离线分区指标块可滚动或按共享健康筛选打开对应 Topics 列表，磁盘使用率打开日志目录分析；侧栏「集群」分组、集群工具子菜单、底部快捷菜单按钮与滚动条菜单统一提供 LogDirs 入口；健康筛选在快照缺失或淘汰时 fail-closed 并同步清空。</li>
-            <li><strong>命令面板与平台快捷键</strong>：Cmd/Ctrl+K 打开可用键盘导航的命令面板，搜索操作、连接、已打开标签、Topic 与消费组；复制与多选提示按平台显示 Cmd 或 Ctrl，修饰键点击行为跟随平台主修饰键。</li>
-            <li><strong>消息与资源导出</strong>：消息列表支持多选并右键保存选中消息为 TXT/JSON 或保存单条 Key/Value；全部 Topics 与消费组列表支持勾选与零依赖 OOXML 的 XLSX 导出；Kafka INT32 有符号分区解析拒绝负数/溢出且不回绕。</li>
-            <li><strong>设计打磨与可访问性</strong>：统一修复 Brokers、LogDirs、Topic 分区与治理表格的列优先级与表头对齐；强化 chip、悬停/按下/焦点与选中态；更紧凑的中性「可写」徽标与 312px 默认侧栏；主题色板预览、勾选标记与全配色对比度审计；CJK 截图字体渲染校验并重拍全部中英文截图；英文单复数、合并刷新菜单与精简连接弹窗。</li>
-            <li><strong>发布可靠性</strong>：所有产物文件名均包含平台与架构（<code>kafkaduo-&lt;version&gt;-macos|windows|linux-&lt;arch&gt;...</code>），应用内更新器同时兼容新旧命名；真实 kfake 2/20/200 集群变更隔离矩阵保持完整；268 条自动化测试用例通过，go vet 与 MyGo vet 无告警。</li>
+            <li><strong>集群标签组</strong>：顶部标签栏将同一集群的所有已打开标签放入同一个带边框标签组，组头显示集群名称与环境色；点击任意标签或组头都会同时切换活动标签并激活对应集群。</li>
+            <li><strong>统一主题菜单与居中跳转</strong>：右键菜单与更多菜单统一按当前应用主题在窗口内绘制，侧栏右键与连接行 <code>⋯</code> 菜单在不同主题下风格一致；侧栏字母锚点将首个匹配行居中显示在视口，不再停在最底部边缘。</li>
+            <li><strong>空闲零流量</strong>：预热 Kafka 会话客户端在最后一个操作结束 5 秒后自动关闭，杜绝 franz-go 周期性元数据刷新在无操作时偷跑流量；切回已缓存连接只补载真正被淘汰的数据，无用户操作不发起 Kafka 或 Prometheus 刷新。</li>
+            <li><strong>交互与导出修复</strong>：所有消息导出仅按行输出原始 Value，不再包装元数据 JSON/CSV；侧边栏滚动条支持左键拖动，右键仍可打开快捷菜单。</li>
+            <li><strong>质量与发布</strong>：286 条测试用例全部通过，新增标签组、菜单一致性、居中跳转、空闲会话关闭、原始 Value 导出与滚动条拖拽等状态层/UI 测试；<code>./scripts/qa-gate.sh</code> 的 build、vet、MyGo vet、test、race 与许可证检查全部通过。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
@@ -671,7 +671,7 @@
           </a>
           <p>基于 Go 与 MyGo Native UI 的 GPU 原生 Kafka 桌面客户端。无 Electron、无 WebView、低内存占用，把完整 Kafka 工具箱装进一个快速的可执行文件。</p>
           <div class="footer-badges">
-            <span>v0.2.0</span>
+            <span>v0.2.1</span>
             <span>Go 1.27.3</span>
             <span>AGPL-3.0</span>
             <span>macOS · Windows · Linux</span>

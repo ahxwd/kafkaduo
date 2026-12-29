@@ -1,8 +1,8 @@
-# KafkaDuo v0.2.0 QA 测试方案与执行清单
+# KafkaDuo v0.2.1 QA 测试方案与执行清单
 
 > 红线：所有自动化测试只使用 `kfake`、`127.0.0.1` 临时端口或 mock transport，严禁连接或写入任何真实 / 生产 Kafka 集群；测试不读取真实凭据文件。任何需要真实集群的用例一律不进入门禁。
 
-> 测试用例生成与执行规则见 [测试用例生成与发布前测试规则](qa-test-case-rules.md)：**每次发布/更新前必须按规则生成或更新 `docs/test-cases-vX.Y.Z.md` 并完成确认范围内的测试与报告**；用户也可随时触发用例生成/执行。当前版本用例文档见 [v0.2.0 测试用例](test-cases-v0.2.0.md) 与 [v0.2.0 测试报告](test-report-v0.2.0.md)。
+> 测试用例生成与执行规则见 [测试用例生成与发布前测试规则](qa-test-case-rules.md)：**每次发布/更新前必须按规则生成或更新 `docs/test-cases-vX.Y.Z.md` 并完成确认范围内的测试与报告**；用户也可随时触发用例生成/执行。当前版本用例文档见 [v0.2.1 测试用例](test-cases-v0.2.1.md) 与 [v0.2.1 测试报告](test-report-v0.2.1.md)。
 
 ## 1. 测试矩阵
 
@@ -36,6 +36,7 @@
 | 消息多选导出与资源列表 XLSX（v0.1.9） | UI 黑盒 + state + kafka | 临时 store / kfake | 消息单击/Shift/Ctrl+A 多选；右键保存选中消息 TXT/JSON 与单条 Key/Value；Topic/消费组列表勾选、已选计数与「导出已选中/全部数据到XLSX」；INT32 分区解析边界 | 导出内容仅含选中项且顺序正确；XLSX 列完整、XML 转义正确；文件 0600；勾选状态按连接隔离；分区负数/溢出被拒 | `ui/message_export_test.go`、`ui/topics_export_test.go`、`ui/groups_export_test.go`、`state/topics_export_test.go`、`state/groups_export_test.go`、`kafka/export_test.go`、`kafka/topic_configs_integration_test.go`、`state/app_state_test.go` | P1 |
 | 健康跳转、命令面板与设计系统（v0.2.0） | UI 黑盒 + state + 更新器 + 截图回归 | 临时 store / kfake / headless 截图 | 健康指标跳转与筛选 fail-closed；侧栏 LogDirs 入口与可见快捷菜单；Cmd/Ctrl+K 命令面板；表格列宽与主题对比度；平台命名产物与更新器兼容；CJK 字体与 20 张中英文截图 | 跳转与筛选显式绑定连接；快照缺失/淘汰清空筛选；命令面板可键盘执行；对比度达标；产物含平台/架构且兼容旧命名；中文截图无缺字 | `ui/health_actions_test.go`、`state/health_logdirs_isolation_test.go`、`ui/command_palette_test.go`、`ui/contrast_test.go`、`ui/format_text_test.go`、`ui/shortcuts_test.go`、`update/install_test.go`、`ui/screenshots_test.go` | P0 |
 | v0.1.7 修复回归 | 自动化 + UI | 临时 store / 模拟 host | 缺失英文 key；I18n 覆盖率；Windows 更新脚本环境变量与 `/D` 参数；侧栏锚点注册表；消息详情另存为；令牌与折叠高度；1040/1440 布局 | 全部回归通过（`ui/v017_qa_regression_test.go`、`i18n/catalog_coverage_test.go`、`update/install_test.go`、`ui/sidebar_anchor_test.go`、`ui/design_tokens_test.go`） | P0 |
+| 标签组、统一菜单、居中跳转与空闲零流量（v0.2.1） | UI 黑盒 + state + 会话池 | 临时 store / kfake / 双连接交错标签 | 顶部标签按集群分组、点击标签/组头切换集群；侧边栏右键与 `⋯` 菜单统一主题自绘；字母锚点跳转目标居中；侧边栏滚动条左键拖拽；消息导出仅输出原始 Value；空闲会话客户端 5 秒关闭且活跃借用不被误关 | 同集群标签同组且点击切换；两入口均为应用内 RoleMenu 无系统菜单；跳转目标位于视口中央；无操作时无后台 Kafka/Prometheus 拉取；Value 导出逐行一致；2/20/200 隔离矩阵保持通过（`ui/chrome_tabs_test.go`、`ui/menu_consistency_test.go`、`ui/sidebar_anchor_test.go`、`ui/sidebar_scroll_test.go`、`ui/message_export_test.go`、`state/session_client_test.go`） | P0 |
 
 ## 2. 护栏防绕过矩阵
 
