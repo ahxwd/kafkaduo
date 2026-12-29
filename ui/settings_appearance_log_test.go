@@ -87,7 +87,7 @@ func TestBackgroundImageSettingsAndRender(t *testing.T) {
 	if !tt.HasText("已启用自定义背景图") {
 		t.Errorf("enabled background preview missing; texts=%q", tt.Texts())
 	}
-	scrollSettingsTo(t, tt, "背景图")
+	scrollSettingsTo(t, tt, "清除背景图")
 	if err := tt.Click("清除背景图"); err != nil {
 		t.Fatalf("clear background: %v (texts=%q)", err, tt.Texts())
 	}
