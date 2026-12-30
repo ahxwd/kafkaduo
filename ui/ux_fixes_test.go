@@ -8,7 +8,6 @@ package uiapp
 
 import (
 	"fmt"
-	"math"
 	"net"
 	"strings"
 	"testing"
@@ -298,43 +297,17 @@ func TestSettingsThemeGridBalancedCenteredAndSpelling(t *testing.T) {
 		t.Fatalf("open settings: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("Catppuccin Latte") || tt.HasText("Catppp") {
-		t.Fatalf("theme spelling wrong; texts=%q", tt.Texts())
-	}
-	scrollSettingsTo(t, tt, "深色主题")
+	scrollSettingsTo(t, tt, "主题：跟随系统")
 	tt.Frame()
-	dark := []string{"主题：深色", "主题：One Dark Pro Flat", "主题：One Dark Pro Night Flat", "主题：Nord", "主题：Dracula", "主题：Tokyo Night", "主题：Catppuccin Mocha", "主题：Gruvbox Dark"}
-	rects := make([]ui.Rect, len(dark))
-	for i, label := range dark {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("dark theme card %q missing; texts=%q", label, tt.Texts())
-		}
-		rects[i] = r
-	}
-	// 8 cards use a balanced 4+4 grid instead of 5+3 with an orphan row.
-	row1Y := rects[0].Y
-	row2Y := rects[4].Y
-	if math.Abs(float64(rects[3].Y-row1Y)) > 2 || math.Abs(float64(row2Y-row1Y)) < 10 {
-		t.Fatalf("dark theme grid not 4+4: rects=%+v", rects)
-	}
-	for i := 4; i < 8; i++ {
-		if math.Abs(float64(rects[i].Y-row2Y)) > 2 {
-			t.Fatalf("dark theme second row misaligned: %+v", rects)
+	for _, want := range []string{"主题：跟随系统", "主题：浅色", "主题：深色"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Fatalf("theme card %q missing; texts=%q", want, tt.Texts())
 		}
 	}
-	// The second row aligns to the same four columns as the first.
-	for i := 0; i < 4; i++ {
-		if math.Abs(float64(rects[i].X-rects[i+4].X)) > 1.5 {
-			t.Errorf("row 2 card %d not aligned with row 1: %.1f vs %.1f", i, rects[i+4].X, rects[i].X)
+	for _, removed := range []string{"Catppuccin Latte", "One Dark Pro Flat", "GitHub Light Flat", "Nord", "Dracula"} {
+		if tt.HasText(removed) {
+			t.Errorf("removed theme %q should not be offered; texts=%q", removed, tt.Texts())
 		}
-	}
-	// Both rows are centered inside the settings content pane. With a 1440px
-	// window, the default 312px sidebar and the 196px settings category
-	// navigation, the content pane center is (1440 + 312 + 196) / 2 = 974.
-	center := (rects[0].X + rects[3].X + rects[3].W) / 2
-	if math.Abs(float64(center-974)) > 12 {
-		t.Errorf("dark theme grid is not centered in the settings pane: grid center=%.1f", center)
 	}
 	checkClean(t, tt)
 }

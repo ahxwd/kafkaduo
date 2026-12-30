@@ -293,9 +293,7 @@ func Sidebar(st *state.AppState) {
 		expandAll()
 	}
 
-	ui.Column().Style(sidebarBox, s.When(func() bool {
-		return st.Prefs.Peek().EffectiveSidebarPosition() == "right"
-	}, s.BorderWidth(0, 0, 0, 1))).Children(func() {
+	ui.Column().Style(sidebarBox, sidebarDividerStyle(st.Prefs.Peek().EffectiveSidebarPosition() == "right")).Children(func() {
 		// ---- Slim sidebar header: inline connection search + status line ----
 		ui.Column().Style(s.Padding(space2, space2, space1, space2), s.Gap(space1)).Children(func() {
 			ui.SearchField(connFilter).Placeholder(tr("搜索连接名称 / 地址 / client.id")).Label(tr("搜索连接")).
@@ -1142,7 +1140,6 @@ func connectionTree(st *state.AppState, p kafka.ClusterProfile, expanded *ui.Sig
 			}
 			ui.Column().Style(
 				s.Padding(space0, 0, space0, childIndent),
-				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border.Alpha(0.35)),
 			).Children(func() {
 				ui.Show(keepTree, func() {
 					activate := func() { st.ActivateProfile(ui.Current(), p.ID) }
@@ -2115,7 +2112,6 @@ func sidebarMenuItem(label string, disabled bool, fn func()) {
 func sidebarFolderCreator(st *state.AppState, editor *ui.Signal[*folderEdit], name, errSig *ui.Signal[string], shortcutMenu func(*ui.Menu)) {
 	c := ui.Current()
 	ui.Column().Style(
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border),
 		s.Padding(space1, space2, space1, space2), s.Gap(space1), s.NoShrink(true),
 	).Children(func() {
 		ui.Show(func() bool { return editor.Get() == nil }, func() {

@@ -221,11 +221,13 @@ func Root(st *state.AppState) {
 						if sidebarOnRight {
 							ui.Split(sidebarWidth, workspacePane, sidebarPane).Reset(312).
 								Second().
+								Gap(1).
 								Limits(ui.SplitLimits{FirstMin: 620, SecondMin: 240, SecondMax: 480}).
 								Collapsed(sidebarCollapsed).
 								Style(s.Width(s.Fill), s.Height(s.Fill))
 						} else {
 							ui.Split(sidebarWidth, sidebarPane, workspacePane).Reset(312).
+								Gap(1).
 								Limits(ui.SplitLimits{FirstMin: 240, FirstMax: 480, SecondMin: 620}).
 								Collapsed(sidebarCollapsed).
 								Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -483,7 +485,6 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 		})
 
 		// ---- Fixed rightmost anchor group: [🔍] [🔔 N] [⚙] [🔒] ----
-		ui.Box().Style(s.Width(1), s.Height(16), s.Background(s.Palette.Border), s.NoShrink(true))
 		ui.Row().Style(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.NoShrink(true),
 		).Children(func() {

@@ -503,8 +503,7 @@ func ksqlConsolePane(st *state.AppState, profileID string, krt *state.KSQLDBRunt
 		// Query log panel.
 		ui.Column().Style(
 			s.Width(s.Fill), s.Height(112), s.Gap(space0), s.Padding(space1, space2),
-			s.Radius(radiusMd), s.Background(s.Palette.Background),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
+			s.Radius(radiusMd), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 		).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 				ui.Text(tr("查询日志")).Style(sectionTitle)

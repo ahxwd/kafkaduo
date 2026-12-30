@@ -139,11 +139,11 @@ func TestSettingsExportImportJSON(t *testing.T) {
 	}
 
 	// A bare preferences object is accepted as well.
-	bare, err := json.Marshal(storage.Preferences{Theme: themeGitHubLight, FontScale: 1.15})
+	bare, err := json.Marshal(storage.Preferences{Theme: themeLight, FontScale: 1.15})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := importSettingsJSON(bare); err != nil || got.Theme != themeGitHubLight || got.FontScale != 1.15 {
+	if got, err := importSettingsJSON(bare); err != nil || got.Theme != themeLight || got.FontScale != 1.15 {
 		t.Errorf("bare preferences import = (%+v, %v)", got, err)
 	}
 	if _, err := importSettingsJSON([]byte(`{"kind":"something-else","preferences":{}}`)); err == nil {

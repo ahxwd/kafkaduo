@@ -98,8 +98,6 @@ func envGuardBorder(st *state.AppState) {
 		)
 		if hex != "" {
 			style = s.Of(style, s.Background(s.Hex(hex)))
-		} else {
-			style = s.Of(style, s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)))
 		}
 		ui.Box().Style(style).Label(tr("环境警戒边框"))
 	})
@@ -116,7 +114,6 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(0),
 		s.Width(s.Fill), s.Height(chromeRowHeight), s.MinHeight(chromeRowHeight), s.NoShrink(true),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.50)),
 		s.Dynamic(func() s.Attr {
 			slots := chromeLayoutSlotsFor(chromeGOOS(), bar.Get())
 			return s.Of(
@@ -139,9 +136,6 @@ func topChromeRow(st *state.AppState, sidebarCollapsed *ui.Signal[bool]) {
 			)
 		}
 		sidebarChromeActions(st, sidebarCollapsed, shell)
-		ui.Box().Style(
-			s.Width(1), s.Height(18), s.Background(s.Palette.Border.Alpha(0.45)), s.NoShrink(true),
-		)
 		ui.Box().Style(
 			s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip),
 		).Children(func() {

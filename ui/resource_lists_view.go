@@ -251,8 +251,7 @@ func TopicsListView(st *state.AppState, tab state.WorkspaceTab) {
 					buildMenu(m, "")
 				}).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center),
-							s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
 							selectionBox(
 								func() bool { return sel.allSelected(visibleNames()) },
 								func() bool { return sel.someSelected(visibleNames()) && !sel.allSelected(visibleNames()) },
@@ -456,8 +455,7 @@ func GroupsListView(st *state.AppState, tab state.WorkspaceTab) {
 					buildMenu(m, "")
 				}).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center),
-							s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+						ui.Row().Style(s.Padding(space1, space2), s.Gap(space1), s.Align(s.Center)).Children(func() {
 							selectionBox(
 								func() bool { return sel.allSelected(visibleNames()) },
 								func() bool { return sel.someSelected(visibleNames()) && !sel.allSelected(visibleNames()) },

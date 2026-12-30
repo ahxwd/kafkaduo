@@ -358,7 +358,7 @@ func TestGroupVizOverviewRankingAndLanes(t *testing.T) {
 // TestVizRendersAcrossThemes verifies both Topic and Consumer visualizations
 // render under light and dark themes without untracked reads.
 func TestVizRendersAcrossThemes(t *testing.T) {
-	for _, theme := range []string{themeLight, themeDark, themeGitHubLight, themeOneDarkProFlat} {
+	for _, theme := range []string{themeSystem, themeLight, themeDark} {
 		t.Run(theme, func(t *testing.T) {
 			st, _, _ := newTopicVizState(t)
 			prefs := st.Prefs.Peek()

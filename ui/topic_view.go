@@ -1363,12 +1363,11 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 		cur := d.DetailFindIndex.Peek()
 		d.DetailFindIndex.Set((cur + delta + n) % n)
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill),
 		s.Radius(radiusLg), s.Background(s.Palette.Surface), s.Overflow(s.Clip)).Children(func() {
 		// Inspector header: tab switch on the left, format switch (Message
 		// only) and copy action on the right.
-		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(6, space3),
-			s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(6, space3)).Children(func() {
 			ui.Text(tr("消息详情")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Semibold), muted)
 			segmented(d.DetailTab, "Key", "Headers", "Message").Label(tr("详情分区"))
 			ui.Spacer()
@@ -1425,7 +1424,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				// Meta strip, shared by all tabs.
 				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space1, space3), s.Wrap(true),
-					s.Background(s.Palette.Background), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+					s.Background(s.Palette.Background)).Children(func() {
 					pill(fmt.Sprintf("partition %d", m.Partition), "accent")
 					pill(fmt.Sprintf("offset %d", m.Offset), "")
 					ui.Text(formatTime(m.Timestamp)).Style(hintStyle, s.NoWrap(true))
@@ -1439,8 +1438,7 @@ func detailArea(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) 
 				})
 				// Find row: search visible detail text, jump between matches;
 				// matches are highlighted and the current one scrolls into view.
-				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space1, space3),
-					s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space1, space3)).Children(func() {
 					ui.Text(tr("搜索")).Style(fieldLabelStyle)
 					ui.TextInput(d.DetailFindQuery).Placeholder(tr("在消息详情中搜索定位…")).OnSubmit(func() { stepFind(1) }).
 						Label(tr("搜索消息详情")).Style(s.Width(220), s.FontSize(fs(fontBody)))
@@ -1502,7 +1500,7 @@ const (
 // to a file in full from the inspector header.
 func detailText(title, tone string, summary func() string, text func() string, empty string,
 	expanded *ui.Signal[bool]) {
-	ui.Column().Style(s.Width(s.Fill), s.Radius(radiusMd), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Column().Style(s.Width(s.Fill), s.Radius(radiusMd),
 		s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(6, space3), s.Wrap(true)).Children(func() {
 			toneDot(tone)
@@ -1520,8 +1518,7 @@ func detailText(title, tone string, summary func() string, text func() string, e
 			ui.Spacer()
 			ui.Text(summary).Style(hintStyle)
 		})
-		ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space4), s.BorderWidth(1, 0, 0, 0),
-			s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space4)).Children(func() {
 			ui.Text(func() string {
 				v := text()
 				if v == "" {
@@ -1591,7 +1588,7 @@ func saveTextFile(c *ui.Context, title, defaultName, content string) {
 }
 
 func detailHeaders(m *kafka.MessageRecord) {
-	ui.Column().Style(s.Width(s.Fill), s.Radius(radiusMd), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	ui.Column().Style(s.Width(s.Fill), s.Radius(radiusMd),
 		s.Background(s.Palette.Background), s.Overflow(s.Clip)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Padding(6, space3)).Children(func() {
 			toneDot("warning")
@@ -1599,8 +1596,7 @@ func detailHeaders(m *kafka.MessageRecord) {
 			ui.Spacer()
 			ui.Text(fmt.Sprintf(tr("%d 项 · Text"), len(m.Headers))).Style(hintStyle)
 		})
-		ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space4), s.BorderWidth(1, 0, 0, 0),
-			s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space4)).Children(func() {
 			if len(m.Headers) == 0 {
 				ui.Text(tr("（无 Header）")).Style(hintStyle)
 			}

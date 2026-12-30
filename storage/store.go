@@ -49,7 +49,7 @@ type Preferences struct {
 	// BackgroundImage enables the custom window background image saved in
 	// the config directory (background_image).
 	BackgroundImage bool              `json:"background_image,omitempty"`
-	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark" | curated palette keys
+	Theme           string            `json:"theme,omitempty"` // "system" | "light" | "dark"
 	LastTopic       map[string]string `json:"last_topic,omitempty"`
 	LastTab         string            `json:"last_tab,omitempty"`
 

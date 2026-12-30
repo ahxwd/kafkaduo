@@ -57,18 +57,9 @@ func TestThemePalettesMeetContrastAudit(t *testing.T) {
 			{"Warning/Background", th.Warning, th.Background, 3.0},
 			{"Success/Background", th.Success, th.Background, 3.0},
 		}
-		// MyGo's built-in light / dark palettes are toolkit-owned and match the
-		// native desktop appearance (their muted surface and filled-accent pairs
-		// sit just under 4.5:1); the app-defined palettes are held to the full
-		// AA target.
-		builtin := mode == themeSystem || mode == themeLight || mode == themeDark
 		for _, p := range pairs {
-			min := p.min
-			if builtin && (p.name == "AccentText/Accent" || p.name == "TextMuted/Surface") {
-				min = 3.5
-			}
-			if got := contrastRatio(p.fg, p.bg); got < min {
-				t.Errorf("theme %q %s contrast = %.2f, want >= %.1f", mode, p.name, got, min)
+			if got := contrastRatio(p.fg, p.bg); got < p.min {
+				t.Errorf("theme %q %s contrast = %.2f, want >= %.1f", mode, p.name, got, p.min)
 			}
 		}
 	}

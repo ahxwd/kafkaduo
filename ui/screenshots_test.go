@@ -202,7 +202,7 @@ func screenshotState(t *testing.T, lang, shot string) *state.AppState {
 	// Use the sans candidate family so the registered CJK font picked by the
 	// headless screenshot renderer is applied to every text element.
 	prefs.FontFamily = "sans"
-	prefs.Theme = themeGitHubLightFlat
+	prefs.Theme = themeLight
 	prefs.SidebarWidth = 312
 	prefs.ConnectionFolders = []string{"Production", "Staging"}
 	st.Prefs.Set(prefs)

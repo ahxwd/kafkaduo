@@ -446,7 +446,7 @@ func topicThroughputCurve(samples []kafka.SamplePoint) {
 		})
 		ui.Box().Style(
 			s.Width(s.Fill), s.Height(46), s.Radius(radiusSm),
-			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Background),
 		).Draw(func(p *ui.Painter, r ui.Rect) {
 			inner := ui.Rect{X: r.X + 6, Y: r.Y + 5, W: r.W - 12, H: r.H - 10}
 			drawSparkline(p, inner, vals, s.Palette.Accent)

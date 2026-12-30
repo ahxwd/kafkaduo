@@ -833,7 +833,7 @@ func detailLagTable(st *state.AppState, profileID string, gd *state.GroupsData, 
 		}
 		ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Padding(space3, space2), s.Radius(radiusMd),
-				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+				s.Background(s.Palette.Background)).Children(func() {
 				ui.Text(tr("没有匹配的分区积压")).Style(hintStyle)
 			})
 		})
@@ -1264,7 +1264,7 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 			keep := st.Prefs.Get().EffectiveLagSnapshotKeep()
 			rate := kafka.AnalyzeGroupSnapshots(history, curTotal)
 			ui.Column().Style(s.Width(s.Fill), s.Padding(space2, space3), s.Gap(space1), s.Radius(radiusMd),
-				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+				s.Background(s.Palette.Background)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Text(tr("写入 / 消费速率与追平估算")).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Bold), s.NoWrap(true))
 					pill(fmt.Sprintf(tr("快照 %d / %d 份"), len(history), keep), "")

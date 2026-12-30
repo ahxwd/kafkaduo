@@ -1064,7 +1064,7 @@ func statTileBox(label, value, sub, tone, tooltip string, onClick func()) {
 	}
 	style := []s.Attr{
 		s.Grow(1), s.MinWidth(150), s.Padding(space2, space3), s.Gap(space0), s.Radius(radiusMd),
-		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background),
 	}
 	if onClick != nil {
 		style = append(style,

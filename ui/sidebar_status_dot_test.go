@@ -94,7 +94,7 @@ func TestConnectedProductionSidebarDotIsGreen(t *testing.T) {
 		t.Fatalf("sidebar status dot missing; texts=%q", tt.Texts())
 	}
 	got := tt.Image().RGBAAt(int(r.Center().X), int(r.Center().Y))
-	want := color.RGBA{0x1a, 0x7f, 0x37, 0xff} // GitHub Light Flat Success
+	want := color.RGBA{0x15, 0x80, 0x3d, 0xff} // light theme Success
 	if got != want {
 		t.Errorf("connected production dot = %v, want success green %v (rect %+v)", got, want, r)
 	}

@@ -126,13 +126,12 @@ func rebuildStyles() {
 	sidebarBox = s.Of(
 		s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 	)
 	mainBox = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical), s.Background(s.Palette.Background))
 
 	sidebarHeader = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
-		s.Padding(space3, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
+		s.Padding(space3, space3),
 	)
 	sectionHeader = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
@@ -159,18 +158,16 @@ func rebuildStyles() {
 	topBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 		s.Padding(space1, space4), s.MinHeight(40),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
 		s.Background(s.Palette.Background),
 	)
 	tabBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space1),
-		s.Padding(space1, space3), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border.Alpha(0.45)),
+		s.Padding(space1, space3),
 		s.Background(s.Palette.Surface),
 	)
 	statusBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2),
 		s.Padding(0, space2, 0, space3), s.Height(statusBarHeight),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 		s.Background(s.Palette.Surface),
 	)
 	statusAnchorBtn = s.Of(
@@ -187,11 +184,9 @@ func rebuildStyles() {
 		s.Width(s.Fill), s.Direction(s.Vertical), s.Gap(space2),
 		s.Padding(space3), s.Radius(radiusLg),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.55)),
 	)
 	tableBox = s.Of(
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.45)), s.Radius(radiusMd),
-		s.Background(s.Palette.Surface), s.Overflow(s.Clip),
+		s.Radius(radiusMd), s.Background(s.Palette.Surface), s.Overflow(s.Clip),
 	)
 	insetBox = s.Of(
 		s.Width(s.Fill), s.Padding(space2, space3), s.Radius(radiusMd),
@@ -479,15 +474,35 @@ func kvRow(label, value string) {
 	})
 }
 
-// hDivider renders a hairline divider between toolbar groups.
-func hDivider() {
-	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+// sidebarDividerGradient fades the single sidebar/workspace divider out at
+// the top and bottom edges so the transition between the sidebar surface and
+// the workspace canvas looks soft instead of like a hard border.
+var sidebarDividerGradient = ui.LinearGradient{
+	Angle: 180,
+	Stops: []ui.GradientStop{
+		{Color: s.Palette.Border.Alpha(0), At: 0},
+		{Color: s.Palette.Border.Alpha(0.55), At: 0.08},
+		{Color: s.Palette.Border.Alpha(0.85), At: 0.5},
+		{Color: s.Palette.Border.Alpha(0.55), At: 0.92},
+		{Color: s.Palette.Border.Alpha(0), At: 1},
+	},
 }
 
-// vDivider renders a short vertical separator inside a toolbar row.
-func vDivider() {
-	ui.Box().Style(s.Width(1), s.Height(14), s.NoShrink(true), s.Background(s.Palette.Border))
+// sidebarDividerStyle paints that gradient on the edge that touches the
+// workspace, keeping the divider as the only panel separation line.
+func sidebarDividerStyle(sidebarOnRight bool) s.Attr {
+	if sidebarOnRight {
+		return s.Of(s.BorderWidth(0, 0, 0, 1), ui.BorderGradient(sidebarDividerGradient))
+	}
+	return s.Of(s.BorderWidth(0, 1, 0, 0), ui.BorderGradient(sidebarDividerGradient))
 }
+
+// hDivider and vDivider intentionally add no divider lines: section
+// hierarchy comes from spacing and surface tints so detail pages read as one
+// unified surface without stacked panel borders.
+func hDivider() {}
+
+func vDivider() {}
 
 // errorBanner shows a red-tinted message box.
 func errorBanner(text func() string) {

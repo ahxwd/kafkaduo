@@ -220,7 +220,6 @@ func settingItem(label, hint string, control func()) {
 func settingsCard(title, desc string, body func()) {
 	ui.Column().Style(cardCol, s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space2)).Children(func() {
 		labelledText(title, desc, s.Of(cardTitle))
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		ui.Column().Style(s.Width(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(space4)).Children(body)
 	})
 }
@@ -229,20 +228,17 @@ func settingsCard(title, desc string, body func()) {
 // key. "system" previews the window's current appearance (dark when the
 // system currently uses dark mode).
 func themePreviewTheme(key string, systemDark bool) *ui.Theme {
-	if t := customTheme(key); t != nil {
-		return t
+	key = normalizeThemeKey(key)
+	if key == themeDark {
+		return customThemes[themeDark]
 	}
-	switch key {
-	case themeDark:
-		return ui.DarkTheme()
-	case themeLight:
-		return ui.LightTheme()
-	default:
-		if systemDark {
-			return ui.DarkTheme()
-		}
-		return ui.LightTheme()
+	if key == themeLight {
+		return customThemes[themeLight]
 	}
+	if systemDark {
+		return customThemes[themeDark]
+	}
+	return customThemes[themeLight]
 }
 
 // themeGridMaxColumns estimates how many 146 DIP preview cards fit in the
@@ -319,8 +315,8 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 						// Follow-system preview: a split miniature window, half
 						// dark (black) and half light (white), so it reads as
 						// both appearances instead of only the current one.
-						dark := ui.DarkTheme()
-						light := ui.LightTheme()
+						dark := customThemes[themeDark]
+						light := customThemes[themeLight]
 						miniHalf := func(t *ui.Theme) {
 							ui.Column().Style(
 								s.Grow(1), s.Height(s.Fill), s.Background(t.Background),
@@ -1076,8 +1072,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 
 		ui.Column().Style(fillCol, s.Background(s.Palette.Background)).Label(tr("设置")).Children(func() {
 			// ---- Header ----
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
-				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4)).Children(func() {
 				ui.Text(tr("设置")).Style(pageTitle)
 				ui.Spacer()
 				ui.Button(tr("关闭")).Style(ghostBtn).OnClick(func() { open.Set(false) })
@@ -1091,7 +1086,6 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 				ui.Column().Style(
 					s.Width(196), s.NoShrink(true), s.Height(s.Fill), s.Padding(space2), s.Gap(space0),
 					s.Background(s.Palette.Surface),
-					s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border),
 				).Children(func() {
 					ui.TextInput(search).Placeholder(tr("搜索设置")).Label(tr("搜索设置")).
 						Style(s.Width(s.Fill), s.Margin(0, 0, space2, 0))
@@ -1808,8 +1802,7 @@ func settingsDialog(st *state.AppState, open, showBackup, showRestore *ui.Signal
 			})
 
 			// ---- Footer ----
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
-				s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4)).Children(func() {
 				ui.Text(func() string { return formErr.Get() }).Style(s.FontSize(fs(fontBody)), s.TextColor(s.Palette.Danger), s.Grow(1))
 				ui.Button(tr("恢复默认")).Style(ghostBtn).OnClick(resetDefaults)
 				ui.Button(tr("取消")).Style(secondaryBtn).OnClick(func() { open.Set(false) })

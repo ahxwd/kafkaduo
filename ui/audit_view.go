@@ -75,7 +75,6 @@ func auditDialog(st *state.AppState, open *ui.Signal[bool]) {
 		ui.Column().Style(fillCol).Children(func() {
 			ui.Row().Style(
 				s.Align(s.Center), s.Gap(space2), s.Padding(space3, space4),
-				s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border),
 			).Children(func() {
 				ui.Text(tr("变更审计账本")).Style(pageTitle)
 				ui.Text(tr("本地只读 JSONL 账本")).Style(tiny, muted)
