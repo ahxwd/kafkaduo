@@ -25,6 +25,7 @@ English release notes come first, followed by the Chinese version. This file onl
 - **LogDirs topic drill-down**: clicking a log directory row lists the largest topics occupying that directory with log size, directory share, partition count and a rest-summary for dirs with more than eight topics.
 
 #### Review fixes and quality
+- **Credential safety, isolation and update hardening**: corrupted `credentials.json` now aborts read-modify-write updates instead of wiping other stored secrets; consumer-group tabs, cluster overview cards and status-bar context stay bound to their own tab profile instead of the currently active connection; update downloads use public release URLs only and never send the update token or call the GitHub asset API; archive extraction caps per-entry size, total uncompressed bytes, entry count and symlink target length; per-broker Prometheus scrapes run with bounded parallelism; regex message filtering caches compiled expressions and parallelizes large windows; audit ledger rotates at 4 MiB, private files/debug logs tighten permissions before writing, and message cache files are created with `O_EXCL`.
 - **Lifecycle and audit reliability**: lifecycle diagnostics now load immediately after connecting, reset in-flight state on reconnect/disconnect, compare cold-topic cutoffs against current log ends with conservative handling of partial ListOffsets errors, and successful/failed message sends are audited without payloads.
 - **Stable message browse toolbar**: the fetched/matched count and live scan progress now share one fixed-height single-line status strip with ellipsis and tooltip; long counts no longer wrap or stack into the filter controls, and progress updates no longer reflow or shift the toolbar, stop button or message table while fetching.
 - **Unified borderless workspace and three refined themes**: divider lines between the top tab bar, sidebar folder footer, workspace detail area and bottom status bar are removed, keeping only a soft vertical-gradient divider between the sidebar and workspace; card, table and detail-panel outer borders and extra separators are cleaned up; themes are reduced to Light, Dark and Follow-system with refined palettes.
@@ -53,6 +54,7 @@ English release notes come first, followed by the Chinese version. This file onl
 - **LogDirs 目录 Topic 下钻**：点击日志目录行后列出占用该目录最大的 Topic、日志大小、目录占比、分区数；超过 8 个 Topic 时给出其余数量与合计。
 
 #### 审查修复与质量
+- **凭据安全、隔离与更新加固**：`credentials.json` 损坏时，读-改-写操作会中止并保留原文件，不再清空其他已保存凭据；消费组标签、集群概览卡片与状态栏上下文始终绑定标签所属连接，不再跟随当前激活连接；更新下载仅使用公开发布地址，不发送更新 Token，也不调用 GitHub 资源 API；归档解压限制单条目大小、解压总字节、条目数量与符号链接目标长度；Prometheus 按 Broker 抓取采用有界并发；正则消息过滤缓存已编译正则并对大窗口并行过滤；审计账本到达 4 MiB 时轮转，私有文件 / 调试日志在写入前收紧权限，消息缓存文件使用 `O_EXCL` 创建。
 - **生命周期与审计可靠性**：连接成功后立即加载生命周期诊断；重连 / 断开清除加载标志与旧结果；冷 Topic 判断使用当前日志末端并对 ListOffsets 部分错误保守处理；发送消息成功 / 失败均写入审计且不含正文。
 - **消息浏览工具栏稳定**：已拉取 / 匹配条数与扫描进度统一显示在固定高度的单行状态栏（超长省略并提供 Tooltip）；长计数不再换行堆叠到过滤控件，拉取时进度刷新也不再让工具栏、停止按钮或消息列表跳动。
 - **无边框统一布局与三种主题**：去除顶部标签栏、侧边栏新建文件夹、右侧详情页与底部状态栏之间的分割线，仅保留侧边栏与右侧工作区之间的浅色渐变分割线；清理详情页卡片、表格与详情面板的外边框及多余分隔线；主题精简为浅色、深色与跟随系统，并重新打磨明暗配色。

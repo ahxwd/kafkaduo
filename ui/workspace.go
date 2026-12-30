@@ -589,7 +589,7 @@ func statusTabInfo(st *state.AppState) string {
 		d := st.TopicDataFor(tab.ID, tab.Topic)
 		return fmt.Sprintf(tr("Topic %s · %d 分区"), tab.Topic, len(d.Partitions.Get()))
 	case state.TabGroups:
-		gd := st.Groups()
+		gd := st.GroupsFor(tab.ProfileID)
 		if g := gd.SelectedGroup.Get(); g != "" {
 			return tr("消费组 ") + g
 		}
@@ -605,7 +605,7 @@ func statusTabInfo(st *state.AppState) string {
 	case state.TabACL:
 		return tr("ACL 权限")
 	case state.TabReassign:
-		rd := st.Reassigns()
+		rd := st.Runtime(tab.ProfileID).Reassign
 		if t := rd.Topic.Get(); t != "" {
 			return tr("副本重分配 · ") + t
 		}

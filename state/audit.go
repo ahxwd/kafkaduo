@@ -23,6 +23,7 @@ import (
 
 const (
 	auditFileName     = "audit.jsonl"
+	auditMaxFileBytes = 4 << 20
 	auditMaxInMemory  = 500
 	AuditResultOK     = "success"
 	AuditResultFailed = "failure"
@@ -126,6 +127,16 @@ func (a *AuditLedger) Append(entry AuditEntry) {
 	}
 	a.mu.Lock()
 	if a.path != "" {
+		// Bound the ledger on disk by rotating to a single previous archive
+		// when the active file reaches the size cap.
+		if info, serr := os.Stat(a.path); serr == nil && info.Size()+int64(len(line))+1 > auditMaxFileBytes {
+			backup := a.path + ".1"
+			_ = os.Remove(backup)
+			_ = os.Rename(a.path, backup)
+		}
+		// Tighten an existing file before append so a legacy 0644 file is
+		// never written with looser permissions first.
+		_ = os.Chmod(a.path, 0o600)
 		f, ferr := os.OpenFile(a.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		if ferr == nil {
 			_, _ = f.Write(append(line, '\n'))

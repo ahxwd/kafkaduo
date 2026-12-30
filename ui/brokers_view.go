@@ -17,6 +17,66 @@ import (
 	"mygo-kafkatool/state"
 )
 
+// Overview signal helpers. The active profile's mirrored signals are updated
+// in lockstep with its runtime and remain the fast path for the visible tab;
+// any other profile resolves its own runtime signals so an overview tab can
+// never display or refresh another cluster's data.
+func profileHealthSignal(st *state.AppState, profileID string) *ui.Signal[*kafka.ClusterHealth] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.Health
+	}
+	return st.Runtime(profileID).Health
+}
+
+func profileHealthLoadingSignal(st *state.AppState, profileID string) *ui.Signal[bool] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.HealthLoading
+	}
+	return st.Runtime(profileID).HealthLoading
+}
+
+func profileHealthErrorSignal(st *state.AppState, profileID string) *ui.Signal[string] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.HealthError
+	}
+	return st.Runtime(profileID).HealthError
+}
+
+func profileBrokersSignal(st *state.AppState, profileID string) *ui.Signal[[]kafka.BrokerInfo] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.Brokers
+	}
+	return st.Runtime(profileID).Brokers
+}
+
+func profileBrokersErrorSignal(st *state.AppState, profileID string) *ui.Signal[string] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.BrokersError
+	}
+	return st.Runtime(profileID).BrokersError
+}
+
+func profileTopicsSignal(st *state.AppState, profileID string) *ui.Signal[[]kafka.TopicSummary] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.Topics
+	}
+	return st.Runtime(profileID).Topics
+}
+
+func profileTopicsLoadingSignal(st *state.AppState, profileID string) *ui.Signal[bool] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.TopicsLoading
+	}
+	return st.Runtime(profileID).TopicsLoading
+}
+
+func profileTopicsErrorSignal(st *state.AppState, profileID string) *ui.Signal[string] {
+	if st.ActiveProfileID.Peek() == profileID {
+		return st.TopicsError
+	}
+	return st.Runtime(profileID).TopicsError
+}
+
 // BrokersView renders the cluster overview tab: health summary, resource
 // monitoring, disk / log directories, the broker list with provenance,
 // connection details and the effective configuration preview.
@@ -29,6 +89,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 		return
 	}
 	eff := p.Effective("")
+	profileID := tab.ProfileID
 
 	var brokerCard ui.Element
 	ui.Column().Style(fillCol).Children(func() {
@@ -37,9 +98,9 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Text(profileTopTitle(st, p)).Style(small, muted, s.SingleLine(true), s.MaxWidth(260)).Tooltip(profileTooltipText(p))
 			envBadge(p)
 			ui.Dynamic(func() {
-				h := st.Health.Get()
+				h := profileHealthSignal(st, profileID).Get()
 				if h == nil {
-					if st.HealthLoading.Get() {
+					if profileHealthLoadingSignal(st, profileID).Get() {
 						pill(tr("健康采集中"), "")
 					}
 					return
@@ -47,7 +108,7 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 				pill(fmt.Sprintf("%s %d", h.StatusLabel, h.Score), clusterHealthTone(h.Status))
 			})
 			ui.Dynamic(func() {
-				h := st.Health.Get()
+				h := profileHealthSignal(st, profileID).Get()
 				if h == nil || h.CheckedAt.IsZero() {
 					return
 				}
@@ -57,9 +118,9 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 			ui.Spacer()
 			ui.Button(tr("刷新")).Label(tr("刷新数据")).Tooltip(tr("刷新健康 / Brokers / Topics 或重新连接当前集群")).Style(secondaryBtn).
 				PopoverMenuButton(func(m *ui.Menu) {
-					m.Item(tr("刷新健康")).OnClick(func() { st.RefreshHealth(ui.Current()) })
-					m.Item(tr("刷新 Brokers")).OnClick(func() { st.RefreshBrokers(ui.Current()) })
-					m.Item(tr("刷新 Topics")).OnClick(func() { st.RefreshTopics(ui.Current()) })
+					m.Item(tr("刷新健康")).OnClick(func() { st.RefreshHealthFor(ui.Current(), profileID) })
+					m.Item(tr("刷新 Brokers")).OnClick(func() { st.RefreshBrokersFor(ui.Current(), profileID) })
+					m.Item(tr("刷新 Topics")).OnClick(func() { st.RefreshTopicsFor(ui.Current(), profileID) })
 					m.Separator()
 					m.Item(tr("重新连接")).OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
 				})
@@ -71,10 +132,10 @@ func BrokersView(st *state.AppState, tab state.WorkspaceTab) {
 					brokerCard.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
 				}
 			})
-			resourceCard(st)
+			resourceCard(st, profileID)
 			// Disk/log directories and the Brokers table share a responsive
 			// 1.35fr : 1fr grid on wide windows and stack on narrow ones.
-			overviewGrid(st, tab.ProfileID, &brokerCard)
+			overviewGrid(st, profileID, &brokerCard)
 			topicsCard(st, tab)
 
 			// Connection summary.
@@ -156,7 +217,7 @@ func healthCard(st *state.AppState, profileID string, focusBrokers func()) {
 			ui.Text(tr("集群健康")).Style(cardTitle).Tooltip(tr("来自 Kafka Metadata 与 DescribeLogDirs 实时采集"))
 			ui.Spacer()
 			ui.Dynamic(func() {
-				h := st.Health.Get()
+				h := profileHealthSignal(st, profileID).Get()
 				if h == nil || h.Metrics.Configured {
 					return
 				}
@@ -165,11 +226,11 @@ func healthCard(st *state.AppState, profileID string, focusBrokers func()) {
 				})
 			})
 		})
-		errorBanner(func() string { return st.HealthError.Get() })
+		errorBanner(func() string { return profileHealthErrorSignal(st, profileID).Get() })
 		ui.Dynamic(func() {
-			h := st.Health.Get()
+			h := profileHealthSignal(st, profileID).Get()
 			if h == nil {
-				if st.HealthLoading.Get() {
+				if profileHealthLoadingSignal(st, profileID).Get() {
 					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 						ui.Text(tr("采集中…")).Style(hintStyle)
@@ -291,7 +352,7 @@ func healthCard(st *state.AppState, profileID string, focusBrokers func()) {
 // legacy signal (tests, restored state) stay visible.
 func healthForProfile(st *state.AppState, profileID string) *kafka.ClusterHealth {
 	if rt := st.Runtime(profileID); rt != nil {
-		if h := rt.Health.Get(); h != nil {
+		if h := profileHealthSignal(st, profileID).Get(); h != nil {
 			return h
 		}
 	}
@@ -427,23 +488,23 @@ func topicHealthStrip(st *state.AppState, profileID string, h *kafka.ClusterHeal
 // is a per-broker template. The card is hidden entirely when no metrics source
 // is configured so it does not take up vertical space; the health card keeps a
 // compact "配置指标源" shortcut instead.
-func resourceCard(st *state.AppState) {
+func resourceCard(st *state.AppState, profileID string) {
 	ui.Dynamic(func() {
-		h := st.Health.Get()
+		h := profileHealthSignal(st, profileID).Get()
 		if h == nil || !h.Metrics.Configured {
 			return
 		}
-		resourceCardBody(st)
+		resourceCardBody(st, profileID)
 	})
 }
 
-func resourceCardBody(st *state.AppState) {
+func resourceCardBody(st *state.AppState, profileID string) {
 	ui.Column().Style(cardCol).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text(tr("资源监控")).Style(cardTitle).Tooltip(tr("CPU · 内存 · 磁盘 IO · 网络"))
 			ui.Spacer()
 			ui.Dynamic(func() {
-				h := st.Health.Get()
+				h := profileHealthSignal(st, profileID).Get()
 				if h == nil {
 					return
 				}
@@ -464,7 +525,7 @@ func resourceCardBody(st *state.AppState) {
 			})
 		})
 		ui.Dynamic(func() {
-			h := st.Health.Get()
+			h := profileHealthSignal(st, profileID).Get()
 			if h == nil {
 				ui.Text(tr("健康数据加载后显示主机资源指标。")).Style(hintStyle)
 				return
@@ -583,7 +644,7 @@ func overviewGrid(st *state.AppState, profileID string, brokerCard *ui.Element) 
 		if width < 1340 {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(space3), s.MinWidth(0)).Children(func() {
 				diskCard(st, profileID, false)
-				*brokerCard = brokerListCard(st, false)
+				*brokerCard = brokerListCard(st, profileID, false)
 			})
 			return
 		}
@@ -592,7 +653,7 @@ func overviewGrid(st *state.AppState, profileID string, brokerCard *ui.Element) 
 			s.Columns(s.Tracks(s.Fr(1.35).Min(300), s.Fr(1).Min(240))),
 		).Children(func() {
 			diskCard(st, profileID, true)
-			*brokerCard = brokerListCard(st, true)
+			*brokerCard = brokerListCard(st, profileID, true)
 		})
 	})
 }
@@ -600,7 +661,8 @@ func overviewGrid(st *state.AppState, profileID string, brokerCard *ui.Element) 
 // brokerListCard is the overview's Brokers table card. It fills its grid cell
 // with numeric columns right-aligned and text columns kept at a readable
 // minimum width.
-func brokerListCard(st *state.AppState, compact bool) ui.Element {
+func brokerListCard(st *state.AppState, profileID string, compact bool) ui.Element {
+	brokers := profileBrokersSignal(st, profileID)
 	style := cardCol
 	if compact {
 		style = s.Of(style, s.MinWidth(0), s.AlignSelf(s.Start))
@@ -610,16 +672,16 @@ func brokerListCard(st *state.AppState, compact bool) ui.Element {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
 			ui.Text("Brokers").Style(cardTitle)
 			ui.Text(func() string {
-				return fmt.Sprintf("(%d)", len(st.Brokers.Get()))
+				return fmt.Sprintf("(%d)", len(brokers.Get()))
 			}).Style(hintStyle)
 		})
-		errorBanner(func() string { return st.BrokersError.Get() })
-		ui.Show(func() bool { return len(st.Brokers.Get()) == 0 }, func() {
+		errorBanner(func() string { return profileBrokersErrorSignal(st, profileID).Get() })
+		ui.Show(func() bool { return len(brokers.Get()) == 0 }, func() {
 			ui.Text(tr("暂无 Broker")).Style(hintStyle)
 		})
-		ui.Show(func() bool { return len(st.Brokers.Get()) > 0 }, func() {
+		ui.Show(func() bool { return len(brokers.Get()) > 0 }, func() {
 			ui.Dynamic(func() {
-				height := fitTableHeight(len(st.Brokers.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
+				height := fitTableHeight(len(brokers.Get()), 30, 1, fitCap(overviewCardMaxRows, overviewCardMaxRowsNarrow))
 				ui.Box().Style(tableBox, s.Width(s.Fill), s.MinWidth(0), s.Height(height)).Children(func() {
 					// Compact (two-column overview) keeps only the essential
 					// columns so headers and values never truncate; the full
@@ -641,7 +703,7 @@ func brokerListCard(st *state.AppState, compact bool) ui.Element {
 							{Title: "chroot / Listener", ID: "detail", Width: 0},
 						}
 					}
-					tbl := ui.Table(st.Brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
+					tbl := ui.Table(brokers, func(b kafka.BrokerInfo) int32 { return b.ID }, cols, func(b kafka.BrokerInfo, col int) {
 						switch cols[col].ID {
 						case "id":
 							ui.Textf("%d", b.ID).Style(small, s.NoWrap(true))
@@ -707,7 +769,7 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 			ui.Text(tr("磁盘与日志目录")).Style(cardTitle).Tooltip(tr("DescribeLogDirs · 卷容量需 Kafka 3.3+"))
 			ui.Spacer()
 			ui.Dynamic(func() {
-				h := st.Health.Get()
+				h := profileHealthSignal(st, profileID).Get()
 				if h == nil || len(h.Dirs) == 0 {
 					return
 				}
@@ -718,7 +780,7 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 			})
 		})
 		ui.Dynamic(func() {
-			h := st.Health.Get()
+			h := profileHealthSignal(st, profileID).Get()
 			if h == nil {
 				ui.Text(tr("暂无数据")).Style(hintStyle)
 				return
@@ -845,17 +907,18 @@ func diskCard(st *state.AppState, profileID string, compact bool) {
 // the dialog prefills the configured cluster default parameters.
 func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 	profileID := tab.ProfileID
+	topics := profileTopicsSignal(st, profileID)
 	filterSig := st.TopicHealthFilterFor(profileID)
 	expandedTopic := ui.NewSignal("")
 	ui.Column().Style(cardCol, s.MinWidth(0)).Label("card:topics").Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 			ui.Text("Topics").Style(cardTitle)
-			ui.Text(func() string { return fmt.Sprintf("(%d)", len(st.Topics.Get())) }).Style(hintStyle).
+			ui.Text(func() string { return fmt.Sprintf("(%d)", len(topics.Get())) }).Style(hintStyle).
 				Tooltip(tr("点击行可打开 Topic 详情"))
 			ui.Spacer()
 			ui.Button(tr("刷新 Topic")).Label(tr("刷新 Topic")).Style(secondaryBtn).
-				Disabled(func() bool { return st.TopicsLoading.Get() }).
-				OnClick(func() { st.RefreshTopics(ui.Current()) })
+				Disabled(func() bool { return profileTopicsLoadingSignal(st, profileID).Get() }).
+				OnClick(func() { st.RefreshTopicsFor(ui.Current(), profileID) })
 			ui.Button(tr("新建 Topic")).Label(tr("新建 Topic")).Tooltip(tr("创建 Topic（带出集群默认参数）")).Style(secondaryBtn).
 				Disabled(func() bool {
 					p, ok := st.Profile(profileID)
@@ -918,13 +981,13 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 				}
 			})
 		})
-		errorBanner(func() string { return st.TopicsError.Get() })
-		ui.Show(func() bool { return len(st.Topics.Get()) == 0 }, func() {
+		errorBanner(func() string { return profileTopicsErrorSignal(st, profileID).Get() })
+		ui.Show(func() bool { return len(topics.Get()) == 0 }, func() {
 			ui.Text(tr("暂无 Topic")).Style(hintStyle)
 		})
-		ui.Show(func() bool { return len(st.Topics.Get()) > 0 }, func() {
+		ui.Show(func() bool { return len(topics.Get()) > 0 }, func() {
 			ui.Dynamic(func() {
-				all := st.Topics.Get()
+				all := topics.Get()
 				h := healthForProfile(st, profileID)
 				filter := filterSig.Get()
 				rows := filteredTopicSummaries(all, h, filter)
@@ -979,10 +1042,7 @@ func topicsCard(st *state.AppState, tab state.WorkspaceTab) {
 					}).RowHeight(30).Label(tr("Topic 列表")).Style(s.Grow(1), s.MinHeight(0))
 					tbl.Rows.Selectable()
 					tbl.OnActivate(func(t kafka.TopicSummary) {
-						if p, ok := st.Profile(tab.ProfileID); ok {
-							st.SetActiveProfile(ui.Current(), p.ID)
-						}
-						st.OpenTopicTab(ui.Current(), t.Name)
+						st.OpenTopicTabFor(ui.Current(), profileID, t.Name)
 					})
 				})
 				// Inline anomaly detail of the expanded topic (only anomalies

@@ -17,8 +17,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+// metricsScrapeConcurrency bounds parallel per-broker Prometheus scrapes so a
+// large cluster does not wait for every unreachable endpoint sequentially.
+const metricsScrapeConcurrency = 8
 
 // ResourceMetrics is the host-level resource snapshot of a cluster. Kafka's
 // protocol does not expose CPU, memory or disk IO, so those values come from
@@ -201,41 +206,70 @@ func collectMetrics(ctx context.Context, rawURL string, brokers []BrokerInfo, pr
 		note      string
 		anyAvail  bool
 	)
-	for _, b := range brokers {
-		u := expandMetricsURL(url, b)
-		row := BrokerMetrics{
-			Broker: b.ID, Host: b.Host, URL: u,
-			CPUPercent: -1, MemPercent: -1, DiskIOUtil: -1,
-		}
-		samples, err := scrapePrometheus(ctx, u)
-		if err != nil {
-			row.Error = friendlyMetricsError(err)
-			errs = append(errs, fmt.Sprintf("Broker %d：%s", b.ID, row.Error))
-			rows = append(rows, row)
+	type brokerScrapeResult struct {
+		row     BrokerMetrics
+		vals    metricValues
+		ok      bool
+		errText string
+	}
+	results := make([]brokerScrapeResult, len(brokers))
+	sem := make(chan struct{}, metricsScrapeConcurrency)
+	var wg sync.WaitGroup
+	for i, b := range brokers {
+		i, b := i, b
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			u := expandMetricsURL(url, b)
+			row := BrokerMetrics{
+				Broker: b.ID, Host: b.Host, URL: u,
+				CPUPercent: -1, MemPercent: -1, DiskIOUtil: -1,
+			}
+			samples, err := scrapePrometheus(ctx, u)
+			if err != nil {
+				row.Error = friendlyMetricsError(err)
+				results[i] = brokerScrapeResult{
+					row:     row,
+					errText: fmt.Sprintf("Broker %d：%s", b.ID, row.Error),
+				}
+				return
+			}
+			var sub *seriesPrev
+			if prev != nil && prev.Brokers != nil {
+				sub = &seriesPrev{At: prev.At, Series: prev.Brokers[b.ID]}
+			}
+			vals := computeMetrics(samples, sub, now)
+			row.CPUPercent = vals.CPUPercent
+			row.CPUAvailable = vals.CPUAvailable
+			row.CPUCores = vals.CPUCores
+			row.MemUsedBytes = vals.MemUsedBytes
+			row.MemTotalBytes = vals.MemTotalBytes
+			row.MemPercent = vals.MemPercent
+			row.MemAvailable = vals.MemAvailable
+			row.DiskReadBps = vals.DiskReadBps
+			row.DiskWriteBps = vals.DiskWriteBps
+			row.DiskIOUtil = vals.DiskIOUtil
+			row.IOAvailable = vals.IOAvailable
+			row.Load1 = vals.Load1
+			row.LoadAvailable = vals.LoadAvailable
+			results[i] = brokerScrapeResult{row: row, vals: vals, ok: true}
+		}()
+	}
+	wg.Wait()
+	for _, result := range results {
+		rows = append(rows, result.row)
+		if result.errText != "" {
+			errs = append(errs, result.errText)
 			continue
 		}
-		var sub *seriesPrev
-		if prev != nil && prev.Brokers != nil {
-			sub = &seriesPrev{At: prev.At, Series: prev.Brokers[b.ID]}
+		if !result.ok {
+			continue
 		}
-		vals := computeMetrics(samples, sub, now)
-		next.Brokers[b.ID] = vals.Series
+		vals := result.vals
+		next.Brokers[result.row.Broker] = vals.Series
 		okCount++
-		row.CPUPercent = vals.CPUPercent
-		row.CPUAvailable = vals.CPUAvailable
-		row.CPUCores = vals.CPUCores
-		row.MemUsedBytes = vals.MemUsedBytes
-		row.MemTotalBytes = vals.MemTotalBytes
-		row.MemPercent = vals.MemPercent
-		row.MemAvailable = vals.MemAvailable
-		row.DiskReadBps = vals.DiskReadBps
-		row.DiskWriteBps = vals.DiskWriteBps
-		row.DiskIOUtil = vals.DiskIOUtil
-		row.IOAvailable = vals.IOAvailable
-		row.Load1 = vals.Load1
-		row.LoadAvailable = vals.LoadAvailable
-		rows = append(rows, row)
-
 		if vals.CPUAvailable {
 			cpuSum += vals.CPUPercent
 			cpuN++

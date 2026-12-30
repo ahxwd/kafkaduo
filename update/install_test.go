@@ -57,9 +57,10 @@ func TestAssetDownloadURLs(t *testing.T) {
 	if len(urls) != 2 || !strings.HasPrefix(urls[0], "https://gh-proxy.com/") || urls[1] != asset.URL {
 		t.Fatalf("urls without token = %v", urls)
 	}
+	// Downloads never use the API asset endpoint, even if a token is present.
 	urls = AssetDownloadURLs(asset, "", "tok")
-	if len(urls) != 2 || urls[0] != asset.URL || urls[1] != asset.APIURL {
-		t.Fatalf("urls with token = %v", urls)
+	if len(urls) != 1 || urls[0] != asset.URL {
+		t.Fatalf("urls with token = %v, want only public URL", urls)
 	}
 	urls = AssetDownloadURLs(Asset{Name: "x", URL: "https://example.com/x"}, "https://gh-proxy.com/", "tok")
 	if len(urls) != 2 {
@@ -83,8 +84,8 @@ func TestReleasePrefersBrowserDownloadURL(t *testing.T) {
 	if a.URL != "https://github.com/ahxwd/kafkaduo/releases/download/v0.2.0/kafkaduo-0.2.0-macos-arm64.dmg" {
 		t.Errorf("asset URL = %q, want browser_download_url", a.URL)
 	}
-	if a.APIURL != "https://api.github.com/repos/ahxwd/kafkaduo/releases/assets/915576513" {
-		t.Errorf("asset APIURL = %q", a.APIURL)
+	if a.APIURL != "" {
+		t.Errorf("asset APIURL = %q, want empty (API endpoint unused)", a.APIURL)
 	}
 	picked := PickUpdateAsset(rel.Assets, "darwin", "arm64")
 	if picked == nil || picked.Name != "kafkaduo-0.2.0-macos-arm64.dmg" {

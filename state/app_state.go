@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -899,6 +900,16 @@ func (s *AppState) Groups() *GroupsData {
 		return s.groupsData
 	}
 	return s.Runtime(id).Groups
+}
+
+// GroupsFor returns the consumer-group state of one explicit profile, falling
+// back to the active profile only when profileID is empty. Views bound to a
+// tab must use this instead of Groups so a profile switch cannot mix data.
+func (s *AppState) GroupsFor(profileID string) *GroupsData {
+	if strings.TrimSpace(profileID) == "" {
+		return s.Groups()
+	}
+	return s.Runtime(profileID).Groups
 }
 
 // TopicDataFor returns (creating on first use) the state of a topic tab.
@@ -1932,7 +1943,13 @@ func (s *AppState) resetHealthFor(id string) {
 // for the active profile in the background. DescribeLogDirs and metrics
 // failures degrade gracefully inside the snapshot instead of failing it.
 func (s *AppState) RefreshHealth(c *ui.Context) {
-	id := s.ActiveProfileID.Peek()
+	s.RefreshHealthFor(c, s.ActiveProfileID.Peek())
+}
+
+// RefreshHealthFor collects cluster health for one explicit connected profile.
+// The result always lands in that profile's runtime, never in the active view
+// of another cluster.
+func (s *AppState) RefreshHealthFor(c *ui.Context, id string) {
 	if id == "" || s.ConnStateOf(id).Status != StatusConnected {
 		return
 	}
@@ -2071,7 +2088,18 @@ func (s *AppState) LoadTopicConfigs(c *ui.Context, tabID string) {
 	}
 	d.ConfigLoading.Set(true)
 	d.ConfigErr.Set("")
+	rt := s.Runtime(p.ID)
 	s.RunProfileAsync(c, p.ID, 30*time.Second, func(ctx context.Context) ([]kafka.TopicConfig, error) {
+		if cl, release, ok := rt.clientPool.borrowShared(); ok {
+			defer release()
+			configs, errs := kafka.DescribeTopicsConfigsWithClient(ctx, cl, []string{tab.Topic})
+			if err := errs[tab.Topic]; err != nil {
+				return nil, err
+			}
+			if list, ok := configs[tab.Topic]; ok {
+				return list, nil
+			}
+		}
 		return kafka.DescribeTopicConfigs(ctx, p, tab.Topic)
 	}, func(list []kafka.TopicConfig, err error) {
 		d.ConfigLoading.Set(false)
@@ -3297,10 +3325,42 @@ func filterMessagesLower(msgs []kafka.MessageRecord, q string) []kafka.MessageRe
 	return out
 }
 
+// The compiled regexp cache keeps repeated filtering of the same expression
+// (for example every live-tail flush or every fetched-message update) from
+// paying regexp.Compile on the UI thread. It is bounded and cleared when full
+// so arbitrary user input cannot grow it without limit.
+var (
+	filterRegexMu    sync.Mutex
+	filterRegexCache = map[string]*regexp.Regexp{}
+)
+
+const maxFilterRegexCache = 64
+
+func compiledFilterRegex(expr string) (*regexp.Regexp, error) {
+	filterRegexMu.Lock()
+	if re := filterRegexCache[expr]; re != nil {
+		filterRegexMu.Unlock()
+		return re, nil
+	}
+	filterRegexMu.Unlock()
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return nil, err
+	}
+	filterRegexMu.Lock()
+	if len(filterRegexCache) >= maxFilterRegexCache {
+		filterRegexCache = map[string]*regexp.Regexp{}
+	}
+	filterRegexCache[expr] = re
+	filterRegexMu.Unlock()
+	return re, nil
+}
+
 // CompileFilter compiles the filter expression for the given mode. Keyword
 // mode is case-insensitive substring matching and needs no regexp; regex mode
-// compiles a Go regular expression and returns a friendly error on failure.
-// An empty expression returns a nil regexp and no error (no filtering).
+// compiles (or returns the cached) Go regular expression and returns a
+// friendly error on failure. An empty expression returns a nil regexp and no
+// error (no filtering).
 func CompileFilter(expr, mode string) (*regexp.Regexp, error) {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
@@ -3309,7 +3369,7 @@ func CompileFilter(expr, mode string) (*regexp.Regexp, error) {
 	if mode != FilterRegex {
 		return nil, nil
 	}
-	re, err := regexp.Compile(expr)
+	re, err := compiledFilterRegex(expr)
 	if err != nil {
 		return nil, fmt.Errorf(tr("正则表达式无效：%w"), err)
 	}
@@ -3328,21 +3388,70 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 	if mode != FilterRegex {
 		return filterMessagesLower(msgs, strings.ToLower(trimmed)), nil, nil
 	}
-	re, err := regexp.Compile(trimmed)
+	re, err := compiledFilterRegex(trimmed)
 	if err != nil {
 		return msgs, nil, fmt.Errorf(tr("正则表达式无效：%w"), err)
 	}
-	out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
-	// Reuse one buffer for every haystack so regex filtering does not allocate
-	// a string per message.
-	buf := make([]byte, 0, 256)
-	for _, m := range msgs {
-		buf = appendSearchText(buf[:0], m)
-		if re.Match(buf) {
-			out = append(out, m)
+	return filterMessagesRegex(msgs, re), re, nil
+}
+
+// filterMessagesRegex applies a compiled regexp to every record while
+// preserving order. Large windows are split into bounded chunks so multiple
+// cores can be used; the per-worker scratch buffer keeps allocations minimal.
+func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.MessageRecord {
+	if len(msgs) == 0 {
+		return nil
+	}
+	workers := 1
+	if len(msgs) >= 2048 {
+		if procs := runtime.GOMAXPROCS(0); procs > 1 {
+			workers = min(procs, 8)
 		}
 	}
-	return out, re, nil
+	if workers <= 1 {
+		out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
+		buf := make([]byte, 0, 256)
+		for _, m := range msgs {
+			buf = appendSearchText(buf[:0], m)
+			if re.Match(buf) {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	chunk := (len(msgs) + workers - 1) / workers
+	parts := make([][]kafka.MessageRecord, workers)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		start := w * chunk
+		if start >= len(msgs) {
+			break
+		}
+		end := min(start+chunk, len(msgs))
+		wg.Add(1)
+		go func(idx int, slice []kafka.MessageRecord) {
+			defer wg.Done()
+			out := make([]kafka.MessageRecord, 0, min(len(slice), 64))
+			buf := make([]byte, 0, 256)
+			for _, m := range slice {
+				buf = appendSearchText(buf[:0], m)
+				if re.Match(buf) {
+					out = append(out, m)
+				}
+			}
+			parts[idx] = out
+		}(w, msgs[start:end])
+	}
+	wg.Wait()
+	total := 0
+	for _, p := range parts {
+		total += len(p)
+	}
+	out := make([]kafka.MessageRecord, 0, total)
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
 }
 
 // maxKafkaInt32 is the largest positive value of a Kafka int32 partition /
@@ -4206,7 +4315,17 @@ func (s *AppState) DeleteGroupFor(c *ui.Context, profileID, group string) {
 // does not lose them; several snapshots allow estimating write / consume
 // rates and the time needed to catch up with the backlog.
 func (s *AppState) SaveGroupLagSnapshot(c *ui.Context, group string) {
-	gd := s.Groups()
+	s.SaveGroupLagSnapshotFor(c, s.ActiveProfileID.Peek(), group)
+}
+
+// SaveGroupLagSnapshotFor stores a lag snapshot for group in one explicit
+// profile's isolated snapshot state. The caller binds profileID to the source
+// tab so a profile switch cannot save under another cluster.
+func (s *AppState) SaveGroupLagSnapshotFor(c *ui.Context, profileID, group string) {
+	if strings.TrimSpace(profileID) == "" {
+		profileID = s.ActiveProfileID.Peek()
+	}
+	gd := s.GroupsFor(profileID)
 	detail := gd.Detail.Peek()
 	if detail == nil || detail.Group != group {
 		if c != nil {
@@ -4214,7 +4333,6 @@ func (s *AppState) SaveGroupLagSnapshot(c *ui.Context, group string) {
 		}
 		return
 	}
-	profileID := s.ActiveProfileID.Peek()
 	snap := kafka.SnapshotGroupLag(detail, time.Now())
 	keep := s.Prefs.Peek().EffectiveLagSnapshotKeep()
 	s.lagSnapshotsMu.Lock()
@@ -4244,11 +4362,19 @@ func (s *AppState) SaveGroupLagSnapshot(c *ui.Context, group string) {
 // ClearGroupLagSnapshot removes every saved lag snapshot of one consumer
 // group of the active profile, both in memory and on disk.
 func (s *AppState) ClearGroupLagSnapshot(group string) {
+	s.ClearGroupLagSnapshotFor(s.ActiveProfileID.Peek(), group)
+}
+
+// ClearGroupLagSnapshotFor removes saved lag snapshots for group in one
+// explicit profile's state and persisted snapshot file.
+func (s *AppState) ClearGroupLagSnapshotFor(profileID, group string) {
 	if group == "" {
 		return
 	}
-	profileID := s.ActiveProfileID.Peek()
-	gd := s.Groups()
+	if strings.TrimSpace(profileID) == "" {
+		profileID = s.ActiveProfileID.Peek()
+	}
+	gd := s.GroupsFor(profileID)
 	gd.LagSnapshots.Update(func(m map[string]*kafka.GroupLagSnapshot) map[string]*kafka.GroupLagSnapshot {
 		if _, ok := m[group]; !ok {
 			return m

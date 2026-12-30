@@ -17,6 +17,11 @@ import (
 // bodies and diagnostics may contain sensitive cluster data, so they should
 // never remain group/world readable.
 func openPrivateFile(path string) (*os.File, error) {
+	// Tighten an existing file before truncating/writing so exported cluster
+	// data never sits behind a looser mode even briefly.
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+		_ = os.Chmod(path, 0o600)
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return nil, err

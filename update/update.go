@@ -41,8 +41,8 @@ type Asset struct {
 	// URL is the public browser download link (browser_download_url), which
 	// needs no token and can be rewritten through a download mirror.
 	URL string `json:"url"`
-	// APIURL is GitHub's asset API endpoint, only usable with a token; it is
-	// kept as a fallback for private repositories.
+	// APIURL is retained as a deprecated schema field for source
+	// compatibility only. File downloads never use the GitHub API endpoint.
 	APIURL string `json:"-"`
 	Size   int64  `json:"size,omitempty"`
 	// Digest is an optional "sha256:<hex>" checksum published with the asset
@@ -329,19 +329,19 @@ func (w wireRelease) release() Release {
 		// is what mirrors expect, and avoids pointing users at the JSON API
 		// asset endpoint.
 		u := strings.TrimSpace(a.BrowserDownloadURL)
-		api := strings.TrimSpace(a.URL)
+		rawURL := strings.TrimSpace(a.URL)
 		if u == "" {
-			u = api
-		} else if api == u {
-			api = ""
+			// A GitHub asset API endpoint requires credentials and is never
+			// used for downloads; only a public URL (custom feed) is accepted.
+			if parsed, perr := url.Parse(rawURL); perr == nil && isGitHubAPIURL(parsed) {
+				continue
+			}
+			u = rawURL
 		}
 		if strings.TrimSpace(a.Name) == "" || u == "" {
 			continue
 		}
-		if api == u {
-			api = ""
-		}
-		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, APIURL: api, Size: a.Size, Digest: strings.TrimSpace(a.Digest)})
+		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: u, Size: a.Size, Digest: strings.TrimSpace(a.Digest)})
 	}
 	return rel
 }

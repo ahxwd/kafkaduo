@@ -51,10 +51,11 @@ func ApplyMirror(mirror, rawURL string) string {
 	return strings.TrimRight(m, "/") + "/" + raw
 }
 
-// AssetDownloadURLs lists the URLs to try for asset in order: the mirror
-// URL when configured, the direct browser download URL, and finally the
-// GitHub API asset URL (used by private repositories with a token).
-func AssetDownloadURLs(asset Asset, mirror, token string) []string {
+// AssetDownloadURLs lists the public URLs to try for asset in order: the
+// configured mirror URL, then the direct browser download URL. File transfers
+// never use the GitHub API endpoint or an access token; the token argument is
+// retained only for source compatibility and is ignored.
+func AssetDownloadURLs(asset Asset, mirror, _ string) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(u string) {
@@ -69,17 +70,16 @@ func AssetDownloadURLs(asset Asset, mirror, token string) []string {
 		add(ApplyMirror(mirror, asset.URL))
 	}
 	add(asset.URL)
-	if strings.TrimSpace(token) != "" {
-		add(asset.APIURL)
-	}
 	return out
 }
 
 // DownloadOptions configures Download.
 type DownloadOptions struct {
 	// URLs are tried in order until one succeeds.
-	URLs      []string
-	Dest      string
+	URLs []string
+	Dest string
+	// Token is kept for source compatibility and is never sent by Download:
+	// release assets are fetched from public URLs without credentials.
 	Token     string
 	AssetSize int64
 	Client    *http.Client
@@ -138,13 +138,9 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 	}
 	req.Header.Set("User-Agent", "KafkaDuo-Updater")
 	req.Header.Set("Accept", "*/*")
-	// The browser download URL is public; only the GitHub API asset endpoint
-	// needs authentication and the octet-stream accept header.
-	if u, perr := url.Parse(target); perr == nil && strings.EqualFold(u.Hostname(), "api.github.com") && strings.TrimSpace(opts.Token) != "" {
-		req.Header.Set("Accept", "application/octet-stream")
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(opts.Token))
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	}
+	// Downloads never carry credentials. Release assets come from the public
+	// browser download URL (optionally via an HTTPS mirror); the GitHub asset
+	// API endpoint and update token are intentionally not used here.
 	client := opts.Client
 	if client == nil {
 		client = &http.Client{CheckRedirect: secureRedirectPolicy}
@@ -252,7 +248,7 @@ func downloadOne(ctx context.Context, opts DownloadOptions, target string) error
 
 // secureRedirectPolicy refuses HTTPS→HTTP downgrades and caps redirect depth
 // for update downloads and release-feed requests. Cross-host Authorization
-// stripping is handled by net/http itself.
+// stripping is also enforced explicitly for feed requests that carry a token.
 func secureRedirectPolicy(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("重定向次数过多")

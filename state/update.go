@@ -273,8 +273,7 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 		us.InstallErr.Set(tr("当前安装目录不可写，无法自动覆盖安装，请前往发布页面下载"))
 		return
 	}
-	token := strings.TrimSpace(s.UpdateToken.Peek())
-	urls := update.AssetDownloadURLs(*asset, mirror, token)
+	urls := update.AssetDownloadURLs(*asset, mirror, "")
 	// Download into a private per-run temp directory instead of a predictable
 	// path directly under the shared temp directory, and clean it up after
 	// installation finishes.
@@ -309,7 +308,7 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 		// resolved from the official release source, never through a mirror,
 		// so a tampered mirror download fails verification and falls back to
 		// the official URL instead of being installed.
-		expected, derr := update.ExpectedSHA256(ctx, rel, assetCopy, token, nil)
+		expected, derr := update.ExpectedSHA256(ctx, rel, assetCopy, "", nil)
 		if derr != nil || expected == "" {
 			if derr == nil {
 				derr = errors.New("缺少 SHA-256 校验值")
@@ -324,7 +323,6 @@ func (s *AppState) installDownloaded(c *ui.Context, rel *update.Release) {
 		_, err := update.Download(ctx, update.DownloadOptions{
 			URLs:           urls,
 			Dest:           dest,
-			Token:          token,
 			AssetSize:      assetCopy.Size,
 			ExpectedSHA256: expected,
 			Logf:           func(format string, args ...any) { s.Debugf("update", format, args...) },

@@ -255,7 +255,7 @@ func GroupsView(st *state.AppState, tab state.WorkspaceTab) {
 			showReset.Set(false)
 		}
 		if group != "" {
-			st.LoadGroupDetail(c, group)
+			st.LoadGroupDetailFor(c, groupsPaneProfileID(st, profileID), group)
 		}
 	})
 
@@ -272,7 +272,7 @@ func GroupsView(st *state.AppState, tab state.WorkspaceTab) {
 
 	resetConfirmDialogFor(st, profileID, gd, confirmReset, resetTyped)
 	deleteGroupDialogFor(st, profileID, gd, confirmDelete, deleteTyped)
-	snapshotDialog(st, gd)
+	snapshotDialogFor(st, profileID, gd)
 }
 
 // groupsProfile resolves the target profile of a groups dialog, optionally
@@ -282,6 +282,16 @@ func groupsProfile(st *state.AppState, profileID string) (kafka.ClusterProfile, 
 		return st.Profile(profileID)
 	}
 	return st.ActiveProfileSnapshot()
+}
+
+// groupsPaneProfileID binds a groups view operation to the tab's profile,
+// falling back to the active profile only for legacy entry points that pass
+// an empty ID.
+func groupsPaneProfileID(st *state.AppState, profileID string) string {
+	if strings.TrimSpace(profileID) != "" {
+		return profileID
+	}
+	return st.ActiveProfileID.Peek()
 }
 
 func groupDetailPane(st *state.AppState, gd *state.GroupsData, confirmReset *ui.Signal[*resetConfirm], resetErr *ui.Signal[string], showReset *ui.Signal[bool], confirmDelete *ui.Signal[string]) {
@@ -544,7 +554,7 @@ func detailHeader(st *state.AppState, profileID string, gd *state.GroupsData, d 
 			connectionContext(st, p)
 			ui.Button("↻").Label(tr("刷新当前消费组")).Tooltip(tr("刷新消费组")).Style(sidebarIconBtn).
 				Disabled(func() bool { return gd.DetailLoading.Get() }).
-				OnClick(func() { st.LoadGroupDetail(ui.Current(), d.Group) })
+				OnClick(func() { st.LoadGroupDetailFor(ui.Current(), groupsPaneProfileID(st, profileID), d.Group) })
 			ui.Button("✎").Label(tr("修改消费组 Offset")).Tooltip(resetTip).Style(sidebarIconBtn).Disabled(readOnly).OnClick(func() {
 				showReset.Set(!showReset.Peek())
 			})
@@ -756,7 +766,7 @@ func detailLagTable(st *state.AppState, profileID string, gd *state.GroupsData, 
 			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true), s.Grow(0), s.NoShrink(true)).Children(func() {
 				ui.Button(tr("保存 Lag 快照")).Style(barBtn).Disabled(func() bool { return len(d.Partitions) == 0 }).
 					Tooltip(tr("保存当前分区积压作为基线；保存后可在“查看快照…”中对比明细、导出或清除")).OnClick(func() {
-					st.SaveGroupLagSnapshot(ui.Current(), d.Group)
+					st.SaveGroupLagSnapshotFor(ui.Current(), groupsPaneProfileID(st, profileID), d.Group)
 				})
 				ui.Button(tr("查看快照…")).Style(barBtn).Disabled(func() bool {
 					return gd.LagSnapshots.Get()[d.Group] == nil
@@ -767,7 +777,7 @@ func detailLagTable(st *state.AppState, profileID string, gd *state.GroupsData, 
 					return gd.LagSnapshots.Get()[d.Group] != nil
 				}, func() {
 					ui.Button(tr("清除快照")).Style(s.Of(barBtn, s.Of(ghostBtn))).Tooltip(tr("清除当前消费组的 Lag 基线")).OnClick(func() {
-						st.ClearGroupLagSnapshot(d.Group)
+						st.ClearGroupLagSnapshotFor(groupsPaneProfileID(st, profileID), d.Group)
 					})
 				})
 				ui.TextInput(gd.LagFilter).Placeholder(tr("模糊搜索 Topic / 分区 / Offset / 成员…")).Label(tr("模糊过滤分区积压")).
@@ -1221,9 +1231,15 @@ func buildSnapshotRows(snap *kafka.GroupLagSnapshot, detail *kafka.GroupDetail) 
 	return out
 }
 
-// snapshotDialog shows the baseline vs current comparison of the selected
-// consumer group's saved lag snapshot, with export and clear actions.
+// snapshotDialog is the active-profile convenience wrapper for legacy tests.
 func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
+	snapshotDialogFor(st, "", gd)
+}
+
+// snapshotDialogFor shows the baseline vs current comparison of the selected
+// consumer group's saved lag snapshot, bound to one profile for its actions.
+func snapshotDialogFor(st *state.AppState, profileID string, gd *state.GroupsData) {
+	targetProfileID := groupsPaneProfileID(st, profileID)
 	appDialog(gd.SnapshotOpen, st, func(panel ui.Element) {
 		panel.Label(tr("Lag 快照对比"))
 		panel.Style(s.Width(780), s.MaxWidth(900), s.MaxHeight(720), s.Padding(space4), s.Gap(space3))
@@ -1368,7 +1384,7 @@ func snapshotDialog(st *state.AppState, gd *state.GroupsData) {
 					exportLagSnapshot(c, snap, curTotal, rows)
 				})
 				ui.Button(tr("清除快照")).Style(dangerBtn).OnClick(func() {
-					st.ClearGroupLagSnapshot(group)
+					st.ClearGroupLagSnapshotFor(targetProfileID, group)
 					gd.SnapshotOpen.Set(false)
 				})
 				ui.Button(tr("关闭")).Style(secondaryBtn).OnClick(func() { gd.SnapshotOpen.Set(false) })

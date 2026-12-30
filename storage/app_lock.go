@@ -43,7 +43,10 @@ func (s *Store) SetAppLockPassword(password string) error {
 	if err != nil {
 		return fmt.Errorf("派生应用锁密钥失败：%w", err)
 	}
-	creds := s.readCredentials()
+	creds, err := s.readCredentials()
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败，已中止保存以保护现有凭据：%w", credentialsName, err)
+	}
 	creds.AppLockSalt = hex.EncodeToString(salt)
 	creds.AppLockHash = hex.EncodeToString(key)
 	return s.writeCredentials(creds)
@@ -51,7 +54,10 @@ func (s *Store) SetAppLockPassword(password string) error {
 
 // ClearAppLockPassword removes the stored app lock password.
 func (s *Store) ClearAppLockPassword() error {
-	creds := s.readCredentials()
+	creds, err := s.readCredentials()
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败，已中止保存以保护现有凭据：%w", credentialsName, err)
+	}
 	creds.AppLockSalt = ""
 	creds.AppLockHash = ""
 	return s.writeCredentials(creds)

@@ -215,7 +215,7 @@ func TopicView(st *state.AppState, tab state.WorkspaceTab) {
 				return fmt.Sprintf(tr("%d 分区 · %s 条消息"), len(d.Partitions.Get()), formatExact(topicTotal(d)))
 			}).Style(hintStyle)
 			ui.Spacer()
-			ui.Button(tr("刷新水位")).Style(secondaryBtn).OnClick(func() { st.RefreshTopics(ui.Current()) })
+			ui.Button(tr("刷新水位")).Style(secondaryBtn).OnClick(func() { st.RefreshTopicsFor(ui.Current(), tab.ProfileID) })
 			ui.Button(tr("删除 Topic")).Style(dangerBtn).Disabled(readOnly).Tooltip(deleteTip).OnClick(func() { confirmDelete.Set(true) })
 		})
 

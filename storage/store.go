@@ -865,7 +865,10 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	// Write the authoritative credentials first: if the process crashes
 	// between the two writes, saved passwords are never lost (connections.json
 	// may lag behind for one save, and the next save repairs it).
-	creds := s.readCredentials()
+	creds, err := s.readCredentials()
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败，已中止保存以保护现有凭据：%w", credentialsName, err)
+	}
 	creds.Passwords = passwords
 	creds.JAASConfigs = jaasConfigs
 	creds.KSQLDBPasswords = ksqlPasswords
@@ -878,14 +881,12 @@ func (s *Store) SaveProfiles(profiles []kafka.ClusterProfile) error {
 	return nil
 }
 
-// readCredentials loads credentials.json tolerantly; a missing or corrupt
-// file yields empty credentials so callers can rewrite it.
-func (s *Store) readCredentials() credentialsFile {
-	creds, err := readCredentialsFile(s.path(credentialsName))
-	if err != nil {
-		return credentialsFile{}
-	}
-	return creds
+// readCredentials loads credentials.json for a read-modify-write update. A
+// missing file yields empty credentials; a read, decrypt or parse error is
+// returned so callers can abort instead of overwriting every stored secret
+// (passwords, backup key, update token, app lock hash) with an empty file.
+func (s *Store) readCredentials() (credentialsFile, error) {
+	return readCredentialsStrict(s.path(credentialsName))
 }
 
 // writeCredentials atomically writes credentials.json with 0600 permissions.
@@ -904,7 +905,10 @@ func (s *Store) writeCredentials(creds credentialsFile) error {
 // SaveUpdateToken stores the optional release-feed access token in
 // credentials.json (0600), preserving stored passwords and JAAS configs.
 func (s *Store) SaveUpdateToken(token string) error {
-	creds := s.readCredentials()
+	creds, err := s.readCredentials()
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败，已中止保存以保护现有凭据：%w", credentialsName, err)
+	}
 	creds.UpdateToken = strings.TrimSpace(token)
 	return s.writeCredentials(creds)
 }
@@ -912,7 +916,10 @@ func (s *Store) SaveUpdateToken(token string) error {
 // SaveBackupKey stores the optional backup encryption passphrase in
 // credentials.json (0600), preserving every other stored credential.
 func (s *Store) SaveBackupKey(key string) error {
-	creds := s.readCredentials()
+	creds, err := s.readCredentials()
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败，已中止保存以保护现有凭据：%w", credentialsName, err)
+	}
 	creds.BackupKey = strings.TrimSpace(key)
 	return s.writeCredentials(creds)
 }

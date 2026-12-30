@@ -36,7 +36,7 @@ func TestConnectLoadsTopicLifecycleAndSendIsAudited(t *testing.T) {
 			ui.Button("connect").OnClick(func() { st.ConnectProfile(ui.Current(), p.ID) })
 			ui.Button("send").OnClick(func() { st.SendMessage(ui.Current(), tab.ID) })
 		})
-	}, 360, 120)
+	}, 360, 240)
 	t.Cleanup(tt.Close)
 	if err := tt.Click("connect"); err != nil {
 		t.Fatalf("click connect: %v", err)

@@ -21,6 +21,39 @@ import (
 	"time"
 )
 
+// Bounds applied while unpacking an update archive. A small compressed
+// archive must not be able to fill the disk with a decompression bomb: every
+// regular entry, the total uncompressed payload and the entry count are
+// capped, and symlink targets are limited in length. Variables so security
+// tests can exercise the limits with small archives.
+var (
+	maxUpdateArchiveFileBytes  int64 = 1 << 30 // 1 GiB per entry
+	maxUpdateArchiveTotalBytes int64 = 2 << 30 // 2 GiB total
+	maxUpdateArchiveEntries          = 20000
+	maxUpdateArchiveLinkBytes        = 4096
+)
+
+// copyArchiveEntry copies one archive member while enforcing both the
+// per-entry and remaining total uncompressed byte budgets.
+func copyArchiveEntry(out io.Writer, r io.Reader, remaining *int64) error {
+	limit := maxUpdateArchiveFileBytes
+	if *remaining < limit {
+		limit = *remaining
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	n, err := io.Copy(out, io.LimitReader(r, limit+1))
+	if n > maxUpdateArchiveFileBytes {
+		return fmt.Errorf("更新包条目超过解压上限 %d MiB", maxUpdateArchiveFileBytes>>20)
+	}
+	if n > limit {
+		return fmt.Errorf("更新包解压总量超过上限 %d MiB", maxUpdateArchiveTotalBytes>>20)
+	}
+	*remaining -= n
+	return err
+}
+
 // InstallRequest describes a downloaded update archive to install over the
 // running copy of KafkaDuo.
 type InstallRequest struct {
@@ -288,6 +321,10 @@ func unzipGo(archive, dest string) error {
 		return err
 	}
 	defer zr.Close()
+	if len(zr.File) > maxUpdateArchiveEntries {
+		return fmt.Errorf("更新包条目数 %d 超过上限 %d", len(zr.File), maxUpdateArchiveEntries)
+	}
+	remaining := maxUpdateArchiveTotalBytes
 	for _, f := range zr.File {
 		target, err := safeJoin(dest, f.Name)
 		if err != nil {
@@ -302,10 +339,13 @@ func unzipGo(archive, dest string) error {
 			if err != nil {
 				return err
 			}
-			link, rerr := io.ReadAll(rc)
+			link, rerr := io.ReadAll(io.LimitReader(rc, int64(maxUpdateArchiveLinkBytes)+1))
 			_ = rc.Close()
 			if rerr != nil {
 				return rerr
+			}
+			if len(link) > maxUpdateArchiveLinkBytes {
+				return fmt.Errorf("更新包符号链接目标过长：%s", f.Name)
 			}
 			if err := safeLinkTarget(dest, target, string(link)); err != nil {
 				return err
@@ -355,7 +395,7 @@ func unzipGo(archive, dest string) error {
 			_ = rc.Close()
 			return err
 		}
-		_, cerr := io.Copy(out, rc)
+		cerr := copyArchiveEntry(out, rc, &remaining)
 		_ = rc.Close()
 		if err := out.Close(); err != nil && cerr == nil {
 			cerr = err
@@ -543,6 +583,8 @@ func extractTarGz(archive, dest string) error {
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
+	remaining := maxUpdateArchiveTotalBytes
+	entries := 0
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -550,6 +592,10 @@ func extractTarGz(archive, dest string) error {
 		}
 		if err != nil {
 			return err
+		}
+		entries++
+		if entries > maxUpdateArchiveEntries {
+			return fmt.Errorf("更新包条目数超过上限 %d", maxUpdateArchiveEntries)
 		}
 		target, err := safeJoin(dest, hdr.Name)
 		if err != nil {
@@ -568,6 +614,9 @@ func extractTarGz(archive, dest string) error {
 				return err
 			}
 		case tar.TypeSymlink:
+			if len(hdr.Linkname) > maxUpdateArchiveLinkBytes {
+				return fmt.Errorf("更新包符号链接目标过长：%s", hdr.Name)
+			}
 			if err := safeLinkTarget(dest, target, hdr.Linkname); err != nil {
 				return err
 			}
@@ -599,7 +648,7 @@ func extractTarGz(archive, dest string) error {
 			if err != nil {
 				return err
 			}
-			_, cerr := io.Copy(out, tr)
+			cerr := copyArchiveEntry(out, tr, &remaining)
 			if err := out.Close(); err != nil && cerr == nil {
 				cerr = err
 			}

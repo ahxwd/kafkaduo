@@ -101,7 +101,7 @@ func ParseChecksumFile(data []byte, assetName string) (string, bool) {
 // the digest published in the release metadata and otherwise downloads the
 // release's SHA256SUMS.txt directly from the release source (never through a
 // user-configured mirror) and looks up the asset name.
-func ExpectedSHA256(ctx context.Context, rel *Release, asset Asset, token string, client *http.Client) (string, error) {
+func ExpectedSHA256(ctx context.Context, rel *Release, asset Asset, _ string, client *http.Client) (string, error) {
 	if sum, ok := NormalizeSHA256(asset.Digest); ok {
 		return sum, nil
 	}
@@ -121,7 +121,7 @@ func ExpectedSHA256(ctx context.Context, rel *Release, asset Asset, token string
 	if sums == nil {
 		return "", fmt.Errorf("发布资源中缺少 %s，无法校验更新包完整性", ChecksumAssetName)
 	}
-	raw, err := fetchChecksumAsset(ctx, *sums, token, client)
+	raw, err := fetchChecksumAsset(ctx, *sums, client)
 	if err != nil {
 		return "", err
 	}
@@ -132,8 +132,8 @@ func ExpectedSHA256(ctx context.Context, rel *Release, asset Asset, token string
 	return sum, nil
 }
 
-func fetchChecksumAsset(ctx context.Context, asset Asset, token string, client *http.Client) ([]byte, error) {
-	urls := AssetDownloadURLs(asset, "", token)
+func fetchChecksumAsset(ctx context.Context, asset Asset, client *http.Client) ([]byte, error) {
+	urls := AssetDownloadURLs(asset, "", "")
 	if len(urls) == 0 {
 		return nil, errors.New("校验文件下载地址为空")
 	}
@@ -152,13 +152,6 @@ func fetchChecksumAsset(ctx context.Context, asset Asset, token string, client *
 			continue
 		}
 		req.Header.Set("User-Agent", "KafkaDuo-Updater")
-		if isGitHubAPIURL(req.URL) && strings.TrimSpace(token) != "" {
-			if !strings.EqualFold(req.URL.Scheme, "https") && !isLoopbackURL(req.URL) {
-				lastErr = errors.New("更新 Token 只能发送到 HTTPS 更新源")
-				continue
-			}
-			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
-		}
 		resp, err := client.Do(req)
 		if err != nil {
 			lastErr = err

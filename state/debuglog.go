@@ -109,6 +109,8 @@ func (d *DebugLog) openLocked() {
 	if d.path == "" || d.file != nil {
 		return
 	}
+	// Tighten an existing file before opening it for append.
+	_ = os.Chmod(d.path, 0o600)
 	f, err := os.OpenFile(d.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
