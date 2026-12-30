@@ -82,6 +82,8 @@
 | R-0.2.2-19 | 发送消息页右侧大块空白、控件未对齐 | 目标设置两列等宽，编码选择器右对齐，输入区铺满整行，发送操作靠右对齐 | `ui/topic_view.go`（`sendPane`）；发送页 UI 回归与截图检查（UX-19） |
 | R-0.2.2-20 | 亮色 / 深色主题需采用 OxideTerm Code Light / Magnetite 配色且旧值平滑迁移 | 使用 Code Light 与 Magnetite 色板（muted 微调满足 AA），旧主题按明暗迁移 | `ui/themes.go`；`TestAppThemePalettes`、`TestThemePalettesMeetContrastAudit`（UX-15） |
 | R-0.2.2-21 | 缺少状态栏一键切换浅色 / 深色模式入口 | 状态栏增加太阳 / 月亮主题按钮，一键切换并持久化 | `ui/workspace.go`、`ui/icons.go`；`TestStatusBarOneClickThemeToggle`（UX-16） |
+| R-0.2.2-22 | 浅色 / 深色下不同窗格背景分别为白色与灰色、黑色与黑褐色 | 浅色所有窗格统一 #f8f9fb，深色所有窗格统一 #17191a（Background = Surface） | `ui/themes.go`；`TestAppThemePalettes`、`TestUnifiedBorderlessSurfacesAndSidebarDivider` |
+| R-0.2.2-23 | 设置外观主题分散为三组纵向排列；锁屏后 KafkaDuo 图标左上角有透明脉冲方框闪烁 | 三张主题卡片同一行展示；移除锁屏脉冲方框与循环动画，仅保留一次性弹入动效 | `ui/settings_modal.go`、`ui/lock_screen.go`；`TestThemePreviewShowsOnlyThreeModes`、`TestSettingsThemeGridBalancedCenteredAndSpelling`、`TestLockScreenAnimationStyles`（图标区域稳定校验） |
 
 无未关闭的 P0/P1 缺陷或阻塞项。
 
@@ -120,4 +122,4 @@
 - [x] 用例统计与实际行数一致（316 条，P0 101 / P1 186 / P2 29）
 - [x] 已执行全量自动化测试、vet、MyGo vet、race、许可证门禁与截图回归并产出本测试报告
 - [x] 官网版本、JSON-LD、CSP 哈希、sitemap 与双语文档页同步 v0.2.2
-- [x] 已完成代码审查并修复缺陷（R-0.2.2-1 至 R-0.2.2-21）
+- [x] 已完成代码审查并修复缺陷（R-0.2.2-1 至 R-0.2.2-23）

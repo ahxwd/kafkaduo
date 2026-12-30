@@ -69,8 +69,8 @@ func TestAppThemePalettes(t *testing.T) {
 		text    string
 		accent  string
 	}{
-		{themeLight, false, "#f8f9fb", "#ffffff", "#1f242c", "#007acc"},
-		{themeDark, true, "#17191a", "#202324", "#d3d7d6", "#789098"},
+		{themeLight, false, "#f8f9fb", "#f8f9fb", "#1f242c", "#007acc"},
+		{themeDark, true, "#17191a", "#17191a", "#d3d7d6", "#789098"},
 	}
 	for _, tc := range cases {
 		th := customTheme(tc.key)
@@ -113,11 +113,14 @@ func TestAppThemePalettes(t *testing.T) {
 	if customTheme(themeSystem) != nil {
 		t.Errorf("follow-system mode should use both light and dark palettes")
 	}
-	if customThemes[themeLight].Background == customThemes[themeLight].Text {
-		t.Errorf("light theme has identical background and text")
-	}
-	if customThemes[themeDark].Background == customThemes[themeDark].Text {
-		t.Errorf("dark theme has identical background and text")
+	for _, key := range []string{themeLight, themeDark} {
+		th := customThemes[key]
+		if th.Background != th.Surface {
+			t.Errorf("%s panes should share one background color: Background=%v Surface=%v", key, th.Background, th.Surface)
+		}
+		if th.Background == th.Text {
+			t.Errorf("%s has identical background and text", key)
+		}
 	}
 }
 
@@ -154,8 +157,8 @@ func TestSettingsSelectOneOfThreeThemes(t *testing.T) {
 	})
 
 	// The default theme is light: its white Surface paints the sidebar.
-	if got := sidebarPixel(tt); got != (color.RGBA{0xff, 0xff, 0xff, 0xff}) {
-		t.Errorf("default sidebar pixel = %v, want #ffffff (light)", got)
+	if got := sidebarPixel(tt); got != (color.RGBA{0xf8, 0xf9, 0xfb, 0xff}) {
+		t.Errorf("default sidebar pixel = %v, want #f8f9fb (light)", got)
 	}
 	if err := tt.Click("打开设置"); err != nil {
 		t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
@@ -180,7 +183,7 @@ func TestSettingsSelectOneOfThreeThemes(t *testing.T) {
 		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
 	}
 	waitFor(t, tt, "dark theme applied", func() bool {
-		return sidebarPixel(tt) == (color.RGBA{0x20, 0x23, 0x24, 0xff})
+		return sidebarPixel(tt) == (color.RGBA{0x17, 0x19, 0x1a, 0xff})
 	})
 	if got := st.Prefs.Peek().Theme; got != themeDark {
 		t.Errorf("saved theme = %q, want %q", got, themeDark)
@@ -199,7 +202,7 @@ func TestSettingsSelectOneOfThreeThemes(t *testing.T) {
 		key   string
 		pixel color.RGBA
 	}{
-		{"浅色", themeLight, color.RGBA{0xff, 0xff, 0xff, 0xff}},
+		{"浅色", themeLight, color.RGBA{0xf8, 0xf9, 0xfb, 0xff}},
 	} {
 		if err := tt.Click("打开设置"); err != nil {
 			t.Fatalf("open settings: %v (texts=%q)", err, tt.Texts())
@@ -243,8 +246,8 @@ func TestRootRestoresDarkTheme(t *testing.T) {
 
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
 	t.Cleanup(tt.Close)
-	if got := sidebarPixel(tt); got != (color.RGBA{0x20, 0x23, 0x24, 0xff}) {
-		t.Errorf("restored dark sidebar pixel = %v, want #202324", got)
+	if got := sidebarPixel(tt); got != (color.RGBA{0x17, 0x19, 0x1a, 0xff}) {
+		t.Errorf("restored dark sidebar pixel = %v, want #17191a", got)
 	}
 	checkClean(t, tt)
 }
@@ -365,20 +368,19 @@ func TestThemePreviewShowsOnlyThreeModes(t *testing.T) {
 		}
 		return r
 	}
-	systemHead := rect("系统主题")
-	lightHead := rect("浅色主题")
-	darkHead := rect("深色主题")
-	if !(systemHead.Y < lightHead.Y && lightHead.Y < darkHead.Y) {
-		t.Errorf("section order wrong: system=%.0f light=%.0f dark=%.0f", systemHead.Y, lightHead.Y, darkHead.Y)
+	system := rect("主题：跟随系统")
+	light := rect("主题：浅色")
+	dark := rect("主题：深色")
+	if abs32(system.Y-light.Y) > 1 || abs32(light.Y-dark.Y) > 1 {
+		t.Errorf("three theme cards should share one row: system=%+v light=%+v dark=%+v", system, light, dark)
 	}
-	if r := rect("主题：跟随系统"); !(r.Y >= systemHead.Y && r.Y < lightHead.Y) {
-		t.Errorf("follow-system card y=%.0f should sit in the system section", r.Y)
+	if !(system.X < light.X && light.X < dark.X) {
+		t.Errorf("theme card order wrong: system=%+v light=%+v dark=%+v", system, light, dark)
 	}
-	if r := rect("主题：浅色"); !(r.Y > lightHead.Y && r.Y < darkHead.Y) {
-		t.Errorf("light card y=%.0f should sit between light and dark headings", r.Y)
-	}
-	if r := rect("主题：深色"); !(r.Y > darkHead.Y) {
-		t.Errorf("dark card y=%.0f should sit below the dark heading", r.Y)
+	for _, gone := range []string{"系统主题", "浅色主题", "深色主题"} {
+		if _, ok := tt.Find(gone); ok {
+			t.Errorf("theme section heading %q should be removed", gone)
+		}
 	}
 	count := 0
 	for _, a := range tt.AccessAll() {
@@ -403,22 +405,22 @@ func TestUnifiedBorderlessSurfacesAndSidebarDivider(t *testing.T) {
 	tt.Frame()
 	img := tt.Image()
 
-	white := color.RGBA{0xff, 0xff, 0xff, 0xff}
-	canvas := color.RGBA{0xf8, 0xf9, 0xfb, 0xff}
-	// No top-chrome bottom border: Surface meets canvas directly.
-	if got := img.RGBAAt(700, int(chromeRowHeight)-1); got != white {
-		t.Errorf("top chrome edge pixel = %v, want surface %v (no border line)", got, white)
+	unified := color.RGBA{0xf8, 0xf9, 0xfb, 0xff}
+	// No top-chrome bottom border and no color seam: every pane shares the
+	// same unified light background.
+	if got := img.RGBAAt(700, int(chromeRowHeight)-1); got != unified {
+		t.Errorf("top chrome edge pixel = %v, want unified pane %v (no border line)", got, unified)
 	}
-	if got := img.RGBAAt(700, int(chromeRowHeight)); got != canvas {
-		t.Errorf("workspace top pixel = %v, want canvas %v (no border line)", got, canvas)
+	if got := img.RGBAAt(700, int(chromeRowHeight)); got != unified {
+		t.Errorf("workspace top pixel = %v, want unified pane %v (no border line)", got, unified)
 	}
-	// No status-bar top border: canvas meets Surface directly.
+	// No status-bar top border or color seam.
 	statusTop := int(900 - statusBarHeight)
-	if got := img.RGBAAt(700, statusTop-1); got != canvas {
-		t.Errorf("pixel above status bar = %v, want canvas %v (no border line)", got, canvas)
+	if got := img.RGBAAt(700, statusTop-1); got != unified {
+		t.Errorf("pixel above status bar = %v, want unified pane %v (no border line)", got, unified)
 	}
-	if got := img.RGBAAt(700, statusTop); got != white {
-		t.Errorf("status bar top pixel = %v, want surface %v (no border line)", got, white)
+	if got := img.RGBAAt(700, statusTop); got != unified {
+		t.Errorf("status bar top pixel = %v, want unified pane %v (no border line)", got, unified)
 	}
 
 	// The single sidebar/workspace divider fades in from the top, stays a
@@ -449,8 +451,8 @@ func TestUnifiedBorderlessSurfacesAndSidebarDivider(t *testing.T) {
 	}
 	cardImg := tt2.Image()
 	got := cardImg.RGBAAt(int(card.X+card.W/2), int(card.Y))
-	if got != white {
-		t.Errorf("health card top edge pixel = %v, want borderless surface %v (rect %+v)", got, white, card)
+	if got != unified {
+		t.Errorf("health card top edge pixel = %v, want unified pane %v (rect %+v)", got, unified, card)
 	}
 }
 
@@ -461,14 +463,14 @@ func TestStatusBarOneClickThemeToggle(t *testing.T) {
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	if got := sidebarPixel(tt); got != (color.RGBA{0xff, 0xff, 0xff, 0xff}) {
+	if got := sidebarPixel(tt); got != (color.RGBA{0xf8, 0xf9, 0xfb, 0xff}) {
 		t.Fatalf("initial sidebar pixel = %v, want light surface", got)
 	}
 	if err := tt.Click("切换浅色或深色模式"); err != nil {
 		t.Fatalf("toggle to dark: %v (texts=%q)", err, tt.Texts())
 	}
 	waitFor(t, tt, "dark theme applied", func() bool {
-		return sidebarPixel(tt) == (color.RGBA{0x20, 0x23, 0x24, 0xff}) && st.Prefs.Peek().Theme == themeDark
+		return sidebarPixel(tt) == (color.RGBA{0x17, 0x19, 0x1a, 0xff}) && st.Prefs.Peek().Theme == themeDark
 	})
 	loaded, err := st.Store.Load()
 	if err != nil {
@@ -481,7 +483,7 @@ func TestStatusBarOneClickThemeToggle(t *testing.T) {
 		t.Fatalf("toggle to light: %v (texts=%q)", err, tt.Texts())
 	}
 	waitFor(t, tt, "light theme applied", func() bool {
-		return sidebarPixel(tt) == (color.RGBA{0xff, 0xff, 0xff, 0xff}) && st.Prefs.Peek().Theme == themeLight
+		return sidebarPixel(tt) == (color.RGBA{0xf8, 0xf9, 0xfb, 0xff}) && st.Prefs.Peek().Theme == themeLight
 	})
 	checkClean(t, tt)
 }

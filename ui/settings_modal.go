@@ -406,34 +406,16 @@ func themePreviewGrid(selected *ui.Signal[string]) {
 				)
 			})
 		}
-		// themeGroup renders a titled section with balanced, centered rows of
-		// preview cards so the last row never leaves a large asymmetric gap.
-		maxCols := themeGridMaxColumns(windowWidth())
-		themeGroup := func(title string, modes []string) {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
-				ui.Text(title).Style(s.FontSize(fs(fontBody)), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
-				cols := themeGridColumns(len(modes), maxCols)
-				for start := 0; start < len(modes); start += cols {
-					end := start + cols
-					if end > len(modes) {
-						end = len(modes)
-					}
-					rowModes := modes[start:end]
-					ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Wrap(true), s.Justify(s.Center)).Children(func() {
-						for _, mode := range rowModes {
-							themeCard(mode)
-						}
-					})
-				}
+		// All three themes sit in one row so the choice is visible at a glance.
+		ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(space3), s.Align(s.Start)).Children(func() {
+				themeCard(themeSystem)
+				themeCard(themeLight)
+				themeCard(themeDark)
 			})
-		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(space4)).Children(func() {
-			themeGroup(tr("系统主题"), []string{themeSystem})
 			ui.Show(func() bool { return selected.Get() == themeSystem }, func() {
 				ui.Text(tr("跟随系统：按系统外观自动在浅色 / 深色主题间切换")).Style(hintStyle).Tooltip(tr("系统切换浅色 / 深色外观时，应用标题栏、菜单与界面配色同步切换。"))
 			})
-			themeGroup(tr("浅色主题"), lightThemeModes)
-			themeGroup(tr("深色主题"), darkThemeModes)
 		})
 	})
 }

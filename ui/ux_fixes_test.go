@@ -313,10 +313,16 @@ func TestSettingsThemeGridBalancedCenteredAndSpelling(t *testing.T) {
 	tt.Frame()
 	scrollSettingsTo(t, tt, "主题：跟随系统")
 	tt.Frame()
+	var cards []ui.Rect
 	for _, want := range []string{"主题：跟随系统", "主题：浅色", "主题：深色"} {
-		if _, ok := tt.Find(want); !ok {
+		r, ok := tt.Find(want)
+		if !ok {
 			t.Fatalf("theme card %q missing; texts=%q", want, tt.Texts())
 		}
+		cards = append(cards, r)
+	}
+	if abs32(cards[0].Y-cards[1].Y) > 1 || abs32(cards[1].Y-cards[2].Y) > 1 {
+		t.Errorf("three theme cards should sit in one row: %+v", cards)
 	}
 	for _, removed := range []string{"Catppuccin Latte", "One Dark Pro Flat", "GitHub Light Flat", "Nord", "Dracula"} {
 		if tt.HasText(removed) {

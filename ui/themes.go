@@ -152,7 +152,7 @@ func applyWindowTheme(c *ui.Context, key string, fontFamily ...string) {
 func appLightTheme() *ui.Theme {
 	t := *ui.LightTheme()
 	t.Background = s.Hex("#f8f9fb")
-	t.Surface = s.Hex("#ffffff")
+	t.Surface = s.Hex("#f8f9fb")
 	t.SurfaceHover = s.Hex("#eef0f4")
 	t.SurfacePressed = s.Hex("#e5e8ee")
 	t.Border = s.Hex("#dce0e6")
@@ -181,7 +181,7 @@ func appLightTheme() *ui.Theme {
 func appDarkTheme() *ui.Theme {
 	t := *ui.DarkTheme()
 	t.Background = s.Hex("#17191a")
-	t.Surface = s.Hex("#202324")
+	t.Surface = s.Hex("#17191a")
 	t.SurfaceHover = s.Hex("#2e3334")
 	t.SurfacePressed = s.Hex("#383d3e")
 	t.Border = s.Hex("#383d3e")

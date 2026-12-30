@@ -7,6 +7,7 @@
 package uiapp
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -543,8 +544,38 @@ func TestLockScreenAnimationStyles(t *testing.T) {
 	if tt.HasText("KafkaDuo v") {
 		t.Errorf("lock screen should not show the version footer; texts=%q", tt.Texts())
 	}
-	if _, ok := tt.Find("KafkaDuo"); !ok {
+	iconRect, ok := tt.Find("KafkaDuo")
+	if !ok {
 		t.Errorf("lock screen missing the app icon; texts=%q", tt.Texts())
+	} else {
+		// After the one-shot badge pop-in settles, the icon area must stay
+		// still: no pulsing transparent ring or blinking box around it.
+		crop := func() []color.RGBA {
+			img := tt.Image()
+			x0 := max(0, int(iconRect.X)-28)
+			y0 := max(0, int(iconRect.Y)-28)
+			x1 := min(img.Bounds().Dx(), int(iconRect.X+iconRect.W)+28)
+			y1 := min(img.Bounds().Dy(), int(iconRect.Y+iconRect.H)+28)
+			out := make([]color.RGBA, 0, (x1-x0)*(y1-y0))
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					out = append(out, img.RGBAAt(x, y))
+				}
+			}
+			return out
+		}
+		before := crop()
+		tt.Advance(320 * time.Millisecond)
+		after := crop()
+		changed := 0
+		for i := range before {
+			if before[i] != after[i] {
+				changed++
+			}
+		}
+		if changed > 0 {
+			t.Errorf("lock screen icon area still animating/blinking after settle: %d pixels changed", changed)
+		}
 	}
 	if err := tt.Click("输入密码解锁"); err != nil {
 		t.Fatalf("focus password: %v", err)

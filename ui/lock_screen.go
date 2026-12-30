@@ -47,8 +47,8 @@ func biometricName() string {
 // offers password and biometric entry; no connection data or controls are
 // rendered. A draggable strip at the top keeps the borderless window movable.
 //
-// The lock screen enters and leaves through its transition (fade + scale),
-// the badge pops in with a spring and a soft ring pulses while locked.
+// The lock screen enters and leaves through its transition (fade + scale)
+// and the badge pops in with a spring; no blinking loop runs while locked.
 func lockScreen(st *state.AppState) {
 	c := ui.Current()
 	password := ui.NewSignal("")
@@ -83,7 +83,6 @@ func lockScreen(st *state.AppState) {
 		password.Set("")
 	}
 
-	pulse := ui.Loop(1900*time.Millisecond, ui.EaseInOut)
 	badgeIn := ui.Keyframes([]ui.Keyframe{
 		{At: 0, Value: 0.72},
 		{At: 460 * time.Millisecond, Value: 1, Ease: ui.Bounce(ui.EaseOut)},
@@ -114,19 +113,11 @@ func lockScreen(st *state.AppState) {
 					return s.Transform{Y: cardIn.Get()}
 				}),
 			).Children(func() {
-				// App icon with a pulsing rounded ring: the ring expands and
-				// fades like a heartbeat while the app stays locked.
+				// App icon badge: a one-shot spring pop-in when the lock screen
+				// appears, with no repeating ring or blinking box around it.
 				ui.Box().Style(
 					s.Width(s.Fill), s.Height(112), s.Align(s.Center), s.Justify(s.Center),
 				).Children(func() {
-					ui.Box().Style(
-						s.Position(s.Absolute), s.Width(98), s.Height(98), s.Radius(26),
-						s.BorderWidth(2), s.BorderColor(s.Palette.Accent),
-						ui.LivePose(func() s.Transform {
-							return s.Transform{Scale: 1 + pulse.Get()*0.32}
-						}),
-						ui.LiveOpacity(func() float32 { return 0.42 * (1 - pulse.Get()) }),
-					)
 					ui.Box().Style(
 						s.Width(88), s.Height(88), s.Align(s.Center), s.Justify(s.Center),
 						ui.LivePose(func() s.Transform {
