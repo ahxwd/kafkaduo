@@ -97,13 +97,23 @@ func aclConfirmTarget(req kafka.ACLRequest) string {
 func ACLView(st *state.AppState, tab state.WorkspaceTab) {
 	c := ui.Current()
 	profileID := tab.ProfileID
-	acl := st.ACLs()
-	p, _ := st.ActiveProfileSnapshot()
+	var (
+		acl *state.ACLData
+		p   kafka.ClusterProfile
+	)
 	if profileID != "" {
-		if prof, ok := st.Profile(profileID); ok {
-			p = prof
-			acl = st.Runtime(profileID).ACL
+		prof, ok := st.Profile(profileID)
+		if !ok {
+			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("连接配置已被删除")).Style(hintStyle)
+			})
+			return
 		}
+		p = prof
+		acl = st.Runtime(profileID).ACL
+	} else {
+		acl = st.ACLs()
+		p, _ = st.ActiveProfileSnapshot()
 	}
 	readOnly := p.ReadOnly
 	needTyped := p.RequiresTypedConfirm(kafka.WriteModifyACL)

@@ -219,11 +219,17 @@ func buildResetRequest(group string, gd *state.GroupsData) (*kafka.ResetRequest,
 // the sidebar tree.
 func GroupsView(st *state.AppState, tab state.WorkspaceTab) {
 	profileID := tab.ProfileID
-	gd := st.Groups()
+	var gd *state.GroupsData
 	if profileID != "" {
-		if _, ok := st.Profile(profileID); ok {
-			gd = st.Runtime(profileID).Groups
+		if _, ok := st.Profile(profileID); !ok {
+			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(tr("连接配置已被删除")).Style(hintStyle)
+			})
+			return
 		}
+		gd = st.GroupsFor(profileID)
+	} else {
+		gd = st.Groups()
 	}
 	c := ui.Current()
 	confirmReset := ui.NewSignal[*resetConfirm](nil)
