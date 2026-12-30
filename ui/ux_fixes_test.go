@@ -76,7 +76,19 @@ func TestMessagesToolbarSingleFetchLimitPresetsAndPlaceholder(t *testing.T) {
 		t.Errorf("short filter placeholder missing; access=%+v", tt.AccessAll())
 	}
 
-	// Clicking the merged count control shows the presets and chooses one.
+	// The count control is a standard select styled like the start-position
+	// select to its left.
+	startRect, ok := tt.Find("起始位置")
+	if !ok {
+		t.Fatalf("start select missing; texts=%q", tt.Texts())
+	}
+	limitRect, ok := tt.Find("拉取条数")
+	if !ok {
+		t.Fatalf("fetch limit select missing; texts=%q", tt.Texts())
+	}
+	if abs32(startRect.H-limitRect.H) > 0.6 {
+		t.Errorf("fetch limit select height = %.1f, want match start select %.1f", limitRect.H, startRect.H)
+	}
 	if err := tt.Click("拉取条数"); err != nil {
 		t.Fatalf("open fetch limit options: %v (texts=%q)", err, tt.Texts())
 	}
@@ -93,18 +105,20 @@ func TestMessagesToolbarSingleFetchLimitPresetsAndPlaceholder(t *testing.T) {
 	if got := d.FetchLimit.Peek(); got != "500" {
 		t.Fatalf("fetch limit after preset = %q, want 500", got)
 	}
-	// Custom values still work in the same single field.
-	if err := tt.Click("拉取条数"); err != nil {
-		t.Fatalf("focus fetch limit: %v", err)
-	}
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(0, ui.KeyDelete)
-	tt.Type("50")
+	// A custom default still renders in the select even when it is not a preset.
+	d.FetchLimit.Set("50")
 	tt.Frame()
-	if got := d.FetchLimit.Peek(); got != "50" {
-		t.Fatalf("custom fetch limit = %q, want 50", got)
+	if !tt.HasText("50") {
+		t.Errorf("custom fetch limit value not displayed; texts=%q", tt.Texts())
 	}
 	checkClean(t, tt)
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func TestMessageDetailJSONFormatPreviewOnly(t *testing.T) {
@@ -531,6 +545,16 @@ func TestMessageStatusStripSingleLineAndStableDuringScan(t *testing.T) {
 	}
 	if statusRect.H > 22 {
 		t.Errorf("status strip wrapped/stacked: bounds=%+v", statusRect)
+	}
+	hintRect, ok := tt.Find("提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。")
+	if !ok {
+		t.Fatalf("toolbar hint missing; texts=%q", tt.Texts())
+	}
+	if abs32(hintRect.Y-statusRect.Y) > 2 {
+		t.Errorf("hint and fetched count should share one row: hint=%+v status=%+v", hintRect, statusRect)
+	}
+	if geomRectsOverlap(hintRect, statusRect) {
+		t.Errorf("hint overlaps fetched count: hint=%+v status=%+v", hintRect, statusRect)
 	}
 	tableBefore, ok := tt.Find("消息列表")
 	if !ok {

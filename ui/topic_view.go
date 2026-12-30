@@ -927,9 +927,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.Text(tr("拉取控制")).Style(toolbarGroupLabel)
 				vDivider()
 				ui.Text(tr("分区")).Style(fieldLabelStyle)
-				ui.SelectNamed(d.FetchPartition, partitionOptions(d), partitionLabel(tr("全部分区"))).Label(tr("分区")).Style(s.Width(110))
+				ui.SelectNamed(d.FetchPartition, partitionOptions(d), partitionLabel(tr("全部分区"))).Label(tr("分区")).Style(s.Width(110), s.Height(36))
 				ui.Text(tr("起始")).Style(fieldLabelStyle)
-				ui.SelectNamed(d.FetchStart, startModes, startModeLabel).Label(tr("起始位置")).Style(s.Width(190))
+				ui.SelectNamed(d.FetchStart, startModes, startModeLabel).Label(tr("起始位置")).Style(s.Width(190), s.Height(36))
 				ui.Show(func() bool { return d.FetchStart.Get() == string(kafka.StartOffset) }, func() {
 					ui.TextInput(d.FetchOffset).Placeholder(tr("Offset，如 1000")).Label(tr("指定 Offset")).Style(s.Width(130))
 				})
@@ -937,7 +937,9 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 					ui.TextInput(d.FetchTimestamp).Placeholder(tr("毫秒时间戳 或 2026-01-02 15:04:05")).Label(tr("指定 Timestamp")).Style(s.Width(250))
 				})
 				ui.Text(tr("条数")).Style(fieldLabelStyle)
-				fetchLimitCombo(d)
+				ui.SelectNamed(d.FetchLimit, fetchLimitPresets, func(v string) string { return v }).Label(tr("拉取条数")).
+					Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).
+					Style(s.Width(160), s.Height(36))
 				ui.PrimaryButton(tr("拉取消息")).Style(smallBtn).Disabled(func() bool { return d.Loading.Get() || d.TailRunning.Get() || d.ScanRunning.Get() }).OnClick(func() {
 					st.FetchMessages(ui.Current(), tab.ID)
 				})
@@ -957,24 +959,26 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 			})
 			errorBanner(func() string { return d.Err.Get() })
 			errorBanner(func() string { return d.TailErr.Get() })
-			// Dedicated single-line status strip: the fetch/match count and the
-			// scan progress share one fixed-height row with an ellipsis and a
-			// tooltip, so live progress updates never wrap, stack over the
-			// controls below, or shift the toolbar while a fetch runs.
+			// Dedicated single-line helper/status strip: the usage hint sits on
+			// the left, while the fetched/match count or live scan progress sits
+			// on the right in the same fixed-height row. Both ellipsize with a
+			// tooltip so live progress updates never wrap, stack, or shift the
+			// toolbar while a fetch runs.
+			hintText := tr("提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。")
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2), s.MinHeight(30), s.Width(s.Fill)).Children(func() {
+				ui.Text(hintText).Style(hintStyle, s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(hintText)
 				ui.Box().Style(s.Width(14), s.Height(14), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					ui.Show(d.ScanRunning, func() {
 						ui.Spinner().Style(s.Width(14), s.Height(14))
 					})
 				})
 				ui.Show(d.ScanRunning, func() {
-					ui.Text(progressText).Style(hintStyle, s.Grow(1), s.SingleLine(true)).Tooltip(progressText)
+					ui.Text(progressText).Style(hintStyle, s.SingleLine(true), s.MaxWidth(380), s.NoShrink(true)).Tooltip(progressText)
 					ui.Button(tr("停止扫描")).Style(dangerBtn).OnClick(func() { st.StopScan(tab.ID) })
 				}, func() {
-					ui.Text(statusText).Style(hintStyle, s.Grow(1), s.SingleLine(true)).Tooltip(statusText)
+					ui.Text(statusText).Style(hintStyle, s.SingleLine(true), s.MaxWidth(420), s.NoShrink(true)).Tooltip(statusText)
 				})
 			})
-			ui.Text(tr("提示：优先使用 Offset / Timestamp 缩小范围；单次拉取上限 100000 条、载荷预算 48 MiB。")).Style(hintStyle)
 			ui.Show(func() bool { return d.ScanSummary.Get() != nil }, func() {
 				ui.Dynamic(func() {
 					sum := d.ScanSummary.Get()
@@ -1007,15 +1011,18 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 				ui.Text(tr("过滤与导出")).Style(toolbarGroupLabel)
 				vDivider()
 				ui.Text(tr("过滤")).Style(fieldLabelStyle)
-				ui.SelectNamed(d.FilterMode, filterModes, filterModeLabel).Label(tr("过滤模式")).Style(s.Width(92))
+				ui.SelectNamed(d.FilterMode, filterModes, filterModeLabel).Label(tr("过滤模式")).Style(s.Width(92), s.Height(36))
 				ui.TextInput(d.MessageFilter).Placeholder(tr("过滤 key、value、headers、正则…")).Label(tr("消息关键字过滤")).Style(s.Width(260))
-				ui.Button(func() string {
+				pinnedLabel := func() string {
 					if n := len(d.PinnedColumns.Get()); n > 0 {
 						return fmt.Sprintf(tr("固定列 %d"), n)
 					}
 					return tr("固定列")
-				}).Label(tr("固定列")).Tooltip(tr("从消息 Headers 或 JSON 字段中固定自定义列，仅影响列表预览")).Style(ghostBtn).
+				}
+				ui.Button("").Label(pinnedLabel).Tooltip(tr("从消息 Headers 或 JSON 字段中固定自定义列，仅影响列表预览")).
+					Style(s.Of(chipBtn, s.Height(36), s.Padding(0, space2), s.Gap(space1), s.FontSize(fs(fontBody)), s.Background(s.Palette.Surface))).
 					PopoverMenuButton(func(m *ui.Menu) {
+						m.MaxWidth(360)
 						available := kafka.DiscoverMessageColumns(d.Messages.Peek(), 200)
 						pinned := d.PinnedColumns.Peek()
 						pinnedSet := map[string]bool{}
@@ -1031,7 +1038,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 							if c.Source == kafka.MessageColumnHeader {
 								label = "Headers · " + c.Key
 							}
-							m.Item(label).Checked(pinnedSet[c.ID()]).OnClick(func() {
+							m.Item(label).ID(c.ID()).Checked(pinnedSet[c.ID()]).OnClick(func() {
 								togglePinnedColumn(st, ui.Current(), tab, d, c)
 							})
 						}
@@ -1041,7 +1048,13 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 								st.SetTopicPinnedColumns(ui.Current(), tab.ID, nil)
 							})
 						}
+					}, ui.PopoverMenuButtonOptions{Panel: s.MinWidth(210)}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.NoShrink(true)).Children(func() {
+						ui.Icon(iconPin).Style(s.Width(13), s.Height(13), s.NoShrink(true))
+						ui.Text(pinnedLabel).Style(s.FontSize(fs(fontBody)), s.NoShrink(true))
+						ui.Icon(iconChevronDown).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 					})
+				})
 				ui.Spacer()
 				ui.Row().Style(s.Align(s.Center), s.Gap(space1), s.NoShrink(true)).Children(func() {
 					ui.Button(func() string {
@@ -1173,39 +1186,6 @@ func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) 
 			})
 		})
 	})
-}
-
-// fetchLimitCombo merges the numeric fetch limit input and its preset list
-// into one editable combobox: typing keeps any custom value, while opening or
-// focusing the field offers the troubleshooting presets.
-func fetchLimitCombo(d *state.TopicData) ui.Element {
-	cb := ui.ComboboxBase(d.FetchLimit)
-	cb.Input.Placeholder("1–100000").Label(tr("拉取条数")).
-		Tooltip(tr("单次最多拉取 100000 条（48 MiB 载荷预算）；关键字 / 正则在拉取时同步匹配并统计命中；实时消费时同时作为保留的最新消息条数")).
-		Style(s.Width(140))
-	cb.Popup(func(panel ui.Element) {
-		ui.For(func() []string {
-			q := strings.TrimSpace(cb.Filter())
-			if q == "" {
-				return fetchLimitPresets
-			}
-			out := make([]string, 0, len(fetchLimitPresets))
-			for _, preset := range fetchLimitPresets {
-				if strings.HasPrefix(preset, q) {
-					out = append(out, preset)
-				}
-			}
-			return out
-		}, func(v string) string { return v }, func(v string) {
-			cb.Item(v).Label(v).Style(
-				s.Padding(space1, space2), s.Radius(radiusSm), s.Width(s.Fill),
-				s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
-			).Children(func() {
-				ui.Text(v).Style(small, s.NoWrap(true))
-			})
-		})
-	})
-	return cb.Input.Element
 }
 
 // togglePinnedColumn adds or removes one message table column and persists
@@ -1699,14 +1679,15 @@ func sanitizeFilename(s string) string {
 }
 
 // sendPane renders the message composer for the tab's topic. The composer
-// card fills the workspace and the Value editor grows with it, so the layout
-// uses the full right-hand area on resize / maximize / restore.
+// card fills the workspace: target settings span two equal columns, the
+// encode selectors align to the right edge of the Key/Value sections, and the
+// Value editor grows to use the full right-hand area on resize / maximize.
 func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 	p, _ := st.Profile(tab.ProfileID)
 	readOnly := p.ReadOnly
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Direction(s.Vertical), s.Padding(space4)).Children(func() {
 		ui.Column().Style(cardCol, s.Grow(1), s.MinHeight(0), s.Gap(space3)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 				ui.Text(tr("发送消息")).Style(cardTitle)
 				ui.Text(tr("目标 Topic：") + tab.Topic).Style(hintStyle)
 				if readOnly {
@@ -1717,31 +1698,37 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 				ui.Text(tr("只读模式已开启：发送已禁用，仍可查看或克隆消息内容")).Style(hintStyle)
 			})
 
-			ui.Row().Style(s.Gap(space3), s.Align(s.End), s.Wrap(true)).Children(func() {
-				ui.Column().Style(s.Gap(space1)).Children(func() {
+			// Target settings: two equal columns span the full composer width.
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(space4), s.Wrap(true)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(space1)).Children(func() {
 					ui.Text(tr("目标分区")).Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendPartition, partitionOptions(d), partitionLabel(tr("自动分区"))).Label(tr("目标分区")).Style(s.Width(150))
+					ui.SelectNamed(d.SendPartition, partitionOptions(d), partitionLabel(tr("自动分区"))).Label(tr("目标分区")).Style(s.Width(s.Fill))
+					ui.Text(tr("自动分区：由客户端分区器根据 Key 选择；指定分区：固定写入该分区。")).Style(hintStyle)
 				})
-				ui.Text(tr("自动分区：由客户端分区器根据 Key 选择；指定分区：固定写入该分区。")).Style(hintStyle)
+				ui.Column().Style(s.Grow(1), s.MinWidth(220), s.Gap(space1)).Children(func() {
+					ui.Text(tr("发送条数")).Style(fieldLabelStyle)
+					ui.TextInput(d.SendCount).Label(tr("发送条数")).Style(s.Width(s.Fill))
+					ui.Text(tr("1–1000；批量时 Key / Value / Header 中的 {i} 会替换为 1..N 序号，便于造数。")).Style(hintStyle)
+				})
 			})
 
-			hDivider()
-
-			// Key.
-			ui.Column().Style(s.Gap(space1)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+			// Key: the encoding selector aligns with the right edge of the rows.
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space1)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Key").Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendKeyEnc, keyEncodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(100), s.FontSize(fs(fontBody)))
+					ui.Spacer()
+					ui.Text(tr("编码")).Style(fieldLabelStyle)
+					ui.SelectNamed(d.SendKeyEnc, keyEncodeModes, encodeModeLabel).Label(tr("Key 编码")).Style(s.Width(120), s.FontSize(fs(fontBody)))
 				})
 				ui.TextInput(d.SendKey).Placeholder(tr("Key（可空）；Hex 形如 0xdeadbeef；Base64 形如 aGVsbG8=")).Label("Key").Style(s.Width(s.Fill))
 			})
 
 			// Value: grows to take the remaining card height. JSON mode
 			// validates the value before sending and offers one-click formatting.
-			ui.Column().Style(s.Gap(space1), s.Grow(1), s.MinHeight(0)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(space2)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space1), s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2)).Children(func() {
 					ui.Text("Value").Style(fieldLabelStyle)
-					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(100), s.FontSize(fs(fontBody)))
+					ui.Spacer()
 					ui.Show(func() bool { return d.SendValueEnc.Get() == string(kafka.EncodingJSON) }, func() {
 						ui.Button(tr("格式化 JSON")).Label(tr("格式化 JSON")).Tooltip(tr("校验并按 2 空格缩进格式化 Value JSON")).Style(ghostBtn).OnClick(func() {
 							pretty, err := kafka.FormatJSONInput(d.SendValue.Peek())
@@ -1753,6 +1740,8 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 							d.SendResult.Set(tr("已格式化 Value JSON"))
 						})
 					})
+					ui.Text(tr("编码")).Style(fieldLabelStyle)
+					ui.SelectNamed(d.SendValueEnc, encodeModes, encodeModeLabel).Label(tr("Value 编码")).Style(s.Width(120), s.FontSize(fs(fontBody)))
 				})
 				ui.TextArea(d.SendValue).Placeholder(`{"orderId": 1001, "status": "PAID"}`).Lines(4, 12).Label("Value").
 					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80))
@@ -1771,17 +1760,23 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 			})
 
 			// Headers.
-			ui.Column().Style(s.Gap(space2)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(space2)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2), s.Wrap(true)).Children(func() {
 					ui.Text("Headers").Style(fieldLabelStyle)
-					ui.Text(tr("可添加多组 Key/Value；Header 值使用 Value 的编码（JSON 仅作用于 Value）。")).Style(hintStyle)
+					ui.Text(tr("可添加多组 Key/Value；Header 值使用 Value 的编码（JSON 仅作用于 Value）。")).Style(hintStyle, s.Grow(1), s.MinWidth(0), s.SingleLine(true)).
+						Tooltip(tr("可添加多组 Key/Value；Header 值使用 Value 的编码（JSON 仅作用于 Value）。"))
+					ui.Button(tr("＋ 添加 Header")).Style(secondaryBtn).OnClick(func() {
+						d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
+							return append(list, d.NewHeaderRow("", ""))
+						})
+					})
 				})
 				ui.Show(func() bool { return len(d.SendHeaders.Get()) == 0 }, func() {
 					ui.Text(tr("暂无 Header")).Style(hintStyle)
 				})
 				ui.For(d.SendHeaders, func(h state.HeaderRow) int { return h.ID }, func(h state.HeaderRow) {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
-						ui.TextInput(h.Key).Placeholder("Header Key").Label("Header Key").Style(s.Width(200))
+					ui.Row().Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space2)).Children(func() {
+						ui.TextInput(h.Key).Placeholder("Header Key").Label("Header Key").Style(s.Width(220))
 						ui.TextInput(h.Value).Placeholder("Header Value").Label("Header Value").Style(s.Grow(1))
 						ui.Button(tr("删除")).Label(tr("删除 Header")).Style(dangerBtn).OnClick(func() {
 							d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
@@ -1796,22 +1791,10 @@ func sendPane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData) {
 						})
 					})
 				})
-				ui.Row().Children(func() {
-					ui.Button(tr("＋ 添加 Header")).Style(secondaryBtn).OnClick(func() {
-						d.SendHeaders.Update(func(list []state.HeaderRow) []state.HeaderRow {
-							return append(list, d.NewHeaderRow("", ""))
-						})
-					})
-				})
 			})
 
-			hDivider()
-
-			// Batch count + send.
-			ui.Row().Style(s.Align(s.Center), s.Gap(space3), s.Wrap(true)).Children(func() {
-				ui.Text(tr("发送条数")).Style(fieldLabelStyle)
-				ui.TextInput(d.SendCount).Label(tr("发送条数")).Style(s.Width(80))
-				ui.Text(tr("1–1000；批量时 Key / Value / Header 中的 {i} 会替换为 1..N 序号，便于造数。")).Style(hintStyle)
+			// Send action bar, aligned to the right edge.
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(space2)).Children(func() {
 				ui.Spacer()
 				ui.Show(d.Sending, func() {
 					ui.Row().Style(s.Gap(space2), s.Align(s.Center)).Children(func() {

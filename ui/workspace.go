@@ -373,6 +373,33 @@ func tabKindLabel(kind string) string {
 // bottom-right corner. It is mounted once at the root (full window width) and
 // once inside every modal dialog layer, so the anchors stay fixed and clickable
 // on every page and while dialogs are open.
+// currentThemeDark reports whether the window currently shows the dark
+// palette, including when follow-system mode resolved to dark.
+func currentThemeDark() bool {
+	c := ui.Current()
+	if c == nil {
+		return false
+	}
+	if t := c.Theme(); t != nil {
+		return t.Dark
+	}
+	return false
+}
+
+// toggleAppTheme flips the window between the explicit Light and Dark themes
+// from the status-bar one-click toggle and persists the choice.
+func toggleAppTheme(st *state.AppState) {
+	c := ui.Current()
+	prefs := st.Prefs.Peek()
+	if currentThemeDark() {
+		prefs.Theme = themeLight
+	} else {
+		prefs.Theme = themeDark
+	}
+	st.UpdatePrefs(c, prefs)
+	applyDisplayPrefs(c, prefs, st.Store.Dir)
+}
+
 func statusBarRow(st *state.AppState, extra ...s.Attr) {
 	attrs := append([]s.Attr{statusBar, s.NoShrink(true)}, extra...)
 	shell := shellFor(st)
@@ -484,10 +511,24 @@ func statusBarRow(st *state.AppState, extra ...s.Attr) {
 			st.ReleaseMemory(ui.Current())
 		})
 
-		// ---- Fixed rightmost anchor group: [🔍] [🔔 N] [⚙] [🔒] ----
+		// ---- Fixed rightmost anchor group: [☀/☾] [🔍] [🔔 N] [⚙] [🔒] ----
 		ui.Row().Style(
 			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(space0), s.NoShrink(true),
 		).Children(func() {
+			ui.Button("").Label(tr("切换浅色或深色模式")).Tooltip(func() string {
+				if currentThemeDark() {
+					return tr("切换到浅色模式")
+				}
+				return tr("切换到深色模式")
+			}).Style(statusAnchorBtn).OnClick(func() { toggleAppTheme(st) }).Children(func() {
+				ui.Dynamic(func() {
+					if currentThemeDark() {
+						ui.Icon(iconSun).Style(s.Width(14), s.Height(14))
+						return
+					}
+					ui.Icon(iconMoon).Style(s.Width(14), s.Height(14))
+				})
+			})
 			ui.Button("").Label(tr("全部标签")).Tooltip(trf("按连接 / 环境 / 类型 / 名称搜索并一键切换；%s+K 打开命令面板", primaryShortcutModifier())).
 				Style(statusAnchorBtn).OnClick(func() {
 				shell.allTabsQuery.Set("")

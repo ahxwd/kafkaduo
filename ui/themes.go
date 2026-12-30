@@ -146,60 +146,61 @@ func applyWindowTheme(c *ui.Context, key string, fontFamily ...string) {
 	}
 }
 
-// appLightTheme is KafkaDuo's refined light palette: a quiet cool-gray canvas
-// with white surfaces, generous spacing and soft hairline tokens instead of
-// heavy panel borders.
+// appLightTheme is KafkaDuo's light palette based on OxideTerm's Code Light
+// theme: a cool alabaster canvas, crisp white cards, graphite text and VS Code
+// blue accent, with the muted token nudged slightly darker for WCAG AA.
 func appLightTheme() *ui.Theme {
 	t := *ui.LightTheme()
-	t.Background = s.Hex("#f4f5f7")
+	t.Background = s.Hex("#f8f9fb")
 	t.Surface = s.Hex("#ffffff")
-	t.SurfaceHover = s.Hex("#eef1f4")
-	t.SurfacePressed = s.Hex("#e4e8ed")
-	t.Border = s.Hex("#d9dde4")
-	t.BorderStrong = s.Hex("#b6bdc8")
-	t.Text = s.Hex("#1f2328")
-	t.TextMuted = s.Hex("#5d6672")
-	t.Accent = s.Hex("#2563eb")
-	t.AccentHover = s.Hex("#1d4ed8")
-	t.AccentPressed = s.Hex("#1e40af")
+	t.SurfaceHover = s.Hex("#eef0f4")
+	t.SurfacePressed = s.Hex("#e5e8ee")
+	t.Border = s.Hex("#dce0e6")
+	t.BorderStrong = s.Hex("#c4cbd4")
+	t.Text = s.Hex("#1f242c")
+	t.TextMuted = s.Hex("#6b7382")
+	t.Accent = s.Hex("#007acc")
+	t.AccentHover = s.Hex("#0062a3")
+	t.AccentPressed = s.Hex("#005586")
 	t.AccentText = s.Hex("#ffffff")
-	t.InactiveAccent = s.Hex("#8a94a3")
-	t.Danger = s.Hex("#dc2626")
-	t.Warning = s.Hex("#b45309")
-	t.Success = s.Hex("#15803d")
-	t.Selection = s.RGBA(37, 99, 235, 0.16)
-	t.Focus = s.RGBA(37, 99, 235, 0.35)
-	t.Scrollbar = s.RGBA(93, 102, 114, 0.35)
-	t.Inverse = s.Hex("#1f2328")
+	t.InactiveAccent = s.Hex("#6f7685")
+	t.Danger = s.Hex("#cd3131")
+	t.Warning = s.Hex("#7a6f00")
+	t.Success = s.Hex("#107c10")
+	t.Selection = s.RGBA(0, 122, 204, 0.22)
+	t.Focus = s.RGBA(0, 122, 204, 0.45)
+	t.Scrollbar = s.RGBA(111, 118, 133, 0.35)
+	t.Inverse = s.Hex("#1f242c")
 	t.InverseText = s.Hex("#ffffff")
 	return &t
 }
 
-// appDarkTheme is KafkaDuo's refined dark palette: a deep neutral canvas with
-// softly raised surfaces, muted cool borders and a calm blue accent.
+// appDarkTheme is KafkaDuo's dark palette based on OxideTerm's Magnetite
+// theme: a quiet charcoal canvas, softly raised graphite cards, cool slate
+// accent and muted mineral semantic colors.
 func appDarkTheme() *ui.Theme {
 	t := *ui.DarkTheme()
-	t.Background = s.Hex("#14161b")
-	t.Surface = s.Hex("#1c1f26")
-	t.SurfaceHover = s.Hex("#252a33")
-	t.SurfacePressed = s.Hex("#2f3541")
-	t.Border = s.Hex("#2a2f39")
-	t.BorderStrong = s.Hex("#465063")
-	t.Text = s.Hex("#e7eaf0")
-	t.TextMuted = s.Hex("#9aa4b5")
-	t.Accent = s.Hex("#5b9cf6")
-	t.AccentHover = s.Hex("#74adff")
-	t.AccentPressed = s.Hex("#4685df")
-	t.AccentText = s.Hex("#0c1322")
-	t.InactiveAccent = s.Hex("#667085")
-	t.Danger = s.Hex("#f87171")
-	t.Warning = s.Hex("#fbbf24")
-	t.Success = s.Hex("#4ade80")
-	t.Selection = s.RGBA(91, 156, 246, 0.24)
-	t.Focus = s.RGBA(91, 156, 246, 0.45)
-	t.Scrollbar = s.RGBA(154, 164, 181, 0.35)
-	t.Inverse = s.Hex("#e7eaf0")
-	t.InverseText = s.Hex("#14161b")
+	t.Background = s.Hex("#17191a")
+	t.Surface = s.Hex("#202324")
+	t.SurfaceHover = s.Hex("#2e3334")
+	t.SurfacePressed = s.Hex("#383d3e")
+	t.Border = s.Hex("#383d3e")
+	t.BorderStrong = s.Hex("#485052")
+	t.Text = s.Hex("#d3d7d6")
+	t.TextMuted = s.Hex("#899092")
+	t.Accent = s.Hex("#789098")
+	t.AccentHover = s.Hex("#8fa7af")
+	t.AccentPressed = s.Hex("#688089")
+	t.AccentText = s.Hex("#111314")
+	t.InactiveAccent = s.Hex("#53595b")
+	t.Danger = s.Hex("#b86662")
+	t.Warning = s.Hex("#a58c5c")
+	t.Success = s.Hex("#749176")
+	t.Selection = s.RGBA(120, 144, 152, 0.27)
+	t.Focus = s.RGBA(120, 144, 152, 0.45)
+	t.Scrollbar = s.RGBA(137, 144, 146, 0.35)
+	t.Inverse = s.Hex("#d3d7d6")
+	t.InverseText = s.Hex("#17191a")
 	return &t
 }
 

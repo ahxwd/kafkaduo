@@ -9,7 +9,7 @@
 | --- | --- |
 | 测试版本 | v0.2.2（基线 v0.2.1 + 消费组重平衡诊断 + Topic 生命周期巡检与导出 + 本地只读审计账本 + 8 项 Topic/消息/消费组/设置/健康/连接/LogDirs 体验修复 + 代码审查修复） |
 | 测试环境 | macOS 15.3 arm64 · Go 1.27.3 · MyGo v1.0.0-beta.14 |
-| 测试范围 | 全量 312 条用例（P0 101 / P1 182 / P2 29）：保留 v0.2.1 全部 286 条用例并新增 GRP-17–GRP-19、TOP-16–TOP-17、SYS-19–SYS-20、UX-01–UX-15、REG-28–REG-30、MSG-22，覆盖新功能、边界值、异常、安全红线、i18n、导出、黑盒 UI 交互与代码审查回归 |
+| 测试范围 | 全量 316 条用例（P0 101 / P1 186 / P2 29）：保留 v0.2.1 全部 286 条用例并新增 GRP-17–GRP-19、TOP-16–TOP-17、SYS-19–SYS-20、UX-01–UX-19、REG-28–REG-30、MSG-22，覆盖新功能、边界值、异常、安全红线、i18n、导出、黑盒 UI 交互与代码审查回归 |
 | 数据与隔离 | 自动化测试使用 `t.TempDir` / 独立 `KAFKADUO_HOME`；Kafka 使用 kfake 内存集群与 `127.0.0.1` 临时端口；未连接任何远端或生产集群；未使用真实凭据 |
 | 平台验证 | 本机 macOS arm64 运行全量 Go 测试、vet、MyGo vet、race、许可证检查、CJK 截图生成与对比度审计；三端安装包与便携包由 GitHub Actions `v0.2.2` tag 工作流构建 |
 | 执行方式 | Go 单元/集成测试、`ui.NewTester` 无窗口黑盒 UI 交互测试、截图回归与 `./scripts/qa-gate.sh` 一键门禁；按既有决策 Q3 不做本地产物人工冒烟 |
@@ -18,13 +18,13 @@
 
 | 指标 | 数量 |
 | --- | --- |
-| 用例总数 | 312 |
-| 已执行 | 312（100%，自动化与回归映射） |
-| 通过 | 312 |
+| 用例总数 | 316 |
+| 已执行 | 316（100%，自动化与回归映射） |
+| 通过 | 316 |
 | 失败 | 0 |
 | 阻塞 / 未执行 | 0 / 0 |
 | P0 | 101 条，全部通过 |
-| P1 | 182 条，全部通过 |
+| P1 | 186 条，全部通过 |
 | P2 | 29 条，全部通过 |
 
 | 模块 | 用例数 | 其中 P0 | 执行结果 |
@@ -52,8 +52,8 @@
 | LOGD LogDirs | 8 | 2 | 全部通过 |
 | REAS 副本重分配 | 10 | 5 | 全部通过 |
 | REG 修复回归 | 30 | 9 | 全部通过 |
-| UX 体验修复 | 15 | 0 | 全部通过 |
-| **合计** | **312** | **101** | **全部通过** |
+| UX 体验修复 | 19 | 0 | 全部通过 |
+| **合计** | **316** | **101** | **全部通过** |
 
 ## 3. 代码审查与缺陷清单
 
@@ -78,6 +78,10 @@
 | R-0.2.2-15 | 消息浏览页条数/状态文本在窄工作区换行堆叠到过滤控件；拉取消息时扫描进度反复刷新推动按钮与列表频闪 | 状态栏与扫描进度固定高度单行显示（超长省略 + Tooltip），拉取过程中工具栏、停止按钮与消息列表位置保持不变 | `ui/topic_view.go`；`ui/ux_fixes_test.go: TestMessageStatusStripSingleLineAndStableDuringScan`（MSG-22） |
 | R-0.2.2-16 | 顶部标签栏、侧边栏新建文件夹、右侧详情页与底部状态栏之间存在多条分割线与卡片/表格/详情面板外边框，页面分割感强 | 仅保留侧边栏与右侧工作区之间的浅色渐变分割线，其余布局分割线、卡片/表格/详情面板外边框与多余分隔线去除 | `ui/theme.go`、`ui/sidebar.go`、`ui/chrome_layout.go`、`ui/workspace.go`、`ui/topic_view.go`及各详情视图；`TestUnifiedBorderlessSurfacesAndSidebarDivider`（UX-14） |
 | R-0.2.2-17 | 主题选择器保留 11 套自定义配色，主题过多且未与无边框视觉统一；旧主题偏好需要平滑迁移 | 仅保留跟随系统、浅色、深色三种主题，更新明暗配色并通过对比度审计；旧命名主题按明暗自动迁移 | `ui/themes.go`、`ui/settings_modal.go`、`ui/theme.go`；`TestThemeModesAndLabels`、`TestAppThemePalettes`、`TestThemePreviewShowsOnlyThreeModes`、`TestSettingsSelectOneOfThreeThemes`（UX-15） |
+| R-0.2.2-18 | 消息浏览条数控件样式与起始不一致；提示行与已拉取计数分占两行；固定列按钮缺少图标/完整展示 | 条数改为标准下拉框且与起始同高；提示与状态同行；固定列按钮带图钉、数量、箭头与加宽菜单 | `ui/topic_view.go`、`ui/icons.go`；`TestMessagesToolbarSingleFetchLimitPresetsAndPlaceholder`、`TestMessageStatusStripSingleLineAndStableDuringScan`、`TestMessageTablePinnedColumnsFromHeadersAndJSON`（UX-17/18） |
+| R-0.2.2-19 | 发送消息页右侧大块空白、控件未对齐 | 目标设置两列等宽，编码选择器右对齐，输入区铺满整行，发送操作靠右对齐 | `ui/topic_view.go`（`sendPane`）；发送页 UI 回归与截图检查（UX-19） |
+| R-0.2.2-20 | 亮色 / 深色主题需采用 OxideTerm Code Light / Magnetite 配色且旧值平滑迁移 | 使用 Code Light 与 Magnetite 色板（muted 微调满足 AA），旧主题按明暗迁移 | `ui/themes.go`；`TestAppThemePalettes`、`TestThemePalettesMeetContrastAudit`（UX-15） |
+| R-0.2.2-21 | 缺少状态栏一键切换浅色 / 深色模式入口 | 状态栏增加太阳 / 月亮主题按钮，一键切换并持久化 | `ui/workspace.go`、`ui/icons.go`；`TestStatusBarOneClickThemeToggle`（UX-16） |
 
 无未关闭的 P0/P1 缺陷或阻塞项。
 
@@ -106,14 +110,14 @@
 | 固定列字段发现 | 仅扫描当前已拉取消息前 200 条中的 Headers 与顶层 JSON 字段；深层嵌套字段不单独发现，超长值预览截断到 512 字符 | 如后续需要嵌套路径可扩展字段选择器 |
 | 真实 Kafka / ksqlDB 容器 | 沿用 kfake 内存集群与 mock，无远端/真实凭据 | 后续按需用 `127.0.0.1` 临时容器抽查 |
 
-**放行结论：可上线。** 全量 312 条用例自动化映射通过，P0 101 条无阻塞；用户要求的 8 项体验修复、上一轮诊断/生命周期/审计功能与代码审查发现的 4 类可靠性问题均已修复并有回归测试；`./scripts/qa-gate.sh` 全绿。
+**放行结论：可上线。** 全量 316 条用例自动化映射通过，P0 101 条无阻塞；用户要求的 8 项体验修复、上一轮诊断/生命周期/审计功能与代码审查发现的 4 类可靠性问题均已修复并有回归测试；`./scripts/qa-gate.sh` 全绿。
 
 ## 6. 发布前检查清单
 
 - [x] 已生成/更新 `docs/test-cases-v0.2.2.md`，保留 v0.2.1 全部 286 条用例并新增 23 条覆盖本版全部新增/变更功能
 - [x] 上一版本 P0 用例全部保留并回归；已修复缺陷均有回归用例
 - [x] 多集群独立性约束保持覆盖：2/20/200 集群同名 Topic/消费组隔离、旧弹窗切换激活连接、只读目标 + 可写激活连接、prod 资源名确认、对话框资源名复制
-- [x] 用例统计与实际行数一致（312 条，P0 101 / P1 182 / P2 29）
+- [x] 用例统计与实际行数一致（316 条，P0 101 / P1 186 / P2 29）
 - [x] 已执行全量自动化测试、vet、MyGo vet、race、许可证门禁与截图回归并产出本测试报告
 - [x] 官网版本、JSON-LD、CSP 哈希、sitemap 与双语文档页同步 v0.2.2
-- [x] 已完成代码审查并修复缺陷（R-0.2.2-1 至 R-0.2.2-17）
+- [x] 已完成代码审查并修复缺陷（R-0.2.2-1 至 R-0.2.2-21）

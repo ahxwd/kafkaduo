@@ -69,8 +69,8 @@ func TestAppThemePalettes(t *testing.T) {
 		text    string
 		accent  string
 	}{
-		{themeLight, false, "#f4f5f7", "#ffffff", "#1f2328", "#2563eb"},
-		{themeDark, true, "#14161b", "#1c1f26", "#e7eaf0", "#5b9cf6"},
+		{themeLight, false, "#f8f9fb", "#ffffff", "#1f242c", "#007acc"},
+		{themeDark, true, "#17191a", "#202324", "#d3d7d6", "#789098"},
 	}
 	for _, tc := range cases {
 		th := customTheme(tc.key)
@@ -180,7 +180,7 @@ func TestSettingsSelectOneOfThreeThemes(t *testing.T) {
 		t.Fatalf("save settings: %v (texts=%q)", err, tt.Texts())
 	}
 	waitFor(t, tt, "dark theme applied", func() bool {
-		return sidebarPixel(tt) == (color.RGBA{0x1c, 0x1f, 0x26, 0xff})
+		return sidebarPixel(tt) == (color.RGBA{0x20, 0x23, 0x24, 0xff})
 	})
 	if got := st.Prefs.Peek().Theme; got != themeDark {
 		t.Errorf("saved theme = %q, want %q", got, themeDark)
@@ -243,8 +243,8 @@ func TestRootRestoresDarkTheme(t *testing.T) {
 
 	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
 	t.Cleanup(tt.Close)
-	if got := sidebarPixel(tt); got != (color.RGBA{0x1c, 0x1f, 0x26, 0xff}) {
-		t.Errorf("restored dark sidebar pixel = %v, want #1c1f26", got)
+	if got := sidebarPixel(tt); got != (color.RGBA{0x20, 0x23, 0x24, 0xff}) {
+		t.Errorf("restored dark sidebar pixel = %v, want #202324", got)
 	}
 	checkClean(t, tt)
 }
@@ -259,8 +259,8 @@ func TestSegmentedSelectedContrast(t *testing.T) {
 		accent color.RGBA
 		track  color.RGBA
 	}{
-		{themeLight, color.RGBA{0x25, 0x63, 0xeb, 0xff}, color.RGBA{0xee, 0xf1, 0xf4, 0xff}},
-		{themeDark, color.RGBA{0x5b, 0x9c, 0xf6, 0xff}, color.RGBA{0x25, 0x2a, 0x33, 0xff}},
+		{themeLight, color.RGBA{0x00, 0x7a, 0xcc, 0xff}, color.RGBA{0xee, 0xf0, 0xf4, 0xff}},
+		{themeDark, color.RGBA{0x78, 0x90, 0x98, 0xff}, color.RGBA{0x2e, 0x33, 0x34, 0xff}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -306,8 +306,8 @@ func TestPrimaryAndSecondaryButtonContrast(t *testing.T) {
 		accent    color.RGBA
 		secondary color.RGBA
 	}{
-		{themeLight, color.RGBA{0x25, 0x63, 0xeb, 0xff}, color.RGBA{0xee, 0xf1, 0xf4, 0xff}},
-		{themeDark, color.RGBA{0x5b, 0x9c, 0xf6, 0xff}, color.RGBA{0x25, 0x2a, 0x33, 0xff}},
+		{themeLight, color.RGBA{0x00, 0x7a, 0xcc, 0xff}, color.RGBA{0xee, 0xf0, 0xf4, 0xff}},
+		{themeDark, color.RGBA{0x78, 0x90, 0x98, 0xff}, color.RGBA{0x2e, 0x33, 0x34, 0xff}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -404,7 +404,7 @@ func TestUnifiedBorderlessSurfacesAndSidebarDivider(t *testing.T) {
 	img := tt.Image()
 
 	white := color.RGBA{0xff, 0xff, 0xff, 0xff}
-	canvas := color.RGBA{0xf4, 0xf5, 0xf7, 0xff}
+	canvas := color.RGBA{0xf8, 0xf9, 0xfb, 0xff}
 	// No top-chrome bottom border: Surface meets canvas directly.
 	if got := img.RGBAAt(700, int(chromeRowHeight)-1); got != white {
 		t.Errorf("top chrome edge pixel = %v, want surface %v (no border line)", got, white)
@@ -423,7 +423,7 @@ func TestUnifiedBorderlessSurfacesAndSidebarDivider(t *testing.T) {
 
 	// The single sidebar/workspace divider fades in from the top, stays a
 	// light hairline around the middle and fades out at the bottom.
-	border := color.RGBA{0xd9, 0xdd, 0xe4, 0xff}
+	border := color.RGBA{0xdc, 0xe0, 0xe6, 0xff}
 	top := img.RGBAAt(311, 52)
 	mid := img.RGBAAt(311, 450)
 	end := img.RGBAAt(311, 860)
@@ -452,4 +452,36 @@ func TestUnifiedBorderlessSurfacesAndSidebarDivider(t *testing.T) {
 	if got != white {
 		t.Errorf("health card top edge pixel = %v, want borderless surface %v (rect %+v)", got, white, card)
 	}
+}
+
+// TestStatusBarOneClickThemeToggle verifies the bottom status bar can flip
+// directly between light and dark and persists the choice.
+func TestStatusBarOneClickThemeToggle(t *testing.T) {
+	st := newTestState(t)
+	tt := ui.NewTester(func() { Root(st) }, 1280, 820)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if got := sidebarPixel(tt); got != (color.RGBA{0xff, 0xff, 0xff, 0xff}) {
+		t.Fatalf("initial sidebar pixel = %v, want light surface", got)
+	}
+	if err := tt.Click("切换浅色或深色模式"); err != nil {
+		t.Fatalf("toggle to dark: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "dark theme applied", func() bool {
+		return sidebarPixel(tt) == (color.RGBA{0x20, 0x23, 0x24, 0xff}) && st.Prefs.Peek().Theme == themeDark
+	})
+	loaded, err := st.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Preferences.Theme != themeDark {
+		t.Errorf("persisted theme = %q, want dark", loaded.Preferences.Theme)
+	}
+	if err := tt.Click("切换浅色或深色模式"); err != nil {
+		t.Fatalf("toggle to light: %v (texts=%q)", err, tt.Texts())
+	}
+	waitFor(t, tt, "light theme applied", func() bool {
+		return sidebarPixel(tt) == (color.RGBA{0xff, 0xff, 0xff, 0xff}) && st.Prefs.Peek().Theme == themeLight
+	})
+	checkClean(t, tt)
 }

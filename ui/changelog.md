@@ -20,7 +20,7 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### Health, settings, connection precheck and LogDirs
 - **Health card readability and navigation**: Brokers tile subtitles wrap instead of clipping (for example `Expected 2 · Controller Online`), and anomalous-topic chips jump directly to the all-Topics list with that topic's primary anomaly filter applied (offline > under-replicated > leader skew).
-- **Theme picker layout**: theme preview cards use a balanced, centered adaptive grid (8 dark themes become 4+4 instead of 5+3), and the Catppuccin Latte spelling is verified by tests.
+- **Theme picker and palettes**: the picker offers only Follow-system, Light and Dark; Light uses OxideTerm Code Light and Dark uses OxideTerm Magnetite, with legacy light/dark theme names migrating by brightness.
 - **Persistent connectivity summary**: `Test connectivity` results are persisted per connection and shown as a one-line summary such as `TCP OK · 12ms`; reopening the editor keeps the summary with address details collapsed until View details is clicked.
 - **LogDirs topic drill-down**: clicking a log directory row lists the largest topics occupying that directory with log size, directory share, partition count and a rest-summary for dirs with more than eight topics.
 
@@ -28,7 +28,8 @@ English release notes come first, followed by the Chinese version. This file onl
 - **Lifecycle and audit reliability**: lifecycle diagnostics now load immediately after connecting, reset in-flight state on reconnect/disconnect, compare cold-topic cutoffs against current log ends with conservative handling of partial ListOffsets errors, and successful/failed message sends are audited without payloads.
 - **Stable message browse toolbar**: the fetched/matched count and live scan progress now share one fixed-height single-line status strip with ellipsis and tooltip; long counts no longer wrap or stack into the filter controls, and progress updates no longer reflow or shift the toolbar, stop button or message table while fetching.
 - **Unified borderless workspace and three refined themes**: divider lines between the top tab bar, sidebar folder footer, workspace detail area and bottom status bar are removed, keeping only a soft vertical-gradient divider between the sidebar and workspace; card, table and detail-panel outer borders and extra separators are cleaned up; themes are reduced to Light, Dark and Follow-system with refined palettes.
-- **Tests and release**: 312 test cases (P0 101 / P1 182 / P2 29) pass, including 3/30-cluster tab-group operation isolation, the stable browse toolbar, the unified borderless layout and three-theme migration plus new unit, state integration and headless UI coverage for group diagnostics, lifecycle rules and cold detection, audit permissions/viewer, all UX fixes and review regressions; `./scripts/qa-gate.sh` passes build, vet, MyGo vet, tests, race tests and license checks. `mygo.json`, runtime fallback version, README badges, bilingual guides, v0.2.2 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages are synced to v0.2.2.
+- **Message toolbar, pinned columns, composer and status-bar theme toggle**: the fetch count is a standard select matching the start-position control, the usage hint and fetched/matched count share one fixed-height line, the pinned-column button shows a pin icon, count and chevron with a wider complete menu, the send composer uses aligned full-width two-column target settings with right-aligned encoders and send action, and the bottom status bar toggles light/dark mode in one click.
+- **Tests and release**: 316 test cases (P0 101 / P1 186 / P2 29) pass, including 3/30-cluster tab-group operation isolation, the stable browse toolbar, message composer/pinned-column polish, status-bar theme toggle, the unified borderless layout and three-theme migration plus new unit, state integration and headless UI coverage for group diagnostics, lifecycle rules and cold detection, audit permissions/viewer, all UX fixes and review regressions; `./scripts/qa-gate.sh` passes build, vet, MyGo vet, tests, race tests and license checks. `mygo.json`, runtime fallback version, README badges, bilingual guides, v0.2.2 test cases/report, website version/JSON-LD, CSP hashes, sitemap and documentation pages are synced to v0.2.2.
 
 ### 中文
 
@@ -45,7 +46,7 @@ English release notes come first, followed by the Chinese version. This file onl
 
 #### 健康卡、设置、连接预检与 LogDirs
 - **健康卡可读性与跳转**：Brokers 指标块副文本自动换行不再截断（如 `期望 2 · Controller 在线`）；点击异常 Topic 芯片直接跳转全部 Topics 列表并应用该 Topic 的主要异常筛选（离线 > 副本不足 > Leader 倾斜）。
-- **主题选择器布局**：主题预览卡片使用均衡、居中的自适应网格（深色 8 张变为 4+4，不再 5+3），并通过测试确认 Catppuccin Latte 名称拼写正确。
+- **主题选择器与配色**：主题仅保留跟随系统、浅色与深色，浅色采用 OxideTerm Code Light 配色、深色采用 OxideTerm Magnetite 配色，旧主题名按明暗自动迁移。
 - **连通性预检摘要持久化**：`测试连通性` 结果按连接持久化并显示为单行摘要（如 `TCP OK · 12ms`）；重新打开连接编辑时保留摘要，地址明细默认折叠，点击「查看详情」再展开。
 - **LogDirs 目录 Topic 下钻**：点击日志目录行后列出占用该目录最大的 Topic、日志大小、目录占比、分区数；超过 8 个 Topic 时给出其余数量与合计。
 
@@ -53,4 +54,5 @@ English release notes come first, followed by the Chinese version. This file onl
 - **生命周期与审计可靠性**：连接成功后立即加载生命周期诊断；重连 / 断开清除加载标志与旧结果；冷 Topic 判断使用当前日志末端并对 ListOffsets 部分错误保守处理；发送消息成功 / 失败均写入审计且不含正文。
 - **消息浏览工具栏稳定**：已拉取 / 匹配条数与扫描进度统一显示在固定高度的单行状态栏（超长省略并提供 Tooltip）；长计数不再换行堆叠到过滤控件，拉取时进度刷新也不再让工具栏、停止按钮或消息列表跳动。
 - **无边框统一布局与三种主题**：去除顶部标签栏、侧边栏新建文件夹、右侧详情页与底部状态栏之间的分割线，仅保留侧边栏与右侧工作区之间的浅色渐变分割线；清理详情页卡片、表格与详情面板的外边框及多余分隔线；主题精简为浅色、深色与跟随系统，并重新打磨明暗配色。
-- **测试与发布**：312 条测试用例（P0 101 / P1 182 / P2 29）全部通过，新增 3/30 集群标签组操作隔离、消息浏览状态栏稳定性、统一无边框布局与三种主题迁移、消费组诊断、生命周期规则与冷 Topic 检测、审计权限 / 查看器、体验修复及审查回归的单元、状态集成与无窗口 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）全绿。`mygo.json`、运行时默认版本、README 徽章、双语使用指南、v0.2.2 测试用例 / 报告、官网版本 / JSON-LD、CSP 哈希、sitemap 与文档页同步至 v0.2.2。
+- **消息工具栏、固定列、发送页与状态栏主题切换**：条数改为与起始一致的标准下拉框；提示与已拉取 / 匹配条数合并同一单行；固定列按钮补齐图钉图标、数量与下拉箭头并加宽菜单完整展示；发送页重新对齐为两列等宽目标设置、编码右对齐与整行输入区；底部状态栏支持一键切换浅色 / 深色模式。
+- **测试与发布**：316 条测试用例（P0 101 / P1 186 / P2 29）全部通过，新增 3/30 集群标签组操作隔离、消息浏览状态栏稳定性、消息工具栏 / 固定列 / 发送页与状态栏主题切换、统一无边框布局与三种主题迁移、消费组诊断、生命周期规则与冷 Topic 检测、审计权限 / 查看器、体验修复及审查回归的单元、状态集成与无窗口 UI 测试；`./scripts/qa-gate.sh`（build / vet / mygo vet / test / test -race / licenses）全绿。`mygo.json`、运行时默认版本、README 徽章、双语使用指南、v0.2.2 测试用例 / 报告、官网版本 / JSON-LD、CSP 哈希、sitemap 与文档页同步至 v0.2.2。
