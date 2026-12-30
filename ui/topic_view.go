@@ -8,6 +8,7 @@ package uiapp
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -867,7 +868,29 @@ func filterModeLabel(v string) string {
 	return tr("关键字")
 }
 
+// Windows larger than this are filtered off the UI thread with cancellation;
+// smaller windows stay synchronous so quick filters update in the same frame.
+const asyncMessageFilterThreshold = 4096
+
+type messageFilterKey struct {
+	mode     string
+	expr     string
+	revision int
+	count    int
+}
+
+type messageFilterRequest struct {
+	key  messageFilterKey
+	msgs []kafka.MessageRecord
+}
+
+type messageFilterOutcome struct {
+	key  messageFilterKey
+	msgs []kafka.MessageRecord
+}
+
 func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, detailHeight *ui.Signal[float32]) {
+	c := ui.Current()
 	filterErr := ui.NewMemoFunc(func() string {
 		_, err := state.CompileFilter(d.MessageFilter.Get(), d.FilterMode.Get())
 		if err != nil {
@@ -875,16 +898,105 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 		}
 		return ""
 	}, nil)
+	filterBusy := ui.NewSignal(false)
+	filterResult := ui.NewSignal[*messageFilterOutcome](nil)
+	var filterSeq int
+	var filterCancel context.CancelFunc
+	filterAlive := true
+	ui.OnCleanup(func() {
+		filterAlive = false
+		if filterCancel != nil {
+			filterCancel()
+			filterCancel = nil
+		}
+	})
+	ui.WatchFunc(func() messageFilterRequest {
+		msgs := d.Messages.Get()
+		expr := strings.TrimSpace(d.MessageFilter.Get())
+		mode := d.FilterMode.Get()
+		if len(msgs) <= asyncMessageFilterThreshold || d.TailRunning.Get() {
+			return messageFilterRequest{}
+		}
+		if _, err := state.CompileFilter(expr, mode); err != nil {
+			return messageFilterRequest{}
+		}
+		return messageFilterRequest{
+			key:  messageFilterKey{mode: mode, expr: expr, revision: d.MessagesRevision(), count: len(msgs)},
+			msgs: msgs,
+		}
+	}, func(req, _ messageFilterRequest) {
+		if filterCancel != nil {
+			filterCancel()
+			filterCancel = nil
+		}
+		if req.key == (messageFilterKey{}) {
+			filterBusy.Set(false)
+			filterResult.Set(nil)
+			return
+		}
+		filterSeq++
+		seq := filterSeq
+		ctx, cancel := context.WithCancel(context.Background())
+		filterCancel = cancel
+		filterBusy.Set(true)
+		go func() {
+			out, err := state.FilterMessagesModeContext(ctx, req.msgs, req.key.expr, req.key.mode)
+			if ctx.Err() != nil {
+				return
+			}
+			c.Post(func() {
+				if !filterAlive || seq != filterSeq {
+					return
+				}
+				filterCancel = nil
+				if err != nil {
+					filterResult.Set(nil)
+					filterBusy.Set(false)
+					return
+				}
+				filterResult.Set(&messageFilterOutcome{key: req.key, msgs: out})
+				filterBusy.Set(false)
+			})
+		}()
+	}, func(a, b messageFilterRequest) bool { return a.key == b.key })
 	filteredMessages := ui.NewMemoFunc(func() []kafka.MessageRecord {
-		out, _, err := state.FilterMessagesMode(d.Messages.Get(), d.MessageFilter.Get(), d.FilterMode.Get())
+		msgs := d.Messages.Get()
+		expr := d.MessageFilter.Get()
+		mode := d.FilterMode.Get()
+		trimmedExpr := strings.TrimSpace(expr)
+		if len(msgs) > asyncMessageFilterThreshold && !d.TailRunning.Get() {
+			if _, err := state.CompileFilter(expr, mode); err == nil {
+				busy := filterBusy.Get()
+				if res := filterResult.Get(); res != nil {
+					if res.key.mode == mode && res.key.expr == trimmedExpr &&
+						res.key.revision == d.MessagesRevision() && res.key.count == len(msgs) {
+						return res.msgs
+					}
+					// Keep the previous result visible while the new one is
+					// computed; the status line reports the pending filter.
+					if busy {
+						return res.msgs
+					}
+				}
+				if busy {
+					return nil
+				}
+				// If the async result was cleared, fall through to the
+				// synchronous path so the view is never stuck empty.
+			}
+		}
+		out, _, err := state.FilterMessagesMode(msgs, expr, mode)
 		if err != nil {
-			return d.Messages.Get()
+			return msgs
 		}
 		return out
 	}, nil)
 	statusText := ui.NewMemoFunc(func() string {
 		if e := filterErr.Get(); e != "" {
 			return e
+		}
+		if filterBusy.Get() {
+			return tr("正在过滤…")
 		}
 		if !d.Fetched.Get() {
 			return tr("尚未拉取。Latest 显示最新 N 条消息。")
@@ -1069,7 +1181,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						}
 						return tr("导出 JSON")
 					}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
-						Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+						Disabled(func() bool { return filterBusy.Get() || len(filteredMessages.Get()) == 0 }).
 						OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "json") })
 					ui.Button(func() string {
 						if strings.TrimSpace(d.MessageFilter.Get()) != "" {
@@ -1077,7 +1189,7 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 						}
 						return tr("导出 CSV")
 					}).Style(ghostBtn).Tooltip(tr("仅导出每条消息的 Value（每行一条）；未设置过滤时导出全部已拉取消息")).
-						Disabled(func() bool { return len(filteredMessages.Get()) == 0 }).
+						Disabled(func() bool { return filterBusy.Get() || len(filteredMessages.Get()) == 0 }).
 						OnClick(func() { exportMessages(ui.Current(), tab.Topic, d, "csv") })
 				})
 			})
@@ -1088,23 +1200,26 @@ func browsePane(st *state.AppState, tab state.WorkspaceTab, d *state.TopicData, 
 	ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, space4, space3, space4)).Children(func() {
 		ui.Show(d.DetailVisible, func() {
 			ui.SplitVertical(detailHeight, func() {
-				messagesArea(d, filteredMessages)
+				messagesArea(d, filteredMessages, filterBusy)
 			}, func() {
 				detailArea(st, tab, d)
 			}).Reset(300).Limits(ui.SplitLimits{FirstMin: 140, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill))
 		}, func() {
-			messagesArea(d, filteredMessages)
+			messagesArea(d, filteredMessages, filterBusy)
 		})
 	})
 }
 
-func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord]) {
+func messagesArea(d *state.TopicData, filtered *ui.Memo[[]kafka.MessageRecord], filterBusy *ui.Signal[bool]) {
 	ui.Box().Style(tableBox, s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
 			ui.Box().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(space4)).Children(func() {
 				ui.Text(func() string {
 					if !d.Fetched.Get() {
 						return tr("选择分区与起始位置后点击“拉取消息”")
+					}
+					if filterBusy.Get() {
+						return tr("正在过滤…")
 					}
 					if len(d.Messages.Get()) > 0 && strings.TrimSpace(d.MessageFilter.Get()) != "" {
 						return tr("没有匹配关键字的消息")

@@ -193,8 +193,9 @@ type TopicData struct {
 	// messagesBytes/messagesCount cache the retained payload estimate of the
 	// Messages slice so the 15s memory scheduler tick does not rescan up to
 	// 100k records per tab on the UI thread.
-	messagesBytes int64
-	messagesCount int
+	messagesBytes    int64
+	messagesCount    int
+	messagesRevision int
 
 	// Partition skew diagnosis (v0.1.5).
 	SkewLoading *ui.Signal[bool]
@@ -1052,7 +1053,18 @@ func setTopicMessagesKnown(d *TopicData, msgs []kafka.MessageRecord, bytes int64
 	}
 	d.messagesBytes = bytes
 	d.messagesCount = len(msgs)
+	d.messagesRevision++
 	d.Messages.Set(msgs)
+}
+
+// MessagesRevision returns a monotonic counter bumped whenever the message
+// window is replaced, so asynchronous views can tell a new snapshot from the
+// previous one even when its length is unchanged.
+func (d *TopicData) MessagesRevision() int {
+	if d == nil {
+		return 0
+	}
+	return d.messagesRevision
 }
 
 // topicRetainedBytes returns the cached retained-byte estimate of a tab's
@@ -3395,12 +3407,53 @@ func FilterMessagesMode(msgs []kafka.MessageRecord, expr, mode string) ([]kafka.
 	return filterMessagesRegex(msgs, re), re, nil
 }
 
+// FilterMessagesModeContext is FilterMessagesMode with cancellation for large
+// windows filtered off the UI thread. It checks ctx while scanning and between
+// parallel chunks so superseded filter edits stop promptly.
+func FilterMessagesModeContext(ctx context.Context, msgs []kafka.MessageRecord, expr, mode string) ([]kafka.MessageRecord, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	trimmed := strings.TrimSpace(expr)
+	if trimmed == "" {
+		return msgs, nil
+	}
+	if mode != FilterRegex {
+		return filterMessagesLowerContext(ctx, msgs, strings.ToLower(trimmed))
+	}
+	re, err := compiledFilterRegex(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf(tr("正则表达式无效：%w"), err)
+	}
+	return filterMessagesRegexContext(ctx, msgs, re)
+}
+
+func filterMessagesLowerContext(ctx context.Context, msgs []kafka.MessageRecord, q string) ([]kafka.MessageRecord, error) {
+	out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
+	for i, m := range msgs {
+		if i%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		if messageMatchesLower(m, q) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
 // filterMessagesRegex applies a compiled regexp to every record while
 // preserving order. Large windows are split into bounded chunks so multiple
 // cores can be used; the per-worker scratch buffer keeps allocations minimal.
 func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.MessageRecord {
+	out, _ := filterMessagesRegexContext(context.Background(), msgs, re)
+	return out
+}
+
+func filterMessagesRegexContext(ctx context.Context, msgs []kafka.MessageRecord, re *regexp.Regexp) ([]kafka.MessageRecord, error) {
 	if len(msgs) == 0 {
-		return nil
+		return nil, nil
 	}
 	workers := 1
 	if len(msgs) >= 2048 {
@@ -3411,13 +3464,18 @@ func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.
 	if workers <= 1 {
 		out := make([]kafka.MessageRecord, 0, min(len(msgs), 64))
 		buf := make([]byte, 0, 256)
-		for _, m := range msgs {
+		for i, m := range msgs {
+			if i%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
 			buf = appendSearchText(buf[:0], m)
 			if re.Match(buf) {
 				out = append(out, m)
 			}
 		}
-		return out
+		return out, nil
 	}
 	chunk := (len(msgs) + workers - 1) / workers
 	parts := make([][]kafka.MessageRecord, workers)
@@ -3433,7 +3491,10 @@ func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.
 			defer wg.Done()
 			out := make([]kafka.MessageRecord, 0, min(len(slice), 64))
 			buf := make([]byte, 0, 256)
-			for _, m := range slice {
+			for i, m := range slice {
+				if i%256 == 0 && ctx.Err() != nil {
+					return
+				}
 				buf = appendSearchText(buf[:0], m)
 				if re.Match(buf) {
 					out = append(out, m)
@@ -3443,6 +3504,9 @@ func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.
 		}(w, msgs[start:end])
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	total := 0
 	for _, p := range parts {
 		total += len(p)
@@ -3451,7 +3515,7 @@ func filterMessagesRegex(msgs []kafka.MessageRecord, re *regexp.Regexp) []kafka.
 	for _, p := range parts {
 		out = append(out, p...)
 	}
-	return out
+	return out, nil
 }
 
 // maxKafkaInt32 is the largest positive value of a Kafka int32 partition /

@@ -148,3 +148,18 @@ func TestExtractTarGzRejectsOversizedEntryAndTotal(t *testing.T) {
 		t.Fatalf("tar total limit error = %v", err)
 	}
 }
+
+func TestWindowsUpdateScriptValidatesZipBeforeExtract(t *testing.T) {
+	for _, want := range []string{
+		"System.IO.Compression.ZipFile]::OpenRead",
+		"Entries.Count -gt 20000",
+		"Length -gt 1073741824",
+		"total -gt 2147483648",
+		"archive contains unsafe path",
+		"expanded files exceed the size limit",
+	} {
+		if !strings.Contains(windowsUpdateScript, want) {
+			t.Errorf("windows update script missing %q", want)
+		}
+	}
+}

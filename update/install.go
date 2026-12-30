@@ -792,8 +792,27 @@ try {
     $archive = $env:KAFKADUO_UPDATE_ARCHIVE
     $stage = $env:KAFKADUO_UPDATE_STAGE
     Write-UpdateLog ("expanding " + $archive + " into " + $stage)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+      if ($zip.Entries.Count -gt 20000) { throw 'archive has too many entries' }
+      [int64]$total = 0
+      foreach ($entry in $zip.Entries) {
+        $name = $entry.FullName
+        if ($name -match '(^|[\\/])\.\.([\\/]|$)' -or $name.StartsWith('/') -or $name.StartsWith('\\')) {
+          throw ('archive contains unsafe path: ' + $name)
+        }
+        if ($entry.Length -gt 1073741824) { throw ('archive entry too large: ' + $name) }
+        $total += $entry.Length
+        if ($total -gt 2147483648) { throw 'archive expands beyond the size limit' }
+      }
+    } finally {
+      $zip.Dispose()
+    }
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
     Expand-Archive -LiteralPath $archive -DestinationPath $stage -Force
+    $extracted = Get-ChildItem -LiteralPath $stage -Recurse -File | Measure-Object -Property Length -Sum
+    if ($extracted.Sum -gt 2147483648) { throw 'expanded files exceed the size limit' }
     $src = Join-Path $stage 'KafkaDuo'
     if (-not (Test-Path -LiteralPath $src)) { throw 'archive has no KafkaDuo folder' }
     Copy-Item -Path (Join-Path $src '*') -Destination $dir -Recurse -Force
