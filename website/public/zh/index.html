@@ -585,7 +585,8 @@
             <li><strong>Topic 与消息体验</strong>：Broker × Partition 图例显示 Leader / ISR / 落后 / 缺失计数；吞吐空态与分区消息量对齐；消息条数输入与预设合并为单一可编辑控件；过滤占位符完整显示；消息详情支持 JSON 一键格式化 / 还原预览（原始字节不变）；可从 Headers 或 JSON 字段固定自定义表格列；已拉取 / 匹配条数与扫描进度统一为固定高度单行状态栏，长计数不再堆叠、拉取过程不再频闪跳动。</li>
             <li><strong>消费组、健康、设置与 LogDirs</strong>：Empty 组协议标签不再悬空；无 Lag 基线时显示 <code>Baseline: none</code> 并弱化 Lag Δ 表头；滞后 Topic 一键打开消息浏览；主题卡片 4+4 均衡居中；Brokers 副文本不截断且异常 Topic 芯片直接应用主要异常筛选；连通性摘要跨重开保留；点击 LogDirs 目录行查看占用最大的 Topic。</li>
             <li><strong>可靠性修复</strong>：连接成功后自动加载生命周期诊断，重连 / 断开清理加载标志，冷 Topic 判定使用当前日志末端并对部分 ListOffsets 错误保守处理，发送消息成功 / 失败均写入不含载荷的审计记录。</li>
-            <li><strong>质量与发布</strong>：310 条测试用例（P0 101 / P1 180 / P2 29）通过；<code>./scripts/qa-gate.sh</code> 通过 build、vet、MyGo vet、tests、race 与许可证检查；版本、文档、官网与发布产物同步 v0.2.2。</li>
+            <li><strong>统一视觉刷新</strong>：去除顶部标签栏、侧边栏新建文件夹、右侧详情页与底部状态栏之间的分割线，仅保留侧边栏旁浅色渐变分割线；清理卡片 / 表格 / 详情面板外边框与多余分隔线；主题精简为重新打磨的浅色、深色与跟随系统，旧主题按明暗自动迁移。</li>
+            <li><strong>质量与发布</strong>：312 条测试用例（P0 101 / P1 182 / P2 29）通过；<code>./scripts/qa-gate.sh</code> 通过 build、vet、MyGo vet、tests、race 与许可证检查；版本、文档、官网与发布产物同步 v0.2.2。</li>
           </ul>
           <div class="release-links">
             <a href="https://github.com/ahxwd/kafkaduo/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
